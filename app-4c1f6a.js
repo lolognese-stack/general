@@ -18,11 +18,18 @@
   if (!esApp) return;
   document.documentElement.classList.add('modo-app');
 
+  // Que no se haga zoom como en una web: sin pellizcar, sin doble toque y sin el zoom de iPhone al escribir.
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+  document.addEventListener('touchmove', (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
   const css = document.createElement('style');
   css.textContent = `
 .modo-app ${window.APP_OCULTAS.map((s) => `[data-seccion="${s}"]`).join(',.modo-app ')}{display:none!important}
 .modo-app #app-avisos{display:inline-flex}
 #app-avisos{display:none;align-items:center;gap:6px;margin-left:auto;white-space:nowrap}
+.app-mas-btn{display:none}
 #app-avisos[data-on="1"] b{color:var(--si,#1E7B4F)}
 @media (max-width:760px){
   .modo-app .shell{grid-template-rows:1fr;grid-template-columns:1fr}
@@ -38,7 +45,64 @@
   .modo-app .main{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
   .modo-app .topbar{padding-top:calc(var(--s3,12px) + env(safe-area-inset-top))}
   .modo-app .fab{bottom:calc(80px + env(safe-area-inset-bottom))}
+
+  /* Fijo como una app: sin zoom, sin rebote, sin correr la página de costado. iPhone hace zoom si el texto del campo es < 16px. */
+  html.modo-app{touch-action:manipulation;-webkit-text-size-adjust:100%}
+  html.modo-app,.modo-app body{overscroll-behavior:none;overflow-x:hidden;max-width:100vw}
+  .modo-app input,.modo-app select,.modo-app textarea{font-size:16px!important}
+  .modo-app *{-webkit-tap-highlight-color:transparent}
+
+  /* Arriba: sin "conectado", recargar ni avisos (van en ⋯ Más). */
+  .modo-app .topbar .sync,.modo-app #reload-btn,.modo-app #app-avisos{display:none!important}
+  .modo-app .topbar{gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+  .modo-app .nav button.app-en-mas{display:none!important}
+  .modo-app .nav .app-mas-btn{display:flex!important}
+
+  /* ---------- Inbox como WhatsApp ---------- */
+  html.app-inbox .topbar,html.app-inbox #kpis{display:none!important}
+  html.app-inbox #view-inbox{padding:0!important;height:calc(100dvh - 64px - env(safe-area-inset-bottom))}
+  html.app-inbox .main{padding-bottom:0}
+  html.app-inbox #view-inbox .ib{border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important;height:100%}
+  html.app-inbox .ib-filtros{padding:calc(10px + env(safe-area-inset-top)) 12px 8px;border-bottom:1px solid var(--line);background:var(--surface)}
+  html.app-inbox .ib-barra{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:0;min-height:0}
+  html.app-inbox .ib-barra .ib-cuenta{flex:1 0 100%;display:block;font-size:24px;font-weight:800;color:var(--ink);margin:0 0 6px}
+  html.app-inbox .ib-barra .btn,html.app-inbox .ib-barra button{white-space:nowrap;flex:none;border-radius:18px;padding:6px 12px;font-size:13px}
+  html.app-inbox .ib-lista .ib-item{padding-left:12px}
+  /* Chat abierto: pantalla completa, sin la barra de abajo; cabecera de una línea y el campo pegado abajo. */
+  html.app-chat .rail{display:none!important}
+  html.app-chat #view-inbox{height:100dvh}
+  html.app-chat .ib-head{display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 8px 6px;flex-wrap:nowrap;background:var(--surface);border-bottom:1px solid var(--line);min-height:56px}
+  html.app-chat .ib-head .ib-volver{font-size:0!important;width:36px;height:36px;padding:0!important;border:0!important;background:none!important;flex:none}
+  html.app-chat .ib-head .ib-volver::before{content:"‹";font-size:34px;line-height:30px;font-weight:300;color:var(--ink)}
+  html.app-chat .ib-head .ib-av{width:36px!important;height:36px!important;flex:none;font-size:13px}
+  html.app-chat .ib-head-quien{flex:1;min-width:0;display:flex;flex-direction:column}
+  html.app-chat .ib-head-quien b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;display:flex;align-items:center;gap:6px}
+  html.app-chat .ib-head-quien small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+  html.app-chat .ib-head-quien .ib-calif{font-size:11px;padding:1px 6px}
+  html.app-chat .ib-head-acc{flex:none;display:flex;align-items:center;gap:0}
+  html.app-chat .ib-head-acc > .btn,html.app-chat .ib-ficha-btn{display:none!important}
+  html.app-chat .ib-mas > summary{font-size:0!important;width:36px;height:36px;padding:0!important;border:0!important;background:none!important;list-style:none;display:flex;align-items:center;justify-content:center}
+  html.app-chat .ib-mas > summary::-webkit-details-marker{display:none}
+  html.app-chat .ib-mas > summary::before{content:"⋮";font-size:24px;color:var(--ink)}
+  html.app-chat .ib-hilo{padding:10px 8px;gap:4px}
+  html.app-chat .ib-hilo .ib-msj{max-width:82%}
+  html.app-chat .ib-pie,html.app-chat #ib-pie{padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
+  html.app-chat .ib-comp{display:flex;align-items:flex-end;gap:6px}
+  html.app-chat .ib-comp textarea{border-radius:20px;padding:9px 14px;min-height:40px;flex:1}
+  html.app-chat .ib-comp .ib-send{width:42px;height:42px;border-radius:50%;flex:none}
+  html.app-chat .ib-plantilla{font-size:0!important;width:40px;height:40px;border-radius:50%;flex:none;padding:0}
+  html.app-chat .ib-plantilla::before{content:"📄";font-size:18px}
+  html.app-chat .ib-comp-hint{display:none!important}
 }
+/* Hoja "Más" (abajo, como en una app) */
+.app-hoja{border:0;border-radius:16px 16px 0 0;padding:8px 0 calc(12px + env(safe-area-inset-bottom));margin:auto 0 0;width:100%;max-width:100%;background:var(--surface);color:var(--ink);box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+.app-hoja::backdrop{background:rgba(0,0,0,.4)}
+.app-hoja .tirador{width:40px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px}
+.app-hoja button,.app-hoja .fila{display:flex;align-items:center;gap:14px;width:100%;padding:14px 20px;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;text-align:left}
+.app-hoja button:active{background:var(--surface-2)}
+.app-hoja svg{width:20px;height:20px;flex:none}
+.app-hoja .sep{height:1px;background:var(--line);margin:6px 0}
+.app-hoja .fila small{color:var(--ink-3)}
 .app-dlg{border:1px solid var(--line);border-radius:14px;padding:18px 20px;width:calc(100% - 32px);max-width:420px;background:var(--surface);color:var(--ink)}
 .app-dlg::backdrop{background:rgba(0,0,0,.45)}.app-dlg h3{margin:0 0 6px}.app-dlg p{color:var(--ink-3);font-size:14px;margin:6px 0 12px}
 .app-dlg label{display:flex;gap:10px;align-items:center;padding:8px 0;font-size:15px}.app-dlg input[type=text]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
@@ -108,12 +172,105 @@
     d.showModal();
   }
 
+  // ---------- barra de abajo: 4 secciones + "⋯ Más" ----------
+  const PRIORIDAD = ['inbox', 'leads', 'op', 'cotizaciones', 'ventas', 'propuestas', 'conversacion', 'cotizador'];
+  const EN_BARRA = 4;
+  const ICO = {
+    recargar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/></svg>',
+    avisos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
+    tema: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg>',
+  };
+  const visibles = () => [...document.querySelectorAll('.nav button[data-seccion]')].filter((b) => !b.hidden && !window.APP_OCULTAS.includes(b.dataset.seccion));
+  function ordenarBarra() {
+    const nav = document.querySelector('.nav'); if (!nav) return;
+    const vs = visibles().sort((a, b) => PRIORIDAD.indexOf(a.dataset.seccion) - PRIORIDAD.indexOf(b.dataset.seccion));
+    vs.forEach((b, i) => { b.style.order = i; b.classList.toggle('app-en-mas', i >= EN_BARRA); });
+    let mas = nav.querySelector('.app-mas-btn');
+    if (!mas) {
+      mas = document.createElement('button'); mas.type = 'button'; mas.className = 'app-mas-btn';
+      mas.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg><span>Más</span>';
+      mas.onclick = abrirMas; nav.appendChild(mas);
+    }
+    mas.style.order = 99;
+    // Si la sección abierta está en "Más", se marca "Más".
+    const actual = vs.find((b) => b.getAttribute('aria-current') === 'true');
+    const marcar = String(!!actual && actual.classList.contains('app-en-mas'));
+    if (mas.getAttribute('aria-current') !== marcar) mas.setAttribute('aria-current', marcar);   // solo si cambia: el observer mira este atributo
+  }
+  function abrirMas() {
+    const extra = visibles().filter((b) => b.classList.contains('app-en-mas'));
+    const sync = (document.getElementById('sync-text') || {}).textContent || '';
+    const conectado = !document.getElementById('sync-dot') || !/off|error|sin/i.test(document.getElementById('sync-dot').className + ' ' + sync);
+    const d = document.createElement('dialog'); d.className = 'app-hoja';
+    d.innerHTML = `<div class="tirador"></div>
+      ${extra.map((b, i) => `<button type="button" data-ir="${i}">${b.querySelector('svg') ? b.querySelector('svg').outerHTML : ''}<span>${b.querySelector('span') ? b.querySelector('span').textContent : b.dataset.seccion}</span></button>`).join('')}
+      ${document.querySelector('#ib-tabs [data-ib="setter"]') && !document.getElementById('nav-inbox').hidden && window.crmRol !== 'cotizador' ? '<button type="button" data-a="setter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V5M9 13h.01M15 13h.01"/></svg><span>Setter IA</span></button>' : ''}
+      ${extra.length ? '<div class="sep"></div>' : ''}
+      <button type="button" data-a="avisos">${ICO.avisos}<span>Notificaciones</span></button>
+      <button type="button" data-a="recargar">${ICO.recargar}<span>Recargar</span></button>
+      <button type="button" data-a="tema">${ICO.tema}<span>Tema claro / oscuro</span></button>
+      <div class="fila"><span style="width:20px;text-align:center;color:${conectado ? 'var(--si,#1E7B4F)' : 'var(--danger,#C0392B)'}">●</span><small>${conectado ? 'Conectado' : 'Sin conexión'}${sync && sync !== '—' ? ' · actualizado ' + sync.replace(/</g, '&lt;') : ''}</small></div>`;
+    document.body.appendChild(d);
+    const cerrar = () => { d.close(); d.remove(); };
+    d.addEventListener('click', (e) => { if (e.target === d) cerrar(); });
+    d.querySelectorAll('[data-ir]').forEach((x) => { x.onclick = () => { cerrar(); extra[Number(x.dataset.ir)].click(); }; });
+    const st = d.querySelector('[data-a="setter"]'); if (st) st.onclick = () => { cerrar(); location.hash = '#/setter'; };
+    d.querySelector('[data-a="avisos"]').onclick = () => { cerrar(); abrir(); };
+    d.querySelector('[data-a="recargar"]').onclick = () => { cerrar(); const r = document.getElementById('reload-btn'); if (r) r.click(); else location.reload(); };
+    d.querySelector('[data-a="tema"]').onclick = () => { cerrar(); const t = document.getElementById('theme-btn'); if (t) t.click(); };
+    d.showModal();
+  }
+
+  // ---------- Inbox: marca si está abierto y si hay un chat abierto; arregla la cabecera del chat ----------
+  function arreglarCabecera() {
+    const head = document.getElementById('ib-head'); if (!head) return;
+    const menu = head.querySelector('.ib-mas-menu'); const ia = head.querySelector('#ib-ia-btn');
+    if (menu && ia && ia.parentElement !== menu) menu.prepend(ia);   // "Tomar control" pasa al menú ⋮
+    const det = head.querySelector('details.ib-mas');
+    if (det && !det.dataset.app) {
+      det.dataset.app = '1';
+      // En el celular, ⋮ abre las opciones del chat como hoja desde abajo (cada opción toca el botón original).
+      det.querySelector('summary').addEventListener('click', (e) => {
+        if (!matchMedia('(max-width:760px)').matches) return;
+        e.preventDefault();
+        const ops = [...det.querySelectorAll('.ib-mas-menu button')].filter((b) => !b.hidden && !b.disabled);
+        hoja(ops.map((b) => ({ texto: b.textContent.trim(), rojo: b.classList.contains('ib-borrar'), fn: () => b.click() })));
+      });
+    }
+  }
+  function hoja(items) {
+    const d = document.createElement('dialog'); d.className = 'app-hoja';
+    d.innerHTML = '<div class="tirador"></div>' + items.map((x, i) => `<button type="button" data-i="${i}"${x.rojo ? ' style="color:var(--danger,#C0392B)"' : ''}><span>${x.texto.replace(/</g, '&lt;')}</span></button>`).join('');
+    document.body.appendChild(d);
+    const cerrar = () => { d.close(); d.remove(); };
+    d.addEventListener('click', (e) => { if (e.target === d) cerrar(); });
+    d.querySelectorAll('[data-i]').forEach((x) => { x.onclick = () => { cerrar(); items[Number(x.dataset.i)].fn(); }; });
+    d.showModal();
+  }
+  let obsHead = null;
+  function revisarVista() {
+    const v = document.getElementById('view-inbox');
+    const enInbox = !!v && !v.hidden;
+    const root = document.getElementById('ib-root');
+    const enChat = enInbox && !!root && root.dataset.abierto === '1';
+    // Las reglas de app-inbox / app-chat solo valen en pantallas de celular (están dentro del @media).
+    document.documentElement.classList.toggle('app-inbox', enInbox);
+    document.documentElement.classList.toggle('app-chat', enChat);
+    const head = document.getElementById('ib-head');
+    if (head && !obsHead) { obsHead = new MutationObserver(arreglarCabecera); obsHead.observe(head, { childList: true }); arreglarCabecera(); }
+    ordenarBarra();
+  }
+
   function montar() {
     const top = document.querySelector('.topbar');
     if (!top || document.getElementById('app-avisos')) return;
     const b = document.createElement('button');
     b.type = 'button'; b.id = 'app-avisos'; b.className = 'btn btn-ghost btn-sm';
     b.onclick = abrir; top.appendChild(b); pintarBoton();
+    ordenarBarra();
+    new MutationObserver(revisarVista).observe(document.querySelector('.nav'), { attributes: true, subtree: true, attributeFilter: ['hidden', 'aria-current'] });
+    setInterval(revisarVista, 400);
+    window.addEventListener('resize', revisarVista);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar); else montar();
   // Que el reloj de los avisos siga andando (si se paró, el CRM lo vuelve a arrancar).

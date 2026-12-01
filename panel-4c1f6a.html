@@ -18460,8 +18460,7 @@ function enlazarCabPedido() {
 
 function dibujarPedido() {
   const p = ped.pedido;
-  $('#ct-raiz').innerHTML = `<p><a href="#/cotizaciones/pedidos">← Pedidos</a> · <b>${esc(p.nombre)}</b></p>
-    ${barraDueno(p)}
+  $('#ct-raiz').innerHTML = `<p class="ct-ped-tit"><a href="#/cotizaciones/pedidos">← Pedidos</a> · <b>${esc(p.nombre)}</b> ${chipsPedido(p)}</p>
     ${p.nota_pase && p.estado === 'en_revision' ? `<div class="ct-nota-pase"><b>Nota del equipo:</b> ${esc(p.nota_pase)}</div>` : ''}
     <div id="ct-cot"></div>
     <div id="ct-prop"></div>`;
@@ -18470,7 +18469,18 @@ function dibujarPedido() {
   pintarPropuesta();
 }
 
-// "La tiene: vos / Álvaro": quién tiene que mover el pedido ahora.
+// Al lado del nombre: el estado en una palabra (PENDIENTE, EN REVISIÓN, URGENTE…) y, si toca, "Pasar a Álvaro".
+function chipsPedido(p) {
+  const deAlvaro = p.estado === 'en_revision';
+  const yo = esCotizador() ? deAlvaro : !deAlvaro;
+  const tarde = deAlvaro && horasDesde(p.pasado_en || p.estado_desde) >= 24;
+  const pendiente = yo && !['enviada', 'cerrada', 'perdida'].includes(p.estado);
+  const puedePasar = !esCotizador() && ['nuevo', 'borrador_listo'].includes(p.estado);
+  return `${p.urgente && !['cerrada', 'perdida'].includes(p.estado) ? '<span class="chip urg">URGENTE</span> ' : ''}${pendiente ? '<span class="chip urg">PENDIENTE</span> ' : ''}<span class="chip">${esc(String(NOMBRE_ESTADO[p.estado] || p.estado).toUpperCase())}</span>${tarde ? ` <span class="chip urg">HACE ${esc(haceCuanto(p.pasado_en || p.estado_desde)).toUpperCase()}</span>` : ''}
+    ${puedePasar ? `<button type="button" class="chico prim" id="ct-pasar">Pasar a ${REVISOR}</button>` : ''}`;
+}
+
+// "La tiene: vos / Álvaro": quién tiene que mover el pedido ahora. (Ya no se muestra arriba del pedido: quedan los chips de chipsPedido.)
 function barraDueno(p) {
   const deAlvaro = p.estado === 'en_revision';
   const yo = esCotizador() ? deAlvaro : !deAlvaro;
@@ -18605,7 +18615,7 @@ function itinerarioHtml(nDias, porDia, ed) {
         <button type="button" class="chico" data-ed-lin="${l.id}">Cambiar</button>` : ''}</div></div>`;
   };
   let html = `<div class="it-resumen"><b>${esc(p.nombre)}</b><span>${p.pasajeros} pasajeros</span><span>${p.fecha_inicio ? `${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'sin fechas'}</span><span>${nDias} días</span><div class="it-ruta">${ruta}</div></div>
-    ${ed ? '<p class="nota" style="margin:0 0 10px">Cambiás el orden dentro del día arrastrando desde la manija ⠿ (o con las flechas del teclado); la pasás a otro día con ↑ Día / ↓ Día; con <b>Cambiar</b> editás horario, modalidad, hotel, pasajeros o la quitás. <b>+ Agregar</b> suma algo a ese día. Los precios se recalculan solos (se ven en la vista Precios).</p>' : '<p class="nota" style="margin:0 0 10px">Esta versión no se edita: para cambiar algo, creá una versión nueva.</p>'}`;
+    ${ed ? '' : '<p class="nota" style="margin:0 0 10px">Esta versión no se edita: para cambiar algo, creá una versión nueva.</p>'}`;
   for (let d = 1; d <= nDias; d++) {
     // Orden del día: el que se guardó (se cambia arrastrando); el hotel, al final.
     const ls = (porDia.get(d) || []).slice().sort((a, b) => ((a.tipo === 'hotel') - (b.tipo === 'hotel')) || ((a.orden ?? 0) - (b.orden ?? 0)) || (a.id - b.id));
@@ -18691,7 +18701,7 @@ function excelHtml(nDias, porDia, ed) {
       <span style="flex:1"></span>
       <button type="button" class="chico prim" id="ct-xl-bajar">Descargar Excel</button>
       <button type="button" class="chico" id="ct-xl-sheets" title="Copia la tabla y abre una hoja nueva de Google Sheets: pegás con Ctrl+V">Copiar para Google Sheets</button></div>
-    ${ed ? '<p class="nota" style="margin:0 0 8px">Tocá una celda y escribí: se guarda al salir (Enter baja a la fila siguiente, Tab pasa a la de al lado). Precio y ganancia van <b>por pasajero</b>, en dólares. <b>+</b> agrega algo al día; <b>⋯</b> abre el resto (día, pasajeros, hotel, nota, borrar).</p>' : '<p class="nota" style="margin:0 0 8px">Esta versión no se edita: para cambiar algo, creá una versión nueva.</p>'}
+    ${ed ? '' : '<p class="nota" style="margin:0 0 8px">Esta versión no se edita: para cambiar algo, creá una versión nueva.</p>'}
     <div class="xl-wrap"><table class="xl" id="ct-xl"><colgroup><col style="width:72px"><col style="min-width:240px"><col style="width:120px"><col style="width:96px"><col style="width:150px"><col style="width:44px"><col style="width:104px"><col style="width:104px"><col style="width:104px"><col style="width:34px"></colgroup>
       <thead><tr><th>N°</th><th>ITINERARIO</th><th>DURACIÓN</th><th>SERVICIO</th><th>HORARIO</th><th class="xl-c">PAX</th><th class="xl-n">PRECIO PAX</th><th class="xl-n">GANANCIA PAX</th><th class="xl-n">TOTAL</th><th></th></tr></thead>
       <tbody>${filas}${extraHtml}
