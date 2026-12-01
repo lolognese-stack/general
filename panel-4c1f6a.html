@@ -2639,6 +2639,19 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #view-cotizaciones .ct-vistas{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 #view-cotizaciones #ct-raiz .ct-vistas button{border:0;border-radius:0;background:transparent;padding:5px 12px;font:inherit;font-size:.85rem;cursor:pointer;color:var(--ink2)}
 #view-cotizaciones #ct-raiz .ct-vistas button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:600}
+#view-cotizaciones .ct-cab{gap:12px;margin-bottom:12px}
+#view-cotizaciones .ct-accion{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:14px 16px;margin:0 0 16px;border:1px solid var(--line);border-top:2px solid var(--brand);background:var(--paper)}
+#view-cotizaciones .ct-accion.espera{border-top-color:var(--line)}
+#view-cotizaciones .ct-accion-txt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:200px}
+#view-cotizaciones .ct-accion-txt b{font-size:.95rem}
+#view-cotizaciones .ct-accion-txt small{color:var(--muted);font-size:.83rem}
+#view-cotizaciones #ct-raiz button.grande{min-height:44px;padding:10px 22px;font-size:13.5px;white-space:nowrap}
+#view-cotizaciones .ct-lista{display:flex;flex-direction:column;align-items:flex-start;border-top:2px solid var(--brand);margin:0 0 16px;padding:14px 16px}
+#view-cotizaciones .ct-aprobada{margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-top:2px solid var(--ok);background:var(--paper)}
+#view-cotizaciones .ct-versiones{margin-top:24px}
+#view-cotizaciones .ct-versiones h2{margin-top:0}
+#view-cotizaciones .ct-versiones .barra{margin:0;gap:8px 10px}
+@media(max-width:760px){#view-cotizaciones #ct-raiz .ct-accion button.grande,#view-cotizaciones #ct-raiz .ct-lista button.grande{width:100%}#view-cotizaciones .ct-versiones .barra>*{flex:1 1 100%}}
 #view-cotizaciones .xl-barra{margin:0 0 8px;align-items:baseline}
 #view-cotizaciones .xl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:4px;background:var(--paper);margin:0 0 12px}
 #view-cotizaciones table.xl{border-collapse:collapse;width:100%;min-width:1060px;table-layout:fixed;font-size:.84rem;font-variant-numeric:tabular-nums}
@@ -18945,23 +18958,29 @@ function dibujarCotizacion() {
   const modoPaq = t.paquete_web_cent != null;
   const cc = cot.cambio_chico || {};
   const chicoOk = ed && vig && !hayPar && !esCotizador() && c.estado === 'borrador' && cc.hay_aprobada && cc.ok;
+  // Debajo del itinerario / precios / Excel: la única acción principal de la cotización.
+  const puedeAprobar = chicoOk || (['en_revision', 'cambios_pedidos'].includes(c.estado) && vig && !hayPar);
+  const barraAccion = puedeAprobar ? `<div class="ct-accion${pe.total ? ' espera' : ''}">
+      <div class="ct-accion-txt"><b>${pe.total ? `Falta resolver ${pe.total} cosa${pe.total > 1 ? 's' : ''} para aprobar` : 'Lista para aprobar'}</b>
+        <small>${pe.total ? (ed ? '<button type="button" class="link" id="ct-ver-falta">Ver qué falta</button>' : 'Resolvelo y vuelve a aparecer el botón.') : chicoOk ? 'Cambio chico: todo tiene precio confirmado en el tarifario.' : 'Al aprobar se arma la propuesta para el cliente.'}</small></div>
+      <button type="button" class="prim grande" id="ct-aprobar" ${pe.total ? 'disabled' : ''}>Aprobar y generar propuesta</button></div>`
+    : c.estado === 'aprobada' ? (listaParaPropuesta(c) || `<p class="ok ct-aprobada">Aprobada por ${esc(c.aprobada_por || '—')} el ${peru(c.aprobada_en)}. No se edita: para cambiar algo, versión nueva.</p>`) : '';
+  // Abajo del todo: lo que se usa poco (otras versiones, historial, volver a armar).
+  const versionesHtml = `<div class="panel ct-versiones"><h2>Versiones e historial</h2>
+      <div class="barra">
+        <label class="check">Versión <select id="ct-ver">${versiones.map((v) => `<option value="${v.id}" ${v.id === c.id ? 'selected' : ''}>Versión ${v.version}${v.variante ? ' · ' + v.variante : ''} · ${COT_ESTADO[v.estado] || v.estado}</option>`).join('')}</select></label>
+        ${!ed && vig ? '<button type="button" id="ct-nueva-v">Crear versión nueva</button>' : ''}
+        <button type="button" id="ct-cambios-cot">Cambios de precio</button>
+        ${ed ? '<button type="button" id="ct-rearmar">Volver a armar</button>' : ''}
+        ${ed && vig && !hayPar && !esCotizador() && c.estado === 'en_revision' ? `<button type="button" id="ct-a-revision" title="Cambiar la nota o la urgencia y volver a copiar el mensaje">Mensaje para ${REVISOR}</button>` : ''}
+      </div></div>`;
   el.innerHTML = `
-    <div class="barra"><h2 style="margin:0">Cotización</h2>
+    <div class="barra ct-cab"><h2 style="margin:0">Cotización</h2>
       <span class="ct-vistas" role="group" aria-label="Vista"><button type="button" data-vista-cot="itinerario" aria-pressed="${vistaCot === 'itinerario'}">Itinerario</button><button type="button" data-vista-cot="precios" aria-pressed="${vistaCot === 'precios'}">Precios</button><button type="button" data-vista-cot="excel" aria-pressed="${vistaCot === 'excel'}" title="Formato de presupuesto en planilla: se edita acá y se baja a Excel o Google Sheets">Excel</button></span>
-      <select id="ct-ver">${versiones.map((v) => `<option value="${v.id}" ${v.id === c.id ? 'selected' : ''}>Versión ${v.version}${v.variante ? ' · ' + v.variante : ''} · ${COT_ESTADO[v.estado] || v.estado}</option>`).join('')}</select>
-      <span style="flex:1"></span>
-      ${ed && vig && !hayPar && !esCotizador() && c.estado === 'en_revision' ? `<button type="button" class="chico" id="ct-a-revision" title="Cambiar la nota o la urgencia y volver a copiar el mensaje">Mensaje para ${REVISOR}</button>` : ''}
-      ${chicoOk ? '<button type="button" class="chico prim" id="ct-aprobar" title="Cambio chico: todo tiene precio confirmado en el tarifario">Aprobar (cambio chico)</button>' : ''}
-      ${['en_revision', 'cambios_pedidos'].includes(c.estado) && vig && !hayPar ? `<button type="button" class="chico" id="ct-pedir-cambios">Pedir cambios</button><button type="button" class="chico prim" id="ct-aprobar" ${pe.total ? `disabled title="Primero resolvé lo de &quot;Te falta&quot;"` : ''}>Aprobar</button>` : ''}
-      ${ed ? '<button type="button" class="chico" id="ct-rearmar">Volver a armar</button>' : ''}
-      ${c.estado === 'aprobada' ? '<button type="button" class="chico prim" id="ct-a-propuesta">Propuesta para el cliente ↓</button>' : ''}
-      ${!ed && vig ? '<button type="button" class="chico" id="ct-nueva-v">Crear versión nueva</button>' : ''}
-      <button type="button" class="chico" id="ct-cambios-cot">Cambios de precio</button></div>
+      <span class="chip" title="La versión que estás viendo. Para cambiar de versión, abajo del todo.">Versión ${c.version}${c.variante ? ' · ' + c.variante : ''} · ${COT_ESTADO[c.estado] || c.estado}</span></div>
     ${tarjetasVar}
-    ${listaParaPropuesta(c)}
-    ${c.estado === 'en_revision' && !esCotizador() ? `<p class="aviso">La tiene ${esc(c.revisor || REVISOR)}. Los cambios de precio quedan en "Cambios de precio".</p>` : ''}
+    ${c.estado === 'en_revision' && !esCotizador() ? `<p class="aviso">La tiene ${esc(c.revisor || REVISOR)}. Los cambios de precio quedan registrados abajo del todo.</p>` : ''}
     ${c.estado === 'cambios_pedidos' ? `<div class="avisos-cot"><b>${esc(c.revisor || 'Álvaro')} pidió cambios:</b> ${esc(c.pedido_cambios || '')}</div>` : ''}
-    ${c.estado === 'aprobada' ? `<p class="ok">Aprobada por ${esc(c.aprobada_por || '—')} el ${peru(c.aprobada_en)}. No se edita: para cambiar algo, versión nueva.</p>` : ''}
     ${p.fecha_tentativa ? `<p class="aviso"><b>Fecha tentativa:</b> el cliente no dio fecha, se cotiza con el ${fecha(p.fecha_inicio)}. Hay que confirmarla antes de mandar la propuesta.</p>` : ''}
     ${!ed && c.avisos.length ? `<ul class="avisos-cot">${c.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
     ${vistaCot === 'itinerario' ? itinerarioHtml(nDias, porDia, ed) : vistaCot === 'excel' ? excelHtml(nDias, porDia, ed) : `    <div class="card dias"><table class="t-resp lin lin-cab">${COLS}<thead><tr><th>Servicio</th><th>Horario</th><th class="c">Mod.</th><th>Pax</th><th class="num">Neto</th><th class="num">Margen</th><th class="num">Total</th><th class="num">Ganancia</th><th></th></tr></thead></table>${dias}</div>
@@ -18982,9 +19001,11 @@ function dibujarCotizacion() {
         ${t.modo === 'paquete_web' ? (c.paquete_web_confirmado ? '<span class="ok">Precio del paquete confirmado</span>' : '<button type="button" class="chico prim" id="ct-conf-paq">Confirmar precio del paquete</button>') : ''}</div>` : `<p class="nota">Vale: ${t.modo === 'paquete_web' ? 'el precio del paquete' : 'la suma por componentes'}.</p>`}</div>` : ''}
     <p class="nota">Calculada con margen ${c.config.margen_pct}% y tipo de cambio S/ ${c.config.tc_pen_por_usd} por dólar.
       ${ed ? '<button type="button" class="link" id="ct-usar-config">Usar la configuración actual</button>' : ''}</p>`}
+    ${barraAccion}
     ${cabPedidoHtml()}
     ${ed ? bloqueTeFalta(pe, cc, c) : ''}
-    <div class="panel"><h2>Notas de Álvaro</h2>${ed ? `<textarea id="ct-notas" maxlength="4000">${esc(c.notas_alvaro)}</textarea><div class="barra" style="margin-top:8px"><button type="button" class="chico" id="ct-guardar-notas">Guardar notas</button></div>` : `<p>${esc(c.notas_alvaro || '—')}</p>`}</div>`;
+    <div class="panel"><h2>Notas de Álvaro</h2>${ed ? `<textarea id="ct-notas" maxlength="4000">${esc(c.notas_alvaro)}</textarea><div class="barra" style="margin-top:8px"><button type="button" class="chico" id="ct-guardar-notas">Guardar notas</button></div>` : `<p>${esc(c.notas_alvaro || '—')}</p>`}</div>
+    ${versionesHtml}`;
   enlazarCabPedido();
   RAIZ().querySelectorAll('[data-ver-var]').forEach((b) => b.addEventListener('click', () => { cotElegida = Number(b.dataset.verVar); pintarPedido(ped.pedido.id); }));
   RAIZ().querySelectorAll('[data-elegir-var]').forEach((b) => b.addEventListener('click', async () => {
@@ -19009,9 +19030,8 @@ function dibujarCotizacion() {
   $('#ct-ver').addEventListener('change', (e) => { cotElegida = Number(e.target.value); pintarPedido(ped.pedido.id); });
   if ($('#ct-rearmar')) $('#ct-rearmar').addEventListener('click', rearmarCot);
   if ($('#ct-a-revision')) $('#ct-a-revision').addEventListener('click', mandarRevisionDlg);
-  if ($('#ct-a-propuesta')) $('#ct-a-propuesta').addEventListener('click', () => { const x = $('#ct-prop'); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); });   // la propuesta se arma abajo, sin armador ni repo
   if ($('#ct-aprobar')) $('#ct-aprobar').addEventListener('click', aprobarDlg);
-  if ($('#ct-pedir-cambios')) $('#ct-pedir-cambios').addEventListener('click', pedirCambiosDlg);
+  if ($('#ct-ver-falta')) $('#ct-ver-falta').addEventListener('click', () => { const x = $('#ct-falta'); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   if ($('#ct-nueva-v')) $('#ct-nueva-v').addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
     if (!confirm('¿Crear la versión ' + (c.version + 1) + '? Copia esta cotización y la deja editable.')) return;
@@ -19082,7 +19102,7 @@ function listaParaPropuesta(c) {
   return `<div class="ct-lista"><h3>Lista para propuesta</h3>
     <p class="nota" style="margin:0 0 6px">Aprobada por ${esc(c.aprobada_por || '—')} el ${peru(c.aprobada_en)} · ${usd(cot.totales.venta_cent)}</p>
     ${c.notas_alvaro ? `<div class="ct-nota-pase" style="margin:0 0 8px"><b>Notas de ${REVISOR}:</b> ${esc(c.notas_alvaro)}</div>` : `<p class="nota" style="margin:0 0 8px">${REVISOR} no dejó notas.</p>`}
-    <button type="button" class="chico prim" id="ct-gen-prop">Generar propuesta</button></div>`;
+    <button type="button" class="prim grande" id="ct-gen-prop">Generar propuesta</button></div>`;
 }
 
 // ---------- revisión (Álvaro entra al mismo editor con el rol cotizador; ya no hay link /r/) ----------
@@ -19122,27 +19142,15 @@ const mandarRevisionDlg = pasarDlg;
 function aprobarDlg() {
   if (!usuario()) { elegirSoy(); return; }
   const c = cot.cotizacion;
-  abrirDialogo(`<h3>Aprobar la versión ${c.version}${c.estado === 'borrador' ? ' (cambio chico)' : ''}</h3>
-    <p class="nota" style="margin:0">Aprobada no se edita: para cambiar algo hay que crear una versión nueva. Queda registrado: ${esc(usuario())}, ahora. Al equipo le llega el aviso y pasa a "Lista para propuesta".</p>
+  abrirDialogo(`<h3>Aprobar y generar propuesta · versión ${c.version}${c.estado === 'borrador' ? ' (cambio chico)' : ''}</h3>
+    <p class="nota" style="margin:0">Aprobada no se edita: para cambiar algo hay que crear una versión nueva. Queda registrado: ${esc(usuario())}, ahora. Al equipo le llega el aviso. Después se arma la propuesta para el cliente: la IA redacta los textos y puede tardar hasta 40 s.</p>
     <label>Nota para el equipo (opcional; se suma a las notas de ${REVISOR})<textarea name="nota" maxlength="1000"></textarea></label>
-    <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Aprobar</button></div>`,
+    <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Aprobar y generar propuesta</button></div>`,
     async (f) => {
       await api(`cotizaciones/${c.id}/aprobar`, { method: 'POST', body: { nota: f.nota.value } });
       await pintarPedido(ped.pedido.id);
       toast('Cotización aprobada');
-    });
-}
-function pedirCambiosDlg() {
-  if (!usuario()) { elegirSoy(); return; }
-  const c = cot.cotizacion;
-  abrirDialogo(`<h3>Pedir cambios</h3>
-    <p class="nota" style="margin:0">Vuelve a quien la armó, con tu mensaje arriba de la cotización.</p>
-    <label>Qué hay que cambiar<textarea name="texto" required maxlength="2000"></textarea></label>
-    <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Pedir cambios</button></div>`,
-    async (f) => {
-      await api(`cotizaciones/${c.id}/pedir-cambios`, { method: 'POST', body: { texto: f.texto.value } });
-      await pintarPedido(ped.pedido.id);
-      toast('Cambios pedidos');
+      setTimeout(() => generarProp(), 0);   // después de que se cierre este diálogo; si falla, queda "Generar propuesta" para reintentar
     });
 }
 
