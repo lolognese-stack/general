@@ -2669,6 +2669,8 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #view-cotizaciones table.xl .xl-gris{color:var(--muted)}
 #view-cotizaciones table.xl .xl-dia{font-weight:700;padding:4px 8px;background:var(--surface-sunk);vertical-align:top;white-space:nowrap}
 #view-cotizaciones table.xl .xl-dia.err{color:var(--danger)}
+#view-cotizaciones table.xl .xl-dest{display:block;margin-top:2px;font-size:.68rem;font-weight:600;line-height:1.25;white-space:normal;color:var(--ink2)}
+#view-cotizaciones .chip.it-dest{font-weight:700;color:var(--ink);border-color:var(--ink2);font-size:.82rem}
 #view-cotizaciones table.xl .xl-mas{display:block;margin-top:2px;font-weight:400;font-size:1rem;line-height:1;padding:2px 0}
 #view-cotizaciones table.xl .xl-in{display:block;width:100%;height:30px;box-sizing:border-box;border:0;border-radius:0;background:transparent;padding:0 8px;font:inherit;color:var(--ink);margin:0;min-width:0}
 #view-cotizaciones table.xl select.xl-in{padding:0 4px;cursor:pointer}
@@ -18530,6 +18532,17 @@ function destinoDelDia(destinos, d) {
   return { txt: t.ciudad, duerme: t.ciudad };
 }
 
+// Dónde está el viaje cada día para la cotización: un paquete de la web trae la ciudad de cada día (ciudad_web, de su ficha)
+// y manda esa; si no hay, valen los destinos y noches del pedido. El día que cambia de ciudad muestra "Origen → Destino".
+function destinoDelDiaCot(p, porDia, d) {
+  const base = destinoDelDia(p.destinos, d);
+  const web = (x) => { const l = (porDia.get(x) || []).filter((y) => y.ciudad_web).sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))[0]; return l ? String(l.ciudad_web).trim() : null; };
+  const hoy = web(d);
+  if (!hoy) return base;
+  const ayer = d > 1 ? web(d - 1) : null;
+  return { txt: ayer && ayer.toLowerCase() !== hoy.toLowerCase() ? `${ayer} → ${hoy}` : hoy, duerme: base ? base.duerme : hoy };
+}
+
 // Dos vistas de la cotización: "precios" (la tabla de siempre) e "itinerario" (día por día, sin precios,
 // para leer y corregir cómo quedó armado el viaje). Se recuerda por navegador.
 let vistaCot = 'itinerario';   // al abrir un pedido arranca siempre en Itinerario; Precios y Excel son un toque
@@ -18602,7 +18615,14 @@ function itinerarioHtml(nDias, porDia, ed) {
   const hoteles = lineas.filter((l) => l.tipo === 'hotel');
   const fechaDe = (d) => p.fecha_inicio ? new Date(Date.parse(p.fecha_inicio + 'T12:00:00Z') + (d - 1) * 86400e3).toISOString().slice(0, 10) : null;
   const mod = (m) => m === 'PRI' ? 'Privado' : m === 'GRU' ? 'Grupal' : '';
-  const ruta = p.destinos.filter((x) => x.noches).map((x) => `<span class="chip">${esc(x.ciudad)} · ${x.noches} ${x.noches === 1 ? 'noche' : 'noches'}</span>`).join('<span class="nota" style="margin:0">→</span>');
+  const tramosDias = [];
+  for (let d = 1; d <= nDias; d++) {
+    const dd = destinoDelDiaCot(p, porDia, d), ciudad = dd ? dd.txt.split(' → ').pop() : null;
+    if (!ciudad) continue;
+    const u = tramosDias[tramosDias.length - 1];
+    if (u && u.ciudad.toLowerCase() === ciudad.toLowerCase()) u.hasta = d; else tramosDias.push({ ciudad, desde: d, hasta: d });
+  }
+  const ruta = tramosDias.map((t) => `<span class="chip">${esc(t.ciudad)} · ${t.desde === t.hasta ? 'día ' + t.desde : `días ${t.desde}–${t.hasta}`}</span>`).join('<span class="nota" style="margin:0">→</span>');
   const item = (l, d) => {
     const s = l.servicio_id ? servicio(l.servicio_id) : null;
     const hotel = l.tipo === 'hotel';
@@ -18628,10 +18648,10 @@ function itinerarioHtml(nDias, porDia, ed) {
   for (let d = 1; d <= nDias; d++) {
     // Orden del día: el que se guardó (se cambia arrastrando); el hotel, al final.
     const ls = (porDia.get(d) || []).slice().sort((a, b) => ((a.tipo === 'hotel') - (b.tipo === 'hotel')) || ((a.orden ?? 0) - (b.orden ?? 0)) || (a.id - b.id));
-    const dd = destinoDelDia(p.destinos, d);
+    const dd = destinoDelDiaCot(p, porDia, d);
     const duerme = hoteles.find((h) => d >= h.dia && d < h.dia + (h.cantidad || 1));
     html += `<section class="it-dia"><div class="it-cab"><span class="it-n">Día ${d}</span><span class="nota" style="margin:0">${diaTxt(fechaDe(d))}</span>
-        ${dd ? `<span class="chip">${esc(dd.txt)}</span>` : ''}
+        ${dd ? `<span class="chip it-dest">${esc(dd.txt)}</span>` : ''}
         <span class="it-duerme">${duerme ? 'Duerme en ' + esc(duerme.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? '<span class="err">Sin hotel cargado para esta noche</span>' : ''}</span>
         ${ed ? `<button type="button" class="link" data-mas="${d}">+ Agregar</button>` : ''}</div>
       ${ls.length ? `<div class="it-lista" data-dia="${d}">${ls.map((l) => item(l, d)).join('')}</div>` : '<div class="it-libre">Día libre</div>'}</section>`;
@@ -18696,10 +18716,11 @@ function excelHtml(nDias, porDia, ed) {
       <td class="xl-n xl-gris">${xlMonto(f.l.venta_cent)}</td>
       <td class="xl-acc">${ed ? `<button type="button" class="link" data-ed-lin="${f.l.id}" title="Más: día, pasajeros, hotel, nota, borrar" aria-label="Editar ${esc(f.l.descripcion)}">⋯</button>` : ''}</td></tr>`;
   const masDia = (d) => ed ? `<button type="button" class="link xl-mas" data-mas="${d}" title="Agregar al día ${d}" aria-label="Agregar al día ${d}">+</button>` : '';
+  const xlDest = (d) => { const dd = destinoDelDiaCot(p, porDia, d); return dd ? `<small class="xl-dest">${esc(dd.txt)}</small>` : ''; };
   let filas = '';
   for (const { d, filas: fs } of m.dias) {
-    if (!fs.length) { filas += `<tr class="xl-libre"><td class="xl-dia">${xlDia(d)}${masDia(d)}</td><td colspan="9" class="xl-gris">Libre</td></tr>`; continue; }
-    fs.forEach((f, i) => { filas += filaHtml(f, i ? '' : `<td class="xl-dia" rowspan="${fs.length}">${xlDia(d)}${masDia(d)}</td>`); });
+    if (!fs.length) { filas += `<tr class="xl-libre"><td class="xl-dia">${xlDia(d)}${masDia(d)}${xlDest(d)}</td><td colspan="9" class="xl-gris">Libre</td></tr>`; continue; }
+    fs.forEach((f, i) => { filas += filaHtml(f, i ? '' : `<td class="xl-dia" rowspan="${fs.length}">${xlDia(d)}${masDia(d)}${xlDest(d)}</td>`); });
   }
   if (m.fuera.length) m.fuera.forEach((f, i) => { filas += filaHtml(f, i ? '' : `<td class="xl-dia err" rowspan="${m.fuera.length}" title="Fuera de los días del viaje">FUERA</td>`); });
   const extra = [...m.entradas, ...m.hoteles];
@@ -18711,7 +18732,7 @@ function excelHtml(nDias, porDia, ed) {
       <button type="button" class="chico prim" id="ct-xl-bajar">Descargar Excel</button>
       <button type="button" class="chico" id="ct-xl-sheets" title="Copia la tabla y abre una hoja nueva de Google Sheets: pegás con Ctrl+V">Copiar para Google Sheets</button></div>
     ${ed ? '' : '<p class="nota" style="margin:0 0 8px">Esta versión no se edita: para cambiar algo, creá una versión nueva.</p>'}
-    <div class="xl-wrap"><table class="xl" id="ct-xl"><colgroup><col style="width:72px"><col style="min-width:240px"><col style="width:120px"><col style="width:96px"><col style="width:150px"><col style="width:44px"><col style="width:104px"><col style="width:104px"><col style="width:104px"><col style="width:34px"></colgroup>
+    <div class="xl-wrap"><table class="xl" id="ct-xl"><colgroup><col style="width:104px"><col style="min-width:240px"><col style="width:120px"><col style="width:96px"><col style="width:150px"><col style="width:44px"><col style="width:104px"><col style="width:104px"><col style="width:104px"><col style="width:34px"></colgroup>
       <thead><tr><th>N°</th><th>ITINERARIO</th><th>DURACIÓN</th><th>SERVICIO</th><th>HORARIO</th><th class="xl-c">PAX</th><th class="xl-n">PRECIO PAX</th><th class="xl-n">GANANCIA PAX</th><th class="xl-n">TOTAL</th><th></th></tr></thead>
       <tbody>${filas}${extraHtml}
         <tr class="xl-sep"><td colspan="10"></td></tr>
@@ -18926,8 +18947,8 @@ function dibujarCotizacion() {
   for (let d = 1; d <= nDias; d++) {
     const ls = porDia.get(d) || [];
     const fechaD = p.fecha_inicio ? (() => { const x = new Date(Date.parse(p.fecha_inicio + 'T12:00:00Z') + (d - 1) * 86400e3); return x.toISOString().slice(0, 10); })() : null;
-    const dd = destinoDelDia(p.destinos, d);
-    dias += `<div class="dia"><div class="dia-cab"><b>Día ${d}</b>${dd ? ` <span class="chip" title="${dd.duerme ? 'Duerme en ' + esc(dd.duerme) : 'Último día: salida'}">${esc(dd.txt)}</span>` : ''} <span class="nota" style="margin:0">${diaTxt(fechaD)}</span>${ed ? `<button type="button" class="link" data-mas="${d}">+ Agregar</button>` : ''}</div>
+    const dd = destinoDelDiaCot(p, porDia, d);
+    dias += `<div class="dia"><div class="dia-cab"><b>Día ${d}</b>${dd ? ` <span class="chip it-dest" title="${dd.duerme ? 'Duerme en ' + esc(dd.duerme) : 'Último día: salida'}">${esc(dd.txt)}</span>` : ''} <span class="nota" style="margin:0">${diaTxt(fechaD)}</span>${ed ? `<button type="button" class="link" data-mas="${d}">+ Agregar</button>` : ''}</div>
       ${ls.length ? `<table class="t-resp lin">${COLS}<tbody>${ls.map(fila).join('')}</tbody></table>` : '<p class="nota" style="padding:4px 14px;margin:0">Libre</p>'}</div>`;
   }
   const sinDia = cot.lineas.filter((l) => !l.dia || l.dia > nDias);

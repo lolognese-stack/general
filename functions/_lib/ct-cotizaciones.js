@@ -190,21 +190,25 @@ async function conFotos(env, lineas) {
   }
   const wId = (l) => l.web_producto_id || webDe.get(l.servicio_id) || null;
   const wIds = [...new Set(otras.map(wId).filter(Boolean))];
-  const fichas = new Map(), dias = new Map();
+  const fichas = new Map(), dias = new Map(), ciudades = new Map();
   if (wIds.length) {
     const q = wIds.map(() => '?').join(',');
     const [f, d] = await env.DB.batch([
       env.DB.prepare(`SELECT id, fotos FROM ct_web_productos WHERE id IN (${q})`).bind(...wIds),
-      env.DB.prepare(`SELECT producto_id, dia, foto FROM ct_web_dias WHERE producto_id IN (${q}) AND foto IS NOT NULL`).bind(...wIds),
+      env.DB.prepare(`SELECT producto_id, dia, foto, ciudad FROM ct_web_dias WHERE producto_id IN (${q})`).bind(...wIds),
     ]);
     for (const x of f.results) { const fs = parse(x.fotos, []).filter((u) => /^https:\/\//.test(u)); if (fs.length) fichas.set(x.id, fs[0]); }
-    for (const x of d.results) if (/^https:\/\//.test(x.foto || '')) dias.set(`${x.producto_id}|${x.dia}`, x.foto);
+    for (const x of d.results) {
+      if (/^https:\/\//.test(x.foto || '')) dias.set(`${x.producto_id}|${x.dia}`, x.foto);
+      if (x.ciudad) ciudades.set(`${x.producto_id}|${x.dia}`, x.ciudad);
+    }
   }
   return lineas.map((l) => {
     if (l.tipo === 'hotel') return { ...l, foto: FOTO_HOTEL };
     if (l.tipo === 'traslado') return { ...l, foto: FOTO_TRASLADO };
     const w = wId(l);
-    return { ...l, foto: (w && ((l.web_dia && dias.get(`${w}|${l.web_dia}`)) || fichas.get(w))) || null };
+    // ciudad_web: la ciudad de ese día en la ficha de la web (paquetes): dice dónde está el viaje cada día.
+    return { ...l, foto: (w && ((l.web_dia && dias.get(`${w}|${l.web_dia}`)) || fichas.get(w))) || null, ciudad_web: (w && l.web_dia && ciudades.get(`${w}|${l.web_dia}`)) || null };
   });
 }
 
