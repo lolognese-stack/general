@@ -2,7 +2,14 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/app.webmanifest">
+<meta name="theme-color" content="#161616">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Luna Llena">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>CRM</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3466,6 +3473,7 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
   </button>
 </div>
 
+<script src="app-4c1f6a.js"></script>
 <script src="op-4c1f6a.js"></script>
 <script>
 'use strict';
@@ -4128,6 +4136,8 @@ function irA(nuevaSeccion){
   // El rol cotizador (Álvaro) ve Cotizaciones y el Inbox: el resto de la API no le responde.
   if(window.crmRol === 'cotizador' && nuevaSeccion !== 'inbox' && nuevaSeccion !== 'op') nuevaSeccion = 'cotizaciones';
   if(window.crmRol === 'operativo') nuevaSeccion = 'op';
+  // App del celular: las secciones de marketing no se abren (app-4c1f6a.js).
+  if(window.esApp && (window.APP_OCULTAS || []).includes(nuevaSeccion)) nuevaSeccion = window.crmRol === 'cotizador' ? 'cotizaciones' : 'leads';
   seccion = nuevaSeccion;
   arrastrando = false;   // por si se cambia de sección a mitad de un drag: sin esto render() queda congelado para siempre
   pzEditando = false;    // idem, si se navega con el foco todavía en una celda de la tabla

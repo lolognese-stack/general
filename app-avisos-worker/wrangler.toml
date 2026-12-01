@@ -1,0 +1,12 @@
+# Worker de la app del celular: cada minuto le pide al CRM que revise si hay algo para avisar
+# (mensajes nuevos del Inbox, alertas de propuestas y el diario de las 8:00 de Lima).
+# Secret: APP_TICK_SECRET (el mismo que en Pages).  Deploy: npx wrangler deploy
+name = "app-avisos"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+CRM_URL = "https://crm-plantilla.pages.dev"

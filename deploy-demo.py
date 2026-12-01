@@ -109,7 +109,7 @@ shutil.copytree(AQUI, destino, ignore=shutil.ignore_patterns(
     '.git', '.wrangler', 'node_modules', 'nuevo-cliente.py', 'deploy-demo.py', '*.md', '.dev.vars',
     # crm/ son migraciones (y puede haber trabajo en curso adentro): no se publican.
     # setter-worker/ es otro deploy (Worker aparte), no va a Pages.
-    'crm', 'extension*', 'setter-worker'))
+    'crm', 'extension*', 'setter-worker', 'app-avisos-worker'))
 p = os.path.join(destino, PANEL)
 panel = pintar_panel(open(p, encoding='utf-8').read())
 open(p, 'w', encoding='utf-8').write(panel)
