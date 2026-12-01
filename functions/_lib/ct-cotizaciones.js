@@ -312,7 +312,8 @@ export async function chatDePedido(env, id) {
   if (!convId) return json({ mensajes: [], conversacion_id: null });
   const r = await env.DB.prepare(`SELECT * FROM (SELECT id, direccion, autor, tipo, texto, transcripcion, creado_en FROM wa_mensajes
       WHERE conversacion_id = ? AND tipo <> 'nota' ORDER BY creado_en DESC, id DESC LIMIT 80) ORDER BY creado_en, id`).bind(convId).all();
-  return json({ mensajes: r.results, conversacion_id: convId });
+  const conv = await env.DB.prepare(`SELECT wa_id, ventana_hasta FROM wa_conversaciones WHERE id = ?`).bind(convId).first();
+  return json({ mensajes: r.results, conversacion_id: convId, wa_id: conv?.wa_id || null, ventana_abierta: !!(conv && conv.ventana_hasta && conv.ventana_hasta > new Date().toISOString()) });
 }
 
 // Pedidos de un lead o de un chat del inbox (el chip de estado y el link del pase).
