@@ -1,12 +1,20 @@
-# Worker de la app del celular: cada minuto le pide al CRM que revise si hay algo para avisar
+# app-avisos: reloj de la app del celular. Cada minuto le pide al CRM que revise si hay algo para avisar
 # (mensajes nuevos del Inbox, alertas de propuestas y el diario de las 8:00 de Lima).
+# No usa Cron Triggers (la cuenta está en el tope de 5 del plan gratis): usa la alarma de un Durable
+# Object que se vuelve a programar sola cada 60 s. Se arranca con POST /arrancar (header x-app-secret),
+# y el CRM la vuelve a arrancar si ve que el último tick es viejo.
 # Secret: APP_TICK_SECRET (el mismo que en Pages).  Deploy: npx wrangler deploy
 name = "app-avisos"
 main = "src/index.js"
 compatibility_date = "2026-09-01"
 
-[triggers]
-crons = ["* * * * *"]
+[[durable_objects.bindings]]
+name = "RELOJ"
+class_name = "Reloj"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Reloj"]
 
 [vars]
 CRM_URL = "https://crm-plantilla.pages.dev"

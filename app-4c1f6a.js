@@ -116,4 +116,6 @@
     b.onclick = abrir; top.appendChild(b); pintarBoton();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar); else montar();
+  // Que el reloj de los avisos siga andando (si se paró, el CRM lo vuelve a arrancar).
+  setTimeout(() => { fetch('/api/app/hola', { method: 'POST' }).catch(() => {}); }, 4000);
 })();

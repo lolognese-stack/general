@@ -1,9 +1,32 @@
-// Cron de la app del celular: cada minuto llama al CRM, que decide qué avisar y toca a los celulares.
-export default {
-  async scheduled(controller, env, ctx) {
-    ctx.waitUntil(tick(env));
-  },
+// Reloj de la app del celular: un Durable Object con una alarma que se reprograma cada minuto y
+// llama al CRM (/api/app/tick). El CRM decide qué avisar y toca a los celulares.
+const MINUTO = 60_000;
+
+export class Reloj {
+  constructor(state, env) { this.state = state; this.env = env; }
   async fetch() {
+    const prox = await this.state.storage.getAlarm();
+    if (!prox || prox < Date.now() - MINUTO) await this.state.storage.setAlarm(Date.now() + 1000);
+    return new Response(JSON.stringify({ ok: true, proxima: prox || Date.now() + 1000 }), { headers: { 'content-type': 'application/json' } });
+  }
+  async alarm() {
+    // Primero se reprograma: aunque el CRM falle, el reloj sigue.
+    await this.state.storage.setAlarm(Date.now() + MINUTO);
+    try { await tick(this.env); } catch (e) { console.log('app-avisos:', e.message); }
+  }
+}
+
+function iguales(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/arrancar' && request.method === 'POST' && iguales(request.headers.get('x-app-secret') || '', env.APP_TICK_SECRET || '')) {
+      return env.RELOJ.get(env.RELOJ.idFromName('reloj')).fetch('https://reloj/');
+    }
     return new Response('Not found', { status: 404 });
   },
 };
