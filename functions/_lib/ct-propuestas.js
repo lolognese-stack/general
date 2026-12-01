@@ -7,6 +7,7 @@
 //   POST /api/ct/propuestas/:id/publicar     { changelog? }              POST /api/ct/propuestas/:id/retirar
 //   GET  /api/propuesta-publica?slug=        (público) la página publicada
 
+import { servirViaje } from './op-viaje.js';
 import { json } from './auth.js';
 import { vistaCotizacion, cargarCatalogo, cargarWeb, esVigente, cambiarEstado } from './ct-cotizaciones.js';
 import { armarDatos, escribirTextos, bloqueosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
@@ -227,6 +228,9 @@ export async function servirPropuesta(env, slug, { reservar = false, origen } = 
   if (!r || r.estado !== 'publicada' || !r.datos_json) return noDisponible();
   // La reserva online está apagada: /<slug>/reservar/ lleva a "Cómo reservar".
   if (reservar) return new Response(null, { status: 302, headers: { location: `/${slug}/#reserva`, 'cache-control': 'no-store' } });
+  // Link único: si la propuesta ya es una venta y la pasaron a Confirmación o a Travel Book, la misma URL muestra esa etapa.
+  const venta = await env.DB.prepare(`SELECT * FROM ventas WHERE propuesta_slug = ? AND estado <> 'cancelada' AND link_etapa <> 'propuesta' ORDER BY creado_en DESC LIMIT 1`).bind(slug).first().catch(() => null);
+  if (venta && venta.link_token) return servirViaje(env, venta, { crm: origen });
   return new Response(renderPagina(parse(r.datos_json, {}), { slug, cfg: await configPlantilla(env), crm: origen }), { headers: CABECERAS });
 }
 

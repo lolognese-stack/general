@@ -1,0 +1,952 @@
+/* Operación: posventa y plata (ideas del manual de Hub de Viajes, código propio).
+   Sección del panel #/op/<pestaña> y #/op/venta/<id>[/<pestaña>]. Habla solo con /api/op/*.
+   El rol 'operativo' (guías y choferes) ve Hoy, Ventas y Calendario, sin montos. */
+(function () {
+  'use strict';
+  const R = () => document.getElementById('view-op');
+  const rol = () => window.crmRol || 'cliente';
+  const esOp = () => rol() === 'operativo';
+  const esEquipo = () => rol() === 'admin' || rol() === 'cliente';
+  let ruta = { tab: 'hoy', venta: null, sub: 'guia' };
+  let cfg = null;
+  let fichaActual = null;
+  const estado = { ventasFiltro: 'proximas', ventasQ: '', mesCal: '', diaCal: '', mesFin: '', mesNum: '', finTab: 'gastos', cliQ: '' };
+
+  // ---------- utilidades ----------
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const token = () => localStorage.getItem('crm_token') || '';
+  const usuario = () => localStorage.getItem('op_usuario') || localStorage.getItem('ct_usuario') || '';
+  async function api(r, opt = {}) {
+    const res = await fetch('/api/op/' + r, {
+      method: opt.method || (opt.body ? 'POST' : 'GET'),
+      headers: { 'x-crm-token': token(), 'x-crm-usuario': encodeURIComponent(usuario()), ...(opt.body ? { 'content-type': 'application/json' } : {}) },
+      body: opt.body ? JSON.stringify(opt.body) : undefined,
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(d.error || 'HTTP ' + res.status); e.datos = d; e.status = res.status; throw e; }
+    return d;
+  }
+  const hoyISO = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+  const sumarDias = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const dias = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const fc = (f) => { if (!f) return '—'; const [y, m, d] = String(f).slice(0, 10).split('-').map(Number); return `${d} ${MESES[m - 1]}${y !== new Date().getFullYear() ? ' ' + y : ''}`; };
+  const money = (c, mon = 'USD') => { const n = Math.round(Number(c) || 0); const neg = n < 0 ? '-' : ''; const a = Math.abs(n); return `${mon === 'PEN' ? 'S/' : mon === 'USD' ? 'US$' : mon} ${neg}${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${a % 100 ? ',' + String(a % 100).padStart(2, '0') : ''}`; };
+  const aCent = (v) => { const s = String(v ?? '').trim().replace(/\s/g, ''); if (!s) return null; const n = Number(s.includes(',') && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, '')); return Number.isFinite(n) ? Math.round(n * 100) : null; };
+  const deCent = (c) => (c == null ? '' : (c / 100).toFixed(2));
+  const telWa = (t) => String(t || '').replace(/\D/g, '');
+  const waUrl = (tel, texto) => `https://wa.me/${telWa(tel)}?text=${encodeURIComponent(texto)}`;
+  function aviso(t, malo) {
+    const d = document.createElement('div');
+    d.className = 'op-toast' + (malo ? ' malo' : '');
+    d.textContent = t; document.body.appendChild(d);
+    setTimeout(() => d.remove(), malo ? 5000 : 2600);
+  }
+  const falla = (e) => aviso(e.message || String(e), true);
+  const ICON = { tour: '🥾', hotel: '🏨', tren: '🚆', entrada: '🎟️', traslado: '🚐', vuelo: '✈️', paquete: '🧭', otro: '•' };
+  const EST_SERV = { pendiente: 'Pendiente', reservado: 'Reservado', confirmado: 'Confirmado', cancelado: 'Cancelado' };
+  const EST_VENTA = { pendiente_pago: 'Sin pagos', sena_pagada: 'Seña pagada', confirmada: 'Confirmada', pagada: 'Pagada', finalizada: 'Finalizada', cancelada: 'Cancelada' };
+
+  // Comprime fotos antes de subir (la D1 guarda hasta ~1,4 MB por archivo).
+  function leerArchivo(file, maxLado = 1700) {
+    return new Promise((res, rej) => {
+      if (!file) return rej(new Error('Elige un archivo'));
+      const fr = new FileReader();
+      fr.onerror = () => rej(new Error('No se pudo leer el archivo'));
+      if (/^image\//.test(file.type) && file.type !== 'image/gif') {
+        fr.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const k = Math.min(1, maxLado / Math.max(img.width, img.height));
+            const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            const url = c.toDataURL('image/jpeg', 0.82);
+            res({ nombre: file.name.replace(/\.\w+$/, '') + '.jpg', mime: 'image/jpeg', b64: url.split(',')[1] });
+          };
+          img.onerror = () => rej(new Error('La imagen no se pudo abrir'));
+          img.src = fr.result;
+        };
+      } else {
+        if (file.size > 1400000) return rej(new Error('El PDF pesa más de 1,4 MB'));
+        fr.onload = () => res({ nombre: file.name, mime: file.type || 'application/pdf', b64: String(fr.result).split(',')[1] });
+      }
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // Ventana modal simple: devuelve los valores del formulario o null.
+  function modal(titulo, cuerpo, { ok = 'Guardar', ancho = 560, alAbrir } = {}) {
+    return new Promise((res) => {
+      const d = document.createElement('dialog');
+      d.className = 'op-dlg'; d.style.maxWidth = ancho + 'px';
+      d.innerHTML = `<form method="dialog"><h3>${esc(titulo)}</h3><div class="op-dlg-b">${cuerpo}</div>
+        <div class="op-dlg-a"><button type="button" value="no" class="btn btn-ghost" data-cerrar>${ok ? 'Cancelar' : 'Cerrar'}</button>${ok ? `<button value="si" class="btn btn-primary">${esc(ok)}</button>` : ''}</div></form>`;
+      document.body.appendChild(d);
+      const form = d.querySelector('form');
+      d.querySelector('[data-cerrar]').onclick = () => d.close('no');
+      form.addEventListener('submit', (e) => { e.preventDefault(); if (form.reportValidity && !form.reportValidity()) return; d.close('si'); });
+      d.addEventListener('close', () => {
+        if (d.returnValue !== 'si') { d.remove(); return res(null); }
+        const o = {};
+        d.querySelectorAll('[name]').forEach((x) => { o[x.name] = x.type === 'checkbox' ? x.checked : x.type === 'file' ? x.files[0] : x.value; });
+        d.remove(); res(o);
+      });
+      d.showModal();
+      if (alAbrir) alAbrir(d);
+    });
+  }
+  const campo = (lbl, html, ayuda) => `<label class="op-f"><span>${esc(lbl)}</span>${html}${ayuda ? `<small>${ayuda}</small>` : ''}</label>`;
+  const inp = (name, val = '', extra = '') => `<input name="${name}" value="${esc(val)}" ${extra}>`;
+  const sel = (name, opts, val) => `<select name="${name}">${opts.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(val ?? '') ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select>`;
+
+  // Ventana para imprimir / guardar como PDF con la marca de Luna Llena.
+  function imprimir(titulo, cuerpo, { horizontal = false } = {}) {
+    const w = window.open('', '_blank');
+    if (!w) return aviso('El navegador bloqueó la ventana: permite ventanas emergentes', true);
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>@page{size:A4 ${horizontal ? 'landscape' : 'portrait'};margin:14mm}body{font:13px/1.5 Inter,Arial,sans-serif;color:#161616;margin:0}
+.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #FF7A00;padding-bottom:10px;margin-bottom:16px}
+.marca{font:700 22px Fraunces,Georgia,serif}.marca span{color:#FF7A00}h1{font:700 22px Fraunces,Georgia,serif;margin:0 0 6px}h2{font:700 15px Inter;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:#6b6258}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e6ddd2;vertical-align:top}th{font-size:11px;text-transform:uppercase;color:#6b6258}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#161616;color:#fff;font-weight:700}.tot td{border:0}
+.muted{color:#6b6258}.box{border:1px solid #e6ddd2;border-radius:8px;padding:10px 12px;margin:8px 0}.pie{margin-top:28px;color:#6b6258;font-size:11px}
+.np{position:fixed;top:10px;right:10px}@media print{.np{display:none}}</style></head><body>
+<button class="np" onclick="print()">Imprimir / Guardar PDF</button>${cuerpo}</body></html>`);
+    w.document.close();
+  }
+  const cabeceraDoc = (titulo, sub) => `<div class="top"><div class="marca">Luna <span>Llena</span> Travel</div><div style="text-align:right"><h1>${esc(titulo)}</h1><div class="muted">${sub || ''}</div></div></div>`;
+
+  // ---------- esqueleto ----------
+  const TABS = [['hoy', 'Hoy'], ['ventas', 'Ventas'], ['calendario', 'Calendario'], ['clientes', 'Clientes'], ['finanzas', 'Finanzas'], ['numeros', 'Cómo voy'], ['ajustes', 'Ajustes']];
+  const tabsVisibles = () => (esOp() ? TABS.filter(([k]) => ['hoy', 'ventas', 'calendario'].includes(k)) : rol() === 'cotizador' ? TABS.filter(([k]) => !['finanzas', 'numeros', 'ajustes'].includes(k)) : TABS);
+  function esqueleto() {
+    R().innerHTML = `<style>${CSS}</style><div class="op-tabs" id="op-tabs"></div><div id="op-quien"></div><div id="op-body"><div class="ag-empty">Cargando…</div></div>`;
+  }
+  function pintarTabs() {
+    const t = ruta.venta ? 'ventas' : ruta.tab;
+    document.getElementById('op-tabs').innerHTML = tabsVisibles().map(([k, n]) => `<a href="#/op/${k}" aria-current="${k === t}">${n}</a>`).join('');
+    const q = document.getElementById('op-quien');
+    q.innerHTML = usuario() ? '' : `<div class="op-aviso">¿Quién eres en este dispositivo? <select id="op-soy"><option value="">Elegir…</option>${((cfg && cfg.equipo) || []).concat((cfg && cfg.guias) || [], (cfg && cfg.choferes) || []).map((n) => `<option>${esc(n)}</option>`).join('')}<option value="__otro">Otro…</option></select> <small>Queda en el historial de cada cambio.</small></div>`;
+    const s = document.getElementById('op-soy');
+    if (s) s.onchange = () => { let v = s.value; if (v === '__otro') v = prompt('Tu nombre') || ''; if (v) { localStorage.setItem('op_usuario', v.trim()); pintarTabs(); } };
+  }
+  async function mostrar() {
+    if (!R()) return;
+    if (!document.getElementById('op-body')) esqueleto();
+    if (!cfg) { try { cfg = await api('config'); } catch (e) { cfg = { equipo: [] }; } }
+    if (!tabsVisibles().some(([k]) => k === ruta.tab)) ruta.tab = 'hoy';
+    pintarTabs();
+    const b = document.getElementById('op-body');
+    try {
+      if (ruta.venta) return await vistaVenta(b);
+      ({ hoy: vistaHoy, ventas: vistaVentas, calendario: vistaCalendario, clientes: vistaClientes, finanzas: vistaFinanzas, numeros: vistaNumeros, ajustes: vistaAjustes }[ruta.tab] || vistaHoy)(b);
+    } catch (e) { b.innerHTML = `<div class="ag-empty">No se pudo cargar: ${esc(e.message)}</div>`; }
+  }
+  function setRuta(s) {
+    const p = String(s || '').split('/').filter(Boolean);
+    if (p[0] === 'venta' && p[1]) ruta = { tab: 'ventas', venta: p[1], sub: p[2] || ruta.sub || 'guia' };
+    else ruta = { tab: p[0] || 'hoy', venta: null, sub: 'guia' };
+  }
+  const rutaTxt = () => (ruta.venta ? `venta/${ruta.venta}/${ruta.sub}` : ruta.tab);
+  const ir = (r) => { location.hash = '#/op/' + r; };
+
+  // ---------- HOY ----------
+  async function vistaHoy(b) {
+    b.innerHTML = '<div class="ag-empty">Cargando el día…</div>';
+    const d = await api('hoy');
+    const lista = (titulo, items, fila, vacio = 'Nada por aquí', tono = '') => `<div class="op-card ${tono}"><div class="op-card-h"><b>${titulo}</b><span class="op-n">${items.length}</span></div>${items.length ? items.map(fila).join('') : `<div class="op-vacio">${vacio}</div>`}</div>`;
+    const lv = (v, extra = '') => `<a class="op-fila" href="#/op/venta/${v.id}"><span>${esc(v.nombre)}${extra}</span><small>${esc(v.producto_nombre || v.texto || '')}</small></a>`;
+    const servs = (f) => d.servicios.filter((s) => s.fecha === f);
+    const filaServ = (s) => `<a class="op-fila" href="#/op/venta/${s.venta_id}/servicios"><span><b class="op-hora">${esc(s.hora || (s.tipo === 'hotel' ? 'check-in' : '—'))}</b> ${ICON[s.tipo] || ''} ${esc(s.descripcion)}</span><small>${esc(s.cliente)} · ${s.adultos + s.menores} pax${s.punto_recojo ? ' · ' + esc(s.punto_recojo) : ''}${s.guia ? ' · Guía ' + esc(s.guia) : ''}${s.chofer ? ' · Chofer ' + esc(s.chofer) : ''} <i class="op-est ${s.estado}">${EST_SERV[s.estado]}</i></small></a>`;
+    b.innerHTML = `
+      <div class="op-hdr"><h2>Hoy · ${fc(d.hoy)}</h2><div class="op-acc">
+        <button class="btn btn-sm btn-ghost" id="op-hoja-hoy">Hoja del día</button><button class="btn btn-sm btn-ghost" id="op-hoja-man">Hoja de mañana</button>
+        ${esOp() ? '' : '<button class="btn btn-sm btn-primary" id="op-tarea">+ Tarea</button>'}</div></div>
+      <div class="op-grid">
+        ${lista('Salen hoy', d.salen, (v) => lv(v, ` · ${v.adultos + v.menores} pax`))}
+        ${lista('En destino', d.en_destino, (v) => lv(v, ` · vuelve ${fc(v.fecha_fin)}`))}
+        ${lista('Regresan hoy', d.regresan, (v) => lv(v))}
+      </div>
+      <div class="op-grid op-grid2">
+        ${lista('Servicios de hoy', servs(d.hoy), filaServ, 'No hay servicios hoy')}
+        ${lista('Servicios de mañana', servs(sumarDias(d.hoy, 1)), filaServ, 'No hay servicios mañana')}
+      </div>
+      ${d.tareas.length ? `<div class="op-grid op-grid1">${lista('Tareas', d.tareas, (t) => `<div class="op-fila"><span><i class="op-prio ${t.prioridad}"></i>${esc(t.titulo)}${t.venta_id ? ` · <a href="#/op/venta/${t.venta_id}">${esc(t.venta_cliente || 'venta')}</a>` : ''}</span><small>${esc(t.para)}${t.vence ? ' · vence ' + fc(t.vence) : ''}${t.nota ? ' · ' + esc(t.nota) : ''} <button class="btn btn-sm btn-ghost" data-tarea="${t.id}">Hecha</button></small></div>`)}</div>` : ''}
+      <div class="op-grid">
+        ${esOp() ? '' : lista('Cobros vencidos', d.cobros_vencidos, (c) => lv({ id: c.id, nombre: c.nombre, producto_nombre: `${money(c.monto)} · viaja ${fc(c.fecha_inicio)}` }), 'Nadie debe nada vencido', d.cobros_vencidos.length ? 'rojo' : '')}
+        ${esOp() ? '' : lista('Cobros próximos (14 días)', d.cobros_proximos, (c) => lv({ id: c.id, nombre: c.nombre, producto_nombre: `${money(c.monto)} · vence ${fc(c.fecha)}` }))}
+        ${lista('Reservas por confirmar (15 días)', d.reservas_por_confirmar, (v) => lv({ ...v, producto_nombre: `${v.texto} · viaja ${fc(v.fecha_inicio)}` }), 'Todo reservado', d.reservas_por_confirmar.length ? 'ambar' : '')}
+        ${lista('Travel Book sin enviar', d.documentos, (v) => lv({ ...v, producto_nombre: 'viaja ' + fc(v.fecha_inicio) }))}
+        ${lista('El cliente confirmó', d.confirmaron, (v) => lv({ ...v, producto_nombre: 'confirmó ' + fc(v.en) }), 'Sin confirmaciones nuevas')}
+        ${lista('Piden corregir algo', d.corregir, (v) => lv({ ...v, producto_nombre: v.texto }), 'Sin pedidos', d.corregir.length ? 'rojo' : '')}
+        ${esOp() ? '' : lista('Pagar a proveedores (7 días)', d.proveedores_pagar.concat(d.servicios_pagar), (g) => g.venta_id ? lv({ id: g.venta_id, nombre: g.proveedor_nombre || g.descripcion, producto_nombre: `${g.descripcion} · ${esc(g.cliente)} · antes del ${fc(g.pagar_antes)}` }) : `<a class="op-fila" href="#/op/finanzas"><span>${esc(g.proveedor_nombre || '')} ${esc(g.serie || '')}-${esc(g.numero || '')}</span><small>${money(g.saldo, g.moneda)} · vence ${fc(g.vence)}</small></a>`)}
+        ${esOp() ? '' : lista('Por liquidar', d.por_liquidar, (v) => lv({ ...v, producto_nombre: 'volvió ' + fc(v.fecha_fin) }))}
+        ${esOp() ? '' : lista('Pedir reseña', d.resenas, (v) => lv({ ...v, producto_nombre: 'volvió ' + fc(v.fecha_fin) }))}
+        ${esOp() ? '' : lista('Propuestas sin respuesta (+3 días)', d.propuestas_abiertas, (p) => `<a class="op-fila" href="#/cotizaciones/pedido/${p.pedido_id}"><span>${esc(p.nombre)}</span><small>${p.aperturas ? `la abrió ${p.aperturas} ${p.aperturas === 1 ? 'vez' : 'veces'}, última ${fc(p.ultima_apertura)}` : 'sin abrir'}${p.valid_until && p.ultima_apertura && p.ultima_apertura.slice(0, 10) > p.valid_until ? ' · <b>la abrió después de vencer</b>' : ''}</small></a>`)}
+        ${esOp() ? '' : lista('Leads sin tocar (+7 días)', d.leads_quietos, (l) => `<a class="op-fila" href="#/leads/pipeline?q=${encodeURIComponent(l.nombre)}"><span>${esc(l.nombre)}</span><small>${esc(l.etapa.replace(/_/g, ' '))} · último movimiento ${fc(l.actualizado_en)}</small></a>`)}
+        ${lista('Cumpleaños (7 días)', d.cumples, (c) => `<div class="op-fila"><span>🎂 ${esc(c.nombre)}</span><small>${c.en_dias === 0 ? '<b>hoy</b>' : 'en ' + c.en_dias + ' días'} ${c.whatsapp && !c.saludado ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" data-saludo="${c.id}" href="${waUrl(c.whatsapp, `¡Feliz cumpleaños, ${c.nombre.split(' ')[0]}! 🌕 Te desea todo el equipo de Luna Llena Travel.`)}">Saludar</a>` : c.saludado ? '✓ saludado' : ''}</small></div>`, 'Nadie cumple esta semana')}
+      </div>`;
+    const hoja = (f) => hojaDelDia(f);
+    b.querySelector('#op-hoja-hoy').onclick = () => hoja(d.hoy);
+    b.querySelector('#op-hoja-man').onclick = () => hoja(sumarDias(d.hoy, 1));
+    const bt = b.querySelector('#op-tarea'); if (bt) bt.onclick = () => nuevaTarea();
+    b.querySelectorAll('[data-tarea]').forEach((x) => x.onclick = async () => { const nota = prompt('Nota (opcional)') ?? null; if (nota === null) return; try { await api(`tareas/${x.dataset.tarea}/cerrar`, { body: { nota } }); vistaHoy(b); } catch (e) { falla(e); } });
+    b.querySelectorAll('[data-saludo]').forEach((x) => x.addEventListener('click', () => api(`clientes/${x.dataset.saludo}/saludado`, { body: {} }).catch(() => {})));
+  }
+  async function nuevaTarea(ventaId) {
+    const equipo = [...new Set([...(cfg.equipo || []), ...(cfg.guias || []), ...(cfg.choferes || [])])];
+    const o = await modal('Nueva tarea', `${campo('Qué hay que hacer', inp('titulo', '', 'required'))}
+      ${campo('Para quién', sel('para', equipo.length ? equipo : [usuario() || 'yo'], usuario()))}
+      <div class="op-2">${campo('Vence', inp('vence', hoyISO(), 'type="date"'))}${campo('Prioridad', sel('prioridad', [['urgente', 'Urgente · hoy'], ['alta', 'Alta'], ['media', 'Media']], 'media'))}</div>
+      ${campo('Nota', '<textarea name="nota" rows="2"></textarea>')}
+      <div class="op-2">${campo('Repetir cada (días)', inp('repetir_dias', '', 'type="number" min="0"'))}${campo('Hasta', inp('repetir_hasta', '', 'type="date"'))}</div>`);
+    if (!o) return;
+    try { await api('tareas', { body: { ...o, venta_id: ventaId || null } }); aviso('Tarea creada'); mostrar(); } catch (e) { falla(e); }
+  }
+  async function hojaDelDia(f) {
+    try {
+      const d = await api('hoja?fecha=' + f);
+      const grupos = {};
+      d.servicios.forEach((s) => { const k = [s.guia && 'Guía: ' + s.guia, s.chofer && 'Chofer: ' + s.chofer].filter(Boolean).join(' · ') || 'Sin asignar'; (grupos[k] = grupos[k] || []).push(s); });
+      const cuerpo = cabeceraDoc('Hoja de servicios', fc(f)) + (d.servicios.length ? Object.keys(grupos).map((k) => `<h2>${esc(k)}</h2><table><tr><th>Hora</th><th>Servicio</th><th>Pasajeros</th><th>Recojo / hotel</th><th>Contacto</th><th>Código</th></tr>${grupos[k].map((s) => `<tr><td><b>${esc(s.hora || '—')}</b></td><td>${esc(s.descripcion)}<br><span class="muted">${esc(s.detalle || '')} ${s.modalidad ? '· ' + esc(s.modalidad) : ''}</span></td><td><b>${esc(s.cliente)}</b> (${s.adultos + s.menores})<br><span class="muted">${esc(s.viajeros || '')}</span></td><td>${esc(s.punto_recojo || s.hotel || '—')}</td><td>${esc(s.whatsapp || '')}</td><td>${esc(s.codigo || '')}</td></tr>`).join('')}</table>`).join('') : '<p>No hay servicios ese día.</p>') + `<div class="pie">Generado ${new Date().toLocaleString('es-PE')} · Luna Llena Travel</div>`;
+      imprimir('Hoja ' + f, cuerpo, { horizontal: true });
+    } catch (e) { falla(e); }
+  }
+
+  // ---------- VENTAS (lista) ----------
+  async function vistaVentas(b) {
+    b.innerHTML = `<div class="op-hdr"><h2>Ventas</h2><div class="op-acc">
+      <input id="op-vq" class="op-q" placeholder="Buscar cliente o viaje" value="${esc(estado.ventasQ)}">
+      ${sel('f', [['proximas', 'Próximas y en curso'], ['pasadas', 'Ya viajaron'], ['todas', 'Todas'], ['canceladas', 'Canceladas']], estado.ventasFiltro).replace('<select', '<select id="op-vf"')}
+      ${esEquipo() || rol() === 'cotizador' ? '<button class="btn btn-sm btn-primary" id="op-nueva">+ Venta desde cotización</button>' : ''}</div></div><div id="op-vl"><div class="ag-empty">Cargando…</div></div>`;
+    const cargarLista = async () => {
+      const l = await api(`ventas?filtro=${estado.ventasFiltro}&q=${encodeURIComponent(estado.ventasQ)}`);
+      const el = document.getElementById('op-vl'); if (!el) return;
+      if (!l.length) { el.innerHTML = '<div class="ag-empty">No hay ventas con ese filtro.</div>'; return; }
+      const porAtender = l.filter((v) => v.que_sigue.faltan.some((f) => f.urgente)).length;
+      el.innerHTML = `${porAtender ? `<div class="op-aviso">${porAtender} venta${porAtender === 1 ? '' : 's'} con algo urgente.</div>` : ''}<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Cliente</th><th>Viaje</th><th>Fechas</th><th>Pax</th>${esOp() ? '' : '<th class="n">Total</th><th class="n">Saldo</th>'}<th>Reservas</th><th>Qué sigue</th><th>Operativo</th></tr></thead><tbody>
+        ${l.map((v) => { const q = v.que_sigue.principal; const urg = v.que_sigue.faltan.find((f) => f.tipo === q.tipo); return `<tr data-id="${v.id}"><td><b>${esc(v.nombre)}</b>${v.venta_padre_id ? ' <span class="op-chip">agregado</span>' : ''}</td><td>${esc(v.producto_nombre)}</td><td>${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''}</td><td>${v.adultos + v.menores}</td>
+          ${esOp() ? '' : `<td class="n">${money(v.plata.total)}</td><td class="n">${v.plata.saldo > 0 ? money(v.plata.saldo) : '✓'}</td>`}<td>${v.servicios_n ? `${v.servicios_conf}/${v.servicios_n}` : '—'}</td>
+          <td><span class="op-qs ${q.tipo} ${urg && urg.urgente ? 'urg' : ''}">${esc(q.texto)}</span>${v.que_sigue.faltan.length > 1 ? ` <small class="op-mut">+${v.que_sigue.faltan.length - 1}</small>` : ''}</td><td>${esc(v.operativo || '')}</td></tr>`; }).join('')}</tbody></table></div>`;
+      el.querySelectorAll('tr[data-id]').forEach((tr) => { tr.onclick = () => ir('venta/' + tr.dataset.id); });
+    };
+    let t; b.querySelector('#op-vq').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { estado.ventasQ = e.target.value; cargarLista().catch(falla); }, 250); };
+    b.querySelector('#op-vf').onchange = (e) => { estado.ventasFiltro = e.target.value; cargarLista().catch(falla); };
+    const bn = b.querySelector('#op-nueva'); if (bn) bn.onclick = () => ventaDesdeCotizacion();
+    await cargarLista();
+  }
+  async function ventaDesdeCotizacion(cotizacionId) {
+    let lista = [];
+    try { lista = await api('cotizaciones'); } catch (e) { return falla(e); }
+    if (!lista.length && !cotizacionId) return aviso('No hay cotizaciones aprobadas sin vender. Apruébala primero en Cotizaciones.', true);
+    const pre = cotizacionId ? lista.find((c) => c.id === Number(cotizacionId)) : null;
+    const o = await modal('Confirmar venta', `
+      ${campo('Cotización aprobada', sel('cotizacion_id', lista.map((c) => [c.id, `${c.nombre} · ${c.variante ? 'Opción ' + c.variante + ' · ' : ''}${fc(c.fecha_inicio)} · ${money(c.total_venta_cent)}${c.estado !== 'aprobada' ? ' (sin aprobar)' : ''}`]), pre ? pre.id : ''))}
+      ${campo('Nombre del viaje (lo ve el cliente)', inp('producto_nombre', '', 'placeholder="Ej: Cusco y Machu Picchu 6D/5N"'))}
+      <div class="op-2">${campo('Cómo paga', sel('modalidad', [['sena_saldo', 'Seña + saldo'], ['total', 'Pago total'], ['cuotas', 'En cuotas']], 'sena_saldo'))}${campo('Seña %', inp('sena_pct', cfg.sena_pct ?? 50, 'type="number" min="0" max="100"'))}</div>
+      <div class="op-2">${campo('Saldo hasta', inp('saldo_limite', '', 'type="date"'), 'Vacío = 20 días antes de viajar')}${campo('Menores en el grupo', inp('menores', 0, 'type="number" min="0"'))}</div>
+      <div class="op-2">${campo('Cuotas (si es en cuotas)', inp('cuotas_n', 3, 'type="number" min="1" max="24"'))}${campo('Primera cuota', inp('primera_cuota', sumarDias(hoyISO(), 30), 'type="date"'))}</div>
+      <p class="op-mut">Cada línea de la cotización pasa a ser un servicio con estado Pendiente. El lead queda como ganado.</p>`, { ok: 'Crear venta' });
+    if (!o) return;
+    try { const f = await api('ventas/desde-cotizacion', { body: o }); aviso('Venta creada'); ir('venta/' + f.venta.id + '/guia'); }
+    catch (e) {
+      if (e.datos && e.datos.venta_id) return ir('venta/' + e.datos.venta_id);
+      if (e.datos && e.datos.no_aprobada && confirm('La cotización no está aprobada. ¿Crear la venta igual?')) { try { const f = await api('ventas/desde-cotizacion', { body: { ...o, forzar: true } }); ir('venta/' + f.venta.id + '/guia'); } catch (e2) { falla(e2); } return; }
+      falla(e);
+    }
+  }
+
+  // ---------- FICHA DE VENTA ----------
+  const SUBS = [['guia', 'Guía'], ['servicios', 'Servicios'], ['viajeros', 'Viajeros'], ['cobros', 'Cobros'], ['documentos', 'Documentos'], ['dinero', 'Dinero'], ['historial', 'Historial']];
+  async function vistaVenta(b, recargar = true) {
+    if (recargar || !fichaActual || fichaActual.venta.id !== ruta.venta) {
+      if (!fichaActual || fichaActual.venta.id !== ruta.venta) b.innerHTML = '<div class="ag-empty">Cargando venta…</div>';
+      fichaActual = await api('ventas/' + ruta.venta);
+    }
+    const f = fichaActual; const v = f.venta;
+    const subs = SUBS.filter(([k]) => !(esOp() && (k === 'cobros' || k === 'dinero')));
+    if (!subs.some(([k]) => k === ruta.sub)) ruta.sub = 'guia';
+    const pax = v.adultos + v.menores;
+    const diasViaje = v.fecha_inicio ? dias(hoyISO(), v.fecha_inicio) : null;
+    b.innerHTML = `<div class="op-venta">
+      <div class="op-vh"><a href="#/op/ventas" class="op-mut">← Ventas</a>
+        <div class="op-vh-t"><div><h2>${esc(v.nombre)} <span class="op-chip ${v.estado}">${EST_VENTA[v.estado] || v.estado}</span></h2>
+          <div class="op-mut">${esc(v.producto_nombre)} · ${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''} · ${pax} pax${v.whatsapp ? ` · <a href="${waUrl(v.whatsapp, '')}" target="_blank" rel="noopener">${esc(v.whatsapp)}</a>` : ''}${diasViaje !== null && diasViaje >= 0 ? ` · <b>viaja en ${diasViaje} día${diasViaje === 1 ? '' : 's'}</b>` : ''}</div>
+          ${f.padre ? `<div class="op-mut">Complementaria de <a href="#/op/venta/${f.padre.id}">${esc(f.padre.producto_nombre)}</a></div>` : ''}
+          ${f.complementarias.length ? `<div class="op-mut">Agregados: ${f.complementarias.map((c) => `<a href="#/op/venta/${c.id}">${esc(c.producto_nombre)}</a>`).join(', ')}</div>` : ''}
+          ${v.reprogramada_json ? `<div class="op-aviso">Reprogramada: ${JSON.parse(v.reprogramada_json).map((r) => `${fc(r.antes_inicio)} → ${fc(r.ahora_inicio)}`).join(' · ')}</div>` : ''}
+          ${v.cliente_corregir && !v.cliente_confirmo_en ? `<div class="op-aviso rojo">El cliente pidió corregir: ${esc(v.cliente_corregir)}</div>` : ''}</div>
+        <div class="op-acc">${esOp() ? '' : `<button class="btn btn-sm btn-ghost" id="op-editar">Editar datos</button><button class="btn btn-sm btn-ghost" id="op-tarea-v">+ Tarea</button>${v.estado !== 'cancelada' ? '<button class="btn btn-sm btn-ghost" id="op-compl">+ Agregar servicios (venta aparte)</button>' : ''}`}</div></div>
+        ${f.que_sigue.faltan.length ? `<div class="op-faltan"><b>Faltan ${f.que_sigue.faltan.length} cosa${f.que_sigue.faltan.length === 1 ? '' : 's'}:</b> ${f.que_sigue.faltan.map((x) => `<button class="op-qs ${x.tipo} ${x.urgente ? 'urg' : ''}" data-ir="${{ cobrar: 'cobros', reservas: 'servicios', viajeros: 'viajeros', confirmacion: 'documentos', documentos: 'documentos', liquidar: 'dinero', resena: 'documentos' }[x.tipo] || 'guia'}">${esc(x.texto)}</button>`).join(' ')}</div>` : (v.estado !== 'cancelada' ? '<div class="op-faltan ok">Todo al día ✓</div>' : '')}
+      </div>
+      <div class="op-subtabs">${subs.map(([k, n]) => `<a href="#/op/venta/${v.id}/${k}" aria-current="${k === ruta.sub}">${n}</a>`).join('')}</div>
+      <div id="op-sub"></div></div>`;
+    b.querySelectorAll('[data-ir]').forEach((x) => { x.onclick = () => ir(`venta/${v.id}/${x.dataset.ir}`); });
+    const be = b.querySelector('#op-editar'); if (be) be.onclick = () => editarDatos(v);
+    const bt = b.querySelector('#op-tarea-v'); if (bt) bt.onclick = () => nuevaTarea(v.id);
+    const bc = b.querySelector('#op-compl'); if (bc) bc.onclick = () => complementaria(v);
+    const s = b.querySelector('#op-sub');
+    ({ guia: subGuia, servicios: subServicios, viajeros: subViajeros, cobros: subCobros, documentos: subDocumentos, dinero: subDinero, historial: subHistorial }[ruta.sub] || subGuia)(s, f);
+  }
+  const recargar = (f) => { fichaActual = f; vistaVenta(document.getElementById('op-body'), false); };
+  async function editarDatos(v) {
+    const o = await modal('Editar datos de la venta', `
+      ${campo('Cliente', inp('nombre', v.nombre))}<div class="op-2">${campo('WhatsApp', inp('whatsapp', v.whatsapp || ''))}${campo('Email', inp('email', v.email || ''))}</div>
+      ${campo('Nombre del viaje', inp('producto_nombre', v.producto_nombre))}
+      <div class="op-2">${campo('Salida', inp('fecha_inicio', v.fecha_inicio, 'type="date"'))}${campo('Regreso', inp('fecha_fin', v.fecha_fin || '', 'type="date"'))}</div>
+      <label class="op-check"><input type="checkbox" name="correr_servicios" checked> Si cambian las fechas, correr también los servicios los mismos días</label>
+      <div class="op-2">${campo('Adultos', inp('adultos', v.adultos, 'type="number" min="1"'))}${campo('Menores', inp('menores', v.menores, 'type="number" min="0"'))}</div>
+      <div class="op-2">${campo('Total del viaje (USD)', inp('total', deCent(v.total_centavos)))}${campo('Encargado operativo', sel('operativo', [''].concat(cfg.equipo || [], cfg.guias || []), v.operativo || ''))}</div>
+      ${campo('Notas internas', `<textarea name="notas_internas" rows="3">${esc(v.notas_internas || '')}</textarea>`)}
+      <label class="op-check"><input type="checkbox" name="ocultar_montos" ${v.ocultar_montos ? 'checked' : ''}> Ocultar montos en el link del cliente (regalo o corporativo)</label>`);
+    if (!o) return;
+    const body = { ...o, total_centavos: aCent(o.total) };
+    delete body.total;
+    if (body.fecha_inicio === v.fecha_inicio && (body.fecha_fin || null) === (v.fecha_fin || null)) { delete body.fecha_inicio; delete body.fecha_fin; }
+    if (body.total_centavos === v.total_centavos) delete body.total_centavos;
+    try { recargar(await api('ventas/' + v.id, { method: 'PATCH', body })); aviso('Guardado'); } catch (e) { falla(e); }
+  }
+  async function complementaria(v) {
+    const o = await modal('Agregar servicios después de vender', `<p class="op-mut">Se crea una venta aparte, vinculada a esta: tiene sus propios pagos y el cliente la ve junto en su link.</p>
+      ${campo('Qué se agrega', inp('producto_nombre', '', 'placeholder="Ej: Montaña de Colores + Humantay" required'))}${campo('Total (USD)', inp('total', '', 'required'))}`, { ok: 'Crear' });
+    if (!o) return;
+    try { const f = await api(`ventas/${v.id}/complementaria`, { body: { producto_nombre: o.producto_nombre, total_centavos: aCent(o.total) } }); ir('venta/' + f.venta.id + '/servicios'); } catch (e) { falla(e); }
+  }
+
+  // ----- Guía: 8 pasos -----
+  function subGuia(s, f) {
+    const v = f.venta; const p = f.plata || { pagado: 0, total: 0, saldo: 0 };
+    const pax = v.adultos + v.menores;
+    const completos = f.viajeros.filter((w) => w.nombre_completo && w.doc_numero && w.fecha_nacimiento && w.nacionalidad).length;
+    const noConf = f.servicios.filter((x) => !x.del_pasajero && (x.estado === 'pendiente' || x.estado === 'reservado')).length;
+    const hoy = hoyISO(); const fin = v.fecha_fin || v.fecha_inicio;
+    const pasos = [
+      ['Cobrar la seña', esOp() ? null : p.pagado >= (v.sena_centavos || 0) && p.pagado > 0, esOp() ? 'Lo ve el equipo de ventas' : `${money(p.pagado)} de ${money(p.total)}`, esOp() ? null : ['Registrar pago', () => ir(`venta/${v.id}/cobros`)]],
+      ['Datos de los viajeros', completos >= pax, `${completos} de ${pax} completos (pasaporte para tren y Machu Picchu)`, ['Cargar viajeros', () => ir(`venta/${v.id}/viajeros`)]],
+      ['Enviar la confirmación al cliente', v.link_etapa !== 'propuesta', v.link_etapa === 'propuesta' ? 'El link todavía muestra la propuesta' : 'El link muestra ' + (v.link_etapa === 'viaje' ? 'el Travel Book' : 'la Confirmación'), esOp() ? null : ['Abrir link del cliente', () => ir(`venta/${v.id}/documentos`)]],
+      ['El cliente confirma sus datos', !!v.cliente_confirmo_en, v.cliente_confirmo_en ? 'Confirmó el ' + fc(v.cliente_confirmo_en) : 'Lo hace desde su link con un botón', null],
+      ['Comprar y confirmar las reservas', f.servicios.length > 0 && noConf === 0, f.servicios.length ? (noConf ? `Faltan ${noConf} de ${f.servicios.length}` : 'Todas confirmadas') : 'No hay servicios cargados', ['Ir a servicios', () => ir(`venta/${v.id}/servicios`)]],
+      ['Enviar el Travel Book', !!v.travel_enviado_en, v.travel_enviado_en ? 'Enviado el ' + fc(v.travel_enviado_en) : v.travel_activo_en ? 'Activo, falta avisar al cliente' : 'Se activa cuando todo está confirmado', esOp() ? null : ['Documentos', () => ir(`venta/${v.id}/documentos`)]],
+      ['Durante el viaje', fin < hoy, v.fecha_inicio > hoy ? 'Todavía no sale' : fin >= hoy ? 'En destino ahora' : 'Ya volvió', ['Hoja de servicios', () => hojaVenta(f)]],
+      ['Cerrar: facturas, liquidación y reseña', !!v.liquidada_en, v.liquidada_en ? 'Liquidada el ' + fc(v.liquidada_en) : 'Carga las facturas de proveedores y liquida', esOp() ? null : ['Dinero', () => ir(`venta/${v.id}/dinero`)]],
+    ];
+    const actual = pasos.findIndex((x) => x[1] === false);
+    s.innerHTML = `<ol class="op-guia">${pasos.map(([t, ok, det, acc], i) => `<li class="${ok ? 'ok' : i === actual ? 'act' : ''}"><div><b>${i + 1} · ${t}</b><small>${esc(det)}</small></div>${acc ? `<button class="btn btn-sm ${i === actual ? 'btn-primary' : 'btn-ghost'}" data-p="${i}">${acc[0]}</button>` : ''}</li>`).join('')}</ol>`;
+    s.querySelectorAll('[data-p]').forEach((x) => { x.onclick = pasos[x.dataset.p][3][1]; });
+  }
+
+  // ----- Servicios -----
+  function subServicios(s, f) {
+    const v = f.venta;
+    const filas = f.servicios.map((x) => `<tr class="${x.estado}"><td>${fc(x.fecha)}${x.tipo === 'hotel' && x.fecha_fin ? ' → ' + fc(x.fecha_fin) : ''}<br><input class="op-hora-in" data-sid="${x.id}" data-k="hora" value="${esc(x.hora || '')}" placeholder="hh:mm" size="5"></td>
+      <td>${ICON[x.tipo] || ''} <b>${esc(x.descripcion)}</b>${x.detalle ? `<br><small class="op-mut">${esc(x.detalle)}</small>` : ''}${x.del_pasajero ? ' <span class="op-chip">lo compró el pasajero</span>' : ''}${x.nota ? `<br><small class="op-mut">📝 ${esc(x.nota)}</small>` : ''}</td>
+      <td>${esc(x.proveedor_nombre || '')}${!esOp() && x.costo_cent != null ? `<br><small class="op-mut">costo ${money(x.costo_cent)}${x.pagar_antes ? ' · pagar antes del ' + fc(x.pagar_antes) : ''}</small>` : ''}</td>
+      <td><select data-sid="${x.id}" data-k="estado" class="op-est-sel ${x.estado}">${Object.entries(EST_SERV).map(([k, n]) => `<option value="${k}"${k === x.estado ? ' selected' : ''}>${n}</option>`).join('')}</select><br><input data-sid="${x.id}" data-k="codigo" value="${esc(x.codigo || '')}" placeholder="código" size="10"></td>
+      <td><input data-sid="${x.id}" data-k="guia" value="${esc(x.guia || '')}" placeholder="guía" size="10" list="op-dl-guias"><br><input data-sid="${x.id}" data-k="chofer" value="${esc(x.chofer || '')}" placeholder="chofer" size="10" list="op-dl-chof"></td>
+      <td><button class="btn btn-sm btn-ghost" data-ed="${x.id}">Editar</button></td></tr>`).join('');
+    s.innerHTML = `<div class="op-hdr"><h3>Servicios y reservas</h3><div class="op-acc">${esOp() ? '' : '<button class="btn btn-sm btn-ghost" id="op-vuelo">+ Vuelo del pasajero</button><button class="btn btn-sm btn-primary" id="op-add-s">+ Servicio</button>'}</div></div>
+      <p class="op-mut">Cada servicio pasa de Pendiente (no se pidió) a Reservado (se pidió) a Confirmado (el proveedor confirmó, con código). Se guarda solo al cambiar.</p>
+      ${f.servicios.length ? `<div class="op-tabla-w"><table class="op-tabla op-serv"><thead><tr><th>Fecha / hora</th><th>Servicio</th><th>Proveedor</th><th>Estado / código</th><th>Guía / chofer</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<div class="ag-empty">No hay servicios cargados.</div>'}
+      <datalist id="op-dl-guias">${(cfg.guias || []).map((g) => `<option>${esc(g)}</option>`).join('')}</datalist><datalist id="op-dl-chof">${(cfg.choferes || []).map((g) => `<option>${esc(g)}</option>`).join('')}</datalist>`;
+    s.querySelectorAll('[data-sid]').forEach((x) => {
+      x.onchange = async () => {
+        try { recargar(await api('servicios/' + x.dataset.sid, { method: 'PATCH', body: { [x.dataset.k]: x.value } })); aviso('Guardado'); } catch (e) { falla(e); }
+      };
+    });
+    s.querySelectorAll('[data-ed]').forEach((x) => { x.onclick = () => editarServicio(f, f.servicios.find((z) => z.id === Number(x.dataset.ed))); });
+    const ba = s.querySelector('#op-add-s'); if (ba) ba.onclick = () => editarServicio(f, null);
+    const bv = s.querySelector('#op-vuelo'); if (bv) bv.onclick = () => editarServicio(f, null, true);
+  }
+  async function editarServicio(f, x, vueloPasajero) {
+    const v = f.venta; x = x || { tipo: vueloPasajero ? 'vuelo' : 'tour', estado: vueloPasajero ? 'confirmado' : 'pendiente', fecha: v.fecha_inicio, del_pasajero: vueloPasajero ? 1 : 0, pasajeros: v.adultos + v.menores };
+    let provs = []; if (!esOp()) { try { provs = await api('proveedores'); } catch (e) {} }
+    const o = await modal(x.id ? 'Editar servicio' : vueloPasajero ? 'Vuelo que compró el pasajero' : 'Nuevo servicio', `
+      <div class="op-2">${campo('Tipo', sel('tipo', Object.keys(ICON).map((k) => [k, `${ICON[k]} ${k}`]), x.tipo))}${campo('Estado', sel('estado', Object.entries(EST_SERV), x.estado))}</div>
+      ${campo('Qué es', inp('descripcion', x.descripcion || '', 'required placeholder="Ej: Machu Picchu full day · Tren Vistadome"'))}
+      ${campo('Detalle', inp('detalle', x.detalle || '', 'placeholder="Clase, coche y asiento, habitación, vuelo LA2204…"'))}
+      <div class="op-3">${campo('Fecha', inp('fecha', x.fecha || '', 'type="date"'))}${campo('Hora', inp('hora', x.hora || '', 'type="time"'))}${campo(x.tipo === 'hotel' ? 'Check-out' : 'Hasta', inp('fecha_fin', x.fecha_fin || '', 'type="date"'))}</div>
+      <div class="op-3">${campo('Código de reserva', inp('codigo', x.codigo || ''))}${campo('Guía', inp('guia', x.guia || '', 'list="op-dl-guias2"'))}${campo('Chofer', inp('chofer', x.chofer || '', 'list="op-dl-chof2"'))}</div>
+      ${campo('Punto de recojo', inp('punto_recojo', x.punto_recojo || '', 'placeholder="Hotel, aeropuerto, estación…"'))}
+      ${esOp() ? '' : `<div class="op-3">${campo('Proveedor', sel('proveedor_id', [['', '—']].concat(provs.map((p) => [p.id, p.nombre])), x.proveedor_id || ''))}${campo('Costo (USD)', inp('costo', deCent(x.costo_cent)))}${campo('Pagar al proveedor antes de', inp('pagar_antes', x.pagar_antes || '', 'type="date"'))}</div>`}
+      ${campo('Nota', inp('nota', x.nota || ''))}
+      <label class="op-check"><input type="checkbox" name="del_pasajero" ${x.del_pasajero ? 'checked' : ''}> Lo compró el pasajero (sale en su itinerario, no suma ni lleva proveedor)</label>
+      <datalist id="op-dl-guias2">${(cfg.guias || []).map((g) => `<option>${esc(g)}</option>`).join('')}</datalist><datalist id="op-dl-chof2">${(cfg.choferes || []).map((g) => `<option>${esc(g)}</option>`).join('')}</datalist>
+      ${x.id && !esOp() ? '<label class="op-check rojo"><input type="checkbox" name="_borrar"> Quitar este servicio</label>' : ''}`);
+    if (!o) return;
+    try {
+      if (o._borrar) { recargar(await api('servicios/' + x.id, { method: 'DELETE' })); return; }
+      const body = { ...o }; delete body._borrar;
+      if ('costo' in body) { body.costo_cent = aCent(body.costo); delete body.costo; }
+      if (esOp()) ['proveedor_id', 'costo_cent', 'pagar_antes', 'tipo', 'descripcion', 'fecha', 'fecha_fin', 'del_pasajero'].forEach((k) => { if (x.id) delete body[k]; });
+      recargar(x.id ? await api('servicios/' + x.id, { method: 'PATCH', body }) : await api(`ventas/${v.id}/servicios`, { body }));
+      aviso('Guardado');
+    } catch (e) { falla(e); }
+  }
+
+  // ----- Viajeros -----
+  function subViajeros(s, f) {
+    const v = f.venta; const pax = v.adultos + v.menores;
+    const ws = Array.from({ length: pax }, (_, i) => f.viajeros.find((w) => w.orden === i + 1) || { orden: i + 1, es_menor: i >= v.adultos ? 1 : 0 });
+    const edad = (nac) => { if (!nac || !/^\d{4}/.test(nac)) return null; const h = new Date(v.fecha_inicio || hoyISO()); const n = new Date(nac); let e = h.getFullYear() - n.getFullYear(); if (h < new Date(h.getFullYear(), n.getMonth(), n.getDate())) e--; return e; };
+    const avisoEdad = (w) => {
+      const e = edad(w.fecha_nacimiento); if (e === null) return '';
+      if (w.es_menor && e >= 12) return `<div class="op-aviso">Está como menor pero viaja con ${e} años: corresponde tarifa de adulto.</div>`;
+      if (!w.es_menor && e < 12) return `<div class="op-aviso">Va como adulto y tiene ${e} años: revisa si va como menor.</div>`;
+      if (v.fecha_fin) { const e2 = (() => { const h = new Date(v.fecha_fin); const n = new Date(w.fecha_nacimiento); let x = h.getFullYear() - n.getFullYear(); if (h < new Date(h.getFullYear(), n.getMonth(), n.getDate())) x--; return x; })(); if (w.es_menor && e < 12 && e2 >= 12) return '<div class="op-aviso">Cumple 12 antes del regreso: en el tren de vuelta pueden cobrarlo como adulto.</div>'; }
+      return '';
+    };
+    s.innerHTML = `<div class="op-hdr"><h3>Viajeros</h3><div class="op-acc"><button class="btn btn-sm btn-primary" id="op-gv">Guardar viajeros</button></div></div>
+      <p class="op-mut">Nombre tal cual el pasaporte: así se compran el tren y la entrada a Machu Picchu. El documento y la fecha de nacimiento se guardan cifrados. Con "Leer con IA" subes la foto del pasaporte y se llena solo; revisa antes de guardar.</p>
+      ${ws.map((w) => `<div class="op-card op-viajero" data-o="${w.orden}"><div class="op-card-h"><b>Viajero ${w.orden}${w.orden === 1 ? ' (titular)' : ''}</b><label class="btn btn-sm btn-ghost">Leer pasaporte con IA<input type="file" accept="image/*,application/pdf" data-ia="${w.orden}" hidden></label></div>
+        <div class="op-3">${campo('Nombre completo', inp('nombre_completo', w.nombre_completo || ''))}${campo('Nacionalidad', inp('nacionalidad', w.nacionalidad || ''))}${campo('Sexo', sel('sexo', [['', '—'], ['F', 'F'], ['M', 'M'], ['X', 'X']], w.sexo || ''))}</div>
+        <div class="op-3">${campo('Documento', sel('doc_tipo', [['pasaporte', 'Pasaporte'], ['dni', 'DNI'], ['ce', 'Carné de extranjería'], ['otro', 'Otro']], w.doc_tipo || 'pasaporte'))}${campo('Número', inp('doc_numero', w.doc_numero || ''))}${campo('Nacimiento', inp('fecha_nacimiento', w.fecha_nacimiento || '', 'type="date"'))}</div>
+        <label class="op-check"><input type="checkbox" name="es_menor" ${w.es_menor ? 'checked' : ''}> Menor</label>${avisoEdad(w)}</div>`).join('')}`;
+    s.querySelectorAll('[data-ia]').forEach((x) => {
+      x.onchange = async () => {
+        const card = s.querySelector(`.op-viajero[data-o="${x.dataset.ia}"]`);
+        try {
+          aviso('Leyendo el documento…');
+          const a = await leerArchivo(x.files[0], 1600);
+          const d = await api('ia/pasaporte', { body: a });
+          if (!d.legible) return aviso('No se pudo leer: prueba con una foto más nítida', true);
+          ['nombre_completo', 'nacionalidad', 'doc_numero', 'fecha_nacimiento', 'sexo', 'doc_tipo'].forEach((k) => { if (d[k]) { const el = card.querySelector(`[name="${k}"]`); if (el) el.value = d[k]; } });
+          if (d.vence && d.vence < sumarDias(v.fecha_inicio || hoyISO(), 180)) aviso(`Ojo: el documento vence el ${fc(d.vence)} (menos de 6 meses después de viajar)`, true);
+          else aviso('Listo: revisa y guarda');
+          if (confirm('¿Guardar también la foto del documento en los archivos de la venta (identidad)?')) await api(`ventas/${v.id}/archivos`, { body: { ...a, categoria: 'identidad', tipo: d.doc_tipo || 'pasaporte', viajero_orden: Number(x.dataset.ia), vence: d.vence } });
+        } catch (e) { falla(e); }
+      };
+    });
+    s.querySelector('#op-gv').onclick = async () => {
+      const viajeros = [...s.querySelectorAll('.op-viajero')].map((c) => { const o = { orden: Number(c.dataset.o) }; c.querySelectorAll('[name]').forEach((x) => { o[x.name] = x.type === 'checkbox' ? x.checked : x.value; }); return o; });
+      try { recargar(await api(`ventas/${v.id}/viajeros`, { body: { viajeros } })); aviso('Viajeros guardados'); } catch (e) { falla(e); }
+    };
+  }
+
+  // ----- Cobros -----
+  function subCobros(s, f) {
+    const v = f.venta; const p = f.plata;
+    const pct = p.total ? Math.min(100, Math.round(p.pagado / p.total * 100)) : 0;
+    s.innerHTML = `<div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>Cómo cobras</b></div>
+        <div class="op-3">${campo('Modalidad', sel('modalidad', [['sena_saldo', 'Seña + saldo'], ['total', 'Pago total'], ['cuotas', 'En cuotas']], v.modalidad))}${campo('Seña %', inp('sena_pct', v.sena_pct, 'type="number" min="0" max="100"'))}${campo('Saldo hasta', inp('saldo_limite', v.saldo_limite || '', 'type="date"'))}</div>
+        ${v.modalidad === 'cuotas' ? `<table class="op-tabla"><thead><tr><th>#</th><th>Fecha</th><th class="n">Monto</th></tr></thead><tbody>${f.cuotas.map((c) => `<tr class="${c.fecha < hoyISO() ? 'pasada' : ''}"><td>${c.n === 0 ? 'Inicial' : c.n}</td><td>${fc(c.fecha)}</td><td class="n">${money(c.monto_centavos)}</td></tr>`).join('')}</tbody></table><button class="btn btn-sm btn-ghost" id="op-cuotas">Editar cuotas</button>` : ''}
+        <button class="btn btn-sm btn-ghost" id="op-guardar-mod">Guardar modalidad</button></div>
+      <div class="op-card"><div class="op-card-h"><b>Cuánto falta</b><span>${pct}%</span></div><div class="op-bar"><i style="width:${pct}%"></i></div>
+        <table class="op-kv"><tr><td>Total${p.cargos ? ' (con cargos)' : ''}</td><td>${money(p.total)}</td></tr><tr><td>Seña (${v.sena_pct}%)</td><td>${money(v.sena_centavos)}</td></tr><tr><td>Pagado</td><td>${money(p.pagado)}</td></tr><tr class="fuerte"><td>Saldo</td><td>${money(p.saldo)}</td></tr>
+        ${p.vencido ? `<tr class="rojo"><td>Vencido a hoy</td><td>${money(p.vencido)}</td></tr>` : ''}${p.proxima ? `<tr><td>Próximo vencimiento</td><td>${fc(p.proxima.fecha)} · ${money(p.proxima.monto)}</td></tr>` : ''}</table>
+        <div class="op-acc">${v.estado !== 'cancelada' ? '<button class="btn btn-sm btn-primary" id="op-pago">Registrar pago</button><button class="btn btn-sm btn-ghost" id="op-link-pago">Link de pago</button><button class="btn btn-sm btn-ghost" id="op-recordar">Recordar por WhatsApp</button>' : ''}<button class="btn btn-sm btn-ghost" id="op-estado-p">${p.saldo <= 0 && p.pagado > 0 ? 'Constancia de pago total' : 'Estado de pagos'}</button></div></div></div>
+      <div class="op-card"><div class="op-card-h"><b>Pagos recibidos</b></div>
+        ${f.pagos.length ? `<table class="op-tabla"><thead><tr><th>Recibo</th><th>Fecha</th><th>Medio</th><th>Operación</th><th class="n">Monto</th><th>Voucher</th><th>Revisado</th><th></th></tr></thead><tbody>${f.pagos.map((x) => `<tr class="${x.estado !== 'aprobado' ? 'anulado' : ''}"><td>${x.recibo_num ? 'R-' + String(x.recibo_num).padStart(5, '0') : '—'}</td><td>${fc(x.fecha_pago || x.creado_en)}</td><td>${esc(x.proveedor)}${x.cuenta ? '<br><small class="op-mut">' + esc(x.cuenta) + '</small>' : ''}</td><td>${esc(x.referencia || '')}${x.motivo_duplicado ? `<br><small class="rojo">parecía repetido: ${esc(x.motivo_duplicado)}</small>` : ''}</td>
+          <td class="n">${x.tipo === 'reembolso' ? '−' : ''}${money(x.monto_centavos, x.moneda)}</td><td>${x.voucher_archivo_id ? `<a href="#" data-arch="${x.voucher_archivo_id}">ver</a>` : '—'}</td><td>${x.estado !== 'aprobado' ? 'anulado' : x.conforme_en ? '✓ ' + esc(x.conforme_por || '') : (rol() === 'admin' || rol() === 'cliente') ? `<button class="btn btn-sm btn-ghost" data-conf="${x.id}">Conforme</button>` : '—'}</td>
+          <td>${x.estado === 'aprobado' ? `${x.tipo !== 'reembolso' ? `<button class="btn btn-sm btn-ghost" data-rec="${x.id}">Recibo</button>` : ''}<button class="btn btn-sm btn-ghost" data-anular="${x.id}">Anular</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="op-vacio">Todavía no hay pagos.</div>'}</div>
+      <div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>Cargos adicionales</b><button class="btn btn-sm btn-ghost" id="op-cargo">+ Cargo</button></div>
+        ${f.cargos.length ? f.cargos.map((c) => `<div class="op-fila"><span>${esc(c.concepto)} · ${fc(c.fecha)}</span><small>${money(c.monto_centavos)} <button class="btn btn-sm btn-ghost" data-bcargo="${c.id}">Quitar</button></small></div>`).join('') : '<div class="op-vacio">Cambio de fecha, penalidad o algo que pidió después de vender: sube el total y el saldo.</div>'}</div>
+      <div class="op-card"><div class="op-card-h"><b>Cancelación</b></div>${v.estado === 'cancelada' ? `<p>Cancelada${v.motivo_cancelacion ? ': ' + esc(v.motivo_cancelacion) : ''}. Retenido ${money(v.retenido_centavos)}. A devolver ${money(Math.max(0, p.pagado - v.retenido_centavos))} (regístralo como pago tipo reembolso).</p><button class="btn btn-sm btn-ghost" id="op-reemb">Registrar reembolso</button>` : '<p class="op-mut">Si el viaje no se hace: queda por escrito cuánto se retiene y cuánto se devuelve.</p><button class="btn btn-sm btn-ghost rojo" id="op-cancelar">Cancelar la venta</button>'}</div></div>`;
+    const val = (n) => s.querySelector(`[name="${n}"]`).value;
+    s.querySelector('#op-guardar-mod').onclick = async () => {
+      const body = { modalidad: val('modalidad'), sena_pct: val('sena_pct'), saldo_limite: val('saldo_limite') };
+      if (body.modalidad === 'cuotas' && !f.cuotas.length) { const n = prompt('¿En cuántas cuotas (además de la seña)?', '3'); if (!n) return; body.cuotas_n = Number(n); body.primera_cuota = prompt('Fecha de la primera cuota (AAAA-MM-DD)', sumarDias(hoyISO(), 30)) || sumarDias(hoyISO(), 30); }
+      try { recargar(await api('ventas/' + v.id, { method: 'PATCH', body })); aviso('Guardado'); } catch (e) { falla(e); }
+    };
+    const bq = s.querySelector('#op-cuotas'); if (bq) bq.onclick = () => editarCuotas(f);
+    const on = (id, fn) => { const x = s.querySelector(id); if (x) x.onclick = fn; };
+    on('#op-pago', () => registrarPago(f));
+    on('#op-reemb', () => registrarPago(f, 'reembolso'));
+    on('#op-link-pago', () => linkDePago(f));
+    on('#op-recordar', () => { if (!v.whatsapp) return aviso('La venta no tiene WhatsApp', true); const monto = p.vencido || (p.proxima && p.proxima.monto) || p.saldo; window.open(waUrl(v.whatsapp, `Hola ${v.nombre.split(' ')[0]}! Te recuerdo el pago de ${money(monto)} de tu viaje ${v.producto_nombre}${p.proxima ? ' (vence el ' + fc(p.proxima.fecha) + ')' : ''}. ${f.link ? 'Aquí ves tu avance de pago: ' + f.link : ''}`), '_blank'); });
+    on('#op-estado-p', () => docEstadoPagos(f));
+    on('#op-cargo', async () => { const o = await modal('Cargo adicional', `${campo('Concepto (lo lee el cliente)', inp('concepto', '', 'required'))}<div class="op-2">${campo('Monto (USD)', inp('monto', '', 'required'))}${campo('Fecha', inp('fecha', hoyISO(), 'type="date"'))}</div>`); if (!o) return; try { recargar(await api(`ventas/${v.id}/cargos`, { body: { concepto: o.concepto, fecha: o.fecha, monto_centavos: aCent(o.monto) } })); } catch (e) { falla(e); } });
+    on('#op-cancelar', async () => { const o = await modal('Cancelar la venta', `${campo('Motivo', inp('motivo', '', 'required'))}${campo('Retenido por Luna Llena (USD)', inp('retenido', '0'), `Pagado hasta hoy: ${money(p.pagado)}. Penalidades de proveedores + gestión.`)}`, { ok: 'Cancelar venta' }); if (!o) return; try { recargar(await api(`ventas/${v.id}/cancelar`, { body: { motivo: o.motivo, retenido_centavos: aCent(o.retenido) || 0 } })); } catch (e) { falla(e); } });
+    s.querySelectorAll('[data-bcargo]').forEach((x) => { x.onclick = async () => { try { recargar(await api('cargos/' + x.dataset.bcargo, { method: 'DELETE' })); } catch (e) { falla(e); } }; });
+    s.querySelectorAll('[data-anular]').forEach((x) => { x.onclick = async () => { if (!confirm('¿Anular este pago? El recibo queda anulado y el saldo vuelve.')) return; try { recargar(await api(`pagos/${x.dataset.anular}/anular`, { body: {} })); } catch (e) { falla(e); } }; });
+    s.querySelectorAll('[data-conf]').forEach((x) => { x.onclick = async () => { try { await api(`pagos/${x.dataset.conf}/conforme`, { body: {} }); recargar(await api('ventas/' + v.id)); } catch (e) { falla(e); } }; });
+    s.querySelectorAll('[data-rec]').forEach((x) => { x.onclick = () => docRecibo(f, f.pagos.find((z) => z.id === Number(x.dataset.rec))); });
+    s.querySelectorAll('[data-arch]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); abrirArchivo(x.dataset.arch); }; });
+  }
+  async function editarCuotas(f) {
+    const filas = f.cuotas.map((c) => `<div class="op-3 op-cuota">${campo(c.n === 0 ? 'Inicial' : 'Cuota ' + c.n, inp('f' + c.n, c.fecha, 'type="date"'))}${campo('Monto (USD)', inp('m' + c.n, deCent(c.monto_centavos)))}<span></span></div>`).join('');
+    const o = await modal('Cuotas', `<p class="op-mut">Escribe fecha y monto de cada una. Para rearmarlas en partes iguales usa "Modalidad: En cuotas" y guarda con otra cantidad.</p>${filas}
+      <div class="op-3">${campo('Agregar cuota', inp('fnueva', '', 'type="date"'))}${campo('Monto', inp('mnueva', ''))}<span></span></div>`);
+    if (!o) return;
+    const cuotas = f.cuotas.map((c) => ({ fecha: o['f' + c.n], monto_centavos: aCent(o['m' + c.n]) })).filter((c) => c.monto_centavos > 0);
+    if (o.fnueva && aCent(o.mnueva) > 0) cuotas.push({ fecha: o.fnueva, monto_centavos: aCent(o.mnueva) });
+    const suma = cuotas.reduce((a, c) => a + c.monto_centavos, 0);
+    if (suma !== f.plata.total && !confirm(`Las cuotas suman ${money(suma)} y el total es ${money(f.plata.total)}. ¿Guardar igual?`)) return;
+    try { recargar(await api(`ventas/${f.venta.id}/cuotas`, { body: { cuotas } })); } catch (e) { falla(e); }
+  }
+  async function registrarPago(f, tipo) {
+    const v = f.venta; const p = f.plata;
+    const sug = tipo === 'reembolso' ? Math.max(0, p.pagado - (v.retenido_centavos || 0)) : p.vencido || (p.pagado < v.sena_centavos ? v.sena_centavos - p.pagado : (p.proxima && p.proxima.monto) || p.saldo);
+    const cuentas = (cfg.cuentas || []).map((c) => `${c.banco || c.nombre || ''} ${c.moneda || ''} ${c.numero || ''}`.trim());
+    const cuerpo = `<div class="op-2">${campo('Tipo', sel('tipo', tipo === 'reembolso' ? [['reembolso', 'Reembolso']] : [['sena', 'Seña'], ['saldo', 'Saldo'], ['cuota', 'Cuota'], ['ajuste', 'Ajuste']], tipo || (p.pagado < v.sena_centavos ? 'sena' : 'saldo')))}${campo('Fecha del pago', inp('fecha_pago', hoyISO(), 'type="date"'))}</div>
+      <div class="op-2">${campo('Monto (USD)', inp('monto', deCent(Math.max(0, sug)), 'required'))}${campo('Medio', sel('medio', cfg.pasarelas || ['Transferencia'], (cfg.pasarelas || [])[0]))}</div>
+      <div class="op-2">${campo('N° de operación', inp('referencia', '', 'placeholder="Para cruzar con el banco"'))}${campo('Entró a la cuenta', sel('cuenta', [''].concat(cuentas), ''))}</div>
+      <div id="op-recargo"></div>
+      ${campo('Voucher (foto o PDF)', '<input type="file" name="voucher" accept="image/*,application/pdf">', 'Si la misma foto o el mismo N° de operación ya se usó, te aviso.')}
+      ${campo('Nota', inp('nota', ''))}`;
+    const o = await modal(tipo === 'reembolso' ? 'Registrar reembolso' : 'Registrar pago', cuerpo, {
+      alAbrir: (d) => {
+        const med = d.querySelector('[name="medio"]'); const mon = d.querySelector('[name="monto"]'); const rc = d.querySelector('#op-recargo');
+        const calc = () => { const tarjeta = /tarjeta|link|izipay|mercado|paypal|stripe|pos/i.test(med.value); const m = aCent(mon.value) || 0; rc.innerHTML = tarjeta && cfg.recargo_tarjeta_pct ? `<div class="op-aviso">Con ${esc(med.value)} se cobra ${cfg.recargo_tarjeta_pct}% de recargo: el cliente paga ${money(Math.round(m * (1 + cfg.recargo_tarjeta_pct / 100)))} y a la venta se abonan ${money(m)}.</div>` : ''; };
+        med.onchange = calc; mon.oninput = calc; calc();
+      },
+    });
+    if (!o) return;
+    const body = { tipo: o.tipo, fecha_pago: o.fecha_pago, monto_centavos: aCent(o.monto), medio: o.medio, referencia: o.referencia, cuenta: o.cuenta, nota: o.nota };
+    if (/tarjeta|link|izipay|mercado|paypal|stripe|pos/i.test(o.medio) && cfg.recargo_tarjeta_pct) body.recargo_centavos = Math.round(body.monto_centavos * cfg.recargo_tarjeta_pct / 100);
+    try {
+      if (o.voucher) body.voucher = await leerArchivo(o.voucher);
+      recargar(await api(`ventas/${v.id}/pagos`, { body }));
+      aviso('Pago registrado');
+    } catch (e) {
+      if (e.status === 409 && e.datos && e.datos.duplicados) {
+        const txt = e.datos.duplicados.map((d) => `• Mismo ${d.por} que un pago de ${money(d.monto_centavos)} ${d.misma ? 'en esta misma venta' : 'de ' + d.nombre}`).join('\n');
+        const motivo = prompt(`Ese pago parece repetido:\n${txt}\n\nSi de verdad es otro pago, escribe el motivo y se registra:`);
+        if (motivo) { try { recargar(await api(`ventas/${v.id}/pagos`, { body: { ...body, motivo_duplicado: motivo } })); aviso('Pago registrado con motivo'); } catch (e2) { falla(e2); } }
+        return;
+      }
+      falla(e);
+    }
+  }
+  async function linkDePago(f) {
+    const v = f.venta; const p = f.plata;
+    const sug = p.vencido || (p.proxima && p.proxima.monto) || p.saldo;
+    const o = await modal('Link de pago con tarjeta', `<p class="op-mut">Calculo cuánto cobrar con el recargo, generas el link en tu pasarela (Izipay, Mercado Pago…) por ese monto, lo pegas y lo mandas. Cuando pague, registras el pago.</p>
+      <div class="op-2">${campo('Se abona a la venta (USD)', inp('monto', deCent(sug)))}${campo('Recargo %', inp('recargo', cfg.recargo_tarjeta_pct ?? 5, 'type="number" min="0"'))}</div>
+      <div id="op-lp-calc" class="op-aviso"></div>${campo('Link generado en la pasarela', inp('link', '', 'placeholder="https://…"'))}`, {
+      ok: 'Mandar por WhatsApp',
+      alAbrir: (d) => { const c = () => { const m = aCent(d.querySelector('[name="monto"]').value) || 0; const r = Number(d.querySelector('[name="recargo"]').value) || 0; d.querySelector('#op-lp-calc').innerHTML = `Cobrar en el link: <b>${money(Math.round(m * (1 + r / 100)))}</b>`; }; d.querySelectorAll('input').forEach((x) => { x.oninput = c; }); c(); },
+    });
+    if (!o) return;
+    const total = Math.round((aCent(o.monto) || 0) * (1 + (Number(o.recargo) || 0) / 100));
+    if (!o.link) return aviso('Pega el link de la pasarela', true);
+    window.open(waUrl(v.whatsapp || '', `Hola ${v.nombre.split(' ')[0]}! Aquí tienes el link para pagar ${money(total)} con tarjeta (incluye ${o.recargo}% de recargo) de tu viaje ${v.producto_nombre}:\n${o.link}`), '_blank');
+  }
+
+  // ----- documentos imprimibles -----
+  function docRecibo(f, x) {
+    const v = f.venta;
+    imprimir('Recibo', cabeceraDoc('Recibo de pago', `N° R-${String(x.recibo_num || 0).padStart(5, '0')} · ${fc(x.fecha_pago || x.creado_en)}`) +
+      `<div class="box"><b>Recibimos de:</b> ${esc(v.nombre)}<br><b>Por:</b> ${esc(v.producto_nombre)} · ${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''} · Reserva ${v.id.slice(0, 8).toUpperCase()}</div>
+      <table><tr><th>Concepto</th><th>Medio</th><th>Operación</th><th class="n">Monto</th></tr><tr><td>${{ sena: 'Seña', saldo: 'Pago a cuenta', ajuste: 'Ajuste' }[x.tipo] || 'Pago'}</td><td>${esc(x.proveedor)}</td><td>${esc((x.referencia || '').replace(/ #\w+$/, ''))}</td><td class="n">${money(x.monto_centavos, x.moneda)}</td></tr>
+      ${x.recargo_centavos ? `<tr><td colspan="3">Recargo por pago con tarjeta (no se abona a la venta)</td><td class="n">${money(x.recargo_centavos)}</td></tr>` : ''}</table>
+      <table style="margin-top:14px"><tr><td>Total del viaje</td><td class="n">${money(f.plata.total)}</td></tr><tr><td>Pagado a la fecha</td><td class="n">${money(f.plata.pagado)}</td></tr><tr class="tot"><td>Saldo</td><td class="n">${money(Math.max(0, f.plata.saldo))}</td></tr></table>
+      <div class="pie">Este recibo no es un comprobante de pago electrónico SUNAT. Luna Llena Travel · ${esc((cfg.asistencia && cfg.asistencia.telefono) || '')}</div>`);
+  }
+  function docEstadoPagos(f) {
+    const v = f.venta; const p = f.plata; const total = p.saldo <= 0 && p.pagado > 0;
+    imprimir(total ? 'Constancia' : 'Estado de pagos', cabeceraDoc(total ? 'Constancia de pago total' : 'Estado de pagos', fc(hoyISO())) +
+      `<div class="box"><b>Cliente:</b> ${esc(v.nombre)}<br><b>Viaje:</b> ${esc(v.producto_nombre)} · ${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''} · ${v.adultos + v.menores} pasajeros · Reserva ${v.id.slice(0, 8).toUpperCase()}</div>
+      <table><tr><th>Fecha</th><th>Detalle</th><th class="n">Monto</th></tr><tr><td></td><td>Valor del viaje</td><td class="n">${money(v.total_centavos)}</td></tr>
+      ${f.cargos.map((c) => `<tr><td>${fc(c.fecha)}</td><td>Cargo: ${esc(c.concepto)}</td><td class="n">${money(c.monto_centavos)}</td></tr>`).join('')}
+      ${f.pagos.filter((x) => x.estado === 'aprobado').map((x) => `<tr><td>${fc(x.fecha_pago || x.creado_en)}</td><td>${x.tipo === 'reembolso' ? 'Reembolso' : 'Pago'} · ${esc(x.proveedor)}${x.recibo_num ? ' · R-' + String(x.recibo_num).padStart(5, '0') : ''}</td><td class="n">${x.tipo === 'reembolso' ? '' : '−'}${money(x.monto_centavos)}</td></tr>`).join('')}
+      <tr class="tot"><td></td><td>${total ? 'Pagado al 100%' : 'Saldo pendiente'}</td><td class="n">${money(Math.max(0, p.saldo))}</td></tr></table>
+      ${!total && (v.saldo_limite || p.proxima) ? `<p>Fecha límite: <b>${fc((p.proxima && p.proxima.fecha) || v.saldo_limite)}</b></p>` : ''}
+      ${!total && (cfg.cuentas || []).length ? `<h2>Dónde pagar</h2>${cfg.cuentas.map((c) => `<div class="box">${esc(c.banco || c.nombre || '')} · ${esc(c.moneda || '')} · ${esc(c.numero || '')}${c.cci ? ' · CCI ' + esc(c.cci) : ''}${c.titular ? ' · ' + esc(c.titular) : ''}</div>`).join('')}` : ''}
+      ${total ? '<p>Dejamos constancia de que el cliente pagó el total de su viaje. ¡Gracias por viajar con Luna Llena Travel!</p>' : ''}`);
+  }
+  function docCartel(f) {
+    const v = f.venta;
+    const texto = prompt('Texto del cartel (una línea por renglón: usa | para cortar)', (f.viajeros[0] && f.viajeros[0].nombre_completo) || v.nombre);
+    if (texto === null) return;
+    imprimir('Cartel', `<div style="height:170mm;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center">
+      <div class="marca" style="position:absolute;top:14mm;left:14mm;font:700 26px Fraunces,serif">Luna <span style="color:#FF7A00">Llena</span> Travel</div>
+      ${texto.split('|').map((l) => `<div style="font:800 ${Math.max(40, 110 - l.length * 2)}px Inter,Arial;text-transform:uppercase;line-height:1.05">${esc(l.trim())}</div>`).join('')}
+      <div style="font:700 30px Inter;margin-top:16px;color:#FF7A00">${v.adultos + v.menores} PAX</div></div>`, { horizontal: true });
+  }
+  function hojaVenta(f) {
+    const v = f.venta;
+    imprimir('Servicios', cabeceraDoc('Programa de servicios', `${esc(v.nombre)} · ${v.adultos + v.menores} pax · ${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''}`) +
+      `<table><tr><th>Fecha</th><th>Hora</th><th>Servicio</th><th>Recojo</th><th>Guía / chofer</th><th>Código</th><th>Estado</th></tr>${f.servicios.filter((s) => s.estado !== 'cancelado').map((s) => `<tr><td>${fc(s.fecha)}</td><td>${esc(s.hora || '')}</td><td>${esc(s.descripcion)}<br><span class="muted">${esc(s.detalle || '')}</span></td><td>${esc(s.punto_recojo || '')}</td><td>${esc([s.guia, s.chofer].filter(Boolean).join(' / '))}</td><td>${esc(s.codigo || '')}</td><td>${EST_SERV[s.estado]}</td></tr>`).join('')}</table>
+      <h2>Viajeros</h2><table>${f.viajeros.map((w) => `<tr><td>${w.orden}. ${esc(w.nombre_completo || '')}</td><td>${esc(w.nacionalidad || '')}</td><td>${esc(w.doc_tipo || '')} ${esc(w.doc_numero || '')}</td></tr>`).join('')}</table>
+      ${v.whatsapp ? `<p>Contacto del cliente: ${esc(v.whatsapp)}</p>` : ''}`, { horizontal: true });
+  }
+  async function abrirArchivo(id) {
+    try {
+      const r = await fetch('/api/op/archivos/' + id, { headers: { 'x-crm-token': token() } });
+      if (!r.ok) throw new Error('No se pudo abrir');
+      const url = URL.createObjectURL(await r.blob()); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { falla(e); }
+  }
+
+  // ----- Documentos y link del cliente -----
+  function subDocumentos(s, f) {
+    const v = f.venta;
+    const noConf = f.servicios.filter((x) => !x.del_pasajero && (x.estado === 'pendiente' || x.estado === 'reservado')).length;
+    const etapaTxt = { propuesta: 'la propuesta', confirmacion: 'la Confirmación de reserva', viaje: 'el Travel Book' }[v.link_etapa] || v.link_etapa;
+    const nombre = v.nombre.split(' ')[0];
+    const cats = { viaje: 'Del viaje (los ve el cliente)', identidad: 'Identidad', pagos: 'Pagos', factura: 'Facturas', otros: 'Otros' };
+    s.innerHTML = `${esOp() ? '' : `<div class="op-card"><div class="op-card-h"><b>Link del cliente</b><span class="op-chip">${esc(v.link_etapa)}</span></div>
+        <p>Un solo link para todo el viaje. Hoy muestra <b>${etapaTxt}</b>${v.link_etapa === 'confirmacion' ? (v.cliente_confirmo_en ? ` · confirmó el ${fc(v.cliente_confirmo_en)} (v${v.cliente_confirmo_version})` : ' · el cliente todavía no confirmó') : ''}${v.travel_enviado_en ? ` · Travel Book enviado el ${fc(v.travel_enviado_en)}` : ''}.</p>
+        ${f.link ? `<div class="op-link"><input readonly value="${esc(f.link)}"><button class="btn btn-sm btn-ghost" id="op-copiar">Copiar</button><a class="btn btn-sm btn-ghost" href="${esc(f.link)}" target="_blank" rel="noopener">Ver</a></div>` : '<p class="op-mut">Todavía no tiene link: pásala a Confirmación y se crea.</p>'}
+        <div class="op-acc">
+          ${v.link_etapa !== 'confirmacion' ? '<button class="btn btn-sm btn-ghost" data-l="confirmacion">Mostrar la Confirmación</button>' : '<button class="btn btn-sm btn-ghost" data-l="confirmacion">Actualizar (versión nueva)</button>'}
+          ${v.link_etapa !== 'viaje' ? `<button class="btn btn-sm ${noConf ? 'btn-ghost' : 'btn-primary'}" data-l="viaje">Activar Travel Book${noConf ? ` (${noConf} en proceso)` : ''}</button>` : ''}
+          ${v.propuesta_slug && v.link_etapa !== 'propuesta' ? '<button class="btn btn-sm btn-ghost" data-l="propuesta">Volver a la propuesta</button>' : ''}
+          <button class="btn btn-sm btn-primary" id="op-enviar-link">Enviar por WhatsApp</button>${v.link_etapa === 'viaje' && !v.travel_enviado_en ? '<button class="btn btn-sm btn-ghost" data-l="enviado">Ya lo envié</button>' : ''}
+        </div></div>`}
+      <div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>Para mandar o imprimir</b></div><div class="op-botonera">
+        <button class="btn btn-sm btn-ghost" id="op-d-servicios">Programa de servicios</button><button class="btn btn-sm btn-ghost" id="op-d-cartel">Cartel de recojo</button>
+        <button class="btn btn-sm btn-ghost" id="op-d-record">Recordatorio antes del viaje (WhatsApp)</button>${esOp() ? '' : '<button class="btn btn-sm btn-ghost" id="op-d-pagos">Estado de pagos</button><button class="btn btn-sm btn-ghost" id="op-d-resena">Pedir reseña (WhatsApp)</button>'}</div>
+        ${v.resena_en ? `<div class="op-aviso ok">Reseña: ${'★'.repeat(v.resena_estrellas)} ${esc(v.resena_texto || '')}</div>` : ''}</div>
+      ${esOp() ? '' : `<div class="op-card"><div class="op-card-h"><b>Factura o boleta emitida</b></div>${(() => { const fa = v.factura_json ? JSON.parse(v.factura_json) : null; return fa ? `<p>${esc(fa.tipo)} ${esc(fa.serie || '')}-${esc(fa.numero || '')} · ${fc(fa.fecha)}${fa.ruc ? ' · RUC ' + esc(fa.ruc) : ''} ${esc(fa.razon_social || '')}</p><button class="btn btn-sm btn-ghost" id="op-fact-q">Quitar anotación</button>` : '<p class="op-mut">El CRM no emite: la emites en tu facturador (SUNAT, Nubefact…) y aquí anotas cuál fue.</p><button class="btn btn-sm btn-ghost" id="op-fact">Anotar factura emitida</button>'; })()}</div>`}</div>
+      <div class="op-card"><div class="op-card-h"><b>Archivos</b><button class="btn btn-sm btn-primary" id="op-subir">Subir archivo</button></div>
+        <p class="op-mut">Tickets de tren, entradas a Machu Picchu, vouchers y boarding pass van en "Del viaje": el cliente los ve en su Travel Book.</p>
+        ${Object.keys(cats).map((c) => { const xs = f.archivos.filter((a) => a.categoria === c); return xs.length ? `<h4>${cats[c]}</h4>${xs.map((a) => `<div class="op-fila"><span><a href="#" data-arch="${a.id}">${esc(a.tipo || a.nombre)}</a> <small class="op-mut">${esc(a.nombre)}${a.viajero_orden ? ' · viajero ' + a.viajero_orden : ' · todo el grupo'}${a.vence ? ' · vence ' + fc(a.vence) : ''}</small></span>${esOp() ? '' : `<small><button class="btn btn-sm btn-ghost" data-barch="${a.id}">Quitar</button></small>`}</div>`).join('')}` : ''; }).join('') || '<div class="op-vacio">Sin archivos.</div>'}</div>`;
+    const on = (id, fn) => { const x = s.querySelector(id); if (x) x.onclick = fn; };
+    s.querySelectorAll('[data-l]').forEach((x) => { x.onclick = async () => {
+      if (x.dataset.l === 'viaje' && noConf && !confirm(`Hay ${noConf} reservas sin confirmar: el cliente las verá como "en proceso". ¿Activar igual?`)) return;
+      try { recargar(await api(`ventas/${v.id}/link`, { body: { accion: x.dataset.l } })); aviso('Listo'); } catch (e) { falla(e); } }; });
+    on('#op-copiar', () => { navigator.clipboard.writeText(f.link).then(() => aviso('Link copiado')); });
+    on('#op-enviar-link', async () => {
+      if (!f.link) return aviso('Primero pásala a Confirmación', true);
+      const t = v.link_etapa === 'viaje' ? `Hola ${nombre}! Tu viaje ya está listo 🌕 Aquí tienes tu Travel Book con el itinerario, los horarios de recojo y tus documentos:\n${f.link}` : `Hola ${nombre}! Te comparto la confirmación de tu reserva. Revisa los nombres, las fechas y los servicios, y si está todo bien toca "Confirmo que todo está correcto":\n${f.link}`;
+      window.open(waUrl(v.whatsapp || '', t), '_blank');
+      if (v.link_etapa === 'viaje' && !v.travel_enviado_en) { try { recargar(await api(`ventas/${v.id}/link`, { body: { accion: 'enviado' } })); } catch (e) {} }
+    });
+    on('#op-d-servicios', () => hojaVenta(f)); on('#op-d-cartel', () => docCartel(f)); on('#op-d-pagos', () => docEstadoPagos(f));
+    on('#op-d-record', () => {
+      const ss = f.servicios.filter((x) => x.estado === 'confirmado' || x.del_pasajero).map((x) => `• ${fc(x.fecha)}${x.hora ? ' ' + x.hora : ''} — ${x.descripcion}${x.punto_recojo ? ' (recojo: ' + x.punto_recojo + ')' : ''}`).join('\n');
+      window.open(waUrl(v.whatsapp || '', `Hola ${nombre}! Ya falta poco para tu viaje 🌕 Te dejo tus servicios confirmados:\n${ss || '(sin fechas registradas)'}\n\nRecuerda llevar tu pasaporte (lo piden en el tren y en Machu Picchu).${f.link ? '\nTodo está en tu Travel Book: ' + f.link : ''}`), '_blank');
+    });
+    on('#op-d-resena', async () => {
+      window.open(waUrl(v.whatsapp || '', `Hola ${nombre}! Esperamos que hayas disfrutado tu viaje 🌕 ¿Nos cuentas cómo te fue? Al final de tu link puedes dejarnos de 1 a 5 estrellas:\n${f.link || ''}#resena`), '_blank');
+      try { recargar(await api(`ventas/${v.id}/link`, { body: { accion: 'resena_pedida' } })); } catch (e) {}
+    });
+    on('#op-fact', async () => { const o = await modal('Anotar comprobante emitido', `<div class="op-3">${campo('Tipo', sel('tipo', [['factura', 'Factura'], ['boleta', 'Boleta']], 'factura'))}${campo('Serie', inp('serie', '', 'placeholder="F001"'))}${campo('Número', inp('numero'))}</div><div class="op-3">${campo('Fecha', inp('fecha', hoyISO(), 'type="date"'))}${campo('RUC / DNI', inp('ruc'))}${campo('Razón social', inp('razon_social'))}</div>`); if (!o) return; try { recargar(await api('ventas/' + v.id, { method: 'PATCH', body: { factura: o } })); } catch (e) { falla(e); } });
+    on('#op-fact-q', async () => { try { recargar(await api('ventas/' + v.id, { method: 'PATCH', body: { factura: null } })); } catch (e) { falla(e); } });
+    on('#op-subir', async () => {
+      const pax = v.adultos + v.menores;
+      const o = await modal('Subir archivo', `<div class="op-2">${campo('Categoría', sel('categoria', esOp() ? [['viaje', 'Del viaje'], ['identidad', 'Identidad']] : [['viaje', 'Del viaje (lo ve el cliente)'], ['identidad', 'Identidad'], ['pagos', 'Pagos'], ['otros', 'Otros']], 'viaje'))}${campo('Qué es', sel('tipo', ['Ticket de tren', 'Entrada Machu Picchu', 'Boleto turístico', 'Voucher de hotel', 'Voucher de tour', 'E-ticket / boarding pass', 'Seguro de viaje', 'Pasaporte', 'Visa', 'Otro'], 'Ticket de tren'))}</div>
+        <div class="op-2">${campo('De quién', sel('viajero_orden', [['', 'Todo el grupo']].concat(Array.from({ length: pax }, (_, i) => [i + 1, `Viajero ${i + 1}${f.viajeros[i] && f.viajeros[i].nombre_completo ? ' · ' + f.viajeros[i].nombre_completo : ''}`])), ''))}${campo('Vence (pasaporte, visa, seguro)', inp('vence', '', 'type="date"'))}</div>
+        ${campo('Archivo (foto o PDF, hasta 1,4 MB)', '<input type="file" name="archivo" accept="image/*,application/pdf" required>')}`);
+      if (!o || !o.archivo) return;
+      try { const a = await leerArchivo(o.archivo); recargar(await api(`ventas/${v.id}/archivos`, { body: { ...a, categoria: o.categoria, tipo: o.tipo, viajero_orden: o.viajero_orden, vence: o.vence } })); aviso('Subido'); } catch (e) { falla(e); }
+    });
+    s.querySelectorAll('[data-arch]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); abrirArchivo(x.dataset.arch); }; });
+    s.querySelectorAll('[data-barch]').forEach((x) => { x.onclick = async () => { if (!confirm('¿Quitar el archivo?')) return; try { await api('archivos/' + x.dataset.barch, { method: 'DELETE' }); recargar(await api('ventas/' + v.id)); } catch (e) { falla(e); } }; });
+  }
+
+  // ----- Dinero: costo cotizado vs real, facturas de proveedores, liquidación -----
+  function subDinero(s, f) {
+    const v = f.venta; const p = f.plata;
+    const porServ = {}; f.gastos.forEach((g) => { if (g.servicio_id) porServ[g.servicio_id] = (porServ[g.servicio_id] || 0) + g.total_usd_cent; });
+    s.innerHTML = `<div class="op-grid op-grid3">
+        <div class="op-kpi"><small>Venta</small><b>${money(p.total)}</b></div>
+        <div class="op-kpi"><small>Costo cotizado</small><b>${money(p.costo_cotizado)}</b><small>ganancia ${money(p.ganancia_cotizada)}</small></div>
+        <div class="op-kpi ${p.ganancia_real != null ? '' : 'mut'}"><small>Costo real (facturas)</small><b>${p.costo_real ? money(p.costo_real) : '—'}</b><small>${p.ganancia_real != null ? 'ganancia real ' + money(p.ganancia_real) : 'carga las facturas de proveedores'}</small></div></div>
+      <div class="op-card"><div class="op-card-h"><b>Liquidación servicio por servicio</b><button class="btn btn-sm btn-ghost" id="op-liq-pdf">Imprimir</button></div>
+        <table class="op-tabla"><thead><tr><th>Servicio</th><th>Proveedor</th><th class="n">Venta</th><th class="n">Costo cotizado</th><th class="n">Facturado</th></tr></thead><tbody>
+        ${f.servicios.filter((x) => !x.del_pasajero && x.estado !== 'cancelado').map((x) => `<tr><td>${esc(x.descripcion)}</td><td>${esc(x.proveedor_nombre || '')}</td><td class="n">${x.venta_cent != null ? money(x.venta_cent) : ''}</td><td class="n">${x.costo_cent != null ? money(x.costo_cent) : '<span class="rojo">sin costo</span>'}</td><td class="n">${porServ[x.id] ? money(porServ[x.id]) : '—'}</td></tr>`).join('')}</tbody></table></div>
+      <div class="op-card"><div class="op-card-h"><b>Facturas de proveedores de esta venta</b><button class="btn btn-sm btn-primary" id="op-gasto-v">+ Factura de proveedor</button></div>
+        ${f.gastos.length ? f.gastos.map((g) => `<div class="op-fila"><span>${esc(g.proveedor_nombre || '')} · ${esc(g.doc_tipo)} ${esc(g.serie || '')}-${esc(g.numero || '')} · ${fc(g.fecha)}</span><small>${money(g.total_cent, g.moneda)}${g.moneda !== 'USD' ? ' (' + money(g.total_usd_cent) + ')' : ''} · ${g.pagado_cent >= g.total_cent ? 'pagada' : 'debes ' + money(g.total_cent - g.pagado_cent, g.moneda)}</small></div>`).join('') : '<div class="op-vacio">Sin facturas cargadas: la ganancia que ves es la cotizada.</div>'}</div>
+      <div class="op-card"><div class="op-card-h"><b>Cerrar la venta</b></div>${v.liquidada_en ? `<p>Liquidada el ${fc(v.liquidada_en)}.</p><button class="btn btn-sm btn-ghost" id="op-desliq">Reabrir</button>` : `<p class="op-mut">Cuando volvió el cliente y cargaste las facturas.</p><button class="btn btn-sm btn-primary" id="op-liq">Marcar liquidada</button>`}
+        ${v.estado !== 'cancelada' && v.estado !== 'finalizada' && (v.fecha_fin || v.fecha_inicio) < hoyISO() ? '<button class="btn btn-sm btn-ghost" id="op-fin">Pasar a Finalizada</button>' : ''}</div>`;
+    const on = (id, fn) => { const x = s.querySelector(id); if (x) x.onclick = fn; };
+    on('#op-gasto-v', () => editarGasto(null, { venta_id: v.id, servicios: f.servicios }).then((ok) => ok && api('ventas/' + v.id).then(recargar)));
+    on('#op-liq', async () => { try { recargar(await api(`ventas/${v.id}/link`, { body: { accion: 'liquidar' } })); } catch (e) { falla(e); } });
+    on('#op-desliq', async () => { try { recargar(await api(`ventas/${v.id}/link`, { body: { accion: 'desliquidar' } })); } catch (e) { falla(e); } });
+    on('#op-fin', async () => { try { recargar(await api(`ventas/${v.id}/estado`, { body: { estado: 'finalizada' } })); } catch (e) { falla(e); } });
+    on('#op-liq-pdf', () => imprimir('Liquidación', cabeceraDoc('Liquidación del viaje', `${esc(v.nombre)} · ${esc(v.producto_nombre)}`) + `<table><tr><th>Servicio</th><th>Proveedor</th><th class="n">Costo cotizado</th><th class="n">Facturado</th></tr>${f.servicios.filter((x) => !x.del_pasajero && x.estado !== 'cancelado').map((x) => `<tr><td>${esc(x.descripcion)}</td><td>${esc(x.proveedor_nombre || '')}</td><td class="n">${money(x.costo_cent)}</td><td class="n">${porServ[x.id] ? money(porServ[x.id]) : ''}</td></tr>`).join('')}
+      <tr class="tot"><td colspan="2">Venta ${money(p.total)} · Cobrado ${money(p.pagado)}</td><td class="n">${money(p.costo_cotizado)}</td><td class="n">${p.costo_real ? money(p.costo_real) : ''}</td></tr></table><p><b>Ganancia ${p.ganancia_real != null ? 'real' : 'cotizada'}: ${money(p.ganancia_real ?? p.ganancia_cotizada)}</b></p>`));
+  }
+  function subHistorial(s, f) {
+    s.innerHTML = `<div class="op-card">${f.eventos.map((e) => `<div class="op-fila"><span>${esc(e.detalle || e.tipo)}</span><small>${new Date(e.creado_en).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })} · ${esc(String(e.autor || '').replace('panel:', ''))}</small></div>`).join('') || '<div class="op-vacio">Sin movimientos.</div>'}</div>`;
+  }
+
+  // ---------- CALENDARIO ----------
+  async function vistaCalendario(b) {
+    const mes = estado.mesCal || hoyISO().slice(0, 7);
+    const d = await api('calendario?mes=' + mes);
+    const [y, m] = mes.split('-').map(Number);
+    const primero = new Date(Date.UTC(y, m - 1, 1)); const offset = (primero.getUTCDay() + 6) % 7;
+    const nDias = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const eventosDia = (f) => ({
+      sal: d.ventas.filter((v) => v.fecha_inicio === f), reg: d.ventas.filter((v) => v.fecha_fin === f),
+      serv: d.servicios.filter((s) => s.fecha === f), tar: d.tareas.filter((t) => t.vence === f), cuo: d.cuotas.filter((c) => c.fecha === f),
+    });
+    const sel = estado.diaCal || (mes === hoyISO().slice(0, 7) ? hoyISO() : mes + '-01');
+    let celdas = '';
+    for (let i = 0; i < offset; i++) celdas += '<div class="op-cal-c vacia"></div>';
+    for (let n = 1; n <= nDias; n++) {
+      const f = `${mes}-${String(n).padStart(2, '0')}`; const e = eventosDia(f);
+      celdas += `<button class="op-cal-c ${f === hoyISO() ? 'hoy' : ''} ${f === sel ? 'sel' : ''}" data-f="${f}"><b>${n}</b>
+        ${e.sal.length ? `<i class="c-sal">✈ ${e.sal.length}</i>` : ''}${e.reg.length ? `<i class="c-reg">⇦ ${e.reg.length}</i>` : ''}${e.serv.length ? `<i class="c-serv">${e.serv.length} serv.</i>` : ''}${e.tar.length ? `<i class="c-tar">${e.tar.length} tarea</i>` : ''}${e.cuo.length ? `<i class="c-cuo">$ ${e.cuo.length}</i>` : ''}</button>`;
+    }
+    const e = eventosDia(sel);
+    const ant = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); const sig = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+    b.innerHTML = `<div class="op-hdr"><h2>${MESES_L[m - 1]} ${y}</h2><div class="op-acc"><button class="btn btn-sm btn-ghost" data-mes="${ant}">←</button><button class="btn btn-sm btn-ghost" data-mes="${hoyISO().slice(0, 7)}">Hoy</button><button class="btn btn-sm btn-ghost" data-mes="${sig}">→</button>${cfg.ics_token ? '<button class="btn btn-sm btn-ghost" id="op-ics">En mi Google Calendar</button>' : ''}</div></div>
+      <div class="op-cal"><div class="op-cal-h">${['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map((x) => `<span>${x}</span>`).join('')}</div><div class="op-cal-g">${celdas}</div></div>
+      <div class="op-card"><div class="op-card-h"><b>${fc(sel)}</b><button class="btn btn-sm btn-ghost" id="op-hoja-sel">Hoja de servicios del día</button></div>
+        ${e.sal.map((v) => `<a class="op-fila" href="#/op/venta/${v.id}"><span>✈ Sale ${esc(v.nombre)} (${v.adultos + v.menores})</span><small>${esc(v.producto_nombre)}</small></a>`).join('')}
+        ${e.reg.map((v) => `<a class="op-fila" href="#/op/venta/${v.id}"><span>⇦ Regresa ${esc(v.nombre)}</span><small>${esc(v.producto_nombre)}</small></a>`).join('')}
+        ${e.serv.map((s) => `<a class="op-fila" href="#/op/venta/${s.venta_id}/servicios"><span><b class="op-hora">${esc(s.hora || '—')}</b> ${ICON[s.tipo] || ''} ${esc(s.descripcion)}</span><small>${esc(s.cliente)}${s.guia ? ' · ' + esc(s.guia) : ''}${s.chofer ? ' · ' + esc(s.chofer) : ''} <i class="op-est ${s.estado}">${EST_SERV[s.estado]}</i></small></a>`).join('')}
+        ${e.tar.map((t) => `<div class="op-fila"><span>☑ ${esc(t.titulo)}</span><small>${esc(t.para)}</small></div>`).join('')}
+        ${e.cuo.map((c) => `<a class="op-fila" href="#/op/venta/${c.venta_id}/cobros"><span>$ Cuota de ${esc(c.nombre)}</span><small>${money(c.monto_centavos)}</small></a>`).join('')}
+        ${!e.sal.length && !e.reg.length && !e.serv.length && !e.tar.length && !e.cuo.length ? '<div class="op-vacio">Día libre.</div>' : ''}</div>`;
+    b.querySelectorAll('[data-mes]').forEach((x) => { x.onclick = () => { estado.mesCal = x.dataset.mes; estado.diaCal = ''; vistaCalendario(b).catch(falla); }; });
+    b.querySelectorAll('[data-f]').forEach((x) => { x.onclick = () => { estado.diaCal = x.dataset.f; vistaCalendario(b).catch(falla); }; });
+    b.querySelector('#op-hoja-sel').onclick = () => hojaDelDia(sel);
+    const bi = b.querySelector('#op-ics'); if (bi) bi.onclick = () => {
+      const url = `${location.origin}/api/op/ics?k=${cfg.ics_token}`;
+      modal('Tu calendario en el celular', `<p>Copia este enlace privado y agrégalo en Google Calendar: <b>Otros calendarios → + → Desde URL</b>. En iPhone: Ajustes → Calendario → Cuentas → Añadir calendario suscrito.</p><div class="op-link"><input readonly value="${esc(url)}" onclick="this.select()"></div><p class="op-mut">Salen las salidas y cada servicio con su hora, guía y chofer. Google tarda unas horas en actualizar. Quien tenga el enlace ve el calendario: si se filtra, renuévalo en Ajustes.</p>`, { ok: null });
+    };
+  }
+
+  // ---------- CLIENTES ----------
+  async function vistaClientes(b) {
+    b.innerHTML = `<div class="op-hdr"><h2>Clientes</h2><div class="op-acc"><input class="op-q" id="op-cq" placeholder="Buscar por nombre, WhatsApp o mail" value="${esc(estado.cliQ)}"><button class="btn btn-sm btn-ghost" id="op-dups">Posibles duplicados</button>${esEquipo() ? '<a class="btn btn-sm btn-ghost" id="op-exp-cli" href="#">Exportar</a>' : ''}</div></div>
+      <div id="op-cumples"></div><div id="op-cl"><div class="ag-empty">Cargando…</div></div>`;
+    const cargarLista = async () => {
+      const l = await api('clientes?q=' + encodeURIComponent(estado.cliQ));
+      document.getElementById('op-cl').innerHTML = `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Cliente</th><th>WhatsApp</th><th>Etapa</th><th>Fuente</th><th class="n">Viajes</th><th class="n">Comprado</th><th>Último viaje</th><th>Cumple</th><th></th></tr></thead><tbody>
+        ${l.map((c) => `<tr><td><b>${esc(c.nombre)}</b>${c.estrellas ? ` <small>${'★'.repeat(c.estrellas)}</small>` : ''}${c.contacto_relacion ? `<br><small class="op-mut">${esc(c.contacto_relacion)} de #${c.contacto_de}</small>` : ''}</td><td>${c.whatsapp ? `<a href="${waUrl(c.whatsapp, '')}" target="_blank" rel="noopener">${esc(c.whatsapp)}</a>` : ''}</td><td>${esc((c.etapa || '').replace(/_/g, ' '))}</td><td>${esc(c.fuente || '')}</td><td class="n">${c.ventas || ''}</td><td class="n">${c.comprado ? money(c.comprado) : ''}</td><td>${c.ultimo_viaje ? fc(c.ultimo_viaje) : ''}</td><td>${c.cumple ? c.cumple.split('-').reverse().join('/') : ''}</td><td><button class="btn btn-sm btn-ghost" data-ed="${c.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;
+      document.querySelectorAll('#op-cl [data-ed]').forEach((x) => { x.onclick = async () => {
+        const c = l.find((z) => z.id === Number(x.dataset.ed));
+        const o = await modal(c.nombre, `${campo('Cumpleaños (MM-DD)', inp('cumple', c.cumple || '', 'placeholder="07-21"'))}<p class="op-mut">Cuando te escribe una persona y viaja otra: pon el número de cliente de quien escribe y qué es de quien viaja.</p><div class="op-2">${campo('Lo pide el cliente #', inp('contacto_de', c.contacto_de || '', 'type="number"'))}${campo('Relación', inp('contacto_relacion', c.contacto_relacion || '', 'placeholder="su mamá, su cuñada…"'))}</div>`);
+        if (!o) return; try { await api('clientes/' + c.id, { method: 'PATCH', body: o }); cargarLista(); } catch (e) { falla(e); } }; });
+    };
+    let t; b.querySelector('#op-cq').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { estado.cliQ = e.target.value; cargarLista().catch(falla); }, 250); };
+    b.querySelector('#op-dups').onclick = () => verDuplicados().then(() => cargarLista());
+    const ex = b.querySelector('#op-exp-cli'); if (ex) ex.onclick = (e) => { e.preventDefault(); exportar('clientes'); };
+    api('cumples?dias=30').then((cs) => { const el = document.getElementById('op-cumples'); if (el && cs.length) el.innerHTML = `<div class="op-card"><div class="op-card-h"><b>Cumpleaños de los próximos 30 días</b></div>${cs.map((c) => `<div class="op-fila"><span>🎂 ${esc(c.nombre)}</span><small>${c.en_dias === 0 ? 'hoy' : 'en ' + c.en_dias + ' días'} ${c.whatsapp && !c.saludado ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="${waUrl(c.whatsapp, `¡Feliz cumpleaños, ${c.nombre.split(' ')[0]}! 🌕 Te desea todo el equipo de Luna Llena Travel.`)}">Saludar</a>` : c.saludado ? '✓' : ''}</small></div>`).join('')}</div>`; }).catch(() => {});
+    await cargarLista();
+  }
+  async function verDuplicados() {
+    const pares = await api('duplicados');
+    if (!pares.length) return aviso('No encontré clientes repetidos');
+    const o = await modal('Posibles duplicados', `<p class="op-mut">Mismo teléfono, correo o nombre. Elige cuál queda: el otro le pasa sus ventas, pedidos, propuestas y chats, y queda marcado como "unido". No se deshace.</p>
+      ${pares.map((p, i) => `<div class="op-card"><small class="op-mut">Coinciden por ${p.por}</small>${p.leads.map((l) => `<label class="op-check"><input type="radio" name="g${i}" value="${l.id}"> #${l.id} <b>${esc(l.nombre)}</b> · ${esc(l.whatsapp || '')} ${esc(l.email || '')} · ${esc((l.etapa || '').replace(/_/g, ' '))} · ${fc(l.creado_en)}</label>`).join('')}<label class="op-check"><input type="radio" name="g${i}" value="" checked> No son la misma persona</label></div>`).join('')}`, { ok: 'Unir los marcados', ancho: 720 });
+    if (!o) return;
+    let n = 0;
+    for (let i = 0; i < pares.length; i++) {
+      const queda = Number(o['g' + i]); if (!queda) continue;
+      for (const l of pares[i].leads) if (l.id !== queda) { try { await api('unir', { body: { de: l.id, a: queda } }); n++; } catch (e) { falla(e); } }
+    }
+    aviso(`${n} unidos`);
+  }
+
+  // ---------- FINANZAS ----------
+  async function vistaFinanzas(b) {
+    const t = estado.finTab;
+    b.innerHTML = `<div class="op-hdr"><h2>Finanzas</h2><div class="op-acc op-pills">${[['gastos', 'Gastos y facturas'], ['porpagar', 'Por pagar'], ['proveedores', 'Proveedores'], ['revisar', 'Revisar pagos'], ['fijos', 'Gastos fijos'], ['exportar', 'Exportar']].map(([k, n]) => `<button class="btn btn-sm ${k === t ? 'btn-primary' : 'btn-ghost'}" data-ft="${k}">${n}</button>`).join('')}</div></div><div id="op-fin"><div class="ag-empty">Cargando…</div></div>`;
+    b.querySelectorAll('[data-ft]').forEach((x) => { x.onclick = () => { estado.finTab = x.dataset.ft; vistaFinanzas(b).catch(falla); }; });
+    const el = b.querySelector('#op-fin');
+    if (t === 'gastos' || t === 'porpagar') {
+      const mes = estado.mesFin || hoyISO().slice(0, 7);
+      const d = await api(t === 'porpagar' ? 'gastos?pendientes=1' : 'gastos?mes=' + mes);
+      const tot = (mon) => d.gastos.filter((g) => g.moneda === mon).reduce((a, g) => a + g.total_cent, 0);
+      el.innerHTML = `<div class="op-hdr">${t === 'gastos' ? `<input type="month" id="op-mesfin" value="${mes}">` : '<span></span>'}<div class="op-acc"><button class="btn btn-sm btn-primary" id="op-gasto">+ Gasto o factura</button></div></div>
+        <div class="op-grid op-grid3"><div class="op-kpi"><small>Total USD</small><b>${money(tot('USD'))}</b></div><div class="op-kpi"><small>Total soles</small><b>${money(tot('PEN'), 'PEN')}</b></div><div class="op-kpi"><small>Por pagar</small><b>${d.gastos.filter((g) => g.pagado_cent < g.total_cent).length}</b></div></div>
+        ${d.gastos.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Comprobante</th><th>Venta / tipo</th><th class="n">Total</th><th class="n">IGV</th><th>Estado</th><th></th></tr></thead><tbody>
+          ${d.gastos.map((g) => `<tr><td>${fc(g.fecha)}</td><td>${esc(g.proveedor_nombre || '')}</td><td>${esc(g.doc_tipo)} ${esc(g.serie || '')}${g.numero ? '-' + esc(g.numero) : ''}${g.archivo_id ? ` <a href="#" data-arch="${g.archivo_id}">📎</a>` : ''}</td>
+            <td>${g.venta_id ? `<a href="#/op/venta/${g.venta_id}/dinero">${esc(g.venta_cliente || 'venta')}</a>${g.servicio_desc ? '<br><small class="op-mut">' + esc(g.servicio_desc) + '</small>' : ''}` : esc(g.clasificacion)}</td>
+            <td class="n">${money(g.total_cent, g.moneda)}</td><td class="n">${g.igv_cent ? money(g.igv_cent, g.moneda) : ''}</td>
+            <td>${g.pagado_cent >= g.total_cent ? '✓ pagada' : `<span class="${g.vence && g.vence < hoyISO() ? 'rojo' : ''}">debe ${money(g.total_cent - g.pagado_cent, g.moneda)}${g.vence ? ' · vence ' + fc(g.vence) : ''}</span>`}</td>
+            <td>${g.pagado_cent < g.total_cent ? `<button class="btn btn-sm btn-ghost" data-pagar="${g.id}">Pagar</button>` : ''}<button class="btn btn-sm btn-ghost" data-edg="${g.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="ag-empty">Sin gastos.</div>'}`;
+      const mi = el.querySelector('#op-mesfin'); if (mi) mi.onchange = () => { estado.mesFin = mi.value; vistaFinanzas(b).catch(falla); };
+      el.querySelector('#op-gasto').onclick = () => editarGasto(null).then((ok) => ok && vistaFinanzas(b));
+      el.querySelectorAll('[data-edg]').forEach((x) => { x.onclick = () => editarGasto(d.gastos.find((g) => g.id === Number(x.dataset.edg))).then((ok) => ok && vistaFinanzas(b)); });
+      el.querySelectorAll('[data-arch]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); abrirArchivo(x.dataset.arch); }; });
+      el.querySelectorAll('[data-pagar]').forEach((x) => { x.onclick = async () => {
+        const g = d.gastos.find((z) => z.id === Number(x.dataset.pagar));
+        const o = await modal('Pago al proveedor', `<div class="op-2">${campo('Monto (' + g.moneda + ')', inp('monto', deCent(g.total_cent - g.pagado_cent)))}${campo('Fecha', inp('fecha', hoyISO(), 'type="date"'))}</div><div class="op-2">${campo('Medio', inp('medio', 'Transferencia'))}${campo('N° de operación', inp('operacion'))}</div>`);
+        if (!o) return; try { await api(`gastos/${g.id}/pagar`, { body: { monto_cent: aCent(o.monto), fecha: o.fecha, medio: o.medio, operacion: o.operacion } }); vistaFinanzas(b); } catch (e) { falla(e); } }; });
+    } else if (t === 'proveedores') {
+      const l = await api('proveedores');
+      el.innerHTML = `<div class="op-hdr"><span></span><button class="btn btn-sm btn-primary" id="op-prov">+ Proveedor</button></div>
+        ${l.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Proveedor</th><th>Tipo</th><th>RUC</th><th>Contacto</th><th>Cómo ganas</th><th class="n">Le debes</th><th></th></tr></thead><tbody>${l.map((p) => `<tr class="${p.activo ? '' : 'anulado'}"><td><b>${esc(p.nombre)}</b>${p.razon_social && p.razon_social !== p.nombre ? '<br><small class="op-mut">' + esc(p.razon_social) + '</small>' : ''}</td><td>${esc(p.tipo || '')}</td><td>${esc(p.ruc || '')}${!p.ruc ? ' <small class="rojo">falta</small>' : ''}</td><td>${esc([p.contacto, p.telefono, p.email].filter(Boolean).join(' · '))}</td><td>${p.modo === 'comision' ? 'comisión ' + (p.comision_pct || 0) + '%' : 'neto'}</td><td class="n">${p.deuda_usd ? money(p.deuda_usd) : ''} ${p.deuda_pen ? money(p.deuda_pen, 'PEN') : ''}${p.vencidas ? ` <span class="rojo">${p.vencidas} vencida${p.vencidas === 1 ? '' : 's'}</span>` : ''}</td><td><button class="btn btn-sm btn-ghost" data-edp="${p.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="ag-empty">Sin proveedores: cárgalos para asignarlos a cada servicio y a cada factura.</div>'}`;
+      const edp = async (p) => {
+        p = p || { modo: 'neto', activo: 1 };
+        const tipos = ['Hotel', 'Operador o agencia', 'Agencia receptiva', 'Tren', 'Transportista', 'Trasladista', 'Guía', 'Entradas y boletos', 'Restaurante', 'Seguros', 'Aerolínea', 'Otro'];
+        const o = await modal(p.id ? 'Editar proveedor' : 'Nuevo proveedor', `<div class="op-2">${campo('Nombre', inp('nombre', p.nombre || '', 'required'))}${campo('Qué te vende', sel('tipo', tipos, p.tipo || 'Operador o agencia'))}</div>
+          <div class="op-2">${campo('Razón social', inp('razon_social', p.razon_social || ''))}${campo('RUC', inp('ruc', p.ruc || ''))}</div>
+          <div class="op-3">${campo('Contacto', inp('contacto', p.contacto || ''))}${campo('Teléfono', inp('telefono', p.telefono || ''))}${campo('Email', inp('email', p.email || ''))}</div>
+          <div class="op-2">${campo('Cómo ganas', sel('modo', [['neto', 'Neto (le sumas tu ganancia)'], ['comision', 'Con comisión del proveedor']], p.modo))}${campo('Comisión %', inp('comision_pct', p.comision_pct ?? '', 'type="number" step="0.1"'))}</div>
+          ${campo('Datos para pagarle', `<textarea name="datos_pago" rows="2">${esc(p.datos_pago || '')}</textarea>`)}${campo('Notas', inp('notas', p.notas || ''))}
+          <label class="op-check"><input type="checkbox" name="activo" ${p.activo ? 'checked' : ''}> Activo</label>`);
+        if (!o) return; try { await api('proveedores' + (p.id ? '/' + p.id : ''), { method: p.id ? 'PATCH' : 'POST', body: o }); vistaFinanzas(b); } catch (e) { falla(e); }
+      };
+      el.querySelector('#op-prov').onclick = () => edp();
+      el.querySelectorAll('[data-edp]').forEach((x) => { x.onclick = () => edp(l.find((p) => p.id === Number(x.dataset.edp))); });
+    } else if (t === 'revisar') {
+      const l = await api('revisar-pagos');
+      el.innerHTML = `<p class="op-mut">Pagos registrados a mano que nadie cruzó todavía con el banco. Los marcados en rojo se parecen a otro (mismo monto y fecha) o se cargaron con motivo de duplicado.</p>
+        ${l.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Fecha</th><th>Cliente</th><th>Medio</th><th>Operación</th><th class="n">Monto</th><th></th></tr></thead><tbody>${l.map((p) => `<tr class="${p.sospechoso ? 'sosp' : ''}"><td>${fc(p.fecha_pago || p.creado_en)}</td><td><a href="#/op/venta/${p.venta_id}/cobros">${esc(p.nombre)}</a></td><td>${esc(p.proveedor)}${p.cuenta ? '<br><small>' + esc(p.cuenta) + '</small>' : ''}</td><td>${esc(p.referencia || '')}</td><td class="n">${money(p.monto_centavos, p.moneda)}</td><td>${p.voucher_archivo_id ? `<a href="#" data-arch="${p.voucher_archivo_id}">voucher</a> ` : ''}<button class="btn btn-sm btn-ghost" data-conf="${p.id}">Conforme</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="ag-empty">Nada por revisar ✓</div>'}`;
+      el.querySelectorAll('[data-conf]').forEach((x) => { x.onclick = async () => { try { await api(`pagos/${x.dataset.conf}/conforme`, { body: {} }); x.closest('tr').remove(); } catch (e) { falla(e); } }; });
+      el.querySelectorAll('[data-arch]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); abrirArchivo(x.dataset.arch); }; });
+    } else if (t === 'fijos') {
+      const d = await api('gastos?mes=' + hoyISO().slice(0, 7));
+      el.innerHTML = `<p class="op-mut">Alquiler, internet, sueldos, herramientas: los escribes una vez y cada mes los apruebas con un clic.</p>
+        <div class="op-card"><div class="op-card-h"><b>Este mes</b><button class="btn btn-sm btn-ghost" id="op-fijos-ed">Editar la lista</button></div>
+        ${d.fijos.length ? d.fijos.map((f) => `<label class="op-fila"><span><input type="checkbox" data-fijo="${f.id}" ${d.fijos_registrados.includes(f.id) ? 'disabled' : 'checked'}> ${esc(f.nombre)} ${d.fijos_registrados.includes(f.id) ? '<small>✓ registrado</small>' : ''}</span><small><input data-fm="${f.id}" value="${deCent(f.monto_cent)}" size="8" ${d.fijos_registrados.includes(f.id) ? 'disabled' : ''}> ${f.moneda}</small></label>`).join('') + '<button class="btn btn-sm btn-primary" id="op-fijos-reg">Registrar los marcados</button>' : '<div class="op-vacio">Sin gastos fijos.</div>'}</div>`;
+      const ed = el.querySelector('#op-fijos-ed'); ed.onclick = async () => {
+        const filas = d.fijos.concat([{}, {}, {}]).map((f, i) => `<div class="op-3">${inp('n' + i, f.nombre || '', 'placeholder="Nombre"')}${inp('m' + i, deCent(f.monto_cent), 'placeholder="Monto"')}${sel('c' + i, [['PEN', 'Soles'], ['USD', 'Dólares']], f.moneda || 'PEN')}<input type="hidden" name="i${i}" value="${f.id || ''}"></div>`).join('');
+        const o = await modal('Gastos fijos', filas); if (!o) return;
+        const fijos = []; for (let i = 0; o['n' + i] !== undefined; i++) if (o['n' + i]) fijos.push({ id: Number(o['i' + i]) || null, nombre: o['n' + i], monto_cent: aCent(o['m' + i]), moneda: o['c' + i] });
+        try { await api('fijos', { method: 'PUT', body: { fijos } }); vistaFinanzas(b); } catch (e) { falla(e); }
+      };
+      const rg = el.querySelector('#op-fijos-reg'); if (rg) rg.onclick = async () => {
+        const items = [...el.querySelectorAll('[data-fijo]:checked:not(:disabled)')].map((x) => ({ id: Number(x.dataset.fijo), monto_cent: aCent(el.querySelector(`[data-fm="${x.dataset.fijo}"]`).value) }));
+        try { const r = await api('fijos/registrar', { body: { items } }); aviso(`${r.registrados} registrados`); vistaFinanzas(b); } catch (e) { falla(e); }
+      };
+    } else {
+      el.innerHTML = `<p class="op-mut">Archivos CSV que abren en Excel o Google Sheets: para tu contador, un respaldo o lo que necesites.</p><div class="op-botonera">${['ventas', 'pagos', 'gastos', 'servicios', 'clientes', 'proveedores'].map((k) => `<button class="btn btn-ghost" data-exp="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`;
+      el.querySelectorAll('[data-exp]').forEach((x) => { x.onclick = () => exportar(x.dataset.exp); });
+    }
+  }
+  async function exportar(tipo) {
+    try {
+      const r = await fetch('/api/op/export/' + tipo, { headers: { 'x-crm-token': token() } });
+      if (!r.ok) throw new Error('No se pudo exportar');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `luna-llena-${tipo}-${hoyISO()}.csv`; a.click();
+    } catch (e) { falla(e); }
+  }
+  async function editarGasto(g, pre = {}) {
+    g = g || { fecha: hoyISO(), moneda: 'PEN', doc_tipo: 'factura', venta_id: pre.venta_id || '', clasificacion: pre.venta_id ? 'costo_venta' : 'administrativo' };
+    let provs = []; try { provs = await api('proveedores'); } catch (e) {}
+    const servs = pre.servicios || [];
+    const o = await modal(g.id ? 'Editar gasto' : 'Gasto o factura de proveedor', `
+      <label class="btn btn-sm btn-ghost">Leer factura con IA (foto o PDF)<input type="file" id="op-ia-fact" accept="image/*,application/pdf" hidden></label>
+      <div class="op-2">${campo('Proveedor', `<input name="proveedor_nombre" list="op-dl-prov" value="${esc(g.proveedor_nombre || '')}" required>`)}${campo('RUC', inp('ruc', ''), 'Si es nuevo y pones RUC, se da de alta solo')}</div>
+      <datalist id="op-dl-prov">${provs.map((p) => `<option value="${esc(p.nombre)}">${esc(p.ruc || '')}</option>`).join('')}</datalist>
+      <div class="op-3">${campo('Comprobante', sel('doc_tipo', [['factura', 'Factura'], ['boleta', 'Boleta'], ['recibo_honorarios', 'Recibo por honorarios'], ['ticket', 'Ticket'], ['sin_comprobante', 'Sin comprobante']], g.doc_tipo))}${campo('Serie', inp('serie', g.serie || ''))}${campo('Número', inp('numero', g.numero || ''))}</div>
+      <div class="op-3">${campo('Fecha', inp('fecha', g.fecha, 'type="date" required'))}${campo('Moneda', sel('moneda', [['PEN', 'Soles'], ['USD', 'Dólares']], g.moneda))}${campo('Vence (pagar antes de)', inp('vence', g.vence || '', 'type="date"'))}</div>
+      <div class="op-3">${campo('Total', inp('total', deCent(g.total_cent), 'required'))}${campo('IGV (vacío = calcula 18% si es factura)', inp('igv', g.id ? deCent(g.igv_cent) : ''))}${campo('Tipo de cambio', inp('tc', g.tc || cfg.tc || ''))}</div>
+      <div class="op-2">${campo('Clasificación', sel('clasificacion', [['costo_venta', 'Costo de un viaje'], ['administrativo', 'Gasto de la agencia'], ['venta', 'Publicidad / venta'], ['financiero', 'Financiero (comisiones bancarias)'], ['comisiones', 'Comisiones']], g.clasificacion))}${campo('Venta (código)', inp('venta_id', g.venta_id || ''))}</div>
+      ${servs.length ? campo('Servicio de la venta', sel('servicio_id', [['', '—']].concat(servs.map((s) => [s.id, `${fc(s.fecha)} · ${s.descripcion}`])), g.servicio_id || '')) : ''}
+      ${campo('Nota', inp('nota', g.nota || ''))}
+      ${g.id ? '' : `${campo('Archivo del comprobante', '<input type="file" name="archivo" accept="image/*,application/pdf">')}<label class="op-check"><input type="checkbox" name="ya_pagado"> Ya lo pagué</label>`}
+      ${g.id ? '<label class="op-check rojo"><input type="checkbox" name="_borrar"> Borrar este gasto</label>' : ''}`, {
+      ancho: 680,
+      alAbrir: (d) => {
+        const fi = d.querySelector('#op-ia-fact');
+        fi.onchange = async () => {
+          try {
+            aviso('Leyendo la factura…');
+            const a = await leerArchivo(fi.files[0], 1800); d._archivo = a;
+            const x = await api('ia/factura', { body: a });
+            if (!x.legible) return aviso('No se pudo leer el comprobante', true);
+            const pon = (n, val) => { const el = d.querySelector(`[name="${n}"]`); if (el && val != null && val !== '') el.value = val; };
+            pon('proveedor_nombre', x.proveedor); pon('ruc', x.ruc); pon('doc_tipo', x.doc_tipo); pon('serie', x.serie); pon('numero', x.numero); pon('fecha', x.fecha); pon('moneda', x.moneda); pon('vence', x.vence);
+            pon('total', x.total != null ? Number(x.total).toFixed(2) : ''); pon('igv', x.igv != null ? Number(x.igv).toFixed(2) : ''); pon('nota', x.detalle);
+            aviso('Listo: revisa antes de guardar');
+          } catch (e) { falla(e); }
+        };
+      },
+    });
+    if (!o) return false;
+    try {
+      if (o._borrar) { if (!confirm('¿Borrar el gasto?')) return false; await api('gastos/' + g.id, { method: 'DELETE' }); return true; }
+      const prov = provs.find((p) => p.nombre === o.proveedor_nombre);
+      const body = { ...o, proveedor_id: prov ? prov.id : null, total_cent: aCent(o.total), igv_cent: o.igv === '' ? null : aCent(o.igv), servicio_id: o.servicio_id || null };
+      delete body.total; delete body.igv; delete body._borrar;
+      if (o.archivo) body.archivo = await leerArchivo(o.archivo, 1800);
+      const dlg = document.querySelector('dialog.op-dlg'); if (!body.archivo && dlg && dlg._archivo) body.archivo = dlg._archivo;
+      try { await api('gastos' + (g.id ? '/' + g.id : ''), { method: g.id ? 'PATCH' : 'POST', body }); }
+      catch (e) { if (e.datos && e.datos.repetida && confirm(e.message + '. ¿Guardar igual?')) await api('gastos' + (g.id ? '/' + g.id : ''), { method: g.id ? 'PATCH' : 'POST', body: { ...body, forzar: true } }); else throw e; }
+      aviso('Gasto guardado'); return true;
+    } catch (e) { falla(e); return false; }
+  }
+
+  // ---------- CÓMO VOY ----------
+  async function vistaNumeros(b) {
+    const mes = estado.mesNum || hoyISO().slice(0, 7);
+    const d = await api('numeros?mes=' + mes);
+    const k = (t, val, sub, tono = '') => `<div class="op-kpi ${tono}"><small>${t}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    b.innerHTML = `<div class="op-hdr"><h2>Cómo voy</h2><input type="month" id="op-mesnum" value="${mes}"></div>
+      <div class="op-grid op-grid4">${k('Ventas del mes', d.ventas_n, money(d.vendido))}${k('Cobrado en el mes', money(d.cobrado))}${k('Por cobrar (todas)', money(d.por_cobrar), '', d.por_cobrar ? 'ambar' : '')}${k('Ganancia de las ventas', money(d.ganancia), 'ticket promedio ' + money(d.ticket))}</div>
+      <div class="op-grid op-grid4">${k('Gastos de la agencia', money(d.gastos_agencia))}${k('Utilidad estimada', money(d.utilidad_estimada), 'ganancia − gastos de la agencia', d.utilidad_estimada < 0 ? 'rojo' : '')}${k('IGV ventas − compras', money(d.igv_diferencia), `ventas ${money(d.igv_ventas)} · compras ${money(d.igv_compras)} · referencial`)}${k('Canceladas', d.canceladas_n, 'retenido ' + money(d.retenido))}</div>
+      <div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>De dónde vienen (leads del mes)</b></div><table class="op-tabla"><thead><tr><th>Fuente</th><th class="n">Leads</th><th class="n">Compraron</th><th class="n">Conversión</th></tr></thead><tbody>${d.canales.map((c) => `<tr><td>${esc(c.fuente)}</td><td class="n">${c.leads}</td><td class="n">${c.ventas}</td><td class="n">${c.leads ? Math.round(c.ventas / c.leads * 100) : 0}%</td></tr>`).join('') || '<tr><td colspan="4">Sin leads</td></tr>'}</tbody></table></div>
+      <div class="op-card"><div class="op-card-h"><b>Qué se vendió</b></div><table class="op-tabla"><tbody>${d.por_destino.map((x) => `<tr><td>${esc(x.producto)}</td><td class="n">${x.n}</td><td class="n">${money(x.total)}</td></tr>`).join('') || '<tr><td>Sin ventas</td></tr>'}</tbody></table>
+        <div class="op-card-h" style="margin-top:12px"><b>Cobros por medio</b></div><table class="op-tabla"><tbody>${d.metodos.map((x) => `<tr><td>${esc(x.medio)}</td><td class="n">${x.n}</td><td class="n">${money(x.total)}</td></tr>`).join('') || '<tr><td>Sin cobros</td></tr>'}</tbody></table></div></div>
+      ${d.resenas.length ? `<div class="op-card"><div class="op-card-h"><b>Reseñas del mes</b></div>${d.resenas.map((r) => `<a class="op-fila" href="#/op/venta/${r.id}"><span>${'★'.repeat(r.estrellas)} ${esc(r.nombre)}</span><small>${esc(r.texto || '')}</small></a>`).join('')}</div>` : ''}`;
+    b.querySelector('#op-mesnum').onchange = (e) => { estado.mesNum = e.target.value; vistaNumeros(b).catch(falla); };
+  }
+
+  // ---------- AJUSTES ----------
+  async function vistaAjustes(b) {
+    cfg = await api('config');
+    const lista = (a) => (a || []).join('\n');
+    b.innerHTML = `<div class="op-hdr"><h2>Ajustes de Operación</h2></div>
+      <form id="op-cfg" class="op-card"><div class="op-grid op-grid4">${campo('Seña por defecto %', inp('sena_pct', cfg.sena_pct, 'type="number" min="0" max="100"'))}${campo('Recargo tarjeta %', inp('recargo_tarjeta_pct', cfg.recargo_tarjeta_pct, 'type="number" step="0.1"'))}${campo('IGV %', inp('igv_pct', cfg.igv_pct, 'type="number"'))}${campo('Tipo de cambio S/ por US$', inp('tc', cfg.tc, 'type="number" step="0.01"'))}</div>
+        <div class="op-grid op-grid3">${campo('Medios de pago / pasarelas (uno por línea)', `<textarea name="pasarelas" rows="7">${esc(lista(cfg.pasarelas))}</textarea>`, 'Cualquier pasarela nueva se agrega aquí.')}${campo('Equipo de ventas (uno por línea)', `<textarea name="equipo" rows="7">${esc(lista(cfg.equipo))}</textarea>`)}${campo('Guías y choferes (uno por línea, "Chofer: nombre" para choferes)', `<textarea name="guias" rows="7">${esc(lista((cfg.guias || []).concat((cfg.choferes || []).map((c) => 'Chofer: ' + c))))}</textarea>`)}</div>
+        ${campo('Cuentas para cobrar (una por línea: Banco | Moneda | Número | CCI | Titular)', `<textarea name="cuentas" rows="4">${esc((cfg.cuentas || []).map((c) => [c.banco, c.moneda, c.numero, c.cci, c.titular].map((x) => x || '').join(' | ')).join('\n'))}</textarea>`, 'Salen en el link del cliente y en el estado de pagos mientras quede saldo.')}
+        <div class="op-grid op-grid3">${campo('Asistencia: nombre', inp('as_nombre', cfg.asistencia.nombre || ''))}${campo('Asistencia: WhatsApp', inp('as_tel', cfg.asistencia.telefono || ''))}${campo('Asistencia: texto', inp('as_texto', cfg.asistencia.texto || ''))}</div>
+        ${campo('Condiciones del servicio (salen en el link del cliente)', `<textarea name="condiciones" rows="6">${esc(cfg.condiciones || '')}</textarea>`)}
+        <button class="btn btn-primary">Guardar</button></form>
+      <div class="op-card"><div class="op-card-h"><b>Calendario en el celular</b></div><p class="op-mut">Enlace privado para Google Calendar o iPhone con salidas y servicios.</p><div class="op-link"><input readonly value="${esc(location.origin + '/api/op/ics?k=' + (cfg.ics_token || ''))}" onclick="this.select()"><button class="btn btn-sm btn-ghost" id="op-ics-ren">Renovar enlace</button></div></div>
+      <div class="op-card"><div class="op-card-h"><b>Acceso para guías y choferes</b></div><p class="op-mut">Entran al mismo panel con el token de operación (lo tiene Lorenzo) y ven Hoy, Ventas y Calendario sin ningún monto. Cada uno elige su nombre en su celular y ve sus servicios en el calendario.</p></div>`;
+    b.querySelector('#op-cfg').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = Object.fromEntries(new FormData(e.target));
+      const lin = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
+      const gl = lin(fd.guias);
+      const body = {
+        sena_pct: fd.sena_pct, recargo_tarjeta_pct: fd.recargo_tarjeta_pct, igv_pct: fd.igv_pct, tc: fd.tc, pasarelas: lin(fd.pasarelas), equipo: lin(fd.equipo),
+        guias: gl.filter((x) => !/^chofer:/i.test(x)), choferes: gl.filter((x) => /^chofer:/i.test(x)).map((x) => x.replace(/^chofer:\s*/i, '')),
+        cuentas: lin(fd.cuentas).map((l) => { const [banco, moneda, numero, cci, titular] = l.split('|').map((x) => x.trim()); return { banco, moneda, numero, cci, titular }; }),
+        asistencia: { nombre: fd.as_nombre, telefono: fd.as_tel, texto: fd.as_texto }, condiciones: fd.condiciones,
+      };
+      try { cfg = { ...cfg, ...(await api('config', { method: 'PUT', body })) }; aviso('Ajustes guardados'); } catch (er) { falla(er); }
+    };
+    b.querySelector('#op-ics-ren').onclick = async () => { if (!confirm('El enlace anterior deja de funcionar. ¿Renovar?')) return; try { await api('config', { method: 'PUT', body: { renovar_ics: true } }); vistaAjustes(b); } catch (e) { falla(e); } };
+  }
+
+  // ---------- estilos ----------
+  const CSS = `
+#view-op{--op-ok:var(--si,#1E7B4F);--op-warn:var(--masomenos,#B26B00);--op-bad:var(--danger,#C0392B)}
+#view-op .op-tabs,#view-op .op-subtabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:14px}
+#view-op .op-tabs a,#view-op .op-subtabs a{padding:8px 12px;color:var(--ink-2);text-decoration:none;border-bottom:2px solid transparent;font-weight:600;font-size:14px}
+#view-op .op-tabs a[aria-current="true"],#view-op .op-subtabs a[aria-current="true"]{color:var(--ink);border-color:var(--brand)}
+#view-op .op-hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 12px}#view-op .op-hdr h2,#view-op .op-hdr h3{margin:0}
+#view-op .op-acc{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#view-op .op-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:12px}
+#view-op .op-grid1{grid-template-columns:1fr}#view-op .op-grid2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}#view-op .op-grid3{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}#view-op .op-grid4{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+#view-op .op-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius,10px);padding:12px 14px;margin-bottom:12px}
+#view-op .op-card.rojo{border-left:4px solid var(--op-bad)}#view-op .op-card.ambar{border-left:4px solid var(--op-warn)}
+#view-op .op-card-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+#view-op .op-n{background:var(--surface-2);border-radius:20px;padding:0 8px;font-size:12px;font-weight:700}
+#view-op .op-fila{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line-soft,var(--line));color:var(--ink);text-decoration:none;align-items:center;flex-wrap:wrap}
+#view-op .op-fila small,#view-op .op-mut{color:var(--ink-3);font-size:13px}#view-op a.op-fila:hover{background:var(--surface-2)}
+#view-op .op-vacio{color:var(--ink-3);font-size:14px;padding:6px 0}
+#view-op .op-hora{font-variant-numeric:tabular-nums;color:var(--brand)}
+#view-op .op-est{font-style:normal;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--surface-2)}#view-op .op-est.confirmado{color:var(--op-ok)}#view-op .op-est.reservado{color:var(--op-warn)}#view-op .op-est.pendiente{color:var(--op-bad)}
+#view-op .op-tabla-w{overflow-x:auto}#view-op .op-tabla{width:100%;border-collapse:collapse;font-size:14px}#view-op .op-tabla th,#view-op .op-tabla td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+#view-op .op-tabla td,#view-op .op-tabla th{white-space:normal;overflow:visible;text-overflow:clip;max-width:none}#view-op .op-tabla select{min-width:118px}#view-op .op-tabla th{font-size:12px;color:var(--ink-3);font-weight:600}#view-op .op-tabla .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}#view-op .op-tabla tbody tr[data-id]{cursor:pointer}#view-op .op-tabla tbody tr[data-id]:hover{background:var(--surface-2)}
+#view-op .op-tabla tr.anulado td{opacity:.45;text-decoration:line-through}#view-op .op-tabla tr.sosp td{background:color-mix(in srgb,var(--op-bad) 8%,transparent)}#view-op .op-tabla tr.pasada td{color:var(--ink-3)}
+#view-op .op-tabla input,#view-op .op-tabla select{font:inherit;font-size:13px;padding:3px 5px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);margin-top:3px}
+#view-op .op-serv tr.confirmado{box-shadow:inset 3px 0 var(--op-ok)}#view-op .op-serv tr.reservado{box-shadow:inset 3px 0 var(--op-warn)}#view-op .op-serv tr.pendiente{box-shadow:inset 3px 0 var(--op-bad)}#view-op .op-serv tr.cancelado td{opacity:.4}
+#view-op .op-qs{white-space:nowrap;display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--surface-2);color:var(--ink-2);border:0;cursor:pointer;font-family:inherit;margin:2px 0}
+#view-op .op-qs.urg{background:color-mix(in srgb,var(--op-bad) 14%,transparent);color:var(--op-bad)}#view-op .op-qs.ok{color:var(--op-ok)}#view-op .op-qs.cobrar:not(.urg){color:var(--op-warn)}
+#view-op .op-chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;background:var(--surface-2);color:var(--ink-2);vertical-align:middle}#view-op .op-chip.cancelada{color:var(--op-bad)}#view-op .op-chip.pagada,#view-op .op-chip.finalizada{color:var(--op-ok)}
+#view-op .op-q{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);min-width:220px}
+#view-op select,#view-op input[type=month]{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+#view-op .op-aviso{background:color-mix(in srgb,var(--op-warn) 12%,transparent);border-left:3px solid var(--op-warn);padding:8px 12px;border-radius:6px;margin:8px 0;font-size:14px}#view-op .op-aviso.rojo{background:color-mix(in srgb,var(--op-bad) 10%,transparent);border-color:var(--op-bad)}#view-op .op-aviso.ok{background:color-mix(in srgb,var(--op-ok) 10%,transparent);border-color:var(--op-ok)}
+#view-op .op-vh{margin-bottom:10px}#view-op .op-vh-t{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:6px}#view-op .op-vh h2{margin:0 0 4px}
+#view-op .op-faltan{margin-top:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}#view-op .op-faltan.ok{color:var(--op-ok);font-weight:700}
+#view-op .op-guia{list-style:none;padding:0;margin:0}#view-op .op-guia li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--surface)}
+#view-op .op-guia li div{display:flex;flex-direction:column}#view-op .op-guia li .btn,#view-op .op-acc .btn{white-space:nowrap}#view-op .op-guia li small{color:var(--ink-3)}#view-op .op-guia li.ok{opacity:.65}#view-op .op-guia li.ok b::after{content:" ✓";color:var(--op-ok)}#view-op .op-guia li.act{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+#view-op .op-kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}#view-op .op-kpi b{font-size:22px;font-variant-numeric:tabular-nums}#view-op .op-kpi small{color:var(--ink-3)}#view-op .op-kpi.rojo b{color:var(--op-bad)}#view-op .op-kpi.ambar b{color:var(--op-warn)}#view-op .op-kpi.mut b{color:var(--ink-3)}
+#view-op .op-bar{height:8px;background:var(--surface-2);border-radius:8px;overflow:hidden;margin:6px 0 10px}#view-op .op-bar i{display:block;height:100%;background:var(--brand)}
+#view-op .op-kv{width:100%;font-size:14px}#view-op .op-kv td{padding:4px 0}#view-op .op-kv td:last-child{text-align:right;font-variant-numeric:tabular-nums}#view-op .op-kv .fuerte td{font-weight:700;border-top:1px solid var(--line)}#view-op .rojo{color:var(--op-bad)}
+#view-op .op-f,.op-dlg .op-f{display:flex;flex-direction:column;gap:3px;margin-bottom:8px;font-size:13px}#view-op .op-f span,.op-dlg .op-f span{color:var(--ink-2);font-weight:600}#view-op .op-f small,.op-dlg .op-f small{color:var(--ink-3)}
+#view-op .op-f input,#view-op .op-f select,#view-op .op-f textarea,.op-dlg input,.op-dlg select,.op-dlg textarea{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box}
+#view-op .op-2,.op-dlg .op-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}#view-op .op-3,.op-dlg .op-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+#view-op .op-check,.op-dlg .op-check{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}#view-op .op-check input,.op-dlg .op-check input{width:auto}
+#view-op .op-link{display:flex;gap:6px;margin:8px 0}#view-op .op-link input,.op-dlg .op-link input{flex:1;font-size:13px}
+#view-op .op-botonera{display:flex;gap:6px;flex-wrap:wrap}
+#view-op .op-prio{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--ink-3)}#view-op .op-prio.urgente{background:var(--op-bad)}#view-op .op-prio.alta{background:var(--op-warn)}
+#view-op .op-cal{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:12px;background:var(--surface)}#view-op .op-cal-h,#view-op .op-cal-g{display:grid;grid-template-columns:repeat(7,1fr)}#view-op .op-cal-h span{padding:6px;font-size:12px;color:var(--ink-3);text-align:center;border-bottom:1px solid var(--line)}
+#view-op .op-cal-c{min-height:78px;border:0;border-right:1px solid var(--line-soft,var(--line));border-bottom:1px solid var(--line-soft,var(--line));background:none;text-align:left;padding:5px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:var(--ink)}
+#view-op .op-cal-c.vacia{cursor:default;background:var(--surface-sunk,transparent)}#view-op .op-cal-c.hoy b{color:var(--brand)}#view-op .op-cal-c.sel{background:var(--surface-2)}
+#view-op .op-cal-c i{font-style:normal;font-size:11px;font-weight:700;border-radius:4px;padding:0 4px}#view-op .c-sal{color:var(--brand)}#view-op .c-reg{color:var(--ink-3)}#view-op .c-serv{color:var(--op-ok)}#view-op .c-tar{color:var(--op-warn)}#view-op .c-cuo{color:var(--op-bad)}
+#view-op h4{margin:12px 0 2px;font-size:13px;color:var(--ink-2)}
+.op-dlg{border:1px solid var(--line);border-radius:12px;padding:0;width:calc(100% - 32px);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lift,0 10px 40px rgba(0,0,0,.25))}.op-dlg::backdrop{background:rgba(0,0,0,.4)}
+.op-dlg form{padding:18px 20px}.op-dlg h3{margin:0 0 12px}.op-dlg-b{max-height:65vh;overflow:auto}.op-dlg-a{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}.op-dlg .op-mut{color:var(--ink-3);font-size:13px}.op-dlg .op-card{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}.op-dlg .op-aviso{background:var(--surface-2);padding:8px 10px;border-radius:6px;margin:6px 0;font-size:14px}.op-dlg .rojo{color:var(--danger)}
+.op-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink,#161616);color:var(--surface,#fff);padding:10px 16px;border-radius:8px;z-index:9999;font-size:14px;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25)}.op-toast.malo{background:var(--danger,#C0392B);color:#fff}
+@media (max-width:640px){#view-op .op-2,#view-op .op-3,.op-dlg .op-2,.op-dlg .op-3{grid-template-columns:1fr}#view-op .op-q{min-width:0;width:100%}#view-op .op-cal-c{min-height:54px}#view-op .op-cal-c i{font-size:9px}}`;
+
+  window.op = { mostrar, ruta: rutaTxt, setRuta };
+})();

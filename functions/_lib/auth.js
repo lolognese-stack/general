@@ -4,6 +4,7 @@
 //   CRM_TOKEN        -> 'cliente'  (el que ya existía; lo usa el agente de viajes)
 //   CRM_ADMIN_TOKEN  -> 'admin'    (Organic Travelling; configura Objetivos)
 //   CRM_COTIZADOR_TOKEN -> 'cotizador' (Álvaro: solo Cotizaciones; ver rolDeCotizaciones)
+//   CRM_OPERATIVO_TOKEN -> 'operativo' (guías y choferes: solo Operación, sin montos; ver rolDeOperacion)
 //
 // El rol lo decide SOLO esta función, en la Function, contra el secret. El
 // front recibe el rol por /api/yo para mostrar u ocultar botones, nada más:
@@ -36,6 +37,17 @@ export function rolDeCotizaciones(request, env) {
   if (rol) return rol;
   const token = request.headers.get('x-crm-token');
   if (token && env.CRM_COTIZADOR_TOKEN && iguales(token, env.CRM_COTIZADOR_TOKEN)) return 'cotizador';
+  return null;
+}
+
+// Rol 'operativo' (CRM_OPERATIVO_TOKEN): guías, choferes y coordinación en Cusco. Solo entra a
+// Operación (/api/op/*) y nunca ve montos: el router de /api/op los saca antes de responder.
+// Igual que el cotizador, NO está en rolDe(): el resto de la API le da 401 sin tocar nada.
+export function rolDeOperacion(request, env) {
+  const rol = rolDeCotizaciones(request, env);
+  if (rol) return rol;
+  const token = request.headers.get('x-crm-token');
+  if (token && env.CRM_OPERATIVO_TOKEN && iguales(token, env.CRM_OPERATIVO_TOKEN)) return 'operativo';
   return null;
 }
 

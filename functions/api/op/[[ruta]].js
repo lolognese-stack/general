@@ -1,0 +1,150 @@
+// API de Operación (posventa y plata). Detrás del token del CRM; el rol 'operativo' (guías y
+// choferes) entra solo a lo suyo y nunca recibe montos.
+//   GET  hoy | ventas?filtro=&q= | ventas/:id | calendario?mes= | hoja?fecha= | tareas | config
+//   POST ventas/desde-cotizacion { cotizacion_id, modalidad, sena_pct, saldo_limite, cuotas_n, primera_cuota }
+//   PATCH ventas/:id                 datos, modalidad, fechas (reprogramar), factura, operativo…
+//   POST ventas/:id/estado {estado} | /cuotas | /servicios | /pagos | /cargos | /cancelar | /link {accion}
+//        /archivos | /viajeros | /complementaria
+//   PATCH|DELETE servicios/:sid       DELETE cargos/:cid        POST pagos/:pid/anular|conforme
+//   GET archivos/:aid                 POST ia/pasaporte | ia/factura
+//   proveedores, gastos, fijos, tareas, clientes, duplicados, unir, cumples, numeros, revisar-pagos, export/:tipo
+//   GET ics?k=<token>  (público con llave: feed para Google Calendar)
+import { rolDeOperacion, json } from '../../_lib/auth.js';
+import {
+  leerJson, config, guardarConfig, ficha, sinMontos, listaVentas, ventaDesdeCotizacion, editarVenta, guardarCuotas,
+  agregarServicio, editarServicio, borrarServicio, subirArchivo, bajarArchivo, registrarPago, anularPago, pagoConforme,
+  agregarCargo, borrarCargo, cancelarVenta, estadoVenta, accionLink, guardarViajeros, crearComplementaria, leerConIA, hoyLima,
+} from '../../_lib/op.js';
+import {
+  listarProveedores, guardarProveedor, listarGastos, guardarGasto, borrarGasto, pagarGasto, guardarFijos, registrarFijos,
+  listarTareas, crearTarea, cerrarTarea, hoy, calendario, icsToken, feedIcs, hojaDelDia, clientes, duplicados, unirLeads,
+  cumpleanos, marcarSaludo, guardarCliente, numeros, pagosPorRevisar, exportar,
+} from '../../_lib/op-gestion.js';
+
+function quien(request, rol) {
+  let u = request.headers.get('x-crm-usuario') || '';
+  try { u = decodeURIComponent(u); } catch {}
+  u = u.replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40);
+  return u || ({ admin: 'admin', operativo: 'operativo', cotizador: 'cotizador' }[rol] || 'equipo');
+}
+
+// Lo que puede hacer el operativo (todo lo demás le da 403).
+const OPERATIVO = [
+  ['GET', /^hoy$/], ['GET', /^ventas$/], ['GET', /^ventas\/[^/]+$/], ['GET', /^calendario$/], ['GET', /^hoja$/], ['GET', /^tareas$/],
+  ['POST', /^tareas\/\d+\/cerrar$/], ['PATCH', /^servicios\/\d+$/], ['POST', /^ventas\/[^/]+\/archivos$/], ['GET', /^archivos\/\d+$/],
+  ['POST', /^ventas\/[^/]+\/viajeros$/], ['POST', /^ia\/pasaporte$/], ['GET', /^config$/],
+];
+// El cotizador (Álvaro) además de su sección ve Operación completa salvo finanzas de la agencia.
+const SOLO_EQUIPO = /^(gastos|fijos|numeros|revisar-pagos|export|unir|config$)/;
+
+export async function onRequest({ request, env, params }) {
+  const partes = [].concat(params.ruta || []);
+  const ruta = partes.join('/');
+  const metodo = request.method;
+  const url = new URL(request.url);
+  if (ruta === 'ics' && metodo === 'GET') return feedIcs(env, url.searchParams.get('k'));
+
+  const rol = rolDeOperacion(request, env);
+  if (!rol) return json({ error: 'unauthorized' }, 401);
+  if (rol === 'operativo' && !OPERATIVO.some(([m, re]) => m === metodo && re.test(ruta))) return json({ error: 'Esto lo ve el equipo de ventas' }, 403);
+  if (rol === 'cotizador' && SOLO_EQUIPO.test(ruta) && !(ruta === 'config' && metodo === 'GET')) return json({ error: 'Esto lo ve el equipo de Luna Llena' }, 403);
+  const por = quien(request, rol);
+  const b = ['POST', 'PATCH', 'PUT'].includes(metodo) ? await leerJson(request) : {};
+  const q = (k) => url.searchParams.get(k) || '';
+  const [a, id, sub, sub2] = partes;
+
+  try {
+    // ----- tablero -----
+    if (ruta === 'hoy' && metodo === 'GET') return hoy(env, por, rol);
+    if (ruta === 'config' && metodo === 'GET') {
+      const c = await config(env);
+      if (rol === 'operativo') return json({ equipo: c.equipo, guias: c.guias || [], choferes: c.choferes || [], asistencia: c.asistencia });
+      return json({ ...c, ics_token: rol === 'admin' || rol === 'cliente' ? await icsToken(env) : undefined });
+    }
+    if (ruta === 'config' && metodo === 'PUT') { if (b.renovar_ics) await icsToken(env, true); return guardarConfig(env, b); }
+
+    // ----- ventas -----
+    if (a === 'ventas' && !id && metodo === 'GET') {
+      const l = await listaVentas(env, { filtro: q('filtro'), q: q('q') });
+      if (rol !== 'operativo') return json(l);
+      return json(l.map((v) => { const s = sinMontos({ venta: v, que_sigue: v.que_sigue }); return { ...s.venta, plata: undefined, que_sigue: s.que_sigue }; }));
+    }
+    if (a === 'ventas' && id === 'desde-cotizacion' && metodo === 'POST') return ventaDesdeCotizacion(env, b, por);
+    if (ruta === 'cotizaciones' && metodo === 'GET') {
+      // Cotizaciones que se pueden convertir en venta: aprobadas primero, después las vigentes sin aprobar.
+      const { results } = await env.DB.prepare(`SELECT c.id, c.variante, c.estado, c.total_venta_cent, c.version, p.id AS pedido_id, p.nombre, p.fecha_inicio, p.pasajeros
+        FROM ct_cotizaciones c JOIN ct_pedidos p ON p.id = c.pedido_id
+        WHERE c.estado <> 'reemplazada' AND p.estado NOT IN ('perdida') AND c.total_venta_cent > 0
+          AND NOT EXISTS (SELECT 1 FROM ventas v WHERE v.ct_cotizacion_id = c.id AND v.estado <> 'cancelada')
+          AND (c.estado = 'aprobada' OR c.actualizado_en > datetime('now', '-60 days'))
+        ORDER BY (c.estado = 'aprobada') DESC, c.actualizado_en DESC LIMIT 80`).all();
+      return json(results);
+    }
+    if (a === 'ventas' && id && !sub) {
+      if (metodo === 'GET') { const f = await ficha(env, id); if (!f) return json({ error: 'No existe esa venta' }, 404); return json(rol === 'operativo' ? sinMontos(f) : f); }
+      if (metodo === 'PATCH') return editarVenta(env, id, b, por);
+    }
+    if (a === 'ventas' && id && metodo === 'POST') {
+      if (sub === 'estado') return estadoVenta(env, id, b.estado, por);
+      if (sub === 'cuotas') return guardarCuotas(env, id, b, por);
+      if (sub === 'servicios') return agregarServicio(env, id, b, por);
+      if (sub === 'pagos') return registrarPago(env, id, b, por);
+      if (sub === 'cargos') return agregarCargo(env, id, b, por);
+      if (sub === 'cancelar') return cancelarVenta(env, id, b, por);
+      if (sub === 'link') return accionLink(env, id, b.accion, por);
+      if (sub === 'archivos') {
+        if (rol === 'operativo' && !['viaje', 'identidad'].includes(b.categoria)) return json({ error: 'Solo documentos del viaje' }, 403);
+        const r = await subirArchivo(env, id, b, por);
+        if (rol === 'operativo' && r.status < 300) return json(sinMontos(await r.json()), r.status);
+        return r;
+      }
+      if (sub === 'viajeros') { const r = await guardarViajeros(env, id, b, por); return rol === 'operativo' && r.status < 300 ? json(sinMontos(await r.json())) : r; }
+      if (sub === 'complementaria') return crearComplementaria(env, id, b, por);
+    }
+    if (a === 'servicios' && id) {
+      if (metodo === 'PATCH') { const r = await editarServicio(env, Number(id), b, por, rol); return rol === 'operativo' && r.status < 300 ? json(sinMontos(await r.json())) : r; }
+      if (metodo === 'DELETE') return borrarServicio(env, Number(id), por);
+    }
+    if (a === 'cargos' && id && metodo === 'DELETE') return borrarCargo(env, Number(id), por);
+    if (a === 'pagos' && id && metodo === 'POST') {
+      if (sub === 'anular') return anularPago(env, Number(id), por);
+      if (sub === 'conforme') return pagoConforme(env, Number(id), por, b.valor !== false);
+    }
+    if (a === 'archivos' && id && metodo === 'GET') return bajarArchivo(env, Number(id), rol);
+    if (a === 'archivos' && id && metodo === 'DELETE') { await env.DB.prepare('DELETE FROM op_archivos WHERE id = ?').bind(Number(id)).run(); return json({ ok: true }); }
+    if (a === 'ia' && (id === 'pasaporte' || id === 'factura') && metodo === 'POST') return leerConIA(env, b, id);
+
+    // ----- agenda -----
+    if (ruta === 'calendario' && metodo === 'GET') return calendario(env, /^\d{4}-\d{2}$/.test(q('mes')) ? q('mes') : hoyLima().slice(0, 7), rol);
+    if (ruta === 'hoja' && metodo === 'GET') return hojaDelDia(env, q('fecha') || hoyLima());
+    if (a === 'tareas' && !id) { if (metodo === 'GET') return listarTareas(env, por, rol); if (metodo === 'POST') return crearTarea(env, b, por); }
+    if (a === 'tareas' && id && sub === 'cerrar' && metodo === 'POST') return cerrarTarea(env, Number(id), b, por);
+
+    // ----- proveedores y gastos -----
+    if (a === 'proveedores') { if (metodo === 'GET') return listarProveedores(env); if (metodo === 'POST') return guardarProveedor(env, null, b); if (metodo === 'PATCH' && id) return guardarProveedor(env, Number(id), b); }
+    if (a === 'gastos' && !id) { if (metodo === 'GET') return listarGastos(env, { mes: q('mes'), venta_id: q('venta_id'), pendientes: q('pendientes') }); if (metodo === 'POST') return guardarGasto(env, null, b, por); }
+    if (a === 'gastos' && id) {
+      if (metodo === 'PATCH') return guardarGasto(env, Number(id), b, por);
+      if (metodo === 'DELETE') return borrarGasto(env, Number(id));
+      if (metodo === 'POST' && sub === 'pagar') return pagarGasto(env, Number(id), b);
+    }
+    if (a === 'fijos') { if (metodo === 'PUT') return guardarFijos(env, b); if (metodo === 'POST' && id === 'registrar') return registrarFijos(env, b, por); }
+
+    // ----- clientes -----
+    if (a === 'clientes' && !id && metodo === 'GET') return clientes(env, q('q'));
+    if (a === 'clientes' && id && metodo === 'PATCH') return guardarCliente(env, Number(id), b);
+    if (a === 'clientes' && id && sub === 'saludado' && metodo === 'POST') return marcarSaludo(env, Number(id));
+    if (ruta === 'duplicados' && metodo === 'GET') return duplicados(env);
+    if (ruta === 'unir' && metodo === 'POST') return unirLeads(env, b.de, b.a, por);
+    if (ruta === 'cumples' && metodo === 'GET') return json(await cumpleanos(env, Number(q('dias')) || 30));
+
+    // ----- números -----
+    if (ruta === 'numeros' && metodo === 'GET') return numeros(env, /^\d{4}-\d{2}$/.test(q('mes')) ? q('mes') : hoyLima().slice(0, 7));
+    if (ruta === 'revisar-pagos' && metodo === 'GET') return pagosPorRevisar(env);
+    if (a === 'export' && id && metodo === 'GET') return exportar(env, id);
+
+    return json({ error: 'Ruta desconocida: ' + metodo + ' ' + ruta }, 404);
+  } catch (e) {
+    return json({ error: String(e && e.message || e) }, 500);
+  }
+}
