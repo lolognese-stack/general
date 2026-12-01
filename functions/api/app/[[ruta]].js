@@ -37,7 +37,7 @@ export async function onRequest({ request, env, params }) {
     if (ruta === 'hola' && m === 'POST') {
       const t = await env.DB.prepare(`SELECT valor FROM app_estado WHERE clave = 'ultimo_tick' AND valor > datetime('now', '-5 minutes')`).first();
       if (t || !env.APP_TICK_SECRET || !env.APP_RELOJ_URL) return json({ ok: true, reloj: t ? 'andando' : 'sin_config' });
-      const r = await fetch(String(env.APP_RELOJ_URL || '').replace(//$/, '') + '/arrancar', { method: 'POST', headers: { 'x-app-secret': env.APP_TICK_SECRET } }).catch(() => null);
+      const r = await fetch(String(env.APP_RELOJ_URL || '').replace(/\/+$/, '') + '/arrancar', { method: 'POST', headers: { 'x-app-secret': env.APP_TICK_SECRET } }).catch(() => null);
       return json({ ok: true, reloj: r && r.ok ? 'arrancado' : 'no_responde' });
     }
     const rol = rolDeOperacion(request, env);
