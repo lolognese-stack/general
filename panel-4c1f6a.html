@@ -4215,6 +4215,7 @@ function irA(nuevaSeccion){
       ibCargarLista();
       if(ibNumeroPend) ibResolverNumero();
       else if(ibSel){ el('ib-root').dataset.abierto = '1'; ibCargarHilo(ibSel); }
+      else if(el('ib-root') && el('ib-root').dataset.abierto === '1'){ el('ib-root').dataset.abierto = '0'; ibHilo = null; ibPintarLista(); }   // "atrás" desde un chat: vuelve a la lista
     }else if(!el('ib-root')) el('view-inbox').innerHTML = `<div class="ag-empty">Cargando…</div>`;
   }
   if(seccion === 'conversacion' && !convCargado) cargarMetricas();
@@ -4252,7 +4253,7 @@ function hashQuery(){
 // misma vista con el mismo filtro. Va con replaceState y no asignando el
 // hash, para no llenar el historial ni disparar otro hashchange (que
 // repintaría de nuevo lo que se acaba de pintar).
-function sincronizarHash(){
+function sincronizarHash(empujar){
   if(seccion === 'ventas' && vtDrawerAbierto) return;   // la URL apunta a la venta abierta
   const q = new URLSearchParams();
   if(busqueda) q.set('q', busqueda);
@@ -4273,7 +4274,12 @@ function sincronizarHash(){
   }
   const texto = q.toString();
   const nuevo = rutaBase() + (texto ? '?' + texto : '');
-  if(location.hash !== nuevo) history.replaceState(null, '', nuevo);
+  if(location.hash !== nuevo){
+    // En el celular, abrir un chat desde la lista suma una entrada al historial:
+    // el gesto de "atrás" (deslizar desde el borde en iPhone) vuelve a la lista de chats.
+    if(empujar) history.pushState({ ibChat: 1 }, '', nuevo);
+    else history.replaceState(seccion === 'inbox' && ibSel ? history.state : null, '', nuevo);
+  }
 }
 
 function parseHash(){
@@ -15969,9 +15975,10 @@ async function ibResolverNumero(){
 }
 
 function ibAbrir(id){
+  const desdeLista = !hashQuery().has('c') && window.matchMedia('(max-width:760px)').matches;
   ibSel = id;
   ibHilo = null;
-  sincronizarHash();
+  sincronizarHash(desdeLista);
   const raiz = el('ib-root');
   if(raiz) raiz.dataset.abierto = '1';
   ibPintarLista();
@@ -16377,7 +16384,7 @@ function ibPintarHilo(){
     <button type="button" class="ib-ficha-btn" id="ib-ficha-btn" aria-pressed="${ibFichaGet() === '1'}" aria-controls="ib-ficha" aria-label="Mostrar u ocultar la ficha del lead" title="Mostrar u ocultar la ficha del lead"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 3.5l4.5 4.5-4.5 4.5M8.5 3.5l4.5 4.5-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>`;
   el('ib-ficha-btn').addEventListener('click', ibFichaToggle);
-  el('ib-volver').addEventListener('click', () => { ibSel = null; el('ib-root').dataset.abierto = '0'; sincronizarHash(); ibPintarLista(); });
+  el('ib-volver').addEventListener('click', () => { if(history.state && history.state.ibChat){ history.back(); return; } ibSel = null; el('ib-root').dataset.abierto = '0'; sincronizarHash(); ibPintarLista(); });
   el('ib-ia-btn').addEventListener('click', () => ibAccion({ accion: c.ia_activa ? 'tomar_control' : 'devolver_ia' }));
   const calif = el('ib-calif'), pop = el('ib-calif-pop');
   if(calif){
