@@ -6,7 +6,7 @@ const ahora = "datetime('now')";
 const texto = (v, max = 2000) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s ? s.slice(0, max) : null; };
 
 // Fila de la base -> formato de leerFila (para controlar solapamientos).
-export const comoTarifa = (t) => ({ clase: 'servicio', clave: t.clave, nombre: t.nombre, temporada: t.temporada, pax_desde: t.pax_desde, pax_hasta: t.pax_hasta, vigente_desde: t.vigente_desde, vigente_hasta: t.vigente_hasta, es_ilustrativa: t.es_ilustrativa, id: t.id });
+export const comoTarifa = (t) => ({ tipo_pax: t.tipo_pax, clase: 'servicio', clave: t.clave, nombre: t.nombre, temporada: t.temporada, pax_desde: t.pax_desde, pax_hasta: t.pax_hasta, vigente_desde: t.vigente_desde, vigente_hasta: t.vigente_hasta, es_ilustrativa: t.es_ilustrativa, id: t.id });
 export const comoHotelTarifa = (t) => ({ clase: 'hotel', clave: t.clave, nombre: t.nombre, habitacion: t.habitacion, temporada: t.temporada, vigente_desde: t.vigente_desde, vigente_hasta: t.vigente_hasta, es_ilustrativa: t.es_ilustrativa, id: t.id });
 
 export const registro = (env, entidad, id, campo, antes, despues, por, motivo = null) =>
@@ -37,7 +37,9 @@ export async function guardarTarifa(env, clase, id, body, por) {
   // Solapamiento contra las otras tarifas del mismo servicio u hotel.
   const hermanas = (await env.DB.prepare(`SELECT * FROM ${tabla} WHERE ${clase === 'hotel' ? 'hotel_id' : 'servicio_id'} = ? AND id IS NOT ?`).bind(padreId, id).all()).results
     .map((t) => (clase === 'hotel' ? comoHotelTarifa : comoTarifa)({ ...t, clave: padre.clave, nombre: padre.nombre }));
-  const choca = hermanas.find((e) => e.es_ilustrativa === d.es_ilustrativa && solapan(d, e));
+  const tipoPax = clase === 'hotel' ? 'general' : (['general', 'nacional', 'can', 'extranjero'].includes(body.tipo_pax) ? body.tipo_pax : (actual?.tipo_pax || 'general'));
+  const tipoDe = (e) => (clase === 'hotel' ? 'general' : (e.tipo_pax || 'general'));
+  const choca = hermanas.find((e) => e.es_ilustrativa === d.es_ilustrativa && tipoDe(e) === tipoPax && solapan(d, e));
   if (choca) return json({ error: `Se pisa con otra tarifa (${describirTramo(choca)}, ${choca.temporada}, del ${choca.vigente_desde} al ${choca.vigente_hasta}). Cerrá la vigencia de la otra primero.` }, 409);
 
   const motivo = texto(body.motivo, 200);
@@ -53,6 +55,7 @@ export async function guardarTarifa(env, clase, id, body, por) {
   }
   const res = await env.DB.batch(stmts);
   const nuevoId = id || res[0].meta.last_row_id;
+  if (clase !== 'hotel') await env.DB.prepare('UPDATE ct_tarifas SET tipo_pax = ? WHERE id = ?').bind(tipoPax, nuevoId).run();
   const antes = actual ? precioTxt(actual.neto_cent, actual.moneda) : null, despues = precioTxt(d.neto_cent, d.moneda);
   if (antes !== despues) await registro(env, entidad, nuevoId, actual ? 'precio' : 'alta', antes, despues, por, motivo).run();
   return json({ ok: true, id: nuevoId });

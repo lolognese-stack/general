@@ -9,6 +9,8 @@
 //   GET archivos/:aid                 POST ia/pasaporte | ia/factura
 //   proveedores, gastos, fijos, tareas, clientes, duplicados, unir, cumples, numeros, revisar-pagos, export/:tipo
 //   GET ics?k=<token>  (público con llave: feed para Google Calendar)
+//   propuestas (extras: opcionales y hoteles) · clientes/:id (ficha) · clientes/importar · ventas/:id/whatsapp | saldo-favor | comprobante
+//   biblioteca/avisos · biblioteca/tarifario.csv · fotos · reportes?por=&desde=&hasta=
 import { rolDeOperacion, json } from '../../_lib/auth.js';
 import {
   leerJson, config, guardarConfig, ficha, sinMontos, listaVentas, ventaDesdeCotizacion, editarVenta, guardarCuotas,
@@ -20,6 +22,10 @@ import {
   listarTareas, crearTarea, cerrarTarea, hoy, calendario, icsToken, feedIcs, hojaDelDia, clientes, duplicados, unirLeads,
   cumpleanos, marcarSaludo, guardarCliente, numeros, pagosPorRevisar, exportar,
 } from '../../_lib/op-gestion.js';
+import {
+  listarPropuestasExtras, guardarExtras, saldoAFavor, fichaCliente, importarClientes, mandarWhatsApp, avisosBiblioteca, exportarTarifario,
+  listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe,
+} from '../../_lib/op-mas.js';
 
 function quien(request, rol) {
   let u = request.headers.get('x-crm-usuario') || '';
@@ -35,7 +41,7 @@ const OPERATIVO = [
   ['POST', /^ventas\/[^/]+\/viajeros$/], ['POST', /^ia\/pasaporte$/], ['GET', /^config$/],
 ];
 // El cotizador (Álvaro) además de su sección ve Operación completa salvo finanzas de la agencia.
-const SOLO_EQUIPO = /^(gastos|fijos|numeros|revisar-pagos|export|unir|config$)/;
+const SOLO_EQUIPO = /^(gastos|fijos|numeros|revisar-pagos|export|unir|config$|reportes|clientes\/importar|biblioteca\/tarifario)/;
 
 export async function onRequest({ request, env, params }) {
   const partes = [].concat(params.ruta || []);
@@ -55,7 +61,12 @@ export async function onRequest({ request, env, params }) {
 
   try {
     // ----- tablero -----
-    if (ruta === 'hoy' && metodo === 'GET') return hoy(env, por, rol);
+    if (ruta === 'hoy' && metodo === 'GET') {
+      const r = await hoy(env, por, rol);
+      if (rol === 'operativo') return r;
+      const base = await r.json();
+      return json({ ...base, ...(await extrasHoy(env)) });
+    }
     if (ruta === 'config' && metodo === 'GET') {
       const c = await config(env);
       if (rol === 'operativo') return json({ equipo: c.equipo, guias: c.guias || [], choferes: c.choferes || [], asistencia: c.asistencia });
@@ -100,6 +111,9 @@ export async function onRequest({ request, env, params }) {
       }
       if (sub === 'viajeros') { const r = await guardarViajeros(env, id, b, por); return rol === 'operativo' && r.status < 300 ? json(sinMontos(await r.json())) : r; }
       if (sub === 'complementaria') return crearComplementaria(env, id, b, por);
+      if (sub === 'whatsapp') return mandarWhatsApp(env, id, b, por);
+      if (sub === 'saldo-favor') return saldoAFavor(env, id, b, por);
+      if (sub === 'comprobante') return emitirComprobante(env, id, b, por);
     }
     if (a === 'servicios' && id) {
       if (metodo === 'PATCH') { const r = await editarServicio(env, Number(id), b, por, rol); return rol === 'operativo' && r.status < 300 ? json(sinMontos(await r.json())) : r; }
@@ -130,7 +144,21 @@ export async function onRequest({ request, env, params }) {
     }
     if (a === 'fijos') { if (metodo === 'PUT') return guardarFijos(env, b); if (metodo === 'POST' && id === 'registrar') return registrarFijos(env, b, por); }
 
+    // ----- propuestas: opcionales y hoteles a elegir -----
+    if (a === 'propuestas' && !id && metodo === 'GET') return listarPropuestasExtras(env);
+    if (a === 'propuestas' && id && sub === 'extras' && metodo === 'PUT') return guardarExtras(env, Number(id), b, por);
+
+    // ----- biblioteca y fotos -----
+    if (ruta === 'biblioteca/avisos' && metodo === 'GET') return json(await avisosBiblioteca(env));
+    if (ruta === 'biblioteca/tarifario.csv' && metodo === 'GET') return exportarTarifario(env);
+    if (a === 'fotos' && !id) { if (metodo === 'GET') return listarFotos(env); if (metodo === 'POST') return guardarFoto(env, b, por); }
+    if (a === 'fotos' && id && metodo === 'DELETE') return borrarFoto(env, Number(id));
+    if (ruta === 'reportes' && metodo === 'GET') return reportes(env, { desde: q('desde'), hasta: q('hasta'), por: q('por') });
+
     // ----- clientes -----
+    if (ruta === 'clientes/importar' && metodo === 'POST') return importarClientes(env, b, por);
+    if (a === 'clientes' && id && !sub && metodo === 'GET') return fichaCliente(env, Number(id));
+    if (a === 'clientes' && id && sub === 'saldo' && metodo === 'GET') return json(await saldoDe(env, Number(id)));
     if (a === 'clientes' && !id && metodo === 'GET') return clientes(env, q('q'));
     if (a === 'clientes' && id && metodo === 'PATCH') return guardarCliente(env, Number(id), b);
     if (a === 'clientes' && id && sub === 'saludado' && metodo === 'POST') return marcarSaludo(env, Number(id));

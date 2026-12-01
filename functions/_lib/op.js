@@ -4,6 +4,7 @@
 import { json } from './auth.js';
 import { cargar, evento, leadGanado, sentenciasEstado, formatoMonto, tokenNuevo, venceDe, slug } from './ventas.js';
 import { cifrar, descifrarViajeros, hayClave } from './cifrado.js';
+import { serviciosDeEleccion, siguienteNumero, asegurarNumero, moverSaldo, saldoDe } from './op-mas.js';
 
 export const leerJson = async (request) => { try { return await request.json(); } catch { return {}; } };
 export const txt = (v, max = 2000) => { const s = String(v ?? '').trim(); return s ? s.slice(0, max) : null; };
@@ -32,17 +33,21 @@ export async function config(env) {
   if (!Array.isArray(c.pasarelas)) c.pasarelas = ['Transferencia', 'Yape', 'Efectivo', 'Link de pago'];
   if (!Array.isArray(c.equipo)) c.equipo = [];
   if (!c.asistencia || typeof c.asistencia !== 'object') c.asistencia = {};
+  if (!c.mensajes || typeof c.mensajes !== 'object') c.mensajes = {};
+  if (!c.factura || typeof c.factura !== 'object') c.factura = {};
+  c.descuento_nino_pct = Number(c.descuento_nino_pct || 0);
   return c;
 }
-const CLAVES_CONFIG = ['sena_pct', 'recargo_tarjeta_pct', 'igv_pct', 'tc', 'cuentas', 'pasarelas', 'equipo', 'asistencia', 'condiciones', 'guias', 'choferes'];
+const CLAVES_CONFIG = ['sena_pct', 'recargo_tarjeta_pct', 'igv_pct', 'tc', 'cuentas', 'pasarelas', 'equipo', 'asistencia', 'condiciones', 'guias', 'choferes', 'mensajes', 'descuento_nino_pct', 'factura', 'etiquetas'];
 export async function guardarConfig(env, b) {
   const st = [];
   for (const k of CLAVES_CONFIG) {
     if (!(k in b)) continue;
     let v = b[k];
-    if (['sena_pct', 'recargo_tarjeta_pct', 'igv_pct'].includes(k)) { v = Number(v); if (!(v >= 0 && v <= 100)) return json({ error: `${k} va de 0 a 100` }, 400); }
+    if (['mensajes', 'factura'].includes(k) && (typeof v !== 'object' || v === null || Array.isArray(v))) return json({ error: `${k} tiene que ser un objeto` }, 400);
+    if (['sena_pct', 'recargo_tarjeta_pct', 'igv_pct', 'descuento_nino_pct'].includes(k)) { v = Number(v); if (!(v >= 0 && v <= 100)) return json({ error: `${k} va de 0 a 100` }, 400); }
     if (k === 'tc') { v = Number(v); if (!(v > 0.5 && v < 20)) return json({ error: 'Tipo de cambio inválido' }, 400); }
-    if (['cuentas', 'pasarelas', 'equipo', 'guias', 'choferes'].includes(k) && !Array.isArray(v)) return json({ error: `${k} tiene que ser una lista` }, 400);
+    if (['cuentas', 'pasarelas', 'equipo', 'guias', 'choferes', 'etiquetas'].includes(k) && !Array.isArray(v)) return json({ error: `${k} tiene que ser una lista` }, 400);
     st.push(env.DB.prepare(`INSERT INTO op_config (clave, valor, actualizado_en) VALUES (?, ?, datetime('now'))
       ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`).bind(k, JSON.stringify(v)));
   }
@@ -63,9 +68,13 @@ async function todoDe(env, id) {
     env.DB.prepare('SELECT * FROM op_gastos WHERE venta_id = ? ORDER BY fecha').bind(id),
     env.DB.prepare('SELECT id, producto_nombre, total_centavos, estado FROM ventas WHERE venta_padre_id = ? ORDER BY creado_en').bind(id),
   ]);
+  // Facturas repartidas entre varios servicios (de esta y otras ventas): entra solo la parte de esta venta.
+  const { results: rep } = await env.DB.prepare(`SELECT * FROM op_gastos WHERE reparto_json LIKE ? AND COALESCE(venta_id, '') <> ?`).bind(`%${id}%`, id).all();
+  const partes = (gx) => { let r = []; try { r = JSON.parse(gx.reparto_json || '[]'); } catch {} return r.filter((x) => x.venta_id === id).map((x) => ({ ...gx, servicio_id: x.servicio_id || null, total_usd_cent: x.usd_cent || 0, parte_de_reparto: 1 })); };
+  const propias = gs.results.flatMap((gx) => { const m = partes(gx); return m.length ? m : [gx]; });
   return {
     servicios: s.results, pagos: p.results, cuotas: c.results, cargos: g.results, archivos: a.results,
-    viajeros: w.results, eventos: e.results, gastos: gs.results, complementarias: hijos.results,
+    viajeros: w.results, eventos: e.results, gastos: propias.concat(rep.flatMap(partes)), complementarias: hijos.results,
   };
 }
 
@@ -121,9 +130,9 @@ export function queSigue(v, t, p, hoy = hoyLima()) {
 // Lo que el rol operativo no puede ver: montos, ganancias, pagos y gastos.
 export function sinMontos(f) {
   const v = { ...f.venta };
-  ['total_centavos', 'sena_centavos', 'pagado_centavos', 'saldo_centavos', 'sena_pct', 'notas_internas', 'factura_json', 'retenido_centavos'].forEach((k) => delete v[k]);
+  ['total_centavos', 'sena_centavos', 'pagado_centavos', 'saldo_centavos', 'sena_pct', 'notas_internas', 'factura_json', 'retenido_centavos', 'comision_pct', 'comprobante_json', 'eleccion_json', 'intermediario'].forEach((k) => delete v[k]);
   return {
-    ...f, venta: v, plata: null, pagos: [], cuotas: [], cargos: [], gastos: [],
+    ...f, venta: v, plata: null, pagos: [], cuotas: [], cargos: [], gastos: [], saldo_cliente: 0,
     servicios: (f.servicios || []).map(({ costo_cent, venta_cent, pagar_antes, ...s }) => s),
     archivos: (f.archivos || []).filter((a) => a.categoria === 'viaje' || a.categoria === 'identidad'),
     que_sigue: { ...f.que_sigue, faltan: (f.que_sigue.faltan || []).filter((x) => x.tipo !== 'cobrar' && x.tipo !== 'liquidar'), principal: f.que_sigue.principal.tipo === 'cobrar' ? (f.que_sigue.faltan.find((x) => x.tipo !== 'cobrar' && x.tipo !== 'liquidar') || { tipo: 'ok', texto: 'Todo al día' }) : f.que_sigue.principal },
@@ -141,13 +150,15 @@ export function linkDe(env, v) {
 export async function ficha(env, id, hoy = hoyLima()) {
   const v = await cargar(env, id);
   if (!v) return null;
+  if (!v.numero) v.numero = await asegurarNumero(env, v);
   const t = await todoDe(env, id);
   t.viajeros = await descifrarViajeros(env, t.viajeros);
   const p = plata(v, t, hoy);
   const { token_viajeros, ...venta } = v;
   let padre = null;
   if (v.venta_padre_id) padre = await env.DB.prepare('SELECT id, producto_nombre FROM ventas WHERE id = ?').bind(v.venta_padre_id).first();
-  return { venta, ...t, plata: p, que_sigue: queSigue(v, t, p, hoy), link: linkDe(env, v), padre };
+  const saldo_cliente = v.lead_id ? (await saldoDe(env, v.lead_id)).saldo : 0;
+  return { venta, ...t, plata: p, que_sigue: queSigue(v, t, p, hoy), link: linkDe(env, v), padre, saldo_cliente };
 }
 
 // ---------- lista de ventas con "Qué sigue" ----------
@@ -193,9 +204,13 @@ export async function ventaDesdeCotizacion(env, b, por) {
   if (!esFecha(fechaInicio)) return json({ error: 'Falta la fecha de salida del viaje' }, 400);
   const { results: lineas } = await env.DB.prepare('SELECT * FROM ct_lineas WHERE cotizacion_id = ? ORDER BY COALESCE(dia, 999), orden, id').bind(cid).all();
   const lead = ped.lead_id ? await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(ped.lead_id).first() : null;
-  const prop = await env.DB.prepare('SELECT slug, estado FROM ct_propuestas WHERE cotizacion_id = ? OR pedido_id = ? ORDER BY (cotizacion_id = ?) DESC, id DESC LIMIT 1').bind(cid, ped.id, cid).first();
+  const prop = await env.DB.prepare('SELECT slug, estado, extras_json, eleccion_json FROM ct_propuestas WHERE cotizacion_id = ? OR pedido_id = ? ORDER BY (cotizacion_id = ?) DESC, id DESC LIMIT 1').bind(cid, ped.id, cid).first();
+  let eleccion = null, extrasProp = null;
+  try { eleccion = prop && prop.eleccion_json ? JSON.parse(prop.eleccion_json) : null; extrasProp = prop && prop.extras_json ? JSON.parse(prop.extras_json) : null; } catch {}
   const cfg = await config(env);
-  const total = entero(b.total_centavos) || cot.total_venta_cent;
+  const fechaIni0 = esFecha(b.fecha_inicio) ? b.fecha_inicio : ped.fecha_inicio;
+  const conEleccion = b.usar_eleccion !== false && eleccion ? serviciosDeEleccion(extrasProp, eleccion, Number(ped.pasajeros) || 1, fechaIni0) : { extra: 0, servicios: [] };
+  const total = entero(b.total_centavos) || (cot.total_venta_cent + conEleccion.extra);
   if (!(total > 0)) return json({ error: 'La cotización tiene total 0' }, 400);
   const pct = b.sena_pct === undefined || b.sena_pct === '' ? cfg.sena_pct : Number(b.sena_pct);
   if (!(pct >= 0 && pct <= 100)) return json({ error: 'El % de seña va de 0 a 100' }, 400);
@@ -217,6 +232,8 @@ export async function ventaDesdeCotizacion(env, b, por) {
     ct_pedido_id: ped.id, ct_cotizacion_id: cid, propuesta_slug: prop && prop.estado === 'publicada' ? prop.slug : null,
     modalidad, saldo_limite: esFecha(b.saldo_limite) ? b.saldo_limite : sumarDias(fechaInicio, -20),
     link_token: tokenNuevo().slice(0, 24), link_etapa: 'propuesta', creado_en: ahora, actualizado_en: ahora,
+    numero: await siguienteNumero(env), asesor: txt(b.asesor, 60) || por, eleccion_json: conEleccion.servicios.length ? JSON.stringify(eleccion) : null,
+    intermediario: txt(b.intermediario, 80), comision_pct: Number(b.comision_pct) > 0 ? Number(b.comision_pct) : null,
   };
   const cols = Object.keys(venta);
   const st = [
@@ -235,6 +252,12 @@ export async function ventaDesdeCotizacion(env, b, por) {
       .bind(id, i, l.dia || null, fechaL, (l.horario || '').match(/\d{1,2}:\d{2}/)?.[0] || null, finL, tipo, l.descripcion, detalle, l.pasajeros || pax,
         l.modalidad || null, l.neto_cent || 0, l.venta_cent || 0, l.id, l.es_ilustrativa ? 'Era ilustrativa en la cotización: confirmar proveedor y precio' : null, ahora, ahora));
   });
+  // Lo que el cliente eligió en la propuesta (hotel y opcionales) entra como servicios aparte.
+  conEleccion.servicios.forEach((x, k) => {
+    st.push(env.DB.prepare(`INSERT INTO venta_servicios (venta_id, orden, dia, fecha, tipo, descripcion, detalle, pasajeros, venta_cent, nota, creado_en, actualizado_en)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, lineas.length + k, x.dia, x.fecha, TIPOS_SERVICIO.includes(x.tipo) ? x.tipo : 'otro', x.descripcion, x.detalle, x.pasajeros || pax, x.venta_cent, 'Elegido por el cliente: cargar proveedor y costo', ahora, ahora));
+  });
+  if (conEleccion.servicios.length) st.push(evento(env, id, 'nota', `Suma lo elegido en la propuesta: ${conEleccion.servicios.map((x) => x.descripcion).join(', ')} (${formatoMonto(conEleccion.extra)})${eleccion.nota ? ' · Nota del cliente: ' + eleccion.nota : ''}`, `panel:${por}`, ahora));
   // Modalidad cuotas: arma el cronograma automático (seña hoy + resto en N cuotas mensuales).
   if (modalidad === 'cuotas') {
     const n = Math.max(1, Math.min(24, entero(b.cuotas_n) || 3));
@@ -267,6 +290,23 @@ export async function editarVenta(env, id, b, por) {
   if ('total_centavos' in b) { const t = entero(b.total_centavos); if (!(t > 0)) return json({ error: 'Total inválido' }, 400); pon('total_centavos', t, `Total ${formatoMonto(v.total_centavos)} → ${formatoMonto(t)}`); pon('sena_centavos', Math.round(t * ('sena_pct' in b ? Number(b.sena_pct) : v.sena_pct) / 100)); }
   if ('saldo_limite' in b) { if (b.saldo_limite && !esFecha(b.saldo_limite)) return json({ error: 'Fecha límite inválida' }, 400); pon('saldo_limite', b.saldo_limite || null, `Saldo hasta ${b.saldo_limite || '—'}`); }
   if ('operativo' in b) pon('operativo', txt(b.operativo, 60), `Encargado operativo: ${b.operativo || '—'}`);
+  if ('asesor' in b) pon('asesor', txt(b.asesor, 60), `Asesor: ${b.asesor || '—'}`);
+  const listaTxt = (x) => JSON.stringify((Array.isArray(x) ? x : String(x || '').split(',')).map((y) => txt(y, 40)).filter(Boolean).slice(0, 12));
+  if ('colaboradores' in b) pon('colaboradores', listaTxt(b.colaboradores));
+  if ('etiquetas' in b) pon('etiquetas', listaTxt(b.etiquetas));
+  if ('grupo_nombre' in b) pon('grupo_nombre', txt(b.grupo_nombre, 100));
+  if ('grupo_encargado' in b) pon('grupo_encargado', txt(b.grupo_encargado, 100));
+  if ('intermediario' in b) pon('intermediario', txt(b.intermediario, 80), b.intermediario ? `Intermediario: ${b.intermediario}` : null);
+  if ('comision_pct' in b) { const c = b.comision_pct === '' || b.comision_pct === null ? null : Number(b.comision_pct); if (c !== null && !(c >= 0 && c <= 50)) return json({ error: 'Comisión de 0 a 50 %' }, 400); pon('comision_pct', c); }
+  if ('comision_pagada' in b) pon('comision_pagada_en', b.comision_pagada ? new Date().toISOString() : null, b.comision_pagada ? 'Comisión del intermediario pagada' : null);
+  if ('infantes' in b) { const n = entero(b.infantes); if (!(n >= 0)) return json({ error: 'Infantes inválido' }, 400); pon('infantes', n); }
+  // Corregir el cliente de la venta: se une a otro lead y toma sus datos de contacto.
+  if ('lead_id' in b && (Number(b.lead_id) || null) !== (v.lead_id || null)) {
+    const l = b.lead_id ? await env.DB.prepare('SELECT id, nombre, whatsapp, email FROM leads WHERE id = ?').bind(Number(b.lead_id)).first() : null;
+    if (b.lead_id && !l) return json({ error: 'No existe ese cliente' }, 400);
+    pon('lead_id', l ? l.id : null, l ? `Cliente de la venta: #${v.lead_id || '—'} → #${l.id} ${l.nombre}` : 'Se desvinculó del cliente');
+    if (l && b.copiar_contacto) { pon('nombre', l.nombre); if (l.whatsapp) pon('whatsapp', l.whatsapp); if (l.email) pon('email', l.email); }
+  }
   if ('ocultar_montos' in b) pon('ocultar_montos', b.ocultar_montos ? 1 : 0);
   if ('notas_internas' in b) pon('notas_internas', txt(b.notas_internas, 4000));
   if ('producto_nombre' in b && txt(b.producto_nombre)) pon('producto_nombre', txt(b.producto_nombre, 160));
@@ -436,13 +476,19 @@ export async function registrarPago(env, ventaId, b, por) {
   const referencia = txt(b.referencia, 80);
   if (v.estado === 'cancelada' && tipo !== 'reembolso') return json({ error: 'La venta está cancelada: solo se registra un reembolso' }, 409);
   const fechaPago = esFecha(b.fecha_pago) ? b.fecha_pago : hoyLima();
+  const usaSaldo = /saldo a favor/i.test(medio);
+  if (usaSaldo) {
+    if (tipo === 'reembolso') return json({ error: 'Un reembolso no sale del saldo a favor' }, 400);
+    const sd = await saldoDe(env, v.lead_id);
+    if (sd.saldo < monto) return json({ error: `El cliente tiene ${formatoMonto(sd.saldo)} a favor` }, 409);
+  }
   // Voucher: se guarda y se busca si la misma foto ya se usó.
   let hash = null; let archivoId = null;
   if (b.voucher && b.voucher.b64) {
     const h = await sha256(String(b.voucher.b64).replace(/^data:[^,]+,/, ''));
     hash = h.hash;
   }
-  if (!b.motivo_duplicado) {
+  if (!b.motivo_duplicado && !usaSaldo) {
     const dups = [];
     if (hash) {
       const d = await env.DB.prepare(`SELECT p.id, p.venta_id, p.monto_centavos, v.nombre FROM venta_pagos p JOIN ventas v ON v.id = p.venta_id WHERE p.voucher_hash = ? AND p.estado = 'aprobado' AND v.estado <> 'cancelada'`).bind(hash).first();
@@ -465,12 +511,13 @@ export async function registrarPago(env, ventaId, b, por) {
   const refDb = referencia && b.motivo_duplicado ? `${referencia} #${Date.now().toString(36)}` : referencia;
   const st = [
     env.DB.prepare(`INSERT INTO venta_pagos (venta_id, tipo, monto_centavos, moneda, proveedor, referencia, estado, registrado_por, nota, creado_en,
-      voucher_hash, voucher_archivo_id, cuenta, fecha_pago, recibo_num, motivo_duplicado, recargo_centavos)
-      VALUES (?, ?, ?, ?, ?, ?, 'aprobado', 'panel', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(ventaId, tipoDb, monto, v.moneda, medio, refDb, txt(b.nota, 500), ahora, hash, archivoId, txt(b.cuenta, 120), fechaPago, tipo === 'reembolso' ? null : sig.n, txt(b.motivo_duplicado, 300), recargo),
+      voucher_hash, voucher_archivo_id, cuenta, fecha_pago, recibo_num, motivo_duplicado, recargo_centavos, viajero_orden)
+      VALUES (?, ?, ?, ?, ?, ?, 'aprobado', 'panel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(ventaId, tipoDb, monto, v.moneda, medio, refDb, txt(b.nota, 500), ahora, hash, archivoId, txt(b.cuenta, 120), fechaPago, tipo === 'reembolso' ? null : sig.n, txt(b.motivo_duplicado, 300), recargo, entero(b.viajero_orden) || null),
     evento(env, ventaId, 'pago', `${tipo === 'reembolso' ? 'Reembolso' : 'Pago'} ${formatoMonto(monto, v.moneda)} por ${medio}${referencia ? ` (op. ${referencia})` : ''}${b.motivo_duplicado ? ' · parecía repetido: ' + b.motivo_duplicado : ''}`, `panel:${por}`, ahora),
     env.DB.prepare('UPDATE ventas SET actualizado_en = ? WHERE id = ?').bind(ahora, ventaId),
   ];
+  if (usaSaldo) st.push(await moverSaldo(env, { lead_id: v.lead_id, nombre: v.nombre, venta_uso_id: ventaId, monto_cent: -monto, motivo: `Usado en ${v.producto_nombre}`, por }));
   const pagado = v.pagado_centavos + (tipo === 'reembolso' ? -monto : monto);
   if (tipo !== 'reembolso' && v.estado === 'pendiente_pago') {
     st.push(...sentenciasEstado(env, v, 'sena_pagada', `panel:${por}`, ahora, { auto: true }));
@@ -527,8 +574,12 @@ export async function cancelarVenta(env, id, b, por) {
   const motivo = txt(b.motivo, 300);
   if (!motivo) return json({ error: 'Escribe el motivo' }, 400);
   const retenido = Math.min(Math.max(0, entero(b.retenido_centavos) || 0), Math.max(0, v.pagado_centavos));
+  const aFavor = Math.min(Math.max(0, entero(b.a_saldo_centavos) || 0), Math.max(0, v.pagado_centavos - retenido));
+  if (aFavor && !v.lead_id) return json({ error: 'Para dejar saldo a favor la venta tiene que estar unida a un cliente' }, 409);
   const ahora = new Date().toISOString();
   await env.DB.batch([
+    ...(aFavor ? [await moverSaldo(env, { lead_id: v.lead_id, nombre: v.nombre, venta_origen_id: id, monto_cent: aFavor, motivo: `Cancelación de ${v.producto_nombre}`, por }),
+      evento(env, id, 'nota', `Quedan ${formatoMonto(aFavor)} a favor del cliente para otro viaje`, `panel:${por}`, ahora)] : []),
     ...sentenciasEstado(env, v, 'cancelada', `panel:${por}`, ahora, { motivo }),
     env.DB.prepare('UPDATE ventas SET retenido_centavos = ? WHERE id = ?').bind(retenido, id),
     env.DB.prepare(`UPDATE venta_servicios SET estado = 'cancelado', actualizado_en = ? WHERE venta_id = ? AND estado <> 'cancelado'`).bind(ahora, id),
@@ -596,12 +647,14 @@ export async function guardarViajeros(env, id, b, por) {
     const orden = entero(w.orden);
     if (!(orden >= 1 && orden <= 60)) continue;
     const doc = txt(w.doc_numero, 40); const nac = esFecha(w.fecha_nacimiento) ? w.fecha_nacimiento : null;
-    st.push(env.DB.prepare(`INSERT INTO venta_viajeros (venta_id, orden, nombre_completo, nacionalidad, doc_tipo, doc_numero, fecha_nacimiento, sexo, es_menor, creado_en, actualizado_en)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    const tipoPax = ['adulto', 'nino', 'infante', 'liberado'].includes(w.tipo_pax) ? w.tipo_pax : (w.es_menor ? 'nino' : 'adulto');
+    st.push(env.DB.prepare(`INSERT INTO venta_viajeros (venta_id, orden, nombre_completo, nacionalidad, doc_tipo, doc_numero, fecha_nacimiento, sexo, es_menor, tipo_pax, telefono, email, notas, creado_en, actualizado_en)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(venta_id, orden) DO UPDATE SET nombre_completo = excluded.nombre_completo, nacionalidad = excluded.nacionalidad, doc_tipo = excluded.doc_tipo,
-        doc_numero = excluded.doc_numero, fecha_nacimiento = excluded.fecha_nacimiento, sexo = excluded.sexo, es_menor = excluded.es_menor, actualizado_en = excluded.actualizado_en`)
+        doc_numero = excluded.doc_numero, fecha_nacimiento = excluded.fecha_nacimiento, sexo = excluded.sexo, es_menor = excluded.es_menor, tipo_pax = excluded.tipo_pax,
+        telefono = excluded.telefono, email = excluded.email, notas = excluded.notas, actualizado_en = excluded.actualizado_en`)
       .bind(id, orden, txt(w.nombre_completo, 120), txt(w.nacionalidad, 60), txt(w.doc_tipo, 20), doc ? await cifrar(env, doc) : null, nac ? await cifrar(env, nac) : null,
-        ['F', 'M', 'X'].includes(w.sexo) ? w.sexo : null, w.es_menor ? 1 : 0, ahora, ahora));
+        ['F', 'M', 'X'].includes(w.sexo) ? w.sexo : null, tipoPax === 'nino' || tipoPax === 'infante' ? 1 : 0, tipoPax, txt(w.telefono, 40), txt(w.email, 160), txt(w.notas, 500), ahora, ahora));
     // Cumpleaños del titular en el lead (solo mes y día).
     if (orden === 1 && nac && v.lead_id) st.push(env.DB.prepare('UPDATE leads SET cumple = ? WHERE id = ?').bind(nac.slice(5), v.lead_id));
   }
@@ -626,6 +679,7 @@ export async function crearComplementaria(env, padreId, b, por) {
     opcion: null, fecha_inicio: v.fecha_inicio, fecha_fin: v.fecha_fin, adultos: v.adultos, menores: v.menores, moneda: v.moneda,
     total_centavos: total, sena_pct: 100, sena_centavos: total, estado: 'pendiente_pago', nombre: v.nombre, email: v.email || '', whatsapp: v.whatsapp, pais: v.pais,
     token_viajeros: tokenNuevo(), token_vence: v.token_vence, modalidad: 'total', venta_padre_id: padreId, link_etapa: 'viaje', creado_en: ahora, actualizado_en: ahora,
+    numero: await siguienteNumero(env), asesor: v.asesor || null,
   };
   const cols = Object.keys(nueva);
   await env.DB.batch([

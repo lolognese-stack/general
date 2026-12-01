@@ -1,7 +1,7 @@
 // Pedidos y cotizaciones del cotizador interno (la parte con base). El cálculo está en cotizar.js.
 import { json } from './auth.js';
 import { aCentavos, aFecha, CATEGORIAS, HABITACIONES } from './tarifario.js';
-import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias } from './cotizar.js';
+import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe } from './cotizar.js';
 import { armarItinerario, indexarReglas, lineasTraslados } from './ct-armado.js';
 import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
@@ -147,7 +147,7 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
   if (editable) {
     catalogo = catalogo || await cargarCatalogo(env);
     lineas = lineas.map((l) => {
-      const n = precioLinea(l, { catalogo, config, pax: pedido.pasajeros });
+      const n = precioLinea(l, { catalogo, config: { ...config, tipo_pax: pedido.tipo_pax || tipoPaxDe(pedido.pais) }, pax: pedido.pasajeros });
       if (CAMPOS_CALCULADOS.some((k) => (n[k] ?? null) !== (l[k] ?? null))) {
         stmts.push(env.DB.prepare(`UPDATE ct_lineas SET ${CAMPOS_CALCULADOS.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...CAMPOS_CALCULADOS.map((k) => n[k] ?? null), l.id));
       }

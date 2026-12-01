@@ -18026,10 +18026,11 @@ const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
 const TIPOS = { tour: 'Tour', traslado: 'Traslado', tren: 'Tren', entrada: 'Entrada', paquete: 'Paquete' };
 const CATS = { economico: 'Económico', confort: 'Confort', premium: 'Premium' };
 const TEMP = { todas: 'Todo el año', alta: 'Alta', baja: 'Baja' };
+const TIPO_PAX = { general: 'Todos', nacional: 'Peruanos', can: 'Comunidad Andina (Bolivia, Colombia, Ecuador)', extranjero: 'Extranjeros' };
 const dinero = (cent, mon) => `${mon === 'PEN' ? 'S/' : 'US$'} ${(cent / 100).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fecha = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
 const peru = (t) => { if (!t) return '—'; const d = new Date(Date.parse(t.replace(' ', 'T') + 'Z') - 5 * 3600e3); const s = d.toISOString(); return `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`; };
-const tramo = (t) => t.pax_hasta == null ? `${t.pax_desde}+` : t.pax_desde === t.pax_hasta ? `${t.pax_desde}` : `${t.pax_desde}-${t.pax_hasta}`;
+const tramo = (t) => (t.pax_hasta == null ? `${t.pax_desde}+` : t.pax_desde === t.pax_hasta ? `${t.pax_desde}` : `${t.pax_desde}-${t.pax_hasta}`) + (t.tipo_pax && t.tipo_pax !== 'general' ? ` · ${{ nacional: 'peruanos', can: 'CAN', extranjero: 'extranjeros' }[t.tipo_pax]}` : '');
 const hoy = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
 
 let tab = 'pedidos';
@@ -19323,6 +19324,7 @@ function editarTarifa(clase, padre, t) {
       <label>Moneda<select name="moneda">${['USD', 'PEN'].map((m) => `<option ${m === v.moneda ? 'selected' : ''}>${m}</option>`).join('')}</select></label></div>
     ${clase !== 'hotel' && padre.precio_es_venta ? `<label>Ganancia neta por persona dentro de ese precio (opcional)<input name="ganancia" inputmode="decimal" value="${t && t.ganancia_cent != null ? (t.ganancia_cent / 100).toFixed(2) : ''}"></label>` : ''}
     <label>Temporada<select name="temporada">${Object.entries(TEMP).map(([k, n]) => `<option value="${k}" ${k === v.temporada ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    ${clase !== 'hotel' ? `<label>Para qué pasajeros<select name="tipo_pax">${Object.entries(TIPO_PAX).map(([k, n]) => `<option value="${k}" ${k === (v.tipo_pax || 'general') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
     <div class="fila"><label>Vigente desde<input name="vigente_desde" type="date" required value="${esc(v.vigente_desde)}"></label>
       <label>Vigente hasta<input name="vigente_hasta" type="date" required value="${esc(v.vigente_hasta)}"></label></div>
     <label class="check"><input type="checkbox" name="es_ilustrativa" ${v.es_ilustrativa ? 'checked' : ''}> Tarifa de prueba (precio inventado)</label>
@@ -19332,7 +19334,7 @@ function editarTarifa(clase, padre, t) {
     async (f) => {
       const body = { precio_neto: f.precio_neto.value, moneda: f.moneda.value, temporada: f.temporada.value, vigente_desde: f.vigente_desde.value, vigente_hasta: f.vigente_hasta.value, es_ilustrativa: f.es_ilustrativa.checked, motivo: f.motivo?.value, ganancia: f.ganancia ? f.ganancia.value : '' };
       if (clase === 'hotel') Object.assign(body, { hotel_id: padre.id, habitacion: f.habitacion.value });
-      else Object.assign(body, { servicio_id: padre.id, pax_desde: f.pax_desde.value, pax_hasta: f.pax_hasta.value });
+      else Object.assign(body, { servicio_id: padre.id, pax_desde: f.pax_desde.value, pax_hasta: f.pax_hasta.value, tipo_pax: f.tipo_pax.value });
       const ruta = clase === 'hotel' ? 'hotel-tarifas' : 'tarifas';
       await api(t ? `${ruta}/${t.id}` : ruta, { method: t ? 'PUT' : 'POST', body });
       await cargarTarifario(); pintar(); toast('Tarifa guardada');

@@ -23,14 +23,24 @@ export function temporadaDe(fecha, temporadas = []) {
 
 // La tarifa que vale para esa fecha, temporada y cantidad de pasajeros.
 // Preferencia: real antes que de prueba, temporada específica antes que 'todas', tramo más angosto, la más nueva.
-export function elegirTarifa(tarifas, { pax = null, fecha, temporada, habitacion = null }) {
+// Tipo de pasajero por país (Perú cobra distinto a peruanos, a la Comunidad Andina y al resto en trenes y entradas).
+const CAN = ['bolivia', 'colombia', 'ecuador'];
+export function tipoPaxDe(pais) {
+  const p = String(pais || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  if (!p) return 'extranjero';
+  if (p === 'peru') return 'nacional';
+  return CAN.includes(p) ? 'can' : 'extranjero';
+}
+export function elegirTarifa(tarifas, { pax = null, fecha, temporada, habitacion = null, tipoPax = null }) {
   const ok = (tarifas || []).filter((t) =>
+    (!t.tipo_pax || t.tipo_pax === 'general' || t.tipo_pax === tipoPax) &&
     t.vigente_desde <= fecha && fecha <= t.vigente_hasta &&
     (t.temporada === 'todas' || t.temporada === temporada) &&
     (habitacion ? t.habitacion === habitacion : true) &&
     (pax === null || (t.pax_desde <= pax && (t.pax_hasta === null || t.pax_hasta === undefined || pax <= t.pax_hasta))));
   const ancho = (t) => (t.pax_hasta ?? 999) - (t.pax_desde ?? 1);
-  ok.sort((a, b) => (a.es_ilustrativa - b.es_ilustrativa) || ((a.temporada === 'todas') - (b.temporada === 'todas'))
+  const general = (t) => (!t.tipo_pax || t.tipo_pax === 'general' ? 1 : 0);
+  ok.sort((a, b) => (a.es_ilustrativa - b.es_ilustrativa) || (general(a) - general(b)) || ((a.temporada === 'todas') - (b.temporada === 'todas'))
     || (ancho(a) - ancho(b)) || (b.vigente_desde < a.vigente_desde ? -1 : b.vigente_desde > a.vigente_desde ? 1 : 0));
   return ok[0] || null;
 }
@@ -102,7 +112,7 @@ export function precioLinea(l, { catalogo, config, pax }) {
       esVenta = s.precio_es_venta ? 1 : 0;
       // El tramo se elige por el tamaño del grupo (todos hacen el tour juntos), no por los pasajeros de la línea.
       const grupo = pax || x.pasajeros;
-      const t = elegirTarifa(s.tarifas, { pax: grupo, fecha: x.fecha, temporada: temporadaDe(x.fecha, temps) });
+      const t = elegirTarifa(s.tarifas, { pax: grupo, fecha: x.fecha, temporada: temporadaDe(x.fecha, temps), tipoPax: config.tipo_pax || null });
       if (!t) x.problema = `Sin tarifa para ${grupo} pasajeros el ${x.fecha}`;
       else {
         if (t.es_ilustrativa) ilus = 1;

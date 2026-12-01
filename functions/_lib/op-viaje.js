@@ -4,6 +4,7 @@
 // propuesta cuando la venta ya pasó de etapa: el cliente nunca recibe un segundo link.
 import { formatoMonto } from './ventas.js';
 import { config, plata, hoyLima, sumarDias, txt } from './op.js';
+import { aceptarPropuesta, fotoDeViaje } from './op-mas.js';
 
 const CAB = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
@@ -150,8 +151,8 @@ export function renderViaje(v, d, { crm, etapa }) {
 <meta property="og:title" content="${esc(v.producto_nombre)} · Luna Llena Travel"><meta property="og:description" content="${enConfirmacion ? 'Confirma los datos de tu reserva' : 'Tu itinerario, reservas y documentos'}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
 <style>${CSS}</style></head><body>
-<header class="hero"><div class="w"><div class="k">Luna Llena Travel · ${enConfirmacion ? 'Confirmación de reserva' : 'Travel Book'}</div>
-<h1>${titulo}</h1><div class="meta"><span><b>${esc(v.producto_nombre)}</b></span><span>${fCorta(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fCorta(v.fecha_fin) : ''}</span><span>${pax} viajero${pax === 1 ? '' : 's'}</span><span>Reserva ${esc(v.id.slice(0, 8).toUpperCase())}</span></div>
+<header class="hero"${d.foto ? ` style="background:linear-gradient(rgba(22,22,22,.55),rgba(22,22,22,.85)),url('${esc(d.foto)}') center/cover"` : ''}><div class="w"><div class="k">Luna Llena Travel · ${enConfirmacion ? 'Confirmación de reserva' : 'Travel Book'}</div>
+<h1>${titulo}</h1><div class="meta"><span><b>${esc(v.producto_nombre)}</b></span><span>${fCorta(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fCorta(v.fecha_fin) : ''}</span><span>${pax} viajero${pax === 1 ? '' : 's'}</span><span>Reserva ${esc(v.numero || v.id.slice(0, 8).toUpperCase())}</span></div>
 ${!enConfirmacion ? `<div class="acc noprint"><a class="btn o" href="#docs">Documentos de tu viaje</a><a class="btn g" style="color:#fff;border-color:#fff" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a></div>` : ''}
 </div></header>
 ${confirmar}
@@ -180,7 +181,9 @@ export async function servirViaje(env, v, { crm } = {}) {
   // El link vence 30 días después del viaje.
   if ((v.fecha_fin || v.fecha_inicio) < sumarDias(hoyLima(), -30)) return new Response('<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:40px">Este viaje ya terminó. ¡Gracias por viajar con Luna Llena Travel!</p>', { status: 410, headers: CAB });
   const etapa = v.link_etapa === 'viaje' ? 'viaje' : 'confirmacion';
-  return new Response(renderViaje(v, await datos(env, v), { crm, etapa }), { headers: CAB });
+  const d = await datos(env, v);
+  d.foto = await fotoDeViaje(env, v, crm).catch(() => null);
+  return new Response(renderViaje(v, d, { crm, etapa }), { headers: CAB });
 }
 
 // Acciones del cliente desde su link: confirmar, pedir corrección, reseña.
@@ -188,6 +191,8 @@ export async function accionCliente(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
   const r = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, 'content-type': 'application/json' } });
   let b = {}; try { b = await request.json(); } catch {}
+  // Aceptar la propuesta (con hotel y opcionales): todavía no hay venta, se valida por el slug publicado.
+  if (b.accion === 'aceptar') { const x = await aceptarPropuesta(env, b); return r(x, x.status || 200); }
   const v = await ventaPorToken(env, String(b.t || ''));
   if (!v) return r({ error: 'Link inválido' }, 404);
   const ahora = new Date().toISOString();

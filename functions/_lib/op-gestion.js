@@ -87,7 +87,15 @@ export async function guardarGasto(env, id, b, por) {
     total_usd_cent: await aUsd(env, moneda, total, b.tc), venta_id: txt(b.venta_id, 60), servicio_id: entero(b.servicio_id) || null,
     clasificacion: CLASIF.includes(b.clasificacion) ? b.clasificacion : (b.venta_id ? 'costo_venta' : 'administrativo'),
     vence: esFecha(b.vence) ? b.vence : null, nota: txt(b.nota, 500), actualizado_en: new Date().toISOString(),
+    reparto_json: null,
   };
+  // Una factura que cubre varios servicios (de una o varias ventas): se reparte en dólares.
+  if (Array.isArray(b.reparto) && b.reparto.length) {
+    const r = b.reparto.map((x) => ({ venta_id: txt(x.venta_id, 60), servicio_id: entero(x.servicio_id) || null, usd_cent: entero(x.usd_cent) || 0 })).filter((x) => x.venta_id && x.usd_cent > 0).slice(0, 40);
+    const suma = r.reduce((a, x) => a + x.usd_cent, 0);
+    if (r.length && Math.abs(suma - o.total_usd_cent) > Math.max(100, o.total_usd_cent * 0.01) && !b.forzar_reparto) return json({ error: `El reparto suma ${(suma / 100).toFixed(2)} USD y la factura ${(o.total_usd_cent / 100).toFixed(2)} USD`, reparto_no_cuadra: true }, 409);
+    if (r.length) { o.reparto_json = JSON.stringify(r); o.venta_id = o.venta_id || r[0].venta_id; o.servicio_id = null; }
+  }
   if (o.serie && o.numero && pid) {
     const rep = await env.DB.prepare('SELECT id FROM op_gastos WHERE proveedor_id = ? AND serie = ? AND numero = ? AND id <> ?').bind(pid, o.serie, o.numero, id || 0).first();
     if (rep && !b.forzar) return json({ error: `Esa factura ${o.serie}-${o.numero} de ese proveedor ya está cargada`, repetida: rep.id }, 409);
