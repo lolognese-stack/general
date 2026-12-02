@@ -118,34 +118,41 @@ $('formato-otro').addEventListener('change', () => {
 
 const NUEVO_ANGULO = '__nuevo';
 let angulosActivos = [];
-let anguloElegido = ''; // para volver a él si se cancela el alta
+// Una idea puede tener varios ángulos: ids (texto) en el orden en que se tocaron.
+let angulosElegidos = [];
 
 const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('es').trim();
 const anguloPorId = (id) => angulosActivos.find((a) => String(a.id) === String(id));
 // Los principales se buscan por nombre en los ángulos de este CRM; si alguno no existe, no aparece.
 const angulosPrincipales = () => ANGULOS_PRINCIPALES.map((n) => angulosActivos.find((a) => sinTildes(a.nombre) === sinTildes(n))).filter(Boolean);
 
-async function cargarAngulos(seleccionar) {
+// `sumar`: id de un ángulo recién creado, que se agrega a los elegidos.
+async function cargarAngulos(sumar) {
   angulosActivos = (await apiCrm('/api/angulos')).filter((a) => a.activo === undefined || Number(a.activo) === 1);
-  const previo = String(seleccionar ?? anguloElegido ?? '');
-  anguloElegido = anguloPorId(previo) ? previo : '';
+  if (sumar != null && !angulosElegidos.includes(String(sumar))) angulosElegidos.push(String(sumar));
+  angulosElegidos = angulosElegidos.filter((id) => anguloPorId(id));
   pintarAngulos();
+}
+
+function alternarAngulo(id) {
+  id = String(id);
+  angulosElegidos = angulosElegidos.includes(id) ? angulosElegidos.filter((x) => x !== id) : [...angulosElegidos, id];
 }
 
 function pintarAngulos() {
   const principales = angulosPrincipales();
-  $('angulo-chips').replaceChildren(...principales.map((a) => chip(a.id, a.nombre, String(a.id) === anguloElegido)));
-  const elegido = anguloPorId(anguloElegido);
-  const esOtro = !!elegido && !principales.includes(elegido);
+  // Los elegidos que no son principales (de "Otro…") quedan como botones marcados.
+  const extra = angulosElegidos.map(anguloPorId).filter((a) => a && !principales.includes(a));
+  $('angulo-chips').replaceChildren(...[...principales, ...extra].map((a) => chip(a.id, a.nombre, angulosElegidos.includes(String(a.id)))));
   const b = $('angulo-otro');
-  b.textContent = esOtro ? elegido.nombre : (angulosActivos.length ? 'Otro…' : 'Elegí o creá uno…');
-  b.classList.toggle('on', esOtro);
+  b.textContent = angulosActivos.length ? 'Otro…' : 'Elegí o creá uno…';
+  b.classList.remove('on');
 }
 
 $('angulo-chips').addEventListener('click', (e) => {
   const b = e.target.closest('.chip');
   if (!b) return;
-  anguloElegido = anguloElegido === b.dataset.valor ? '' : b.dataset.valor; // tocarlo de nuevo lo saca
+  alternarAngulo(b.dataset.valor); // tocarlo de nuevo lo saca
   pintarAngulos();
 });
 
@@ -165,7 +172,9 @@ function itemLista(clase, texto, valor) {
   if (valor !== undefined) {
     li.setAttribute('role', 'option');
     li.dataset.valor = valor;
-    li.setAttribute('aria-selected', String(valor) === anguloElegido ? 'true' : 'false');
+    const on = angulosElegidos.includes(String(valor));
+    li.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (on) li.textContent = '✓ ' + texto;
   } else {
     li.setAttribute('role', 'presentation');
   }
@@ -186,7 +195,7 @@ function pintarLista() {
   const q = $('angulo-buscar').value.trim();
   items.push(itemLista('op nuevo-op', q ? `+ Crear "${q}"` : '+ Nuevo ángulo…', NUEVO_ANGULO));
   $('angulo-lista').replaceChildren(...items);
-  activo = 0;
+  activo = Math.min(Math.max(activo, 0), $('angulo-lista').querySelectorAll('.op').length - 1);
   marcarActivo();
 }
 
@@ -200,6 +209,7 @@ function abrirCombo() {
   $('angulo-pop').hidden = false;
   $('angulo-otro').setAttribute('aria-expanded', 'true');
   $('angulo-buscar').value = '';
+  activo = 0;
   pintarLista();
   $('angulo-buscar').focus();
 }
@@ -209,16 +219,19 @@ function cerrarCombo() {
   $('angulo-otro').setAttribute('aria-expanded', 'false');
 }
 
+// Marcar o desmarcar desde la lista no la cierra: se pueden tildar varios
+// seguidos. Se cierra con Escape o tocando afuera.
 function elegirDeLista(valor) {
   const q = $('angulo-buscar').value.trim();
-  cerrarCombo();
-  if (valor === NUEVO_ANGULO) return abrirNuevoAngulo(q);
-  anguloElegido = String(valor);
+  if (valor === NUEVO_ANGULO) { cerrarCombo(); return abrirNuevoAngulo(q); }
+  alternarAngulo(valor);
   pintarAngulos();
+  pintarLista();
+  $('angulo-buscar').focus();
 }
 
 $('angulo-otro').addEventListener('click', () => ($('angulo-pop').hidden ? abrirCombo() : cerrarCombo()));
-$('angulo-buscar').addEventListener('input', pintarLista);
+$('angulo-buscar').addEventListener('input', () => { activo = 0; pintarLista(); });
 $('angulo-buscar').addEventListener('keydown', (e) => {
   const ops = [...$('angulo-lista').querySelectorAll('.op')];
   if (e.key === 'ArrowDown') { e.preventDefault(); activo = Math.min(activo + 1, ops.length - 1); marcarActivo(); }
@@ -316,8 +329,7 @@ $('es-hook').addEventListener('change', pintarModo);
 function precargar(idea) {
   formatoElegido = idea?.formato || '';
   pintarFormatos();
-  const id = String(idea?.angulo_ids?.[0] ?? '');
-  anguloElegido = anguloPorId(id) ? id : '';
+  angulosElegidos = (idea?.angulo_ids || []).map(String).filter((id) => anguloPorId(id));
   pintarAngulos();
   $('aplicacion').value = idea?.aplicacion || '';
 }
@@ -404,7 +416,6 @@ $('form').addEventListener('submit', async (e) => {
   $('estado').textContent = 'Guardando…';
   $('estado').className = 'estado';
   try {
-    const angulo = Number(anguloElegido);
     const hook = esHook();
     const idea = await apiCrm('/api/ideas', {
       method: 'POST',
@@ -412,7 +423,10 @@ $('form').addEventListener('submit', async (e) => {
         url: urlCanonica(url),
         tipo: hook ? 'hook' : 'post',
         formato: formatoElegido,
-        angulo_ids: angulo ? [angulo] : [],
+        angulo_ids: angulosElegidos.map(Number).filter(Boolean),
+        // La lista va completa (arranca con los que ya tenía): reemplaza, así
+        // sacar un ángulo acá también lo saca en el CRM.
+        angulos_completos: true,
         aplicacion: $('aplicacion').value.trim(),
         caption: vista?.caption || undefined,
         creador: vista?.creador || undefined,

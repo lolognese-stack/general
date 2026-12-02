@@ -67,9 +67,11 @@ export async function onRequestPost({ request, env }) {
       : await env.DB.prepare(`SELECT id, angulo_ids FROM ideas WHERE codigo = ? AND COALESCE(tipo, 'post') NOT IN ('audio', 'hook', 'sin_insp')`).bind(datos.codigo).first();
   }
   if (previa) {
-    // Los ángulos se suman: volver a guardar desde la extensión (un solo
-    // ángulo) no borra los que se le agregaron en el CRM.
-    if (datos.angulo_ids) {
+    // Los ángulos se suman: volver a guardar desde una extensión vieja (un
+    // solo ángulo) no borra los que se le agregaron en el CRM. La extensión
+    // nueva manda la lista completa (arranca con los que ya tenía) con
+    // angulos_completos, y esa lista reemplaza: así se puede sacar uno.
+    if (datos.angulo_ids && !body.angulos_completos) {
       let antes = [];
       try { antes = JSON.parse(previa.angulo_ids || '[]'); } catch {}
       datos.angulo_ids = JSON.stringify([...new Set([...antes, ...JSON.parse(datos.angulo_ids)])]);
