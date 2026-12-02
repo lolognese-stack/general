@@ -818,6 +818,27 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .id-bar input[type="search"]:focus{outline:none;border-color:var(--glacier);box-shadow:0 0 0 3px var(--glacier-soft)}
 .id-bar .pz-filters{margin-left:auto}
 .id-bar .pz-filters select{max-width:230px}
+/* Formato en Ideas: desplegable con casillas (se pueden marcar varios). */
+.id-msel{position:relative}
+.id-msel>summary{
+  list-style:none;cursor:pointer;display:flex;align-items:center;
+  border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 30px 7px 12px;
+  background:var(--surface-2);color:var(--ink);font-size:13.5px;min-height:40px;max-width:260px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808f9c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 8px center;background-size:15px;
+}
+.id-msel>summary::-webkit-details-marker{display:none}
+.id-msel>summary:hover{border-color:var(--glacier)}
+.id-msel>summary:focus-visible{border-color:var(--glacier);outline:none;box-shadow:0 0 0 3px var(--glacier-soft)}
+.id-msel.on>summary{border-color:var(--ink-3);font-weight:600}
+.id-msel-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:240px;max-height:340px;overflow:auto;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:var(--shadow-lift);padding:6px}
+.id-msel-pop label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:13px;color:var(--ink);cursor:pointer}
+.id-msel-pop label:hover{background:var(--surface-sunk)}
+.id-msel-pop input{width:auto;min-height:0;margin:0;cursor:pointer}
+.id-msel-pop .grupo{font-size:11px;font-weight:600;color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em;padding:8px 8px 4px}
+.id-msel-pop .pie{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding:6px 4px 0;font-size:12px;color:var(--ink-3)}
 .id-resumen{font-size:13px;color:var(--ink-3);margin:0 0 var(--s3)}
 /* Vistas guardadas: pestañas subrayadas arriba de las ideas. */
 .id-vistas{display:flex;align-items:flex-end;gap:2px;border-bottom:1px solid var(--line);margin:0 0 var(--s4);overflow-x:auto;scrollbar-width:thin}
@@ -5689,7 +5710,59 @@ const ID_FMT_NO_VIDEO = ['Carrusel', 'Foto con copy'];
 // Una idea puede servir en más de un formato: se guardan juntos en `formato`, separados por coma.
 const idFormatos = (v) => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
 const idToggleFormato = (cur, f) => { const l = idFormatos(cur); return (l.includes(f) ? l.filter(x => x !== f) : [...l, f]).join(','); };
-const idCoincideFormato = (fmt, sel) => { const l = idFormatos(fmt); return !sel || (sel === 'Video' ? l.some(f => !ID_FMT_NO_VIDEO.includes(f)) : l.includes(sel)); };
+// El filtro puede tener varios formatos (separados por coma, igual que la idea):
+// la idea entra si tiene cualquiera de los elegidos.
+const idCoincideFormato = (fmt, sel) => {
+  const l = idFormatos(fmt), elegidos = idFormatos(sel);
+  return !elegidos.length || elegidos.some(s => s === 'Video' ? l.some(f => !ID_FMT_NO_VIDEO.includes(f)) : l.includes(s));
+};
+// Desplegable con casillas para el filtro de formato de Ideas.
+let idFmtAbierto = false;
+function idMselFormatoHtml(sel, extra = []){
+  const elegidos = idFormatos(sel);
+  const otros = [...new Set([...FORMATOS, ...extra.flatMap(idFormatos)])].filter(f => f !== 'Carrusel');
+  const casilla = (v) => `<label><input type="checkbox" data-fmt="${esc(v)}" ${elegidos.includes(v) ? 'checked' : ''}>${esc(v)}</label>`;
+  const titulo = !elegidos.length ? 'Formato: todos'
+    : elegidos.length <= 2 ? 'Formato: ' + elegidos.join(' + ')
+    : `Formato: ${elegidos.length} elegidos`;
+  return `<details class="id-msel${elegidos.length ? ' on' : ''}" id="id-flt-formato" ${idFmtAbierto ? 'open' : ''}>
+    <summary aria-label="Formato" title="${esc(elegidos.join(', ') || 'Todos los formatos')}">${esc(titulo)}</summary>
+    <div class="id-msel-pop" role="group" aria-label="Formatos">
+      ${casilla('Video')}${casilla('Carrusel')}
+      <div class="grupo">Formato específico</div>
+      ${otros.map(casilla).join('')}
+      <div class="pie"><span>Muestra las que tengan cualquiera</span>${elegidos.length ? `<button type="button" class="btn btn-ghost btn-sm" data-limpiar>Todos</button>` : ''}</div>
+    </div>
+  </details>`;
+}
+function idWireMselFormato(){
+  const d = el('id-flt-formato');
+  if(!d) return;
+  d.addEventListener('toggle', () => { idFmtAbierto = d.open; });
+  d.querySelectorAll('input[data-fmt]').forEach(c => c.addEventListener('change', () => {
+    idFiltro.formato = idToggleFormato(idFiltro.formato, c.dataset.fmt);
+    idFmtAbierto = true;
+    renderIdeador();
+    // El repintado tira el DOM: el foco vuelve a la misma casilla.
+    const igual = [...document.querySelectorAll('#id-flt-formato input[data-fmt]')].find(x => x.dataset.fmt === c.dataset.fmt);
+    if(igual) igual.focus();
+  }));
+  const limpiar = d.querySelector('[data-limpiar]');
+  if(limpiar) limpiar.addEventListener('click', () => { idFiltro.formato = ''; renderIdeador(); });
+}
+// Tocar afuera lo cierra (un <details> solo no lo hace).
+document.addEventListener('click', e => {
+  if(!idFmtAbierto || e.target.closest('#id-flt-formato')) return;
+  idFmtAbierto = false;
+  const d = el('id-flt-formato');
+  if(d) d.open = false;
+});
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Escape' || !idFmtAbierto) return;
+  idFmtAbierto = false;
+  const d = el('id-flt-formato');
+  if(d){ d.open = false; d.querySelector('summary').focus(); }
+});
 function idOpcionesFormato(sel, extra = []){
   const otros = [...new Set([...FORMATOS, ...extra.flatMap(idFormatos)])].filter(f => f !== 'Carrusel');
   const op = (v) => `<option ${sel === v ? 'selected' : ''}>${esc(v)}</option>`;
@@ -5889,7 +5962,7 @@ function renderIdeador(){
           `<button data-v="${v}" aria-current="${(idFiltro.uso || 'todas') === v}">${l}</button>`).join('')}
       </div>
       <div class="pz-filters">
-        <select id="id-flt-formato" aria-label="Formato"><option value="">Formato: todos</option>${idOpcionesFormato(idFiltro.formato, ideas.map(i => i.formato))}</select>
+        ${idMselFormatoHtml(idFiltro.formato, ideas.map(i => i.formato))}
         <select id="id-flt-angulo" aria-label="Ángulo"><option value="">Ángulo: todos</option>${idOpcionesAngulo(idFiltro.angulo)}</select>
         <select id="id-flt-orden" aria-label="Orden">
           ${[['recientes','Más recientes'],['views','Más views'],['likes','Más likes'],['comentarios','Más comentarios'],['valoradas','Mejor puntuadas']].map(([v,l]) =>
@@ -5919,7 +5992,7 @@ function renderIdeador(){
   const traerViews = el('id-traer-views');
   if(traerViews) traerViews.addEventListener('click', idTraerViews);
   body.querySelectorAll('#id-uso-flt button').forEach(b => b.addEventListener('click', () => { idFiltro.uso = b.dataset.v; renderIdeador(); }));
-  el('id-flt-formato').addEventListener('change', e => { idFiltro.formato = e.target.value; renderIdeador(); });
+  idWireMselFormato();
   el('id-flt-angulo').addEventListener('change', e => { idFiltro.angulo = e.target.value; renderIdeador(); });
   el('id-flt-orden').addEventListener('change', e => { idFiltro.orden = e.target.value; renderIdeador(); });
   body.querySelectorAll('.id-card').forEach(c => {
