@@ -803,6 +803,11 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-periodo .pfc-nav .pfc-hoy{font-size:13px}
 .pz-periodo-t{font-size:16px;font-weight:700;color:var(--ink);min-width:190px;padding:0 var(--s2)}
 .pz-periodo-t small{display:block;font-size:12px;font-weight:500;color:var(--ink-3)}
+/* Rango personalizado: desde / hasta */
+.pz-rango{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.pz-rango label{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-3)}
+.pz-rango input[type="date"]{border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:var(--surface);color:var(--ink);font:inherit;font-size:13.5px;min-height:40px}
+.pz-cal-fuera{opacity:.35}
 
 /* ============================================================
    Ideador -- referencias guardadas (tabla ideas). Tarjetas con la
@@ -4380,6 +4385,8 @@ function parseHash(){
       const v = q.get('periodo');
       pzFiltro.periodo = v === 'todos' ? '' : v;
     }
+    // Un link con rango roto (o a mano) no deja el Planificador vacío.
+    if(pzFiltro.periodoTipo === 'rango' && !pzRango()) pzFiltro.periodo = pzRangoInicial();
     ['estado','formato','lugar'].forEach(k => { pzFiltro[k] = q.get(k) || ''; });
   }
 }
@@ -4752,8 +4759,11 @@ function pzFilteredList(){
     if(pzFiltro.lugar && p.lugar !== pzFiltro.lugar) return false;
     if(pzFiltro.periodo && pzFiltro.periodoTipo !== 'todo'){
       if(!p.fecha) return false;
+      const rango = pzRango();
       const info = pzSemanaInfo(p.fecha);
-      if(pzFiltro.periodoTipo === 'mes'){
+      if(rango){
+        if(p.fecha < rango.desde || p.fecha > rango.hasta) return false;
+      } else if(pzFiltro.periodoTipo === 'mes'){
         if(info.claveMes !== pzFiltro.periodo) return false;
       } else if(pzFmtFecha(info.lunes) !== pzFiltro.periodo) return false;
     }
@@ -4788,6 +4798,22 @@ function pzLunesDe(d){
   const dow = (d.getDay() + 6) % 7; // 0=lunes .. 6=domingo
   const l = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
   return l;
+}
+// Vista Personalizada: pzFiltro.periodo = "AAAA-MM-DD_AAAA-MM-DD" (desde_hasta,
+// los dos inclusive). Devuelve null si el modo no es rango o el valor no sirve.
+function pzRango(){
+  if(pzFiltro.periodoTipo !== 'rango') return null;
+  const m = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(pzFiltro.periodo || '');
+  if(!m) return null;
+  return m[1] <= m[2] ? { desde: m[1], hasta: m[2] } : { desde: m[2], hasta: m[1] };
+}
+function pzRangoDias(r){
+  return Math.round((new Date(r.hasta + 'T12:00:00') - new Date(r.desde + 'T12:00:00')) / 86400000) + 1;
+}
+// Por defecto: de hoy a dos semanas.
+function pzRangoInicial(){
+  const hoy = new Date();
+  return pzFmtFecha(hoy) + '_' + pzFmtFecha(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 13, 12));
 }
 function pzSemanaInfo(fechaStr){
   const d = new Date(fechaStr + 'T12:00:00');
@@ -4868,6 +4894,7 @@ async function pzActualizarDia(id, diaIdx){
   if(p && p.fecha) lunesBase = pzLunesDe(new Date(p.fecha + 'T12:00:00'));
   else if(pzFiltro.periodoTipo === 'mes' && pzFiltro.periodo) lunesBase = pzLunesDe(new Date(pzFiltro.periodo + '-01T12:00:00'));
   else if(pzFiltro.periodoTipo === 'semana' && pzFiltro.periodo) lunesBase = pzLunesDe(new Date(pzFiltro.periodo + 'T12:00:00'));
+  else if(pzRango()) lunesBase = pzLunesDe(new Date(pzRango().desde + 'T12:00:00'));
   else lunesBase = pzLunesDe(new Date());
   await pzActualizarFecha(id, pzFmtFecha(lunesBase), diaIdx);
 }
@@ -5080,6 +5107,9 @@ async function pzAgregarRapido(){
     } else if(pzFiltro.periodoTipo === 'mes' && pzFiltro.periodo){
       body.fecha = pzFiltro.periodo + '-01';
       body.semana = pzSemanaInfo(body.fecha).labelSemana;
+    } else if(pzRango()){
+      body.fecha = pzRango().desde;
+      body.semana = pzSemanaInfo(body.fecha).labelSemana;
     }
     const { id } = await api('/api/piezas', { method:'POST', body:JSON.stringify(body) });
     pzVista = 'tabla';
@@ -5117,8 +5147,9 @@ function renderPlanificadorTabla(lista){
     </table></div>`;
 
   // Con una semana o un mes elegido, el título ya está en la barra de
-  // navegación de arriba: repetirlo en el bloque es ruido.
-  const tituloArriba = pzFiltro.periodoTipo !== 'todo' && !!pzFiltro.periodo;
+  // navegación de arriba: repetirlo en el bloque es ruido. En un rango
+  // personalizado sí va: puede abarcar varias semanas.
+  const tituloArriba = (pzFiltro.periodoTipo === 'semana' || pzFiltro.periodoTipo === 'mes') && !!pzFiltro.periodo;
   let html = keys.map(k => `<div class="ag-block" style="margin-bottom:var(--s3)">
       ${tituloArriba ? '' : `<div class="pz-cal-head-row"><h3 style="margin:0">${esc(grp[k].label)}</h3></div>`}
       ${tablaDe(grp[k].items.slice().sort((a,b) => a.fecha.localeCompare(b.fecha)))}
@@ -5250,6 +5281,12 @@ function renderPlanificadorCalendario(lista){
     for(let d = new Date(a, m - 1, 1, 12); d.getMonth() === m - 1; d.setDate(d.getDate() + 7)) asegurarSemana(pzFmtFecha(d));
     asegurarSemana(pzFmtFecha(new Date(a, m, 0, 12)));
   }
+  const rango = pzRango();
+  if(rango){
+    const fin = new Date(rango.hasta + 'T12:00:00');
+    for(let d = new Date(rango.desde + 'T12:00:00'); d <= fin; d.setDate(d.getDate() + 7)) asegurarSemana(pzFmtFecha(d));
+    asegurarSemana(rango.hasta);
+  }
   const keys = Object.keys(grp).sort();
 
   const bloqueSemana = (bucket) => {
@@ -5257,7 +5294,9 @@ function renderPlanificadorCalendario(lista){
       const d = new Date(bucket.lunes.getFullYear(), bucket.lunes.getMonth(), bucket.lunes.getDate() + i);
       const iso = pzFmtFecha(d);
       const items = bucket.items.filter(p => p.fecha === iso);
-      return `<div class="pz-cal-day" data-fecha="${iso}">
+      // En un rango personalizado, los días de la semana que quedan afuera se ven apagados.
+      const fuera = rango && (iso < rango.desde || iso > rango.hasta);
+      return `<div class="pz-cal-day${fuera ? ' pz-cal-fuera' : ''}" data-fecha="${iso}">
         <div class="pz-cal-day-head"><span>${nombreDia}</span><span>${d.getDate()}</span></div>
         <div class="pz-cal-day-body">${items.map(pzCalPiezaHtml).join('')}</div>
       </div>`;
@@ -6573,6 +6612,16 @@ function idEliminar(){
 
 // Navegación por período del Planificador: flechas como en Performance.
 function pzMoverPeriodo(d){
+  // Rango: las flechas lo corren entero (mismo largo); Hoy lo hace arrancar hoy.
+  const rango = pzRango();
+  if(rango){
+    const largo = pzRangoDias(rango);
+    const corre = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return pzFmtFecha(x); };
+    const desde = d === 0 ? pzFmtFecha(new Date()) : corre(rango.desde, largo * d);
+    pzFiltro.periodo = desde + '_' + corre(desde, largo - 1);
+    renderPlanificador();
+    return;
+  }
   if(d === 0){
     pzFiltro.periodo = pzFiltro.periodoTipo === 'mes'
       ? pzSemanaInfo(pzFmtFecha(new Date())).claveMes
@@ -6591,6 +6640,12 @@ function pzMoverPeriodo(d){
 function pzPeriodoTituloHtml(){
   if(pzFiltro.periodoTipo === 'todo' || !pzFiltro.periodo) return `Todas las piezas`;
   if(pzFiltro.periodoTipo === 'mes') return esc(pzSemanaInfo(pzFiltro.periodo + '-01').labelMes);
+  const rango = pzRango();
+  if(rango){
+    const n = pzRangoDias(rango);
+    const corto = (iso) => { const x = new Date(iso + 'T12:00:00'); return `${x.getDate()} ${MESES[x.getMonth()].slice(0,3)}`; };
+    return `${corto(rango.desde)} – ${corto(rango.hasta)}<small>${n} ${n === 1 ? 'día' : 'días'}</small>`;
+  }
   const lunes = new Date(pzFiltro.periodo + 'T12:00:00');
   const dom = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 6);
   const corto = (x) => `${x.getDate()} ${MESES[x.getMonth()].slice(0,3)}`;
@@ -6947,6 +7002,7 @@ function renderPlanificador(){
           <button data-t="semana" aria-current="${conPeriodo && pzFiltro.periodoTipo==='semana'}">Semana</button>
           <button data-t="mes" aria-current="${conPeriodo && pzFiltro.periodoTipo==='mes'}">Mes</button>
           <button data-t="todo" aria-current="${!conPeriodo}">Todo</button>
+          <button data-t="rango" aria-current="${conPeriodo && pzFiltro.periodoTipo==='rango'}" title="Elegir desde y hasta qué día">Personalizado</button>
         </div>
         <select id="pz-flt-estado"><option value="">Estado: todos</option>${ESTADOS.map(e=>`<option ${pzFiltro.estado===e?'selected':''}>${e}</option>`).join('')}</select>
         <select id="pz-flt-formato"><option value="">Formato: todos</option>${FORMATOS.map(f=>`<option ${pzFiltro.formato===f?'selected':''}>${f}</option>`).join('')}</select>
@@ -6955,11 +7011,15 @@ function renderPlanificador(){
     </div>
     ${!enMatriz && conPeriodo ? `<div class="pz-periodo ag-sec-h" style="justify-content:flex-start">
       <div class="pfc-nav">
-        <button type="button" data-d="-1" aria-label="${pzFiltro.periodoTipo === 'mes' ? 'Mes anterior' : 'Semana anterior'}">‹</button>
+        <button type="button" data-d="-1" aria-label="${pzFiltro.periodoTipo === 'mes' ? 'Mes anterior' : pzRango() ? 'Período anterior' : 'Semana anterior'}">‹</button>
         <button type="button" data-d="0" class="pfc-hoy">Hoy</button>
-        <button type="button" data-d="1" aria-label="${pzFiltro.periodoTipo === 'mes' ? 'Mes siguiente' : 'Semana siguiente'}">›</button>
+        <button type="button" data-d="1" aria-label="${pzFiltro.periodoTipo === 'mes' ? 'Mes siguiente' : pzRango() ? 'Período siguiente' : 'Semana siguiente'}">›</button>
       </div>
       <div class="pz-periodo-t">${pzPeriodoTituloHtml()}</div>
+      ${pzRango() ? `<div class="pz-rango">
+        <label>Desde <input type="date" id="pz-rango-desde" value="${pzRango().desde}"></label>
+        <label>Hasta <input type="date" id="pz-rango-hasta" value="${pzRango().hasta}"></label>
+      </div>` : ''}
     </div>` : ''}
     <div id="pz-body"></div>`;
 
@@ -6975,6 +7035,14 @@ function renderPlanificador(){
         const t = b.dataset.t;
         if(t === 'todo'){ pzFiltro.periodoTipo = 'todo'; pzFiltro.periodo = ''; renderPlanificador(); return; }
         if(pzFiltro.periodoTipo === t && pzFiltro.periodo) return;
+        if(t === 'rango'){
+          // Vuelve al último rango que se usó; la primera vez, de hoy a dos semanas.
+          pzFiltro.periodoTipo = 'rango';
+          pzFiltro.periodo = localStorage.getItem('pz_rango') || pzRangoInicial();
+          if(!pzRango()) pzFiltro.periodo = pzRangoInicial();
+          renderPlanificador();
+          return;
+        }
         pzFiltro.periodoTipo = t;
         // al cambiar de modo, reencuadra en el período actual (semana de hoy / mes de hoy)
         pzFiltro.periodo = t === 'mes'
@@ -6985,6 +7053,17 @@ function renderPlanificador(){
     });
     el('view-planificador').querySelectorAll('.pz-periodo .pfc-nav button').forEach(b =>
       b.addEventListener('click', () => pzMoverPeriodo(Number(b.dataset.d))));
+    if(pzRango()){
+      const cambiarRango = () => {
+        const d = el('pz-rango-desde').value, h = el('pz-rango-hasta').value;
+        if(!d || !h) return;
+        pzFiltro.periodo = (d <= h ? d + '_' + h : h + '_' + d);
+        renderPlanificador();
+      };
+      el('pz-rango-desde').addEventListener('change', cambiarRango);
+      el('pz-rango-hasta').addEventListener('change', cambiarRango);
+      try{ localStorage.setItem('pz_rango', pzFiltro.periodo); }catch(e){}
+    }
     el('pz-flt-estado').addEventListener('change', e => { pzFiltro.estado = e.target.value; renderPlanificador(); });
     el('pz-flt-formato').addEventListener('change', e => { pzFiltro.formato = e.target.value; renderPlanificador(); });
     el('pz-flt-lugar').addEventListener('change', e => { pzFiltro.lugar = e.target.value; renderPlanificador(); });

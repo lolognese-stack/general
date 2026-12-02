@@ -4,9 +4,13 @@
 // cambia es la cuenta, la base y que acá no va el reporte semanal por mail.
 // Si se arregla algo en uno, pasarlo al otro.
 
+import { cruzar, horaArgentina, TEMA_IMPORTADO } from './vincular.js';
+
 const WINDSOR_BASE = 'https://connectors.windsor.ai/instagram';
-// Id de @lunallenatours en Windsor. Con select_accounts, si la key llega a
-// tener otra cuenta conectada, esta no se mezcla.
+// Id de la cuenta en Windsor. Es la misma cuenta que antes se llamaba
+// @lunallenatours y hoy es @lunallena.travel (la renombraron): Windsor sigue
+// filtrando por este id, pero en los datos el username sale con el nombre nuevo
+// y el account_id de los datos es otro, no sirve para select_accounts.
 const WINDSOR_CUENTA = '17841418494319693';
 
 function json(data, status = 200, extraHeaders = {}) {
@@ -88,6 +92,96 @@ async function windsorFetch(env, fields, extra = '') {
 // reciente deja el resto congelado para siempre.
 const POSTS_MAX_DIAS = 400;
 
+const METRICAS_PIEZA = [
+  'views', 'alcance', 'engagement', 'likes', 'comentarios',
+  'guardados', 'compartidos', 'seguimientos', 'tiempo_prom',
+];
+
+// Posteos sin pieza propia (nuevos, o que quedaron "(importado, sin
+// clasificar)" en una corrida anterior) -> pieza planificada, con el cruce de
+// vincular.js (caption, tema, hora de Planoly, día). Así un posteo que no se
+// pudo vincular ayer se vuelve a intentar hoy, por ejemplo si recién ahora se
+// cargó la hora o la descripción de la pieza.
+// Devuelve Map(codigo -> id de la pieza planificada).
+async function vincularPendientes(env, pendientes, warnings) {
+  const vinculos = new Map();
+  if (!pendientes.length) return vinculos;
+  const fechas = pendientes.map((x) => String(x.r.timestamp).slice(0, 10)).sort();
+  const corrida = (f, d) => { const x = new Date(f + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+  // El caption va en un pedido aparte y solo de los días pendientes: sumarlo
+  // al pedido grande de métricas lo hacía pasar los 100 s y Windsor cortaba
+  // con 524. Solo caption tarda segundos. Si falla, se cruza sin caption
+  // (tema + hora + día).
+  const captions = new Map();
+  try {
+    const caps = await windsorFetch(env, 'media_permalink,media_caption',
+      `&date_from=${corrida(fechas[0], -1)}&date_to=${corrida(fechas[fechas.length - 1], 1)}`);
+    for (const c of caps) {
+      const codigo = String(c.media_permalink || '').match(/\/(?:p|reel|reels|tv)\/([\w-]+)/)?.[1];
+      if (codigo && c.media_caption) captions.set(codigo, c.media_caption);
+    }
+  } catch (e) {
+    if (warnings.length < 6) warnings.push(`captions: ${e.message}`);
+  }
+  // También queda en la fila importada si no se vincula (ayuda a asociar a mano).
+  for (const x of pendientes) x.caption = x.r.media_caption = captions.get(x.codigo) || null;
+
+  const { results: planeadas } = await env.DB.prepare(
+    `SELECT id, fecha, hora_publicacion, formato, tema, descripcion FROM piezas
+      WHERE (video_url IS NULL OR video_url = '') AND tema != ? AND estado != 'IDEA'
+        AND fecha BETWEEN ? AND ?`
+  ).bind(TEMA_IMPORTADO, corrida(fechas[0], -1), corrida(fechas[fechas.length - 1], 1)).all();
+  if (!planeadas.length) return vinculos;
+
+  const cruces = cruzar(pendientes.map((x) => ({
+    clave: x.codigo, timestamp: x.r.timestamp, media_type: x.r.media_type, caption: x.caption,
+  })), planeadas);
+
+  const now = new Date().toISOString();
+  for (const c of cruces) {
+    const x = pendientes.find((p) => p.codigo === c.clave);
+    const destino = c.pieza_id;
+    const hora = horaArgentina(x.r.timestamp);
+    try {
+      if (x.importada) {
+        // Misma operación que POST /api/piezas/asociar del CRM: la pieza
+        // planificada recibe link, fecha real, métricas, foto e historia, y la
+        // fila importada se borra (si no, el posteo contaría doble).
+        const metricas = METRICAS_PIEZA.map((m) => `${m} = COALESCE((SELECT ${m} FROM piezas WHERE id = ?1), ${m})`).join(', ');
+        await env.DB.batch([
+          env.DB.prepare('UPDATE OR IGNORE piezas_foto SET pieza_id = ?2 WHERE pieza_id = ?1').bind(x.importada, destino),
+          env.DB.prepare(
+            `UPDATE piezas SET
+               estado = 'Subido',
+               video_url = (SELECT video_url FROM piezas WHERE id = ?1),
+               fecha = COALESCE((SELECT fecha FROM piezas WHERE id = ?1), fecha),
+               formato = COALESCE(formato, (SELECT formato FROM piezas WHERE id = ?1)),
+               hora_publicacion = COALESCE(NULLIF(hora_publicacion, ''), ?4, (SELECT hora_publicacion FROM piezas WHERE id = ?1)),
+               medido_en = COALESCE((SELECT medido_en FROM piezas WHERE id = ?1), medido_en),
+               foto_v = COALESCE(foto_v, (SELECT foto_v FROM piezas WHERE id = ?1)),
+               ${metricas},
+               actualizado_en = ?3
+             WHERE id = ?2`
+          ).bind(x.importada, destino, now, hora),
+          env.DB.prepare('UPDATE OR REPLACE piezas_metricas_dia SET pieza_id = ?2 WHERE pieza_id = ?1').bind(x.importada, destino),
+          env.DB.prepare('UPDATE ideas SET pieza_id = ?2 WHERE pieza_id = ?1').bind(x.importada, destino),
+          env.DB.prepare('DELETE FROM piezas WHERE id = ?1').bind(x.importada),
+        ]);
+      } else {
+        await env.DB.prepare(
+          `UPDATE piezas SET video_url = ?, estado = 'Subido',
+             hora_publicacion = COALESCE(NULLIF(hora_publicacion, ''), ?), actualizado_en = ?
+           WHERE id = ?`
+        ).bind(x.permalink, hora, now, destino).run();
+      }
+      vinculos.set(c.clave, destino);
+    } catch (e) {
+      if (warnings.length < 6) warnings.push(`vínculo automático ${c.clave}: ${e.message}`);
+    }
+  }
+  return vinculos;
+}
+
 async function syncPosts(env, warnings) {
   // La ventana arranca en la primera pieza publicada, no en "hace 14 días".
   // Con ventana móvil por fecha de publicación pasaban dos cosas: las piezas
@@ -104,7 +198,9 @@ async function syncPosts(env, warnings) {
     warnings.push(`posts: no se pudo leer la fecha mínima (${e.message})`);
   }
   const desde = primera && primera > piso ? primera : piso;
-  const hasta = ayer();
+  // Hasta HOY inclusive: con "ayer" el reel que se subió hoy no aparecía hasta
+  // el día siguiente, y el sync de las 5 AM nunca veía lo publicado el mismo día.
+  const hasta = new Date().toISOString().slice(0, 10);
   // La foto lleva la fecha de la corrida: es "cuánto llevaba acumulado este
   // post hoy", no una métrica del día `hasta`.
   const hoy = new Date().toISOString().slice(0, 10);
@@ -133,8 +229,41 @@ async function syncPosts(env, warnings) {
     if (!conViews) warnings.push(`posts: Windsor no devolvió media_views en ninguna de las ${rows.length} filas -- las views quedan como estaban`);
   }
 
-  let nuevos = 0, actualizados = 0;
+  let nuevos = 0, actualizados = 0, vinculados = 0;
   const now = new Date().toISOString();
+
+  // Primero se ubica la pieza de cada posteo por su código. Los que no tienen
+  // pieza propia (ninguna, o solo la fila "(importado, sin clasificar)") se
+  // cruzan todos juntos contra las piezas planificadas: con 12 reels por día
+  // hay que decidir el día entero a la vez, no posteo por posteo.
+  const codigoDe = (permalink) => permalink.match(/\/(?:p|reel|reels|tv)\/([\w-]+)/)?.[1];
+  const existentes = new Map();
+  const pendientes = [];
+  for (const r of rows) {
+    if (!r.media_permalink) continue;
+    const permalink = normalizarPermalink(r.media_permalink);
+    // Se une por el código del post (shortcode), no por la URL entera: el link
+    // que se pega a mano puede ser /reels/CODE, con www o con ?igsh=, y Windsor
+    // manda /reel/CODE. instr es sensible a mayúsculas (LIKE no), y el
+    // shortcode lo es. Si hay pieza propia e importada, gana la propia.
+    const codigo = codigoDe(permalink);
+    const fila = codigo
+      ? await env.DB.prepare('SELECT id, tema FROM piezas WHERE instr(video_url, ?) > 0 ORDER BY tema = ?, id LIMIT 1')
+          .bind(`/${codigo}`, TEMA_IMPORTADO).first()
+      : await env.DB.prepare('SELECT id, tema FROM piezas WHERE video_url = ?').bind(permalink).first();
+    if (fila) existentes.set(permalink, fila);
+    // Solo posteos de los últimos 45 días: más atrás ya no hay pieza que planificar.
+    if (codigo && r.timestamp && String(r.timestamp).slice(0, 10) >= diasAtras(45) && (!fila || fila.tema === TEMA_IMPORTADO)) {
+      pendientes.push({ codigo, permalink, r, importada: fila ? fila.id : null });
+    }
+  }
+  let vinculos = new Map();
+  try {
+    vinculos = await vincularPendientes(env, pendientes, warnings);
+    vinculados = vinculos.size;
+  } catch (e) {
+    warnings.push(`vínculo automático: ${e.message}`);
+  }
 
   for (const r of rows) {
     if (!r.media_permalink) continue;
@@ -151,8 +280,8 @@ async function syncPosts(env, warnings) {
     const seguimientos = num(r.media_follows);
     const tiempo = tiempoProm(num(r.media_reel_avg_watch_time));
 
-    const existente = await env.DB.prepare('SELECT id FROM piezas WHERE video_url = ?')
-      .bind(permalink).first();
+    const codigo = codigoDe(permalink);
+    const existente = codigo && vinculos.has(codigo) ? { id: vinculos.get(codigo) } : existentes.get(permalink) || null;
 
     // Foto del día para la serie por pieza. `piezas` sólo guarda el último
     // valor, así que sin esto la evolución de un post no se puede reconstruir:
@@ -202,24 +331,26 @@ async function syncPosts(env, warnings) {
            compartidos=COALESCE(?, compartidos),
            seguimientos=COALESCE(?, seguimientos),
            tiempo_prom=COALESCE(?, tiempo_prom), actualizado_en=?
-         WHERE video_url = ?`
+         WHERE id = ?`
       ).bind(formato, views, reach, engagement, likes, comentarios, guardados, compartidos,
-             seguimientos, tiempo, now, permalink).run();
+             seguimientos, tiempo, now, existente.id).run();
       await snapshot(existente.id);
       actualizados++;
     } else {
       const creada = await env.DB.prepare(
+        // Con hora y caption: sirven para elegir a mano la pieza que le toca
+        // (y para el cruce automático de la próxima corrida).
         `INSERT INTO piezas
-           (tema, fecha, estado, formato, video_url, views, alcance, engagement, likes,
+           (tema, fecha, hora_publicacion, estado, formato, video_url, descripcion, views, alcance, engagement, likes,
             comentarios, guardados, compartidos, seguimientos, tiempo_prom, creado_en, actualizado_en)
-         VALUES ('(importado, sin clasificar)', ?, 'Subido', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(fecha, formato, permalink, views, reach, engagement, likes, comentarios,
+         VALUES ('(importado, sin clasificar)', ?, ?, 'Subido', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(fecha, horaArgentina(r.timestamp), formato, permalink, r.media_caption || null, views, reach, engagement, likes, comentarios,
              guardados, compartidos, seguimientos, tiempo, now, now).run();
       await snapshot(creada.meta && creada.meta.last_row_id);
       nuevos++;
     }
   }
-  return { nuevos, actualizados };
+  return { nuevos, actualizados, vinculados };
 }
 
 // == metricas_cuenta_dia ======================================================
@@ -249,6 +380,10 @@ const DAILY_COLS = [
   ['reposts', 'reposts'],
   ['profile_views', 'profile_views_1d'],
   ['website_clicks', 'website_clicks_1d'],
+  ['views_followers', 'views_followers'],
+  ['views_non_followers', 'views_non_followers'],
+  ['reach_followers', 'reach_followers'],
+  ['reach_non_followers', 'reach_non_followers'],
 ];
 
 // Cada grupo va en su propio request. Son tablas distintas de Windsor
@@ -260,6 +395,9 @@ const DAILY_GRUPOS = [
   { nombre: 'followers', campos: 'date,follower_count_1d', critico: true },
   { nombre: 'perfil', campos: 'date,profile_links_taps,replies,reposts', critico: false },
   { nombre: 'follows', campos: 'date,follows_and_unfollows', critico: false },
+  // Views y alcance de seguidores vs no seguidores (tabla breakdown aparte).
+  // Windsor manda null el día que un lado fue cero.
+  { nombre: 'seguidores', campos: 'date,views_followers,views_non_followers,reach_followers,reach_non_followers', critico: false },
   // Deprecados por Meta: se piden igual porque algunas cuentas los siguen
   // devolviendo, y si no vienen quedan en NULL sin romper nada.
   { nombre: 'legacy', campos: 'date,profile_views_1d,website_clicks_1d', critico: false },
@@ -385,7 +523,10 @@ async function syncDemografia(env, warnings) {
 // MAX_REFRESCOS) y 10 ms de CPU (por eso de cada post se lee solo hasta los
 // números y se corta).
 
-const IG_USUARIO = 'lunallenatours';
+// Cuenta activa: desde noviembre 2026 es @lunallena.travel (la vieja era
+// @lunallenatours). IG_USUARIOS son las que el sync acepta de Windsor.
+const IG_USUARIO = 'lunallena.travel';
+const IG_USUARIOS = ['lunallena.travel', 'lunallenatours'];
 const UA_FB = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
 const MAX_REFRESCOS = 15;
 const TIPO_EMBED = { GraphSidecar: 'Carrusel', GraphImage: 'Foto con copy' }; // GraphVideo (reel): sin clasificar
@@ -525,20 +666,24 @@ async function syncPostsLibre(env, warnings) {
   return { nuevos, actualizados, fuente: 'libre' };
 }
 
-// Mismo control que en el worker de Visite: si la key de Windsor no tiene a
-// @lunallenatours, no se usa (los posts caen al plan B).
+// Mismo control que en el worker de Visite: si la key de Windsor no tiene una
+// de nuestras cuentas, no se usa (los posts caen al plan B). Devuelve el id de
+// la cuenta de Windsor (para filtrar el resto de las consultas) o null.
 async function cuentaEsLaNuestra(env, warnings) {
   try {
     const rows = await windsorFetch(env, 'username');
-    if (rows.some((r) => r.username === IG_USUARIO)) return true;
-    warnings.push(`windsor: la key tiene ${rows.map((r) => r.username).join(', ') || 'ninguna cuenta'}, no ${IG_USUARIO} -- no se usa`);
+    if (rows.some((r) => IG_USUARIOS.includes(r.username))) return true;
+    warnings.push(`windsor: la key tiene ${rows.map((r) => r.username).join(', ') || 'ninguna cuenta'}, no ${IG_USUARIOS.join(' ni ')} -- no se usa`);
   } catch (e) {
     warnings.push(`windsor: ${e.message}`);
   }
   return false;
 }
 
-async function runSync(env) {
+// solo === 'cuenta': salta los posteos y actualiza solo la serie diaria y la
+// audiencia (botón "Actualizar cuenta" de Performance). Es más rápido y no
+// crea ni toca piezas.
+async function runSync(env, solo = null) {
   const startedAt = new Date().toISOString();
   const { meta } = await env.DB.prepare(
     `INSERT INTO sync_runs (started_at, status) VALUES (?, 'running')`
@@ -572,6 +717,7 @@ async function runSync(env) {
 
   return {
     id: runId, status, posts_new: posts.nuevos, posts_updated: posts.actualizados,
+    posts_vinculados: posts.vinculados || 0,
     daily_upserted: dailyUpserted, demografia_ok: demografiaOk, warnings,
     fuente: posts.fuente || 'windsor',
   };
