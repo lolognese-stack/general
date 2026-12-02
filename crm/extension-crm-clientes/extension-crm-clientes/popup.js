@@ -81,26 +81,34 @@ function chip(valor, texto, on) {
 
 // --- Formato ---------------------------------------------------------------
 
+// Una idea puede servir en más de un formato: van juntos en `formato`, separados por coma.
+const listaFormatos = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+function alternarFormato(f) {
+  if (!f) return;
+  const l = listaFormatos(formatoElegido);
+  formatoElegido = (l.includes(f) ? l.filter((x) => x !== f) : [...l, f]).join(',');
+}
+
 function pintarFormatos() {
-  $('formato-chips').replaceChildren(...FORMATOS_PRINCIPALES.map((f) => chip(f, f, f === formatoElegido)));
+  const elegidos = listaFormatos(formatoElegido);
+  // Los elegidos que no son principales (de "Otro…" o viejos) quedan como botones marcados.
+  const botones = [...FORMATOS_PRINCIPALES, ...elegidos.filter((f) => !FORMATOS_PRINCIPALES.includes(f))];
+  $('formato-chips').replaceChildren(...botones.map((f) => chip(f, f, elegidos.includes(f))));
   const sel = $('formato-otro');
-  const otros = FORMATOS.filter((f) => !FORMATOS_PRINCIPALES.includes(f));
-  // Un formato viejo que ya no está en la lista se muestra igual.
-  if (formatoElegido && !FORMATOS.includes(formatoElegido)) otros.push(formatoElegido);
+  const otros = FORMATOS.filter((f) => !botones.includes(f));
   sel.replaceChildren(opcion('', 'Otro…'), ...otros.map((f) => opcion(f, f)));
-  const esOtro = !!formatoElegido && !FORMATOS_PRINCIPALES.includes(formatoElegido);
-  sel.value = esOtro ? formatoElegido : '';
-  sel.classList.toggle('on', esOtro);
+  sel.value = '';
+  sel.classList.remove('on');
 }
 
 $('formato-chips').addEventListener('click', (e) => {
   const b = e.target.closest('.chip');
   if (!b) return;
-  formatoElegido = formatoElegido === b.dataset.valor ? '' : b.dataset.valor; // tocarlo de nuevo lo saca
+  alternarFormato(b.dataset.valor); // tocarlo de nuevo lo saca
   pintarFormatos();
 });
 $('formato-otro').addEventListener('change', () => {
-  formatoElegido = $('formato-otro').value;
+  alternarFormato($('formato-otro').value);
   pintarFormatos();
 });
 

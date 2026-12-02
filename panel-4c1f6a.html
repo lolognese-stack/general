@@ -844,6 +844,7 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .id-uso[data-uso="usado"]{background:var(--si-bg);color:var(--si)}
 .id-uso[data-uso="plan"]{background:var(--brand);color:var(--brand-on)}
 .id-body{display:flex;flex-direction:column;gap:10px;padding:14px 14px 16px}
+.id-fmts{display:flex;flex-wrap:wrap;gap:4px;align-self:flex-start}
 .id-fmt{align-self:flex-start;font-size:12px;font-weight:600;color:var(--ink-2);padding:3px 9px;border-radius:6px;border:1px solid var(--line)}
 .id-texto{margin:0;font-size:14.5px;font-weight:600;line-height:1.4;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .id-texto.vacio{color:var(--ink-3);font-weight:500}
@@ -5685,9 +5686,12 @@ const ID_NOMBRE_TIPO = { audio:['audio','audios'], hook:['hook','hooks'], sin_in
 
 // Filtro de formato en Ideas: "Video" agrupa todo lo que no es Carrusel ni Foto con copy.
 const ID_FMT_NO_VIDEO = ['Carrusel', 'Foto con copy'];
-const idCoincideFormato = (fmt, sel) => !sel || (sel === 'Video' ? !!fmt && !ID_FMT_NO_VIDEO.includes(fmt) : fmt === sel);
+// Una idea puede servir en más de un formato: se guardan juntos en `formato`, separados por coma.
+const idFormatos = (v) => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+const idToggleFormato = (cur, f) => { const l = idFormatos(cur); return (l.includes(f) ? l.filter(x => x !== f) : [...l, f]).join(','); };
+const idCoincideFormato = (fmt, sel) => { const l = idFormatos(fmt); return !sel || (sel === 'Video' ? l.some(f => !ID_FMT_NO_VIDEO.includes(f)) : l.includes(sel)); };
 function idOpcionesFormato(sel, extra = []){
-  const otros = [...new Set([...FORMATOS, ...extra.filter(Boolean)])].filter(f => f !== 'Carrusel');
+  const otros = [...new Set([...FORMATOS, ...extra.flatMap(idFormatos)])].filter(f => f !== 'Carrusel');
   const op = (v) => `<option ${sel === v ? 'selected' : ''}>${esc(v)}</option>`;
   return `${op('Video')}${op('Carrusel')}<optgroup label="Formato específico">${otros.map(op).join('')}</optgroup>`;
 }
@@ -5842,7 +5846,7 @@ function idCardHtml(i){
   return `<article class="id-card" data-id="${i.id}" tabindex="0" role="button" aria-label="${esc(titulo || 'Idea')}">
     <div class="id-media">${foto}${i.tipo === 'hook' ? '<span class="id-tipo-audio">Hook</span>' : i.tipo === 'sin_insp' ? '<span class="id-tipo-audio">Sin inspiración</span>' : ''}${uso}</div>
     <div class="id-body">
-      ${i.formato ? `<span class="id-fmt" style="${pzChipEstiloAttr('formato', i.formato).replace(/^style="|"$/g,'')}">${esc(i.formato)}${i.formato_score ? ` <span class="id-estrellas-mini">${'★'.repeat(i.formato_score)}</span>` : ''}</span>` : ''}
+      ${i.formato ? `<div class="id-fmts">${idFormatos(i.formato).map((f, k) => `<span class="id-fmt" style="${pzChipEstiloAttr('formato', f).replace(/^style="|"$/g,'')}">${esc(f)}${k === 0 && i.formato_score ? ` <span class="id-estrellas-mini">${'★'.repeat(i.formato_score)}</span>` : ''}</span>`).join('')}</div>` : ''}
       <p class="id-texto ${titulo ? '' : 'vacio'}">${esc(titulo || 'Sin texto')}</p>
       ${i.angulo_ids.length ? `<div class="id-angs">${i.angulo_ids.map(id => idAngChipHtml(id)).join('')}</div>` : ''}
       ${i.audio_nombre ? `<span class="id-audio-linea" title="Audio del reel">${ID_NOTA_SVG}${esc(idAudioTexto(i))}</span>` : ''}
@@ -5945,7 +5949,8 @@ const ID_SIN_VIEWS = ['Carrusel', 'Foto con copy'];
 function idFaltanViews(i){
   if(i.tipo === 'audio' || i.views != null || idViewsPedida.has(i.id)) return false;
   if(!/instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv)\//.test(i.url || '')) return false;
-  return !ID_SIN_VIEWS.includes(i.formato);
+  const fl = idFormatos(i.formato);
+  return !(fl.length && fl.every(f => ID_SIN_VIEWS.includes(f)));
 }
 
 let idTraerViewsEnCurso = false;
@@ -6123,7 +6128,7 @@ async function idGuardarAudioDe(d){
 function idPintarDrawer(){
   const d = idDraft;
   if(d.tipo === 'audio'){ idPintarDrawerAudio(); return; }
-  const formatos = [...new Set([...FORMATOS, d.formato].filter(Boolean))];
+  const formatos = [...new Set([...FORMATOS, ...idFormatos(d.formato)])];
   // "Texto / gancho" ya no existe (salvo en hooks): lo que tenía pasa a "Cómo lo aplicaría yo".
   if(d.tipo !== 'hook' && d.texto){
     d.aplicacion = [d.texto, d.aplicacion].filter(Boolean).join('\n\n');
@@ -6147,13 +6152,12 @@ function idPintarDrawer(){
       <div class="field"><label>Guardar como</label>
         <div class="id-uso-sw" id="id-tipo-sw">${[['post','Idea'],['hook','Hook'],['sin_insp','Sin inspiración']].map(([v,l]) => `<button type="button" data-tipo="${v}" aria-pressed="${(['hook','sin_insp'].includes(d.tipo) ? d.tipo : 'post') === v}">${l}</button>`).join('')}</div>
       </div>
-      <div class="grid2">
-        <div class="field"><label for="id-f-formato">Formato</label>
-          <select id="id-f-formato"><option value="">—</option>${formatos.map(f => `<option ${d.formato===f?'selected':''}>${esc(f)}</option>`).join('')}</select>
-          ${idEstrellasHtml('formato_score', d.formato_score || 0)}
-        </div>
-        <div class="field"><label for="id-f-creador">Creador</label><input id="id-f-creador" value="${esc(d.creador || '')}" placeholder="usuario"></div>
+      <div class="field"><label>Formato</label>
+        <div class="rv-chips" id="id-f-formatos" role="group" aria-label="Formatos de la idea">${formatos.map(f => `<button type="button" data-fmt="${esc(f)}" aria-pressed="${idFormatos(d.formato).includes(f)}">${esc(f)}</button>`).join('')}</div>
+        <p class="hint">Marcá más de uno si la idea sirve en varios formatos.</p>
+        ${idEstrellasHtml('formato_score', d.formato_score || 0)}
       </div>
+      <div class="field"><label for="id-f-creador">Creador</label><input id="id-f-creador" value="${esc(d.creador || '')}" placeholder="usuario"></div>
       <div class="field"><label>Ángulos</label>
         <div class="id-angs-edit" id="id-angs">${d.angulo_ids.map(id => idAngChipHtml(id, true)).join('')}${angPickerHtml(null, { modo:'id', campo:'id_nuevo_angulo' })}</div>
         ${idEstrellasHtml('angulo_score', d.angulo_score || 0)}
@@ -6194,6 +6198,9 @@ function idPintarDrawer(){
   }));
   host.querySelectorAll('#id-tipo-sw button').forEach(b => b.addEventListener('click', () => {
     idLeerCampos(); idDraft.tipo = b.dataset.tipo; idPintarDrawer();
+  }));
+  host.querySelectorAll('#id-f-formatos [data-fmt]').forEach(b => b.addEventListener('click', () => {
+    idLeerCampos(); idDraft.formato = idToggleFormato(idDraft.formato, b.dataset.fmt) || null; idPintarDrawer();
   }));
   host.querySelectorAll('.id-stars').forEach(g => g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     const n = Number(b.dataset.n);
@@ -6237,7 +6244,6 @@ function idLeerCampos(){
   const nro = (id) => { const s = v(id); return s === '' || s === undefined ? null : Number(s); };
   Object.assign(idDraft, {
     url: v('id-f-url') || null,
-    formato: v('id-f-formato') || null,
     creador: (v('id-f-creador') || '').replace(/^@/, '') || null,
     texto: el('id-f-texto') ? (v('id-f-texto') || null) : (idDraft.tipo === 'hook' ? idDraft.texto : null),
     aplicacion: v('id-f-aplicacion') || null,
@@ -6446,7 +6452,7 @@ async function idPasarAPieza(){
 async function pzCrearDesdeIdea(idea, fecha){
   const tema = (idea.tipo === 'audio' && idea.audio_nombre ? 'Con el audio: ' + idTextoCorto(idAudioTexto(idea)) : (idea.texto || idea.aplicacion || idea.transcripcion || 'Idea del ideador')).split('\n')[0].slice(0, 120);
   const { id } = await api('/api/piezas', { method:'POST', body:JSON.stringify({
-    tema, estado:'IDEA', formato: FORMATOS.includes(idea.formato) ? idea.formato : null,
+    tema, estado:'IDEA', formato: idFormatos(idea.formato).find(f => FORMATOS.includes(f)) || null,
     angulo_id: idea.angulo_ids[0] || null, inspiracion: idea.url || null,
     hook: idea.texto || null, descripcion: idea.aplicacion || null,
     fecha: fecha || null, semana: fecha ? pzSemanaInfo(fecha).labelSemana : null,
@@ -6509,7 +6515,7 @@ function pzBandejaHtml(){
       <div class="pz-bandeja-idea" draggable="true" data-idea="${i.id}" title="${esc(i.texto || i.aplicacion || '')}" tabindex="0">
         <div class="pz-bandeja-img">${i.foto_v ? `<img src="/api/foto-idea/${i.id}?v=${i.foto_v}" alt="" loading="lazy" draggable="false">` : ''}</div>
         <span class="pz-bandeja-t">${esc((i.tipo === 'audio' ? 'Audio: ' + idAudioTexto(i) : (i.texto || i.aplicacion || i.transcripcion || 'Idea')).slice(0, 80))}</span>
-        ${i.formato || i.views != null || i.comentarios != null ? `<span class="pz-bandeja-f">${i.formato ? `<span>${esc(i.formato)}</span>` : ''}${pzMetricasHtml(i.views, i.comentarios)}</span>` : ''}
+        ${i.formato || i.views != null || i.comentarios != null ? `<span class="pz-bandeja-f">${i.formato ? `<span>${esc(idFormatos(i.formato).join(' · '))}</span>` : ''}${pzMetricasHtml(i.views, i.comentarios)}</span>` : ''}
       </div>`;
   const vacia = pzBandeja.filtro === 'pendientes'
     ? 'No quedan ideas "Para usar" sin agendar. Marcalas en la pestaña Ideas, o mirá Todas.'
@@ -6765,7 +6771,8 @@ function rvDe(estado){
 const rvActual = () => rvDe(rvPaso === 'descarte' ? 'pendiente' : 'pasa')[0];
 
 function rvBtns(lista, elegido, attr){
-  return lista.map(([v, l]) => `<button type="button" ${attr}="${esc(v)}" aria-pressed="${String(v) === String(elegido)}">${esc(l)}</button>`).join('');
+  const on = (v) => Array.isArray(elegido) ? elegido.includes(String(v)) : String(v) === String(elegido);
+  return lista.map(([v, l]) => `<button type="button" ${attr}="${esc(v)}" aria-pressed="${on(v)}">${esc(l)}</button>`).join('');
 }
 
 function renderPlanificadorFiltro(){
@@ -6827,13 +6834,15 @@ function rvPanelHtml(f){
     </div>
     <p class="hint">Solo decidís si sirve. Formato, ángulo y aplicación van en el paso 2.</p>`;
   const d = rvDraft;
-  const otrosFmt = [...new Set([...FORMATOS, d.formato].filter(x => x && !RV_FORMATOS.includes(x)))];
+  const fmtSel = idFormatos(d.formato);
+  const fmtBtns = [...RV_FORMATOS, ...fmtSel.filter(x => !RV_FORMATOS.includes(x))];
+  const otrosFmt = FORMATOS.filter(x => !fmtBtns.includes(x));
   const angPrinc = RV_ANGULOS.map(nm => angulosCache.find(a => angNormalizar(a.nombre) === angNormalizar(nm))).filter(Boolean);
   const angEsOtro = !!d.angulo && !angPrinc.some(a => String(a.id) === String(d.angulo));
   return `${rvInfoHtml(f)}
     <div class="field"><label>Formato</label>
-      <div class="rv-chips" id="rv-fmt">${rvBtns(RV_FORMATOS.map(x => [x, x]), d.formato, 'data-fmt')}
-        <select id="rv-fmt-otro" aria-label="Otro formato" class="${otrosFmt.includes(d.formato) ? 'on' : ''}"><option value="">Otro…</option>${otrosFmt.map(x => `<option ${x === d.formato ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      <div class="rv-chips" id="rv-fmt">${rvBtns(fmtBtns.map(x => [x, x]), fmtSel, 'data-fmt')}
+        <select id="rv-fmt-otro" aria-label="Otro formato"><option value="">Otro…</option>${otrosFmt.map(x => `<option>${esc(x)}</option>`).join('')}</select>
       </div>
     </div>
     <div class="field"><label>Ángulo</label>
@@ -6873,9 +6882,9 @@ function rvWirePanel(f){
     return;
   }
   el('rv-fmt').querySelectorAll('[data-fmt]').forEach(b => b.addEventListener('click', () => {
-    rvLeer(); rvDraft.formato = rvDraft.formato === b.dataset.fmt ? '' : b.dataset.fmt; rvRepintarPanel();
+    rvLeer(); rvDraft.formato = idToggleFormato(rvDraft.formato, b.dataset.fmt); rvRepintarPanel();
   }));
-  el('rv-fmt-otro').addEventListener('change', e => { rvLeer(); rvDraft.formato = e.target.value; rvRepintarPanel(); });
+  el('rv-fmt-otro').addEventListener('change', e => { if(!e.target.value) return; rvLeer(); rvDraft.formato = idToggleFormato(rvDraft.formato, e.target.value); rvRepintarPanel(); });
   el('rv-ang').querySelectorAll('[data-ang]').forEach(b => b.addEventListener('click', () => {
     rvLeer(); rvDraft.angulo = rvDraft.angulo === b.dataset.ang ? '' : b.dataset.ang; rvRepintarPanel();
   }));
@@ -7103,7 +7112,7 @@ function gsBuscar(q){
 
   tomar('idea', 'Ideas',
     ideas.filter(i => gsCoincide([i.texto, i.aplicacion, i.creador, i.caption, i.audio_nombre, i.audio_artista], t)),
-    i => ({ titulo: (i.tipo === 'audio' ? 'Audio: ' + idAudioTexto(i) : (i.texto || i.aplicacion || 'Idea')).split('\n')[0], sub: [i.formato, i.creador ? '@' + i.creador : ''].filter(Boolean).join(' · ') }));
+    i => ({ titulo: (i.tipo === 'audio' ? 'Audio: ' + idAudioTexto(i) : (i.texto || i.aplicacion || 'Idea')).split('\n')[0], sub: [idFormatos(i.formato).join(' · '), i.creador ? '@' + i.creador : ''].filter(Boolean).join(' · ') }));
 
   tomar('angulo', 'Ángulos',
     angulosCache.filter(a => gsCoincide([a.nombre, a.categoria, a.lugar], t)),
