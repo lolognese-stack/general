@@ -215,6 +215,61 @@
     if (cambios.colores) aplicarColores();
   });
 
+  // --- Números del post con la sesión de Instagram ----------------------------
+  // El CRM lee los posts desde Cloudflare, sin sesión: Instagram ahí suele no
+  // contestar o manda números redondeados y casi nunca views. Acá, dentro de
+  // instagram.com y con la sesión de quien usa la extensión, se le pide el post
+  // a la misma API que usa la web de Instagram: números exactos y views.
+  // Lo piden el popup (al guardar) y el background (al actualizar todas).
+
+  const ALFABETO = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  // El código del link (DgBFnPLnK1y) es el id del post en base 64.
+  function mediaId(codigo) {
+    let id = 0n;
+    for (const c of String(codigo).slice(0, 11)) {
+      const i = ALFABETO.indexOf(c);
+      if (i < 0) return null;
+      id = id * 64n + BigInt(i);
+    }
+    return id.toString();
+  }
+
+  const numeroONull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+  async function datosPost(codigo) {
+    const id = mediaId(codigo);
+    if (!id) throw new Error('link raro');
+    const r = await fetch(`https://www.instagram.com/api/v1/media/${id}/info/`, {
+      credentials: 'include',
+      headers: { 'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    const j = await r.json().catch(() => ({}));
+    const msj = String(j.message || '');
+    if (r.status === 429 || /wait a few minutes|please wait/i.test(msj)) throw Object.assign(new Error('Instagram pidió ir más despacio'), { frenar: true });
+    if (r.status === 401 || j.require_login || /login/i.test(msj)) throw Object.assign(new Error('Sin sesión de Instagram'), { sinSesion: true });
+    const it = j.items?.[0];
+    if (!r.ok || !it) throw new Error(r.status === 404 || /not found|unavailable/i.test(msj) ? 'El post ya no existe' : `Instagram respondió ${r.status}`);
+    const esVideo = it.media_type === 2;
+    return {
+      // Reels: las views que muestra Instagram (reproducciones en Instagram).
+      views: esVideo ? numeroONull(it.ig_play_count) ?? numeroONull(it.play_count) ?? numeroONull(it.view_count) : null,
+      // Con los likes ocultos por el creador, el número que viene no es el real.
+      likes: it.like_and_view_counts_disabled ? null : numeroONull(it.like_count),
+      comentarios: numeroONull(it.comment_count),
+      creador: it.user?.username || null,
+      caption: it.caption?.text || '',
+    };
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
+    if (msg?.tipo === 'ping-ig') { responder({ ok: true }); return false; }
+    if (msg?.tipo !== 'datos-ig') return false;
+    datosPost(msg.codigo)
+      .then((datos) => responder({ ok: true, datos }))
+      .catch((e) => responder({ ok: false, error: e.message, frenar: !!e.frenar, sinSesion: !!e.sinSesion }));
+    return true;
+  });
+
   // --- Arranque ---------------------------------------------------------------
 
   aplicarColores();
@@ -231,7 +286,9 @@
       programarEscaneo();
     }
   }, 700);
-  setInterval(refrescarGuardados, 2 * 60 * 1000);
+  // El background cachea 30 min para todas las pestañas: estos refrescos no
+  // llegan a D1 salvo que el caché haya vencido.
+  setInterval(refrescarGuardados, 10 * 60 * 1000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refrescarGuardados();
   });

@@ -52,14 +52,14 @@
     </div>
 
     <div class="campo">
-      <span id="angulo-tit">Ángulo</span>
+      <span id="angulo-tit">Ángulos</span>
       <div class="chips" role="group" aria-labelledby="angulo-tit">
         <span id="angulo-chips" class="chips-in"></span>
         <button type="button" id="angulo-otro" class="chip chip-combo" aria-haspopup="listbox" aria-expanded="false" aria-controls="angulo-pop">Otro…</button>
       </div>
       <div id="angulo-pop" class="combo-pop" hidden>
         <input id="angulo-buscar" type="search" placeholder="Buscar ángulo…" autocomplete="off" aria-controls="angulo-lista">
-        <ul id="angulo-lista" role="listbox" aria-label="Ángulos"></ul>
+        <ul id="angulo-lista" role="listbox" aria-multiselectable="true" aria-label="Ángulos"></ul>
       </div>
     </div>
 
@@ -91,6 +91,14 @@
     <button id="guardar" type="submit" class="primario">Guardar</button>
     <p id="estado" class="estado" role="status"></p>
   </form>
+
+  <section id="act" class="act" hidden aria-labelledby="act-tit">
+    <div class="act-cab">
+      <span id="act-tit">Números de las ideas</span>
+      <button type="button" id="act-btn" class="secundario">Actualizar números</button>
+    </div>
+    <p id="act-texto" class="act-texto" role="status"></p>
+  </section>
 
   <script src="comun.js"></script>
   <script src="popup.js"></script>

@@ -64,3 +64,17 @@ Para ver qué está pasando, abrí la consola en Instagram y corré `document.qu
 | `popup.html` / `.css` / `.js` | El formulario (popup y panel lateral, `?embebido=1`). |
 | `opciones.html` / `.js` | Ver y borrar la conexión. |
 | `background.js` | Le pasa a Instagram la lista de posts ya guardados (Instagram no puede pedírsela al CRM directo). |
+
+## Números exactos de las ideas (1.4.0)
+
+Views, likes y comentarios ya no dependen solo del CRM (que lee Instagram sin
+sesión y casi nunca trae views):
+
+- Al guardar desde Instagram, `instagram.js` le pide el post a la API web de
+  Instagram con la sesión del navegador (`/api/v1/media/<id>/info/`) y esos
+  números pisan a los del CRM. Si falla, quedan los del CRM como antes.
+- "Números de las ideas → Actualizar números" (abajo del popup) recorre todas
+  las ideas desde el background, un post cada 5-8 s y un descanso de 1 min cada
+  40, usando una pestaña de Instagram (la activa o una nueva en segundo plano).
+  Se puede frenar y seguir; lo actualizado en las últimas 20 h se saltea.
+  Si Instagram pide ir más despacio o no hay sesión, se frena solo y avisa.

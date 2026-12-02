@@ -355,10 +355,22 @@ async function actualizarVista() {
   $('vista-metricas').textContent = '';
   $('vista-caption').textContent = '';
 
+  // Portada (y números de respaldo) del CRM; números exactos y views de la
+  // pestaña de Instagram, con la sesión de quien usa la extensión.
   let datos = null;
-  try { datos = await apiCrm('/api/ig-datos', { method: 'POST', body: { url: $('url').value } }); }
-  catch (e) { if (e.sinConexion) return manejarError(e); }
+  const [delCrm, deSesion] = await Promise.all([
+    apiCrm('/api/ig-datos', { method: 'POST', body: { url: $('url').value } }).catch((e) => (e.sinConexion ? e : null)),
+    datosDeSesion(codigo),
+  ]);
+  if (delCrm instanceof Error) return manejarError(delCrm);
   if (pedido !== pedidoVista) return; // cambió el link mientras esperaba
+  datos = delCrm;
+  if (deSesion) {
+    datos = { ...(datos || {}), ok: true };
+    for (const k of ['views', 'likes', 'comentarios']) if (deSesion[k] != null) datos[k] = deSesion[k];
+    if (deSesion.creador) datos.creador = deSesion.creador;
+    if (deSesion.caption) datos.caption = deSesion.caption;
+  }
 
   $('vista').classList.remove('cargando');
   if (!datos?.ok) {
@@ -370,10 +382,22 @@ async function actualizarVista() {
   if (datos.image) $('vista-img').src = datos.image;
   $('vista-creador').textContent = datos.creador ? `@${datos.creador}` : 'Post de Instagram';
   $('vista-metricas').textContent = [
+    datos.views != null && `${numero(datos.views)} views`,
     datos.likes != null && `${numero(datos.likes)} me gusta`,
     datos.comentarios != null && `${numero(datos.comentarios)} comentarios`,
   ].filter(Boolean).join(' · ');
   $('vista-caption').textContent = datos.caption || '';
+}
+
+// Le pide los números del post a la pestaña de Instagram activa (instagram.js).
+// Si la pestaña no es de Instagram o no hay sesión, null: quedan los del CRM.
+async function datosDeSesion(codigo) {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab) return null;
+    const r = await chrome.tabs.sendMessage(tab.id, { tipo: 'datos-ig', codigo });
+    return r?.ok ? r.datos : null;
+  } catch { return null; }
 }
 
 let esperaUrl;
@@ -430,6 +454,7 @@ $('form').addEventListener('submit', async (e) => {
         aplicacion: $('aplicacion').value.trim(),
         caption: vista?.caption || undefined,
         creador: vista?.creador || undefined,
+        views: vista?.views ?? undefined,
         likes: vista?.likes ?? undefined,
         comentarios: vista?.comentarios ?? undefined,
         origen: 'extension',
@@ -455,6 +480,60 @@ $('form').addEventListener('submit', async (e) => {
   } finally {
     $('guardar').disabled = false;
   }
+});
+
+// --- Números de todas las ideas ---------------------------------------------
+// El trabajo lo hace el background (sigue aunque se cierre el popup); acá solo
+// se muestra cómo va y se arranca o se frena.
+
+function hace(ts) {
+  const min = Math.round((Date.now() - ts) / 60000);
+  if (min < 1) return 'recién';
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `hace ${h} h` : `hace ${Math.round(h / 24)} d`;
+}
+
+function pintarAct(a) {
+  const texto = $('act-texto'), btn = $('act-btn');
+  // Si el background se cortó (se cerró Chrome), el estado queda en
+  // "corriendo" sin moverse: pasado un rato se ofrece seguir.
+  const cortado = a?.estado === 'corriendo' && Date.now() - a.ts > 3 * 60 * 1000;
+  if (!a) {
+    texto.textContent = 'Trae views, likes y comentarios exactos de todas las ideas, con tu sesión de Instagram. Va despacio (un post cada 5-8 s); podés cerrar esto y frenarlo cuando quieras.';
+    btn.textContent = 'Actualizar números';
+  } else if (a.estado === 'corriendo' && !cortado) {
+    texto.textContent = a.total
+      ? `Actualizando ${a.hechas} de ${a.total}${a.sinDatos ? ` · ${a.sinDatos} sin datos` : ''}. Dejá Chrome abierto.`
+      : (a.mensaje || 'Preparando…');
+    btn.textContent = 'Frenar';
+  } else if (a.estado === 'listo') {
+    texto.textContent = a.mensaje || `Listo ${hace(a.ts)}: ${a.ok} actualizadas${a.sinDatos ? `, ${a.sinDatos} sin datos (borradas o privadas)` : ''}.`;
+    btn.textContent = 'Actualizar de nuevo';
+  } else {
+    const avance = a.total ? ` Van ${a.hechas} de ${a.total}.` : '';
+    texto.textContent = (cortado ? 'Se cortó (¿se cerró Chrome?).' : a.mensaje || 'Frenado.') + avance;
+    btn.textContent = 'Seguir';
+  }
+  btn.dataset.accion = a?.estado === 'corriendo' && !cortado ? 'frenar' : 'iniciar';
+  btn.disabled = false;
+}
+
+$('act-btn').addEventListener('click', async () => {
+  const btn = $('act-btn');
+  btn.disabled = true;
+  if (btn.dataset.accion === 'frenar') {
+    await chrome.runtime.sendMessage({ tipo: 'act-ideas-frenar' });
+    return;
+  }
+  // Si estás en una pestaña de Instagram, usa esa; si no, abre una aparte.
+  let tabId;
+  try { [{ id: tabId }] = await chrome.tabs.query({ active: true, currentWindow: true }); } catch {}
+  await chrome.runtime.sendMessage({ tipo: 'act-ideas-iniciar', tabId });
+});
+
+chrome.storage.onChanged.addListener((cambios, area) => {
+  if (area === 'local' && cambios.actIdeas) pintarAct(cambios.actIdeas.newValue);
 });
 
 // --- Arranque --------------------------------------------------------------
@@ -485,6 +564,8 @@ $('conexion').addEventListener('click', (e) => {
 
   mostrarConexion(con);
   $('form').hidden = false;
+  $('act').hidden = false;
+  chrome.storage.local.get('actIdeas').then(({ actIdeas }) => pintarAct(actIdeas));
   pintarFormatos();
   $('url').value = await urlInicial();
 
