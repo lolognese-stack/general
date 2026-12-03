@@ -64,6 +64,17 @@ function diasDe(p, lineas) {
   return { dest, n, ciudadIdx };
 }
 
+// Ciudades de paso de un traslado ("Avión Lima → Cusco (privado)" -> ['Lima', 'Cusco']). Hotel, estación, terminal y
+// aeropuerto sin ciudad no son lugares del recorrido; "Aeropuerto de Juliaca" cuenta como Juliaca.
+const TIPO_TRASLADO = /^(transfer|traslado|auto privado|auto|van|bus|tren|avi[oó]n|vuelo|lancha|bote)\s+/i;
+const TIPO_TRASLADO_FIN = /\s+(transfer|traslado|auto privado|auto|van|bus|tren|avi[oó]n|vuelo|lancha|bote)$/i;
+function lugaresDeTraslado(desc) {
+  const m = String(desc || '').match(/^(.+?)\s*(?:→|->)\s*(.+?)\s*$/);
+  if (!m) return [];
+  return [m[1], m[2]].map((x) => x.replace(TIPO_TRASLADO, '').replace(/\s*\([^)]*\)\s*$/, '').replace(TIPO_TRASLADO_FIN, '').replace(/^aeropuerto\s+(internacional\s+)?(de\s+)?/i, '').trim())
+    .filter((x) => x && x.length <= 40 && !/^(hotel|estaci[oó]n|terminal|aer[eo]{1,2}puerto|bus|puerto)\b/i.test(x));
+}
+
 // ficha = { id, nombre, fotos[], incluye[], dias_detalle[] } de la web, o null
 const fichaDe = (web, id) => (id ? web.find((w) => w.id === id) || null : null);
 
@@ -185,7 +196,15 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
   const tags = new Set(dest.map((d) => normalizar(d.ciudad)).filter(Boolean).map((x) => x.replace(/\s+/g, '-')));
   for (const l of lineas) for (const [re, tag] of PALABRAS) if (re.test(l.descripcion)) tags.add(tag);
 
-  const ciudadesNombre = dest.map((d) => d.ciudad);
+  // Recorrido en orden: por cada día, las ciudades de paso de sus traslados y la ciudad donde duerme
+  // (así "llega a Lima y vuela a Cusco" muestra Lima aunque no duerma ahí).
+  const recorrido = [];
+  const sumar = (c) => { if (c && !recorrido.some((x) => normalizar(x) === normalizar(c))) recorrido.push(c); };
+  for (let d = 1; d <= nDias; d++) {
+    for (const l of (porDia.get(d) || []).slice().sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))) lugaresDeTraslado(l.descripcion).forEach(sumar);
+    if (d < nDias || !recorrido.length) sumar(estadias[ciudadIdx(d)].ciudad);
+  }
+  const ciudadesNombre = recorrido.length ? recorrido : dest.map((d) => d.ciudad);
   const datos = {
     v: 1,
     numero: numero || `CT-${p.id}-v${c.version}`,
@@ -202,7 +221,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
       fechas: inicio ? `${rango(inicio, fin || inicio)}${tentativa ? ' (tentativas)' : ''}` : 'Fechas a confirmar',
       dias: nDias, destinos: dest.length, tentativa,
     },
-    portada: { foto: (ciudades[0] && ciudades[0].foto) || FOTO_RESPALDO, lugar: ciudadesNombre[0] || 'Perú' },
+    portada: { foto: (ciudades[0] && ciudades[0].foto) || FOTO_RESPALDO, lugar: (dest[0] && dest[0].ciudad) || 'Perú' },
     recorrido: { copy: textos.recorrido || '' },
     ciudades,
     flujo,

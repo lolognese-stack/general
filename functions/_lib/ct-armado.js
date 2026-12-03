@@ -280,6 +280,14 @@ const TREN_MP = /\b(tren|estacion|machu picchu|aguas calientes|ollantaytambo|por
 const destinoMP = (c) => /aguas calientes|machu picchu/.test(normCiudad(c));
 export function diaTraslado(t, tramos, totalDias) {
   if (t.dia) return { dia: Math.min(Math.max(1, t.dia), totalDias), seguro: true };
+  // "Avión Lima → Cusco": llega a una ciudad del viaje (día que empieza ahí) o sale de una (día que se va).
+  const fl = String(t.que || '').match(/^(.+?)\s*(?:→|->)\s*(.+?)\s*$/);
+  if (fl && !/\b(aer[eo]{1,2}puerto|hotel)\b/i.test(t.que)) {
+    const en = (txt) => { const q2 = ` ${normCiudad(txt)} `; return tramos.find((x) => q2.includes(` ${normCiudad(x.ciudad)} `)) || null; };
+    const llega = en(fl[2]), sale = en(fl[1]);
+    if (llega && (!sale || llega !== sale)) return { dia: Math.min(llega.desde, totalDias), seguro: true };
+    if (sale && !llega) return { dia: Math.min(sale.hasta, totalDias), seguro: true };
+  }
   const q = ` ${normCiudad(t.que)} `;
   const nombra = (c) => q.includes(` ${normCiudad(c)} `);
   const iAero = q.indexOf(' aeropuerto '), iHotel = q.indexOf(' hotel ');

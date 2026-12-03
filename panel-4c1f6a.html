@@ -2050,7 +2050,11 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 
 /* Traslados y trenes del pedido (inbox y cotizaciones) */
 .tr-fila{display:grid;grid-template-columns:72px minmax(0,160px) auto;gap:6px 8px;align-items:center;padding:0 0 10px;margin-bottom:10px;border-bottom:1px solid var(--line-soft)}
-.tr-fila [name=t-que]{grid-column:1/-1;width:100%}
+.tr-fila .tr-que{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+.tr-fila .tr-que:has([name=t-hasta][hidden]) [name=t-desde]{grid-column:2/-1}
+.tr-flecha{color:var(--ink-3)}
+#ct-dlg-f .tr-que{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+#ct-dlg-f .tr-que:has([name=t-hasta][hidden]) [name=t-desde]{grid-column:2/-1}
 .tr-fila input,.tr-fila select{min-width:0}
 .tr-fila button{justify-self:start}
 #ib-pedido .tr-fila input,#ib-pedido .tr-fila select{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;min-height:36px}
@@ -17052,7 +17056,7 @@ function ibPintarPedidoForm(v){
       <div class="field"><label>Hotel</label><select name="categoria_hotel">${[['economico','Económico'],['confort','Confort'],['premium','Premium'],['sin_hotel','Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>Pedidos especiales</label><textarea name="pedidos_especiales" rows="2" maxlength="2000">${esc(v.pedidos_especiales)}</textarea></div>`;
-  ibNpTras = trasladosMontar(el('ib-np-tras'), v.traslados || []);
+  ibNpTras = trasladosMontar(el('ib-np-tras'), v.traslados || [], { lugares: () => [...document.querySelectorAll('#ib-pedido [name=d-ciudad]')].map(x => x.value.trim()) });
   const filas = el('ib-np-dests');
   const numerar = () => [...filas.children].forEach((x, i) => { x.querySelector('.ib-np-num').textContent = i + 1; });
   // Mueve el bloque y anima a los demás desde donde estaban (FLIP), así se ve qué se corrió.
@@ -18212,28 +18216,74 @@ function stPintarAjustes(){
 // Filas { que, dia, modalidad } para los formularios de pedido (inbox y cotizaciones). Devuelve una función que lee las filas.
 const TRASLADOS_SUGERIDOS = ['Aeropuerto → hotel', 'Hotel → aeropuerto', 'Hotel → estación de tren (Ollantaytambo)', 'Hotel → estación de tren (Poroy)',
   'Estación de tren → hotel', 'Tren a Machu Picchu (ida y vuelta)', 'Bus Aguas Calientes ↔ Machu Picchu', 'Terminal de bus → hotel', 'Hotel → terminal de bus'];
-let trasladosN = 0;
-function trasladosMontar(cont, inicial, { sugerencias = [], btn = 'btn btn-ghost btn-sm', quitar = 'btn btn-ghost btn-sm' } = {}){
+// Traslados armados: tipo + desde + hasta ("Avión Lima → Cusco"). "Otro" = texto libre (o un traslado del tarifario).
+const TRASLADO_TIPOS = ['Transfer', 'Auto privado', 'Van', 'Bus', 'Tren', 'Avión', 'Lancha', 'Otro'];
+const LUGARES_TRASLADO = ['Lima', 'Aeropuerto de Lima', 'Cusco', 'Aeropuerto de Cusco', 'Hotel', 'Estación Ollantaytambo', 'Estación Poroy',
+  'Aguas Calientes', 'Machu Picchu', 'Valle Sagrado', 'Puno', 'Aeropuerto de Juliaca', 'Arequipa', 'Colca', 'Paracas', 'Ica', 'Huacachina',
+  'Nazca', 'Puerto Maldonado', 'Iquitos', 'Huaraz', 'Trujillo', 'Chiclayo', 'Máncora', 'Terminal de bus'];
+const trasladoTexto = (tipo, desde, hasta) => tipo === 'Otro' || !tipo ? String(desde || '').trim() : (desde && hasta ? `${tipo} ${desde.trim()} → ${hasta.trim()}` : '');
+function trasladoPartes(que){
+  const sinTilde = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const m = String(que || '').match(/^(.+?)\s*(?:→|->)\s*(.+?)\s*$/);
+  if(m){
+    const tipo = TRASLADO_TIPOS.find(t => t !== 'Otro' && sinTilde(m[1]).startsWith(sinTilde(t) + ' '));
+    if(tipo) return { tipo, desde: m[1].slice(tipo.length).trim(), hasta: m[2] };
+  }
+  return { tipo: 'Otro', desde: que || '', hasta: '' };
+}
+// Campos de un traslado (para las filas del pedido y para "Agregar al día"). `lid` = datalist de lugares, `sid` = de sugeridos (Otro).
+function trasladoCamposHtml(t, lid, sid){
   const e = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-  const lid = 'tr-sug-' + (++trasladosN);
+  const x = trasladoPartes(t.que);
+  const otro = x.tipo === 'Otro';
+  return `<select name="t-tipo" aria-label="Tipo de traslado">${TRASLADO_TIPOS.map(o => `<option ${o === x.tipo ? 'selected' : ''}>${o}</option>`).join('')}</select>
+    <input name="t-desde" list="${otro ? sid : lid}" maxlength="120" placeholder="${otro ? 'Qué traslado (ej.: Hotel → estación de tren)' : 'Desde'}" aria-label="Desde" value="${e(x.desde)}">
+    <span class="tr-flecha" aria-hidden="true" ${otro ? 'hidden' : ''}>→</span>
+    <input name="t-hasta" list="${lid}" maxlength="60" placeholder="Hasta" aria-label="Hasta" value="${e(x.hasta)}" ${otro ? 'hidden' : ''}>`;
+}
+function trasladoCamposEnlazar(r, lid, sid){
+  const tipo = r.querySelector('[name=t-tipo]'), desde = r.querySelector('[name=t-desde]'), hasta = r.querySelector('[name=t-hasta]');
+  tipo.addEventListener('change', () => {
+    const otro = tipo.value === 'Otro';
+    hasta.hidden = otro; r.querySelector('.tr-flecha').hidden = otro;
+    desde.setAttribute('list', otro ? sid : lid);
+    desde.placeholder = otro ? 'Qué traslado (ej.: Hotel → estación de tren)' : 'Desde';
+  });
+  return () => trasladoTexto(tipo.value, desde.value, hasta.value);
+}
+const lugaresDatalist = (id, extra = []) => {
+  const e = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  return `<datalist id="${id}">${[...new Set([...extra.filter(Boolean), ...LUGARES_TRASLADO])].map(o => `<option value="${e(o)}">`).join('')}</datalist>`;
+};
+
+let trasladosN = 0;
+// `lugares()` (opcional) = ciudades del pedido, para que aparezcan primero en Desde / Hasta.
+function trasladosMontar(cont, inicial, { sugerencias = [], btn = 'btn btn-ghost btn-sm', quitar = 'btn btn-ghost btn-sm', lugares = () => [] } = {}){
+  const e = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const n = ++trasladosN, sid = 'tr-sug-' + n, lid = 'tr-lug-' + n;
   const opciones = [...new Set([...sugerencias, ...TRASLADOS_SUGERIDOS])];
-  cont.innerHTML = `<div class="tr-filas"></div><datalist id="${lid}">${opciones.map(o => `<option value="${e(o)}">`).join('')}</datalist>
-    <button type="button" class="${btn}" data-tr-mas>+ Traslado o tren</button>`;
+  cont.innerHTML = `<div class="tr-filas"></div><datalist id="${sid}">${opciones.map(o => `<option value="${e(o)}">`).join('')}</datalist><span class="tr-lug"></span>
+    <button type="button" class="${btn}" data-tr-mas>+ Traslado, tren o vuelo</button>`;
+  const lug = cont.querySelector('.tr-lug');
+  const pintarLugares = () => { lug.innerHTML = lugaresDatalist(lid, lugares()); };
+  pintarLugares();
   const filas = cont.querySelector('.tr-filas');
   const fila = (t = { que:'', dia:null, modalidad:'PRI' }) => {
     const r = document.createElement('div'); r.className = 'tr-fila';
-    r.innerHTML = `<input name="t-que" list="${lid}" maxlength="120" placeholder="Ej.: Hotel → estación de tren (Ollantaytambo)" aria-label="Qué traslado o tren" value="${e(t.que)}">
+    r.innerHTML = `<div class="tr-que">${trasladoCamposHtml(t, lid, sid)}</div>
       <input name="t-dia" type="number" min="1" max="90" placeholder="Día" title="Día del viaje (vacío: se ubica solo)" aria-label="Día" value="${e(t.dia || '')}">
       <select name="t-mod" aria-label="Modalidad"><option value="PRI" ${t.modalidad !== 'GRU' ? 'selected' : ''}>Privado</option><option value="GRU" ${t.modalidad === 'GRU' ? 'selected' : ''}>Compartido</option></select>
-      <button type="button" class="${quitar}">Quitar</button>`;
-    r.querySelector('button').addEventListener('click', () => r.remove());
+      <button type="button" class="${quitar}" data-tr-quitar>Quitar</button>`;
+    r.querySelector('[data-tr-quitar]').addEventListener('click', () => r.remove());
+    r._que = trasladoCamposEnlazar(r, lid, sid);
+    r.querySelector('[name=t-desde]').addEventListener('focus', pintarLugares);
     filas.appendChild(r);
     return r;
   };
   (inicial || []).forEach(t => fila(t));
-  cont.querySelector('[data-tr-mas]').addEventListener('click', () => fila().querySelector('input').focus());
+  cont.querySelector('[data-tr-mas]').addEventListener('click', () => fila().querySelector('select').focus());
   return () => [...filas.querySelectorAll('.tr-fila')].map(r => ({
-    que: r.querySelector('[name=t-que]').value.trim(),
+    que: r._que(),
     dia: Number(r.querySelector('[name=t-dia]').value) || null,
     modalidad: r.querySelector('[name=t-mod]').value,
   })).filter(t => t.que);
@@ -18567,7 +18617,8 @@ async function pintarFormPedido(p, pre = null, destino = null) {
       ${p ? '<p class="nota">Guardar no cambia la cotización. Para rehacerla con los datos nuevos: "Volver a armar" en el pedido.</p>' : ''}
     </form>`;
   const f = $('#ct-fp');
-  const leerTras = trasladosMontar($('#ct-tras'), v.traslados || [], { sugerencias: datos.servicios.filter((s) => s.activo && ['traslado', 'tren'].includes(s.tipo)).map((s) => s.nombre), btn: 'chico', quitar: 'link' });
+  const leerTras = trasladosMontar($('#ct-tras'), v.traslados || [], { sugerencias: datos.servicios.filter((s) => s.activo && ['traslado', 'tren'].includes(s.tipo)).map((s) => s.nombre), btn: 'chico', quitar: 'link',
+    lugares: () => [...RAIZ().querySelectorAll('#ct-fp [name=d-ciudad]')].map((x) => x.value.trim()) });
   const filaDest = (d = { ciudad: '', noches: 1 }) => {
     const el = document.createElement('div'); el.className = 'barra dest';
     el.innerHTML = `<input name="d-ciudad" list="ct-ciudades-ped" placeholder="Ciudad" value="${esc(d.ciudad)}" style="flex:1;min-width:140px">
@@ -18836,7 +18887,7 @@ function itinerarioHtml(nDias, porDia, ed) {
   const diasLinea = (l) => {
     if (l.tipo === 'hotel') return 1;
     const s = l.servicio_id ? servicio(l.servicio_id) : null;
-    const m = String(s && s.duracion || '').match(/(\d+)\s*D/i) || String(l.descripcion || '').match(/(\d+)\s*D\s*\/\s*\d+\s*N/i) || String(l.descripcion || '').match(/(\d+)\s*d[ií]as/i);
+    const m = String(s && s.duracion || '').match(/(\d+)\s*D/i) || String(l.descripcion || '').match(/\b(\d+)\s*D\s*\/\s*\d+\s*N\b/i) || String(l.descripcion || '').match(/\b(\d+)\s*d[ií]as\b/i);
     return m ? Math.min(15, Math.max(1, +m[1])) : 1;
   };
   // Noches que trae la actividad (2D/1N = 1): esas noches no duerme en el hotel.
@@ -19417,11 +19468,12 @@ function agregarLineaDlg(dia) {
   const c = cot.cotizacion, p = cot.pedido;
   abrirDialogo(`<h3>Agregar al día ${dia}</h3>
     <label>Qué<select name="tipo"><option value="servicio">Servicio del catálogo</option><option value="traslado">Traslado o tren</option><option value="hotel">Hotel</option><option value="manual">Línea manual</option></select></label>
-    <div data-t="traslado" hidden><label>Traslado o tren<input name="que" list="ct-dlg-tras" maxlength="120" placeholder="Ej.: Hotel → estación de tren (Ollantaytambo)"></label>
+    <div data-t="traslado" hidden><label>Traslado, tren o vuelo</label><div class="tr-que">${trasladoCamposHtml({ que: '' }, 'ct-dlg-lug', 'ct-dlg-tras')}</div>
+      ${lugaresDatalist('ct-dlg-lug', (p.destinos || []).map((d) => d.ciudad))}
       <datalist id="ct-dlg-tras">${[...new Set([...(datos && datos.servicios || []).filter((s) => s.activo && ['traslado', 'tren'].includes(s.tipo)).map((s) => s.nombre), ...TRASLADOS_SUGERIDOS])].map((o) => `<option value="${esc(o)}">`).join('')}</datalist>
       <div class="fila"><label>Modalidad<select name="modalidad_t"><option value="PRI">Privado</option><option value="GRU">Compartido</option></select></label>
         <label>Neto total (USD, vacío = falta el precio)<input name="neto_t" inputmode="decimal"></label></div>
-      <p class="nota" style="margin:0">Si elegís uno del tarifario, toma su tarifa. Si no, queda marcado "falta el precio" hasta que lo cargues.</p></div>
+      <p class="nota" style="margin:0">Con "Otro" podés elegir uno del tarifario y toma su tarifa. Si no, queda marcado "falta el precio" hasta que lo cargues.</p></div>
     <div data-t="servicio"><label>Servicio<select name="servicio_id">${opcionesServicio(null)}</select></label></div>
     <div data-t="hotel" hidden><label>Hotel<select name="hotel_id">${opcionesHotel(null)}</select></label>
       <div class="fila"><label>Habitación<select name="habitacion"><option>DBL</option><option>SGL</option><option>TPL</option></select></label><label>Habitaciones<input name="unidades" type="number" min="1" value="1"></label></div>
@@ -19436,10 +19488,11 @@ function agregarLineaDlg(dia) {
       if (tipo === 'servicio') body.servicio_id = Number(f.servicio_id.value);
       if (tipo === 'hotel') Object.assign(body, { hotel_id: Number(f.hotel_id.value), habitacion: f.habitacion.value, unidades: Number(f.unidades.value), noches: Number(f.noches.value) });
       if (tipo === 'manual') Object.assign(body, { descripcion: f.descripcion.value, neto: f.neto.value, venta: f.venta.value });
-      if (tipo === 'traslado') { if (!f.que.value.trim()) return 'Escribí qué traslado o tren'; Object.assign(body, { que: f.que.value, modalidad: f.modalidad_t.value, neto: f.neto_t.value }); }
+      if (tipo === 'traslado') { const que = leerQue(); if (!que) return f['t-tipo'].value === 'Otro' ? 'Escribí qué traslado o tren' : 'Elegí desde dónde y hasta dónde'; Object.assign(body, { que, modalidad: f.modalidad_t.value, neto: f.neto_t.value }); }
       cot = await api(`cotizaciones/${c.id}/lineas`, { method: 'POST', body }); dibujarCotizacion(); toast('Agregado');
     });
   const f = $('#ct-dlg-f');
+  const leerQue = trasladoCamposEnlazar(f.querySelector('[data-t=traslado]'), 'ct-dlg-lug', 'ct-dlg-tras');
   f.tipo.addEventListener('change', () => {
     f.querySelectorAll('[data-t]').forEach((d) => { d.hidden = d.dataset.t !== f.tipo.value; });
     f.querySelector('[data-no-hotel]').hidden = f.tipo.value === 'hotel';
