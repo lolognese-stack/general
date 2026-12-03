@@ -1,7 +1,7 @@
 // Pedidos y cotizaciones del cotizador interno (la parte con base). El cálculo está en cotizar.js.
 import { json } from './auth.js';
 import { aCentavos, aFecha, CATEGORIAS, HABITACIONES } from './tarifario.js';
-import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe } from './cotizar.js';
+import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe, nochesIncluidasDe, quitarNochesHotel, devolverNochesHotel } from './cotizar.js';
 import { armarItinerario, indexarReglas, lineasTraslados } from './ct-armado.js';
 import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
@@ -231,6 +231,25 @@ async function crearCotizacion(env, pedido, por, { version = 1, lineas = null, c
 const COLS_LINEA = ['dia', 'orden', 'fecha', 'tipo', 'servicio_id', 'hotel_id', 'descripcion', 'pasajeros', 'cantidad', 'habitacion', 'unidades',
   'neto_cent', 'venta_cent', 'margen_fijo', 'pisado_neto', 'pisado_venta', 'nota',
   'precio_es_venta', 'es_ilustrativa', 'origen_precio', 'sin_confirmar', 'web_producto_id', 'web_dia', 'horario', 'modalidad'];
+// Noches de alojamiento que trae una actividad (2D/1N = 1), con su servicio del catálogo.
+async function nochesDeLinea(env, l) {
+  if (!l || l.tipo === 'hotel' || !l.dia) return 0;
+  const s = l.servicio_id ? await env.DB.prepare(`SELECT noches_incluidas, duracion FROM ct_servicios WHERE id = ?`).bind(l.servicio_id).first() : null;
+  return nochesIncluidasDe(s, l);
+}
+// Corta el hotel en las noches que ya trae la actividad ('quitar') o lo vuelve a unir cuando la actividad se va ('devolver').
+async function ajustarHotel(env, cotId, accion, desde, n) {
+  if (!n || !desde) return;
+  const hoteles = (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ? AND tipo = 'hotel' ORDER BY dia, id`).bind(cotId).all()).results;
+  const r = (accion === 'quitar' ? quitarNochesHotel : devolverNochesHotel)(hoteles, desde, n);
+  const st = [
+    ...r.cambiadas.map((h) => env.DB.prepare(`UPDATE ct_lineas SET dia = ?, fecha = ?, cantidad = ?, descripcion = ?, neto_cent = ?, venta_cent = ? WHERE id = ?`).bind(h.dia, h.fecha, h.cantidad, h.descripcion, h.neto_cent, h.venta_cent, h.id)),
+    ...r.borradas.map((h) => env.DB.prepare(`DELETE FROM ct_lineas WHERE id = ?`).bind(h.id)),
+    ...r.nuevas.map((h) => insertarLinea(env, cotId, h)),
+  ];
+  if (st.length) await env.DB.batch(st);
+}
+
 const insertarLinea = (env, cotId, l) => env.DB.prepare(`INSERT INTO ct_lineas (cotizacion_id, ${COLS_LINEA.join(', ')}) VALUES (?, ${COLS_LINEA.map(() => '?').join(', ')})`)
   .bind(cotId, ...COLS_LINEA.map((k) => l[k] ?? (['pisado_neto', 'pisado_venta', 'neto_cent', 'venta_cent', 'precio_es_venta', 'es_ilustrativa', 'sin_confirmar'].includes(k) ? 0 : k === 'origen_precio' ? 'tarifario' : ['cantidad', 'unidades', 'pasajeros'].includes(k) ? 1 : k === 'orden' ? 0 : null)));
 
@@ -558,6 +577,7 @@ export async function agregarLinea(env, cotId, body, por) {
     l = { ...base, tipo: s.tipo, servicio_id: s.id, descripcion: s.nombre, pasajeros: entero(body.pasajeros, 1, 60) || cot.pasajeros };
   }
   await insertarLinea(env, cotId, l).run();
+  if (l.tipo !== 'hotel') await ajustarHotel(env, cotId, 'quitar', l.dia, await nochesDeLinea(env, l));
   return json(await vistaCotizacion(env, cotId));
 }
 
@@ -685,6 +705,13 @@ export async function editarLinea(env, cotId, lid, body, por) {
     ...log.map(([campo, antes, despues]) => env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por, motivo) VALUES ('linea', ?, ?, ?, ?, ?, ?)`)
       .bind(`${cotId}:${lid}`, `${campo} · ${l.descripcion}`.slice(0, 200), antes, despues, por, motivo)),
   ]);
+  // Actividad con noches incluidas que cambió de día: el hotel vuelve a dormir donde estaba y se corta en el día nuevo.
+  const diaNuevo = body.dia !== undefined ? entero(body.dia, 1, 120) : null;
+  if (l.tipo !== 'hotel' && diaNuevo && diaNuevo !== l.dia) {
+    const n = await nochesDeLinea(env, l);
+    await ajustarHotel(env, cotId, 'devolver', l.dia, n);
+    await ajustarHotel(env, cotId, 'quitar', diaNuevo, n);
+  }
   return json(await vistaCotizacion(env, cotId));
 }
 
@@ -712,6 +739,7 @@ export async function borrarLinea(env, cotId, lid, por) {
     env.DB.prepare(`DELETE FROM ct_lineas WHERE id = ?`).bind(lid),
     env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('linea', ?, ?, ?, NULL, ?)`).bind(`${cotId}:${lid}`, `borrada · ${l.descripcion}`.slice(0, 200), usd(l.venta_cent), por),
   ]);
+  if (l.tipo !== 'hotel') await ajustarHotel(env, cotId, 'devolver', l.dia, await nochesDeLinea(env, l));
   return json(await vistaCotizacion(env, cotId));
 }
 

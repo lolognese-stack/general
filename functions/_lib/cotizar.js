@@ -171,26 +171,72 @@ export function usaPrueba(lineas, config) {
   return false;
 }
 
-// Servicios con noches_incluidas (ej. Colca 2D/1N, duerme en Chivay): esas noches ya van en el precio del servicio,
-// así que se restan de las noches de hotel del tramo de la ciudad. Modifica `lineas` y devuelve los avisos.
+// Noches de alojamiento que trae un servicio (Colca 2D/1N, duerme en Chivay = 1): las del tarifario
+// (noches_incluidas) o, si no están cargadas, el "N" de su duración o de la descripción de la línea.
+export function nochesIncluidasDe(s, l) {
+  const n = Math.floor(Number(s && s.noches_incluidas) || 0);
+  if (n > 0) return n;
+  const re = /\d+\s*D\s*\/\s*(\d+)\s*N/i;
+  const m = String((s && s.duracion) || '').match(re) || String((l && l.descripcion) || '').match(re);
+  return m ? Math.min(14, Number(m[1])) : 0;
+}
+
+const nochesTxt = (desc, n) => String(desc || '').replace(/× \d+ noches?/, `× ${n} noche${n > 1 ? 's' : ''}`);
+// Una línea de hotel con otra cantidad de noches: el precio puesto a mano se reparte por noche (el de tarifario se recalcula solo).
+function hotelConNoches(h, dia, cant) {
+  const por = (c) => (c == null ? c : Math.round((c * cant) / Math.max(1, h.cantidad)));
+  return { ...h, dia, cantidad: cant, fecha: h.fecha ? sumarDias(h.fecha, dia - h.dia) : h.fecha, descripcion: nochesTxt(h.descripcion, cant),
+    neto_cent: h.pisado_neto ? por(h.neto_cent) : h.neto_cent, venta_cent: h.pisado_venta ? por(h.venta_cent) : h.venta_cent };
+}
+// Saca del hotel las noches [desde, desde + n): la línea se corta en lo de antes y lo de después.
+// `hoteles` no se toca; devuelve { cambiadas (con id), nuevas (sin id), borradas }.
+export function quitarNochesHotel(hoteles, desde, n) {
+  const res = { cambiadas: [], nuevas: [], borradas: [] };
+  const hasta = desde + n;
+  for (const h of hoteles) {
+    const fin = h.dia + h.cantidad;
+    if (!n || fin <= desde || h.dia >= hasta) continue;
+    const antes = Math.max(0, desde - h.dia), despues = Math.max(0, fin - hasta);
+    if (antes) {
+      res.cambiadas.push(hotelConNoches(h, h.dia, antes));
+      if (despues) { const { id, ...resto } = hotelConNoches(h, hasta, despues); res.nuevas.push(resto); }
+    } else if (despues) res.cambiadas.push(hotelConNoches(h, hasta, despues));
+    else res.borradas.push(h);
+  }
+  return res;
+}
+// Lo contrario: vuelve a poner en el hotel las noches [desde, desde + n) si quedó el hueco (une las dos mitades del mismo hotel).
+export function devolverNochesHotel(hoteles, desde, n) {
+  const res = { cambiadas: [], nuevas: [], borradas: [] };
+  const hasta = desde + n, grupos = new Map();
+  for (const h of hoteles) { const k = `${h.hotel_id}|${h.habitacion}|${h.unidades}`; (grupos.get(k) || grupos.set(k, []).get(k)).push(h); }
+  for (const g of grupos.values()) {
+    if (!n || g.some((h) => h.dia < hasta && h.dia + h.cantidad > desde)) continue;   // ya duerme ahí: no hay hueco
+    const a = g.find((h) => h.dia + h.cantidad === desde), b = g.find((h) => h.dia === hasta);
+    if (a && b) { res.cambiadas.push(hotelConNoches(a, a.dia, a.cantidad + n + b.cantidad)); res.borradas.push(b); }
+    else if (a) res.cambiadas.push(hotelConNoches(a, a.dia, a.cantidad + n));
+    else if (b) res.cambiadas.push(hotelConNoches(b, desde, b.cantidad + n));
+  }
+  return res;
+}
+
+// Servicios con noches incluidas (ej. Colca 2D/1N, duerme en Chivay): esas noches ya van en el precio del servicio,
+// así que se sacan del hotel justo en las noches de la actividad. Modifica `lineas` y devuelve los avisos.
 export function descontarNochesIncluidas(lineas, catalogo, tramos) {
   const avisos = [];
   for (const l of [...lineas]) {
-    if (l.tipo === 'hotel' || !l.servicio_id) continue;
-    const s = (catalogo.servicios || []).find((x) => x.id === l.servicio_id);
-    let falta = Math.max(0, Math.floor(Number(s && s.noches_incluidas) || 0));
-    if (!falta) continue;
-    const t = tramos.find((x) => normalizar(x.ciudad) === normalizar(s.ciudad) && x.noches > 0 && l.dia >= x.desde && l.dia <= x.hasta)
-      || tramos.find((x) => normalizar(x.ciudad) === normalizar(s.ciudad) && x.noches > 0);
-    const hoteles = t ? lineas.filter((h) => h.tipo === 'hotel' && h.dia === t.desde && h.cantidad > 0) : [];
-    if (!hoteles.length) continue;
-    const quita = Math.min(falta, hoteles[0].cantidad);
-    for (const h of hoteles) {
-      h.cantidad -= quita;
-      if (h.cantidad > 0) h.descripcion = String(h.descripcion).replace(/× \d+ noches?/, `× ${h.cantidad} noche${h.cantidad > 1 ? 's' : ''}`);
-    }
-    for (let i = lineas.length - 1; i >= 0; i--) if (lineas[i].tipo === 'hotel' && lineas[i].cantidad <= 0) lineas.splice(i, 1);
-    avisos.push(`${s.nombre} incluye ${quita} noche${quita === 1 ? '' : 's'} de alojamiento: se descontó${quita === 1 ? '' : 'ron'} del hotel de ${t.ciudad}.`);
+    if (l.tipo === 'hotel') continue;
+    const s = l.servicio_id ? (catalogo.servicios || []).find((x) => x.id === l.servicio_id) : null;
+    const n = nochesIncluidasDe(s, l);
+    if (!n || !l.dia) continue;
+    const hoteles = lineas.filter((h) => h.tipo === 'hotel' && h.cantidad > 0);
+    const r = quitarNochesHotel(hoteles, l.dia, n);
+    if (!r.cambiadas.length && !r.nuevas.length && !r.borradas.length) continue;
+    // En memoria las líneas no tienen id: las tocadas salen y entran las cortadas.
+    const tocadas = hoteles.filter((h) => h.dia < l.dia + n && h.dia + h.cantidad > l.dia);
+    for (const h of tocadas) lineas.splice(lineas.indexOf(h), 1);
+    lineas.push(...r.cambiadas, ...r.nuevas);
+    avisos.push(`${(s && s.nombre) || l.descripcion} incluye ${n} noche${n === 1 ? '' : 's'} de alojamiento: se ${n === 1 ? 'sacó' : 'sacaron'} del hotel (noche${n === 1 ? '' : 's'} del día ${l.dia}${n > 1 ? ` al ${l.dia + n - 1}` : ''}).`);
   }
   return avisos;
 }

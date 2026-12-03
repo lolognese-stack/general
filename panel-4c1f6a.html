@@ -18839,6 +18839,14 @@ function itinerarioHtml(nDias, porDia, ed) {
     const m = String(s && s.duracion || '').match(/(\d+)\s*D/i) || String(l.descripcion || '').match(/(\d+)\s*D\s*\/\s*\d+\s*N/i) || String(l.descripcion || '').match(/(\d+)\s*d[ií]as/i);
     return m ? Math.min(15, Math.max(1, +m[1])) : 1;
   };
+  // Noches que trae la actividad (2D/1N = 1): esas noches no duerme en el hotel.
+  const nochesLinea = (l) => {
+    if (l.tipo === 'hotel') return 0;
+    const s = l.servicio_id ? servicio(l.servicio_id) : null;
+    if (s && Number(s.noches_incluidas) > 0) return Number(s.noches_incluidas);
+    const m = String(s && s.duracion || '').match(/\d+\s*D\s*\/\s*(\d+)\s*N/i) || String(l.descripcion || '').match(/\d+\s*D\s*\/\s*(\d+)\s*N/i);
+    return m ? Number(m[1]) : 0;
+  };
   const sigue = new Map();
   for (const l of lineas) {
     const n = l.dia ? diasLinea(l) : 1;
@@ -18856,9 +18864,10 @@ function itinerarioHtml(nDias, porDia, ed) {
     const ls = (porDia.get(d) || []).slice().sort((a, b) => ((a.tipo === 'hotel') - (b.tipo === 'hotel')) || ((a.orden ?? 0) - (b.orden ?? 0)) || (a.id - b.id));
     const dd = destinoDelDiaCot(p, porDia, d);
     const duerme = hoteles.find((h) => d >= h.dia && d < h.dia + (h.cantidad || 1));
+    const duermeAct = !duerme && lineas.find((l) => l.dia && d >= l.dia && d < l.dia + nochesLinea(l));
     html += `<section class="it-dia"><div class="it-cab"><span class="it-n">Día ${d}</span><span class="nota" style="margin:0">${diaTxt(fechaDe(d))}</span>
         ${dd ? `<span class="chip it-dest">${esc(dd.txt)}</span>` : ''}
-        <span class="it-duerme">${duerme ? 'Duerme en ' + esc(duerme.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? '<span class="err">Sin hotel cargado para esta noche</span>' : ''}</span>
+        <span class="it-duerme">${duerme ? 'Duerme en ' + esc(duerme.descripcion) : duermeAct ? 'Duerme incluido en ' + esc(duermeAct.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? '<span class="err">Sin hotel cargado para esta noche</span>' : ''}</span>
         ${ed ? `<button type="button" class="link" data-mas="${d}">+ Agregar</button>` : ''}</div>
       ${(sigue.get(d) || []).length ? `<div class="it-sigue">${sigue.get(d).map(itemSigue).join('')}</div>` : ''}
       ${ls.length ? `<div class="it-lista" data-dia="${d}">${ls.map((l) => item(l, d)).join('')}</div>` : (sigue.get(d) || []).length ? '' : '<div class="it-libre">Día libre</div>'}</section>`;
