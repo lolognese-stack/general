@@ -141,7 +141,8 @@ export function renderPagina(d, opciones = {}) {
   // ----- portada -----
   const paisOrigen = esc(viaje.paisOrigen || '');
   const flag = bandera(viaje.paisOrigen);
-  const titulo = viaje.pais ? `${esc(d.cliente)}, ${esc(viaje.pais)} te está esperando.` : `${esc(d.cliente)}, ${escBr(txt(d.portada && d.portada.lugar, 80))} te está esperando.`;
+  const espera = personas > 1 ? 'los está esperando' : 'te está esperando';
+  const titulo = viaje.pais ? `${esc(d.cliente)}, ${esc(viaje.pais)} ${espera}.` : `${esc(d.cliente)}, ${escBr(txt(d.portada && d.portada.lugar, 80))} ${espera}.`;
   const portada = `<header class="cover" id="inicio" style="--cover-image:url('${esc(d.portada && d.portada.foto)}')">
     <div class="cover__top"><div class="shell"><div class="cover__logo"><img src="${WEB}/assets/logo.svg" alt=""><span>Luna Llena Travel</span></div></div></div>
     <div class="shell cover__body">

@@ -11,7 +11,7 @@ import { servirViaje } from './op-viaje.js';
 import { renderExtras } from './op-mas.js';
 import { json } from './auth.js';
 import { vistaCotizacion, cargarCatalogo, cargarWeb, esVigente, cambiarEstado } from './ct-cotizaciones.js';
-import { armarDatos, escribirTextos, bloqueosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
+import { armarDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
 import { renderPagina, configEfectivo, hoyLima, SLUG_OK } from './propuesta-pagina.js';
 import { PROPUESTAS_URL } from './propuestas.js';
 import { setterActivo, alWorker } from './setter.js';
@@ -51,9 +51,9 @@ export async function esDePrueba(env, pedidoId) {
 async function bloqueosDeFila(env, r) {
   const vista = await vistaCotizacion(env, r.cotizacion_id);
   if (!vista) return { vista: null, bloqueos: ['La cotización ya no existe'] };
-  if (await esDePrueba(env, r.pedido_id)) return { vista, bloqueos: [], prueba: true };
+  if (await esDePrueba(env, r.pedido_id)) return { vista, bloqueos: [], avisos: avisosDe(vista), prueba: true };
   const cot = await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE id = ?`).bind(r.cotizacion_id).first();
-  return { vista, bloqueos: bloqueosDe(vista, { vigente: await esVigente(env, cot) }) };
+  return { vista, bloqueos: bloqueosDe(vista, { vigente: await esVigente(env, cot) }), avisos: avisosDe(vista) };
 }
 
 export async function propuestaDePedido(env, pedidoId) {
@@ -117,8 +117,8 @@ export async function listarPropuestas(env) {
 export async function vistaPropuesta(env, id, origen) {
   const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE id = ?`).bind(id).first();
   if (!r) return json({ error: 'No existe' }, 404);
-  const { bloqueos } = await bloqueosDeFila(env, r);
-  const banda = bandaDe(bloqueos);
+  const { bloqueos, avisos } = await bloqueosDeFila(env, r);
+  const banda = bandaDe(bloqueos, avisos);
   const html = renderPagina(parse(r.borrador_json, {}), { slug: r.slug, cfg: await configPlantilla(env), vista: true, banda, crm: origen });
   return json({ html, banda, bloqueos });
 }

@@ -39,21 +39,40 @@ const PALABRAS = [
 ];
 
 // Por qué esta cotización NO se puede publicar (la vista previa interna sí se ve, con banda roja).
+// Precios de prueba, hoteles/tarifas de ejemplo, precios de la web sin confirmar o cotización sin aprobar NO bloquean:
+// la propuesta sale igual y esos precios se muestran como "Tarifa estimativa" (ver avisosDe y deEstimativo).
 export function bloqueosDe(vista, { vigente = true } = {}) {
-  const c = vista.cotizacion, p = vista.pendientes || {}, out = [];
+  const p = vista.pendientes || {}, out = [];
   if (!vigente) out.push('Hay una versión más nueva de la cotización');
-  if (c.estado !== 'aprobada') out.push('La cotización no está aprobada');
-  if (c.usa_prueba) out.push('Usa PRECIOS DE PRUEBA');
   if (vista.totales.problemas) out.push('Hay líneas sin precio');
   if (p.ilustrativas) out.push(`Hay ${p.ilustrativas} línea(s) ilustrativa(s) sin precio real`);
-  if (p.sin_confirmar) out.push(`Hay ${p.sin_confirmar} precio(s) de la web sin confirmar`);
-  if (p.paquete_web) out.push('El precio del paquete no está confirmado');
   return out;
 }
 
+// Lo que no bloquea pero conviene saber antes de mandarla (se ve en la banda de la vista previa).
+export function avisosDe(vista) {
+  const c = vista.cotizacion, p = vista.pendientes || {}, out = [];
+  if (c.estado !== 'aprobada') out.push('la cotización no está aprobada');
+  if (c.usa_prueba) out.push('usa precios de prueba (salen como tarifa estimativa)');
+  if (p.ejemplo) out.push(`${p.ejemplo} hotel(es)/tarifa(s) de ejemplo (salen como tarifa estimativa)`);
+  if (p.sin_confirmar) out.push(`${p.sin_confirmar} precio(s) de la web sin confirmar (salen como tarifa estimativa)`);
+  if (p.paquete_web) out.push('el precio del paquete no está confirmado');
+  return out;
+}
+
+// ¿El precio de esta línea es de prueba? (tarifa/hotel de ejemplo, precio web sin confirmar, margen o tipo de cambio de prueba)
+export function deEstimativo(l, config = {}) {
+  const pr = (config && config.es_prueba) || {};
+  if (l.es_ilustrativa || l.sin_confirmar) return true;
+  if (pr.margen_pct && !l.precio_es_venta && !l.pisado_venta && l.margen_fijo == null) return true;
+  if (pr.tc_pen_por_usd && l.moneda === 'PEN' && !l.pisado_neto) return true;
+  if (pr.temporadas && l.temporada_usada && l.temporada_usada !== 'todas') return true;
+  return false;
+}
+
 // Texto de la banda roja de la vista previa (null = no hace falta: se puede publicar).
-export function bandaDe(bloqueos) {
-  if (!bloqueos.length) return null;
+export function bandaDe(bloqueos, avisos = []) {
+  if (!bloqueos.length) return avisos.length ? `Se puede publicar · ojo: ${avisos.join('; ')}` : null;
   const prueba = bloqueos.some((b) => /PRUEBA/.test(b));
   return `${prueba ? 'PRECIOS DE PRUEBA' : 'BORRADOR'} · solo vista interna, no se puede enviar al cliente (${bloqueos.join('; ')})`;
 }
@@ -265,7 +284,9 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
   const vuelosL = resto.filter(esVuelo);
   const otros = resto.filter((l) => !esVuelo(l));
   const vuelosPP = porPaquete ? 0 : Math.round(vuelosL.reduce((s, l) => s + ppDe(l), 0) * 100) / 100;
-  const detalle = (ls, nombre, est) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0))).map((l) => ({ t: nombre(l), pp: ppDe(l), nota: est ? 'Tarifa estimativa' : '' }));
+  const detalle = (ls, nombre, est) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0)))
+    .map((l) => ({ t: nombre(l), pp: ppDe(l), nota: est || deEstimativo(l, c.config) ? 'Tarifa estimativa' : '' }));
+  const hayEstimativos = lineas.some((l) => deEstimativo(l, c.config));
   const filas = porPaquete
     ? [{ titulo: 'Paquete completo', detalle: 'Alojamiento, tours, entradas y traslados incluidos', montoPP: totalPP, items: tours }]
     : [
@@ -273,7 +294,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
         items: detalle(hoteles, (h) => `${nombreHotel(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`, true) } : null,
       vuelosL.length ? { titulo: `Vuelos internos · ${vuelosL.length}`, detalle: 'Tarifa estimativa por persona: se confirma al emitir', montoPP: vuelosPP,
         items: detalle(vuelosL, (l) => bloqueVuelo(l).texto, true) } : null,
-      { titulo: 'Tours, entradas y traslados', detalle: 'Recorrido terrestre con asistencia del equipo', montoPP: Math.round((totalPP - alojPP - vuelosPP) * 100) / 100,
+      { titulo: 'Tours, entradas y traslados', detalle: otros.some((l) => deEstimativo(l, c.config)) ? 'Recorrido terrestre con asistencia del equipo · incluye tarifas estimativas' : 'Recorrido terrestre con asistencia del equipo', montoPP: Math.round((totalPP - alojPP - vuelosPP) * 100) / 100,
         items: detalle(otros, (l) => limpiaDesc(l.descripcion), false) },
     ].filter(Boolean);
 
@@ -311,7 +332,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     flujo,
     final: { stats: `${nDias} días · ${dest.length} ${dest.length === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
     incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length), no_incluye: noIncluyeDe(resto, servicioDe) },
-    precio: { totalPP, copy: '', filas, nota: '' },
+    precio: { totalPP, copy: '', filas, nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
   };
   return datos;
 }

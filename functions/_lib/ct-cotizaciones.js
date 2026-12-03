@@ -466,7 +466,6 @@ export async function estadoPedido(env, id, body, por) {
   if (estado === 'enviada') {
     const cot = await ultimaCotizacion(env, id);
     if (!cot || cot.estado !== 'aprobada') return json({ error: 'Solo se puede marcar como enviada una cotización aprobada' }, 409);
-    if (cot.usa_prueba) return json({ error: 'Esta cotización usa PRECIOS DE PRUEBA: no se puede mandar al cliente' }, 409);
   }
   await cambiarEstado(env, id, estado, por, texto(body.nota, 300));
   return json({ ok: true });
