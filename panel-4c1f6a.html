@@ -2755,6 +2755,7 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones #ct-raiz .it-acc button{padding:2px 8px;font-size:.8rem}
 #view-cotizaciones .it-item.err{background:color-mix(in srgb,var(--danger) 7%,transparent)}
 #view-cotizaciones .it-libre{padding:10px 14px;color:var(--muted);font-size:.88rem}
+#view-cotizaciones .it-sigue .it-item{background:var(--surface-2);box-shadow:inset 3px 0 0 var(--brand)}
 @media (max-width:640px){#view-cotizaciones .it-item{grid-template-columns:1fr}#view-cotizaciones .it-item.mov{grid-template-columns:28px 1fr}#view-cotizaciones .it-item.pad{grid-template-columns:1fr}#view-cotizaciones .it-item.pad>span[aria-hidden]{display:none}#view-cotizaciones .it-item .ct-foto{width:100%;height:120px}#view-cotizaciones .it-item.mov>:not(.it-asa){grid-column:2}#view-cotizaciones .it-acc{justify-content:flex-start}}
 #view-cotizaciones .cab-ped{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
 #view-cotizaciones .cab-ped .meta{color:var(--ink2);font-size:.88rem}
@@ -18830,6 +18831,24 @@ function itinerarioHtml(nDias, porDia, ed) {
         <button type="button" class="chico" data-mover="${l.id}" data-a="${d + 1}" ${d >= nDias ? 'disabled' : ''} title="Pasar al día siguiente">↓ Día ${Math.min(nDias, d + 1)}</button>
         <button type="button" class="chico" data-ed-lin="${l.id}">Cambiar</button>` : ''}</div></div>`;
   };
+  // Actividades de varios días (2D/1N, 3D/2N…): la línea vive en su primer día y se repite en los siguientes como
+  // "día 2 de 2" (solo se muestra; el precio va una vez, en la línea original).
+  const diasLinea = (l) => {
+    if (l.tipo === 'hotel') return 1;
+    const s = l.servicio_id ? servicio(l.servicio_id) : null;
+    const m = String(s && s.duracion || '').match(/(\d+)\s*D/i) || String(l.descripcion || '').match(/(\d+)\s*D\s*\/\s*\d+\s*N/i) || String(l.descripcion || '').match(/(\d+)\s*d[ií]as/i);
+    return m ? Math.min(15, Math.max(1, +m[1])) : 1;
+  };
+  const sigue = new Map();
+  for (const l of lineas) {
+    const n = l.dia ? diasLinea(l) : 1;
+    for (let k = 1; k < n && l.dia + k <= nDias; k++) (sigue.get(l.dia + k) || sigue.set(l.dia + k, []).get(l.dia + k)).push({ l, k: k + 1, n });
+  }
+  const itemSigue = ({ l, k, n }) => `<div class="it-item ${ed ? 'pad' : ''}" data-sigue="${l.id}">
+      ${ed ? '<span aria-hidden="true"></span>' : ''}${fotoLinea(l)}
+      <div class="it-hora vacia">Día ${k} de ${n}</div>
+      <div class="it-que"><b>${esc(l.descripcion)}</b><span class="it-sub">Sigue del día ${l.dia} · el precio va en ese día</span></div>
+      <div class="it-acc">${ed ? `<button type="button" class="chico" data-ed-lin="${l.id}">Cambiar</button>` : ''}</div></div>`;
   let html = `<div class="it-resumen"><b>${esc(p.nombre)}</b><span>${p.pasajeros} pasajeros</span><span>${p.fecha_inicio ? `${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'sin fechas'}</span><span>${nDias} días</span><div class="it-ruta">${ruta}</div></div>
     ${ed ? '' : '<p class="nota" style="margin:0 0 10px">Esta versión no se edita: para cambiar algo, creá una versión nueva.</p>'}`;
   for (let d = 1; d <= nDias; d++) {
@@ -18841,7 +18860,8 @@ function itinerarioHtml(nDias, porDia, ed) {
         ${dd ? `<span class="chip it-dest">${esc(dd.txt)}</span>` : ''}
         <span class="it-duerme">${duerme ? 'Duerme en ' + esc(duerme.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? '<span class="err">Sin hotel cargado para esta noche</span>' : ''}</span>
         ${ed ? `<button type="button" class="link" data-mas="${d}">+ Agregar</button>` : ''}</div>
-      ${ls.length ? `<div class="it-lista" data-dia="${d}">${ls.map((l) => item(l, d)).join('')}</div>` : '<div class="it-libre">Día libre</div>'}</section>`;
+      ${(sigue.get(d) || []).length ? `<div class="it-sigue">${sigue.get(d).map(itemSigue).join('')}</div>` : ''}
+      ${ls.length ? `<div class="it-lista" data-dia="${d}">${ls.map((l) => item(l, d)).join('')}</div>` : (sigue.get(d) || []).length ? '' : '<div class="it-libre">Día libre</div>'}</section>`;
   }
   const fuera = lineas.filter((l) => !l.dia || l.dia > nDias);
   if (fuera.length) html += `<p class="err">Fuera de los días del viaje: ${fuera.map((l) => `${esc(l.descripcion)} (día ${l.dia}) ${ed ? `<button type="button" class="link" data-ed-lin="${l.id}">Cambiar</button>` : ''}`).join(', ')}</p>`;
