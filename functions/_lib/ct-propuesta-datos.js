@@ -182,7 +182,9 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
   const limpiaDesc = (t) => String(t || '').replace(/\s*\((privado|compartido)\)\s*$/i, '').trim();
   const bloqueVuelo = (l) => {
     const [a, b] = lugaresDeTraslado(l.descripcion);
-    return { t: 'vuelo', dia: l.dia || 1, texto: a && b ? `Vuelo ${a} → ${b}` : limpiaDesc(l.descripcion), detalle: [l.horario, inicio ? corta(fechaDia(l.dia || 1)) : ''].filter(Boolean).join(' · '), foto: FOTO_AVION };
+    const pp = (Number(l.venta_cent) || 0) / pax / 100;
+    return { t: 'vuelo', dia: l.dia || 1, texto: a && b ? `Vuelo ${a} → ${b}` : limpiaDesc(l.descripcion), detalle: [l.horario, inicio ? corta(fechaDia(l.dia || 1)) : ''].filter(Boolean).join(' · '), foto: FOTO_AVION,
+      precio: pp > 0 && t.modo !== 'paquete_web' ? `USD ${new Intl.NumberFormat('en-US').format(Math.round(pp))} p/p` : '' };
   };
   const esEstadia = (c) => estadias.some((e) => normalizar(e.ciudad) === normalizar(c));
   for (let d = 1; d <= nDias; d++) {
@@ -243,7 +245,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
           inicio ? ['Entrada · salida', `${corta(fechaDia(d))} → ${salida}`] : null,
           ['Habitación', `${h.unidades || 1} ${(h.unidades || 1) === 1 ? 'habitación' : 'habitaciones'} ${HAB[h.habitacion] || ''}`.trim()],
           ha && ha.categoria ? ['Categoría', ha.categoria.charAt(0).toUpperCase() + ha.categoria.slice(1)] : null,
-          unit > 0 ? ['Tarifa referencial', `USD ${new Intl.NumberFormat('en-US').format(Math.round(unit))} por habitación / noche`] : null,
+          unit > 0 ? ['Tarifa estimativa', `USD ${new Intl.NumberFormat('en-US').format(Math.round(unit))} por habitación / noche`] : null,
         ].filter(Boolean),
       });
     }
@@ -257,11 +259,22 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
   const alojPP = porPaquete ? 0 : Math.round(ventaHotel / pax) / 100;
   const nochesAloj = hoteles.reduce((s, l) => s + l.cantidad, 0);
   const tours = [...new Set(resto.map((l) => String(l.descripcion).split(' · ')[0]))];
+  // Detalle: el precio de venta por persona de cada cosa (se despliega en la propuesta). Hoteles y vuelos van como
+  // "tarifa estimativa": cambian con la disponibilidad hasta reservar.
+  const ppDe = (l) => Math.round((Number(l.venta_cent) || 0) / pax) / 100;
+  const vuelosL = resto.filter(esVuelo);
+  const otros = resto.filter((l) => !esVuelo(l));
+  const vuelosPP = porPaquete ? 0 : Math.round(vuelosL.reduce((s, l) => s + ppDe(l), 0) * 100) / 100;
+  const detalle = (ls, nombre, est) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0))).map((l) => ({ t: nombre(l), pp: ppDe(l), nota: est ? 'Tarifa estimativa' : '' }));
   const filas = porPaquete
     ? [{ titulo: 'Paquete completo', detalle: 'Alojamiento, tours, entradas y traslados incluidos', montoPP: totalPP, items: tours }]
     : [
-      hoteles.length ? { titulo: `Alojamiento · ${nochesAloj} ${nochesAloj === 1 ? 'noche' : 'noches'}`, detalle: 'Habitación doble, por persona', montoPP: alojPP, items: hoteles.map((h) => `${nombreHotel(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`) } : null,
-      { titulo: 'Tours, entradas y traslados', detalle: 'Recorrido terrestre con asistencia del equipo', montoPP: Math.round((totalPP - alojPP) * 100) / 100, items: tours },
+      hoteles.length ? { titulo: `Alojamiento · ${nochesAloj} ${nochesAloj === 1 ? 'noche' : 'noches'}`, detalle: 'Tarifa estimativa por persona', montoPP: alojPP,
+        items: detalle(hoteles, (h) => `${nombreHotel(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`, true) } : null,
+      vuelosL.length ? { titulo: `Vuelos internos · ${vuelosL.length}`, detalle: 'Tarifa estimativa por persona: se confirma al emitir', montoPP: vuelosPP,
+        items: detalle(vuelosL, (l) => bloqueVuelo(l).texto, true) } : null,
+      { titulo: 'Tours, entradas y traslados', detalle: 'Recorrido terrestre con asistencia del equipo', montoPP: Math.round((totalPP - alojPP - vuelosPP) * 100) / 100,
+        items: detalle(otros, (l) => limpiaDesc(l.descripcion), false) },
     ].filter(Boolean);
 
   const tags = new Set(dest.map((d) => normalizar(d.ciudad)).filter(Boolean).map((x) => x.replace(/\s+/g, '-')));

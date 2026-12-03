@@ -46,6 +46,15 @@ export function parseFicha(html, base = WEB_POR_DEFECTO) {
     }
     dias.push({ label: limpiar((cuerpo.match(/day__label">([^<]*)</) || [])[1]), titulo: limpiar((cuerpo.match(/<h3>([\s\S]*?)<\/h3>/) || [])[1]), pasos });
   }
+  // Fichas que cuentan los días en acordeones ("Día 1 · Huaraz → Mitucocha", p. ej. los treks de Huayhuash): cada párrafo es un paso;
+  // el de datos (km, horas, campamento) va como título.
+  if (!dias.length) {
+    for (const m of html.matchAll(/<summary>\s*D[ií]a\s*(\d+)\s*[·:–-]\s*([\s\S]*?)<\/summary>\s*<div class="acc__body">([\s\S]*?)<\/div>/g)) {
+      const pasos = [...m[3].matchAll(/<p( class="dstats")?>([\s\S]*?)<\/p>/g)]
+        .map((x) => (x[1] ? { hora: '', titulo: limpiar(x[2]), texto: '', foto: '' } : { hora: '', titulo: '', texto: limpiar(x[2]), foto: '' }));
+      dias.push({ label: `Día ${m[1]}`, titulo: limpiar(m[2]), pasos });
+    }
+  }
   const bloque = (clase) => {
     const m = html.match(new RegExp(`<div class="${clase}">([\\s\\S]*?)</div>`));
     return m ? [...m[1].matchAll(/<li>(?:<i[^>]*><\/i>)?([\s\S]*?)<\/li>/g)].map((x) => limpiar(x[1])).filter(Boolean) : [];

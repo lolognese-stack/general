@@ -190,8 +190,8 @@ export function renderPagina(d, opciones = {}) {
       return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3><dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div></article>`;
     }
     if (it.t === 'vuelo') {
-      if (it.foto) return `<div class="flight flight--foto rv" style="--photo:url('${esc(it.foto)}')">${AVION}<p>${esc(it.texto)}${it.detalle ? `<small>${esc(it.detalle)}</small>` : ''}</p>${it.precio ? `<div class="px">${esc(it.precio)}<small>Tarifa referencial</small></div>` : ''}</div>`;
-      return `<div class="flight rv">${AVION}<p>${esc(it.texto)}${it.detalle ? `<small>${esc(it.detalle)}</small>` : ''}</p>${it.precio ? `<div class="px">${esc(it.precio)}<small>Tarifa referencial</small></div>` : ''}</div>`;
+      if (it.foto) return `<div class="flight flight--foto rv" style="--photo:url('${esc(it.foto)}')">${AVION}<p>${esc(it.texto)}${it.detalle ? `<small>${esc(it.detalle)}</small>` : ''}</p>${it.precio ? `<div class="px">${esc(it.precio)}<small>Tarifa estimativa</small></div>` : ''}</div>`;
+      return `<div class="flight rv">${AVION}<p>${esc(it.texto)}${it.detalle ? `<small>${esc(it.detalle)}</small>` : ''}</p>${it.precio ? `<div class="px">${esc(it.precio)}<small>Tarifa estimativa</small></div>` : ''}</div>`;
     }
     return '';
   }).filter(Boolean);
@@ -204,7 +204,14 @@ export function renderPagina(d, opciones = {}) {
   const noIncluye = txt(inc.no_incluye, 300) || 'Vuelos internacionales, propinas y gastos personales.';
 
   // ----- inversión -----
-  const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${esc(usdR(f.montoPP))} <small>p/p</small></div>${(f.items || []).length ? `<ul>${f.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`).join('\n');
+  // Ítems: texto suelto (propuestas viejas o paquete) o { t, pp, nota } con el precio de cada cosa, que se despliega.
+  const itemsPrecio = (xs) => {
+    if (!xs.length) return '';
+    if (xs.every((x) => typeof x === 'string')) return `<ul>${xs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    return `<details class="det"><summary>Ver el precio de cada cosa</summary><ol>${xs.map((x) => typeof x === 'string' ? `<li><span>${esc(x)}</span></li>`
+      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : 'Incluido'}</b></li>`).join('')}</ol></details>`;
+  };
+  const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${esc(usdR(f.montoPP))} <small>p/p</small></div>${itemsPrecio(f.items || [])}</div>`).join('\n');
   const notaExtra = txt(d.precio && d.precio.nota, 400);
   const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaExtra ? ' ' + esc(notaExtra) : ''}`;
   const conf = cfg.agencia.confianza || [];
