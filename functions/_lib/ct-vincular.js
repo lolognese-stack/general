@@ -8,6 +8,8 @@ const STOP = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'a', 'en', 'co
 const CLAVE = ['cuatrimotos', 'cabalgata', 'rafting', 'parapente', 'kayak', 'bicicleta', 'skybike', 'zip', 'hidroelectrica', 'hiram', 'observatory',
   'vistadome', 'expeditions', 'local'];
 
+const CIUDADES = ['lima', 'cusco', 'puno', 'arequipa', 'ica', 'paracas', 'huacachina', 'nazca', 'iquitos', 'huaraz', 'trujillo', 'uyuni'];
+
 export function tokens(s) {
   const t = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/(\d+)\s*d\s*[\/-]\s*(\d+)\s*[nd]/g, ' $1d ')
@@ -27,6 +29,9 @@ export function mejorFicha(nombre, dias, productos, { minimo = 0.45, ventaja = 0
     let j = Math.max(jaccard(a, bn), jaccard(a, bs));
     const b = new Set([...bn, ...bs]);
     if (CLAVE.some((k) => a.has(k) !== b.has(k))) j *= 0.4;
+    // Las dos nombran ciudad y son distintas (City Tour Lima ≠ City Tour Cusco): no es la misma.
+    const ca = CIUDADES.filter((k) => a.has(k)), cb = CIUDADES.filter((k) => b.has(k));
+    if (ca.length && cb.length && !ca.some((k) => cb.includes(k))) j *= 0.3;
     if (dias && Number(p.dias) !== dias) j *= 0.5;
     return { p, j };
   }).sort((x, y) => y.j - x.j);
