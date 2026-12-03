@@ -180,7 +180,7 @@ export function renderPagina(d, opciones = {}) {
     }
     if (it.t === 'dia') {
       const momentos = Array.isArray(it.momentos) ? it.momentos : [];
-      const crono = momentos.length ? `<div class="tl"><p class="tl__t">Cronograma del día</p><ol>${momentos.map((m) => `<li class="tl__i"><time>${esc(m.time)}</time><div class="tl__c">${m.image ? `<img src="${esc(m.image)}" alt="${esc(m.title)}" loading="lazy">` : ''}<h5>${esc(m.title)}</h5><p>${esc(m.text)}</p></div></li>`).join('')}</ol></div>` : '';
+      const crono = momentos.length ? `<div class="tl"><p class="tl__t">Cronograma del día</p><ol>${momentos.map((m) => `<li class="tl__i"><time>${esc(m.time)}</time><div class="tl__c">${m.image ? `<img src="${esc(m.image)}" alt="${esc(m.title)}" loading="lazy">` : ''}${m.title ? `<h5>${esc(m.title)}</h5>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}</div></li>`).join('')}</ol></div>` : '';
       const chips = lista(it.chips, 5);
       const relato = it.sinRelato ? '' : txt(it.relato, 700);
       return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${crono}</div></article>`;
