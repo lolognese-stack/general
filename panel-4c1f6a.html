@@ -17023,9 +17023,18 @@ function ibPrecargaPedido(l, an){
 }
 
 let ibNpTras = null;   // lee las filas de traslados del formulario de pedido
+// Paquetes publicados en la web (para "Nuevo pedido" a partir de uno): se piden una vez por carga del panel.
+let ibPaquetes = null;
+function ibPaquetesWeb(){
+  if(!ibPaquetes) ibPaquetes = api('/api/ct/paquetes').then(r => r.paquetes || []).catch(() => { ibPaquetes = null; return []; });
+  return ibPaquetes;
+}
+const ibUsd = cent => 'US$ ' + (cent / 100).toLocaleString('es-PE', { maximumFractionDigits: 0 });
 function ibPintarPedidoForm(v){
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
   el('ib-np-cuerpo').innerHTML = `
+    <div class="field" id="ib-np-paq" hidden><label>Paquete de la web <span class="hint" style="font-weight:400">· al elegirlo se cargan sus días y destinos; ajustá el resto</span></label>
+      <select name="paquete_web_id"><option value="">A medida (sin paquete)</option></select></div>
     <div class="field" data-np="nombre"><label>Cliente</label><input name="nombre" maxlength="120" value="${esc(v.nombre)}"></div>
     <div class="ib-np-fila">
       <div class="field" data-np="pasajeros"><label>Personas *</label><input name="pasajeros" type="number" min="1" max="60" value="${esc(v.pasajeros)}"></div>
@@ -17101,6 +17110,22 @@ function ibPintarPedidoForm(v){
   (v.destinos.length ? v.destinos : []).forEach(fila);
   el('ib-np-mas').addEventListener('click', () => { fila(); ibNpValidar(); });
   const f = el('ib-pedido');
+  // Elegir un paquete pisa días y destinos (con sus noches); cliente, personas, fecha y hotel quedan como están.
+  const selPaq = f.querySelector('[name=paquete_web_id]');
+  ibPaquetesWeb().then(ps => {
+    if(!ps.length || !document.body.contains(selPaq)) return;
+    selPaq.insertAdjacentHTML('beforeend', ps.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)} · ${p.dias} días${p.precio_web_cent ? ' · ' + ibUsd(p.precio_web_cent) : ''}</option>`).join(''));
+    el('ib-np-paq').hidden = false;
+  });
+  selPaq.addEventListener('change', async () => {
+    const p = (await ibPaquetesWeb()).find(x => x.id === selPaq.value);
+    if(p){
+      f.querySelector('[name=dias]').value = p.dias;
+      filas.innerHTML = '';
+      p.destinos.forEach(d => fila({ ciudad: d.ciudad, noches: d.noches }));
+    }
+    ibNpValidar();
+  });
   f.querySelector('[name=fecha_tentativa]').addEventListener('change', e => {
     const d = f.querySelector('[name=fecha_inicio]');
     if(e.target.checked && !d.value){   // sugerencia: el 1 del mes siguiente a 45 días; la persona la cambia
@@ -17122,6 +17147,7 @@ function ibNpLeer(){
     fecha_inicio: g('fecha_inicio').value, fecha_tentativa: g('fecha_tentativa').checked, categoria_hotel: g('categoria_hotel').value,
     destinos, excursiones: g('excursiones').value.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), pedidos_especiales: g('pedidos_especiales').value.trim(),
     traslados: ibNpTras ? ibNpTras() : [],
+    paquete_web_id: g('paquete_web_id').value || null,
   };
 }
 function ibNpValidar(){

@@ -31,7 +31,8 @@ import {
 } from '../../_lib/ct-cotizaciones.js';
 import { mandarARevision, aprobar, pedirCambios } from '../../_lib/ct-revision.js';
 import { paraPropuesta } from '../../_lib/ct-propuesta.js';
-import { cargarCatalogo, esVigente, elegirVariante } from '../../_lib/ct-cotizaciones.js';
+import { cargarCatalogo, esVigente, elegirVariante, cargarWeb } from '../../_lib/ct-cotizaciones.js';
+import { destinosDePaquete } from '../../_lib/ct-armado.js';
 import { leerTanda, vistaDiferencias, aplicarTanda, cerrarLectura, listaWeb } from '../../_lib/ct-web.js';
 import { leerTexto } from '../../_lib/ct-importar.js';
 import { comoTarifa, comoHotelTarifa, registro, precioTxt, guardarTarifa } from '../../_lib/ct-tarifas.js';
@@ -303,6 +304,13 @@ export async function onRequest({ request, env, params }) {
 
   try {
     if (recurso === 'tarifario' && m === 'GET') return json(await getTarifario(env));
+    // Paquetes publicados en la web, para elegir uno al crear un pedido (se precargan días y destinos con sus noches).
+    if (recurso === 'paquetes' && m === 'GET') {
+      const web = await cargarWeb(env);
+      const paquetes = web.filter((p) => p.tipo === 'paquete').map((p) => ({ id: p.id, nombre: p.nombre, dias: p.dias, precio_web_cent: p.precio_web_cent, url: p.url, destinos: destinosDePaquete(p) }))
+        .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+      return json({ paquetes });
+    }
     // Fase 5: pegar un chat o subir un Excel (la IA solo lee; el panel muestra lo leído antes de crear nada)
     if (recurso === 'leer-texto' && m === 'POST') return leerTexto(env, body);
     if (recurso === 'pedido-excel' && m === 'POST') return crearPedidoExcel(env, body, por);

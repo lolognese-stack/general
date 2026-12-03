@@ -331,7 +331,12 @@ export async function armarItinerario({ pedido, catalogo, web, reglas, elegir = 
   const R = reglas.alturas ? reglas : indexarReglas(reglas);
   if (!destinos.length) return { variantes: [] };
 
-  const pq = paqueteExacto({ destinos, dias, web });
+  // Paquete elegido a mano en el pedido: manda mientras ciudades y días sigan siendo los suyos (si se editaron, se arma como siempre).
+  const pedidas = new Set(destinos.map((d) => normCiudad(d.ciudad)));
+  const elegido = pedido.paquete_web_id ? web.find((p) => p.id === pedido.paquete_web_id && p.tipo === 'paquete') : null;
+  const ciudadesElegido = elegido ? destinosDePaquete(elegido).map((d) => normCiudad(d.ciudad)) : [];
+  const vale = elegido && elegido.dias === dias && new Set(ciudadesElegido).size === pedidas.size && ciudadesElegido.every((c) => pedidas.has(c));
+  const pq = (vale ? elegido : null) || paqueteExacto({ destinos, dias, web });
   if (pq && !(pedido.servicios || []).length) return { variantes: [armarPaquete({ pedido: { ...pedido, dias }, p: pq, catalogo, reglas: R })] };
 
   if (noches + 1 > dias) {
