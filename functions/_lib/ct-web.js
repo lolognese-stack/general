@@ -5,6 +5,7 @@
 // La web es la fuente de verdad de nombres, días y precio PUBLICADO. Ese precio es de venta y siempre es "sugerido":
 // el cotizador nunca lo toma por bueno hasta que alguien lo confirma (ct_lineas.sin_confirmar).
 import { json } from './auth.js';
+import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
 
 export const WEB_POR_DEFECTO = 'https://lunallenatravel.vercel.app';
 export const TANDA = 30;   // fichas por pedido: 30 + la lista = 31 lecturas, bajo el límite de 50
@@ -78,13 +79,14 @@ export function aProducto(c, ficha) {
   const base = ciudadBase(c.zona);
   const fichaDias = ficha?.dias || [];
   let previa = tipo === 'paquete' ? (String(c.zona || '').split(/,| y /)[0].trim() || base) : base;
-  const diasProd = tipo === 'paquete'
-    ? fichaDias.map((d, i) => {
-      const ciudad = ciudadDe(`${d.titulo} ${d.pasos.map((p) => p.titulo).join(' ')}`, previa);
-      previa = ciudad;
-      return { dia: i + 1, ciudad, titulo: d.titulo, relato: corto(d.pasos.map((p) => p.titulo).filter(Boolean).join(' · '), 400), foto: (d.pasos.find((p) => p.foto) || {}).foto || '' };
-    })
-    : [];
+  // Cada día de la ficha (paquetes y tours) con sus pasos: hora, título, texto y foto. Son el "hora por hora" de la propuesta.
+  const pasosDe = (d) => d.pasos.slice(0, 14).map((p) => ({ hora: corto(p.hora || '', 20), titulo: corto(p.titulo || '', 100), texto: corto(p.texto || '', 360), foto: p.foto || '' }))
+    .filter((p) => p.titulo || p.texto);
+  const diasProd = fichaDias.map((d, i) => {
+    const ciudad = tipo === 'paquete' ? ciudadDe(`${d.titulo} ${d.pasos.map((p) => p.titulo).join(' ')}`, previa) : base;
+    previa = ciudad;
+    return { dia: i + 1, ciudad, titulo: d.titulo, relato: corto(d.pasos.map((p) => p.titulo).filter(Boolean).join(' · '), 400), foto: (d.pasos.find((p) => p.foto) || {}).foto || '', pasos: pasosDe(d) };
+  });
   const ciudades = tipo === 'paquete' ? [...new Set(diasProd.map((d) => d.ciudad))] : [base];
   const usd = c.tarifas && c.tarifas[0] && Number.isFinite(c.tarifas[0].usd) ? c.tarifas[0].usd : (ficha?.precio || null);
   const p = {
@@ -93,7 +95,7 @@ export function aProducto(c, ficha) {
     url: c.url || '', resumen: ficha?.resumen || '', incluye: ficha?.incluye || [], no_incluye: ficha?.noIncluye || [],
     fotos: [ficha?.hero, ...(ficha?.galeria || [])].filter(Boolean).slice(0, 8), dias_detalle: diasProd,
   };
-  p.hash = hashDe(JSON.stringify([p.nombre, p.zona, p.ciudades, p.dias, p.noches, p.precio_web_cent, p.incluye, p.no_incluye, p.dias_detalle.map((d) => [d.ciudad, d.titulo, d.relato])]));
+  p.hash = hashDe(JSON.stringify([p.nombre, p.zona, p.ciudades, p.dias, p.noches, p.precio_web_cent, p.incluye, p.no_incluye, p.dias_detalle.map((d) => [d.ciudad, d.titulo, d.relato, d.pasos])]));
   return p;
 }
 
@@ -166,7 +168,7 @@ export function sentenciasProducto(env, p) {
         no_incluye = excluded.no_incluye, fotos = excluded.fotos, hash = excluded.hash, leido_en = ${ahora}, activo = 1`)
       .bind(p.id, p.tipo, p.nombre, p.zona, JSON.stringify(p.ciudades), p.ciudad_base, p.dias, p.noches, p.precio_web_cent, p.url, p.resumen, JSON.stringify(p.incluye), JSON.stringify(p.no_incluye), JSON.stringify(p.fotos), p.hash),
     env.DB.prepare(`DELETE FROM ct_web_dias WHERE producto_id = ?`).bind(p.id),
-    ...(p.dias_detalle || []).map((d) => env.DB.prepare(`INSERT INTO ct_web_dias (producto_id, dia, ciudad, titulo, relato, foto) VALUES (?, ?, ?, ?, ?, ?)`).bind(p.id, d.dia, d.ciudad, d.titulo, d.relato, d.foto)),
+    ...(p.dias_detalle || []).map((d) => env.DB.prepare(`INSERT INTO ct_web_dias (producto_id, dia, ciudad, titulo, relato, foto, pasos) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(p.id, d.dia, d.ciudad, d.titulo, d.relato, d.foto, JSON.stringify(Array.isArray(d.pasos) ? d.pasos.slice(0, 14) : []))),
   ];
 }
 
@@ -179,6 +181,23 @@ export async function aplicarTanda(env, productos) {
   return json({ ok: true, aplicados: buenos.length });
 }
 
+// Servicios del tarifario sin ficha que se pueden unir con una de la web por el nombre (ver ct-vincular.js).
+export async function vinculosNuevos(env, productos = null) {
+  const prods = productos || (await productosGuardados(env)).filter((x) => x.activo);
+  const servicios = (await env.DB.prepare(`SELECT id, nombre, duracion, tipo FROM ct_servicios WHERE web_id IS NULL AND activo = 1 AND tipo IN ('tour', 'paquete')`).all()).results;
+  const out = [];
+  for (const s of servicios) {
+    const p = mejorFicha(s.nombre, diasDeDuracion(s.duracion), prods);
+    if (p) out.push({ servicio_id: s.id, servicio: s.nombre, web_id: p.id, web: p.nombre });
+  }
+  return out;
+}
+export async function vincularServicios(env) {
+  const m = await vinculosNuevos(env);
+  if (m.length) await env.DB.batch(m.map((x) => env.DB.prepare(`UPDATE ct_servicios SET web_id = ? WHERE id = ? AND web_id IS NULL`).bind(x.web_id, x.servicio_id)));
+  return json({ ok: true, vinculados: m });
+}
+
 // Último paso: da de baja lo que ya no está en la web, une servicios del tarifario con tours por nombre y deja el registro.
 export async function cerrarLectura(env, { ids, altas = 0, cambios = 0, detalle = null }, por) {
   if (!Array.isArray(ids) || !ids.length) return json({ error: 'Falta la lista de productos de la web' }, 400);
@@ -187,14 +206,8 @@ export async function cerrarLectura(env, { ids, altas = 0, cambios = 0, detalle 
   const bajas = g.filter((x) => x.activo && !set.has(x.id));
   const stmts = bajas.map((b) => env.DB.prepare(`UPDATE ct_web_productos SET activo = 0 WHERE id = ?`).bind(b.id));
   // Mapa servicio del tarifario <-> tour de la web (solo los que todavía no tienen uno).
-  const servicios = (await env.DB.prepare(`SELECT id, nombre, ciudad FROM ct_servicios WHERE web_id IS NULL AND activo = 1`).all()).results;
-  const tours = g.filter((x) => x.tipo === 'tour' && set.has(x.id));
-  const mapeados = [];
-  for (const s of servicios) {
-    const n = norm(s.nombre);
-    const t = tours.find((x) => norm(x.nombre) === n) || (n.length >= 10 ? tours.find((x) => { const m = norm(x.nombre); return m.includes(n) || n.includes(m); }) : null);
-    if (t) { stmts.push(env.DB.prepare(`UPDATE ct_servicios SET web_id = ? WHERE id = ?`).bind(t.id, s.id)); mapeados.push({ servicio: s.nombre, web: t.nombre }); }
-  }
+  const mapeados = await vinculosNuevos(env, g.filter((x) => set.has(x.id)));
+  for (const m of mapeados) stmts.push(env.DB.prepare(`UPDATE ct_servicios SET web_id = ? WHERE id = ?`).bind(m.web_id, m.servicio_id));
   stmts.push(env.DB.prepare(`INSERT INTO ct_web_lecturas (por, altas, cambios, bajas, detalle) VALUES (?, ?, ?, ?, ?)`).bind(por, altas, cambios, bajas.length, JSON.stringify({ ...(detalle || {}), bajas: bajas.map((b) => b.id), mapeados })));
   await env.DB.batch(stmts);
   return json({ ok: true, bajas: bajas.length, mapeados });

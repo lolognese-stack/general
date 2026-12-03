@@ -18847,7 +18847,8 @@ function enlazarOrdenDia(lista, cotId) {
   }
 }
 
-const fotoLinea = (l) => l.foto ? `<img class="ct-foto" src="${esc(l.foto)}" alt="" loading="lazy">` : `<span class="ct-foto vacia">${esc(TIPO_IT[l.tipo] || 'Actividad')}<br>sin foto</span>`;
+// Si la foto no carga (link roto de la web), queda el recuadro "sin foto" en vez de un hueco.
+const fotoLinea = (l, url = l.foto) => url ? `<img class="ct-foto" src="${esc(url)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;ct-foto vacia&quot;>sin foto</span>'">` : `<span class="ct-foto vacia">${esc(TIPO_IT[l.tipo] || 'Actividad')}<br>sin foto</span>`;
 function itinerarioHtml(nDias, porDia, ed) {
   const p = cot.pedido, lineas = cot.lineas;
   const servicio = (id) => (datos && datos.servicios || []).find((x) => x.id === id);
@@ -18904,7 +18905,7 @@ function itinerarioHtml(nDias, porDia, ed) {
     for (let k = 1; k < n && l.dia + k <= nDias; k++) (sigue.get(l.dia + k) || sigue.set(l.dia + k, []).get(l.dia + k)).push({ l, k: k + 1, n });
   }
   const itemSigue = ({ l, k, n }) => `<div class="it-item ${ed ? 'pad' : ''}" data-sigue="${l.id}">
-      ${ed ? '<span aria-hidden="true"></span>' : ''}${fotoLinea(l)}
+      ${ed ? '<span aria-hidden="true"></span>' : ''}${fotoLinea(l, (l.fotos_dias || [])[k - 1] || l.foto)}
       <div class="it-hora vacia">Día ${k} de ${n}</div>
       <div class="it-que"><b>${esc(l.descripcion)}</b><span class="it-sub">Sigue del día ${l.dia} · el precio va en ese día</span></div>
       <div class="it-acc">${ed ? `<button type="button" class="chico" data-ed-lin="${l.id}">Cambiar</button>` : ''}</div></div>`;

@@ -33,7 +33,7 @@ import { mandarARevision, aprobar, pedirCambios } from '../../_lib/ct-revision.j
 import { paraPropuesta } from '../../_lib/ct-propuesta.js';
 import { cargarCatalogo, esVigente, elegirVariante, cargarWeb } from '../../_lib/ct-cotizaciones.js';
 import { destinosDePaquete } from '../../_lib/ct-armado.js';
-import { leerTanda, vistaDiferencias, aplicarTanda, cerrarLectura, listaWeb } from '../../_lib/ct-web.js';
+import { leerTanda, vistaDiferencias, aplicarTanda, cerrarLectura, listaWeb, vincularServicios } from '../../_lib/ct-web.js';
 import { leerTexto } from '../../_lib/ct-importar.js';
 import { comoTarifa, comoHotelTarifa, registro, precioTxt, guardarTarifa } from '../../_lib/ct-tarifas.js';
 import { propuestaDePedido, generarPropuesta, verPropuesta, listarPropuestas, vistaPropuesta, editarPropuesta, publicarPropuesta, retirarPropuesta, enviarPropuesta } from '../../_lib/ct-propuestas.js';
@@ -274,6 +274,7 @@ export async function onRequest({ request, env, params }) {
       if (idTxt === 'diferencias' && m0 === 'POST') return json(await vistaDiferencias(env, Array.isArray(cuerpo.productos) ? cuerpo.productos : [], cuerpo.ids));
       if (idTxt === 'aplicar' && m0 === 'POST') return aplicarTanda(env, cuerpo.productos);
       if (idTxt === 'cerrar' && m0 === 'POST') return cerrarLectura(env, cuerpo, quien(request, rol));
+      if (idTxt === 'vincular' && m0 === 'POST') return vincularServicios(env);
       if (idTxt === 'servicio' && m0 === 'PUT') {
         const sid = Number(cuerpo.servicio_id), wid = cuerpo.web_id ? String(cuerpo.web_id) : null;
         if (!Number.isInteger(sid)) return json({ error: 'servicio no válido' }, 400);

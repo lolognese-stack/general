@@ -5,6 +5,7 @@ import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe, n
 import { armarItinerario, indexarReglas, lineasTraslados } from './ct-armado.js';
 import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
+import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
 
 export const ESTADOS_PEDIDO = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada', 'perdida'];
 const EDITABLES = ['borrador', 'cambios_pedidos', 'en_revision'];
@@ -179,16 +180,32 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
 // Foto interna de cada línea (solo para el equipo, en Itinerario y Precios): hotel y traslado, siempre la misma;
 // actividades, la del día de la web o la primera de la ficha del tour (vía la línea o su servicio). Sin foto: null.
 export const FOTO_HOTEL = '/p-assets/ct-hotel.jpg', FOTO_TRASLADO = '/p-assets/ct-traslado.jpg';
+export const FOTO_AVION = 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=1600&q=80&auto=format&fit=crop';
+// Vuelo escrito a mano ("Avión Lima → Cusco") o traslado manual con flecha: van con su foto fija, no con la de una ficha.
+const esVueloLinea = (l) => /^(avi[oó]n|vuelo)\b/i.test(String(l.descripcion || '').trim());
+const esTrasladoManual = (l) => l.tipo === 'manual' && !l.web_producto_id && /(→|->)/.test(l.descripcion || '');
 async function conFotos(env, lineas) {
-  const otras = lineas.filter((l) => l.tipo !== 'hotel' && l.tipo !== 'traslado');
-  if (!otras.length) return lineas.map((l) => ({ ...l, foto: l.tipo === 'hotel' ? FOTO_HOTEL : FOTO_TRASLADO }));
+  const fija = (l) => l.tipo === 'hotel' ? FOTO_HOTEL : esVueloLinea(l) ? FOTO_AVION : (l.tipo === 'traslado' || esTrasladoManual(l)) ? FOTO_TRASLADO : null;
+  const otras = lineas.filter((l) => !fija(l));
+  if (!otras.length) return lineas.map((l) => ({ ...l, foto: fija(l) }));
   const sIds = [...new Set(otras.map((l) => l.servicio_id).filter(Boolean))];
-  const webDe = new Map();
+  const webDe = new Map(), datosServ = new Map();
   if (sIds.length) {
-    const r = await env.DB.prepare(`SELECT id, web_id FROM ct_servicios WHERE id IN (${sIds.map(() => '?').join(',')})`).bind(...sIds).all();
-    for (const x of r.results) if (x.web_id) webDe.set(x.id, x.web_id);
+    const r = await env.DB.prepare(`SELECT id, web_id, duracion FROM ct_servicios WHERE id IN (${sIds.map(() => '?').join(',')})`).bind(...sIds).all();
+    for (const x of r.results) { datosServ.set(x.id, x); if (x.web_id) webDe.set(x.id, x.web_id); }
   }
-  const wId = (l) => l.web_producto_id || webDe.get(l.servicio_id) || null;
+  // Sin ficha unida (servicio sin web_id o línea a mano): se busca la ficha de la web por el nombre.
+  const sinFicha = otras.filter((l) => !l.web_producto_id && !webDe.get(l.servicio_id));
+  const adivinada = new Map();
+  if (sinFicha.length) {
+    const prods = (await env.DB.prepare(`SELECT id, nombre, dias, activo FROM ct_web_productos WHERE activo = 1`).all()).results;
+    for (const l of sinFicha) {
+      const s = datosServ.get(l.servicio_id);
+      const p = mejorFicha(l.descripcion, diasDeDuracion((s && s.duracion) || l.descripcion), prods);
+      if (p) adivinada.set(l.id, p.id);
+    }
+  }
+  const wId = (l) => l.web_producto_id || webDe.get(l.servicio_id) || adivinada.get(l.id) || null;
   const wIds = [...new Set(otras.map(wId).filter(Boolean))];
   const fichas = new Map(), dias = new Map(), ciudades = new Map();
   if (wIds.length) {
@@ -204,11 +221,15 @@ async function conFotos(env, lineas) {
     }
   }
   return lineas.map((l) => {
-    if (l.tipo === 'hotel') return { ...l, foto: FOTO_HOTEL };
-    if (l.tipo === 'traslado') return { ...l, foto: FOTO_TRASLADO };
+    const f = fija(l);
+    if (f) return { ...l, foto: f };
     const w = wId(l);
+    // fotos_dias: la foto de cada día de la ficha desde este (una actividad de 2D/1N muestra la del día 2 en el día siguiente).
+    const d0 = l.web_dia || 1, fotosDias = [];
+    if (w) for (let k = 0; k < 8; k++) { const key = `${w}|${d0 + k}`; if (!dias.has(key) && !ciudades.has(key)) break; fotosDias.push(dias.get(key) || null); }
     // ciudad_web: la ciudad de ese día en la ficha de la web (paquetes): dice dónde está el viaje cada día.
-    return { ...l, foto: (w && ((l.web_dia && dias.get(`${w}|${l.web_dia}`)) || fichas.get(w))) || null, ciudad_web: (w && l.web_dia && ciudades.get(`${w}|${l.web_dia}`)) || null };
+    return { ...l, foto: (w && ((l.web_dia && dias.get(`${w}|${l.web_dia}`)) || dias.get(`${w}|1`) || fichas.get(w))) || null, fotos_dias: fotosDias,
+      ciudad_web: (w && l.web_dia && ciudades.get(`${w}|${l.web_dia}`)) || null };
   });
 }
 
@@ -530,6 +551,18 @@ export async function editarCotizacion(env, cotId, body, por) {
 const fechaDia = (inicio, dia) => inicio && Number.isInteger(dia) ? sumarDias(inicio, dia - 1) : null;
 const entero = (v, min, max) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : null; };
 
+// Si la cotización salió de un paquete de la web y se le agrega, saca o mueve una actividad, ya no es ese paquete:
+// pasa a cobrarse por componentes (tarifario). Los días del paquete que quedan sin precio se marcan para que se los
+// reemplace o se les ponga precio antes de aprobar. Se puede volver a "Vale el precio del paquete" a mano.
+async function dejarPaquete(env, cot, por, motivo) {
+  if (cot.precio_modo !== 'paquete_web') return;
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE ct_cotizaciones SET precio_modo = 'componentes', paquete_web_confirmado = 0 WHERE id = ?`).bind(cot.id),
+    env.DB.prepare(`UPDATE ct_lineas SET sin_confirmar = 1, nota = 'Día del paquete sin precio propio: reemplazalo por un servicio del tarifario o ponele precio.' WHERE cotizacion_id = ? AND origen_precio = 'web' AND venta_cent = 0 AND neto_cent = 0`).bind(cot.id),
+    env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, ?, 'precio del paquete', 'por componentes', ?)`).bind(String(cot.id), `modo de precio · ${motivo}`.slice(0, 200), por),
+  ]);
+}
+
 export async function agregarLinea(env, cotId, body, por) {
   const { cot, err } = await cotEditable(env, cotId);
   if (err) return err;
@@ -578,6 +611,7 @@ export async function agregarLinea(env, cotId, body, por) {
   }
   await insertarLinea(env, cotId, l).run();
   if (l.tipo !== 'hotel') await ajustarHotel(env, cotId, 'quitar', l.dia, await nochesDeLinea(env, l));
+  await dejarPaquete(env, cot, por, `agregó ${l.descripcion}`);
   return json(await vistaCotizacion(env, cotId));
 }
 
@@ -711,6 +745,8 @@ export async function editarLinea(env, cotId, lid, body, por) {
     const n = await nochesDeLinea(env, l);
     await ajustarHotel(env, cotId, 'devolver', l.dia, n);
     await ajustarHotel(env, cotId, 'quitar', diaNuevo, n);
+    const c = await env.DB.prepare(`SELECT id, precio_modo FROM ct_cotizaciones WHERE id = ?`).bind(cotId).first();
+    if (c) await dejarPaquete(env, c, por, `movió ${l.descripcion}`);
   }
   return json(await vistaCotizacion(env, cotId));
 }
@@ -731,7 +767,7 @@ export async function elegirVariante(env, cotId, por) {
 }
 
 export async function borrarLinea(env, cotId, lid, por) {
-  const { err } = await cotEditable(env, cotId);
+  const { cot, err } = await cotEditable(env, cotId);
   if (err) return err;
   const l = await env.DB.prepare(`SELECT * FROM ct_lineas WHERE id = ? AND cotizacion_id = ?`).bind(lid, cotId).first();
   if (!l) return json({ error: 'No existe la línea' }, 404);
@@ -740,6 +776,7 @@ export async function borrarLinea(env, cotId, lid, por) {
     env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('linea', ?, ?, ?, NULL, ?)`).bind(`${cotId}:${lid}`, `borrada · ${l.descripcion}`.slice(0, 200), usd(l.venta_cent), por),
   ]);
   if (l.tipo !== 'hotel') await ajustarHotel(env, cotId, 'devolver', l.dia, await nochesDeLinea(env, l));
+  if (l.tipo !== 'hotel') await dejarPaquete(env, cot, por, `sacó ${l.descripcion}`);
   return json(await vistaCotizacion(env, cotId));
 }
 
