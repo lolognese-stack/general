@@ -1097,6 +1097,22 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-imp-box .pz-link-row{display:flex;gap:8px}
 .pz-cal-piece[data-estado="Editando"]{background:color-mix(in srgb,#F2C94C 22%,var(--surface));border-color:color-mix(in srgb,#F2C94C 45%,var(--line-soft))}
 .pz-cal-piece.dragging{opacity:.45}
+.pz-kb-cols{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 12px}
+.pz-kb-cols-t{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);margin-right:4px}
+.pz-kb-chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--ink-2);border:1px solid var(--line);border-radius:6px;padding:4px 8px;cursor:pointer;user-select:none}
+.pz-kb-chip span{color:var(--ink-3);font-variant-numeric:tabular-nums}
+.pz-kb-chip:has(input:not(:checked)){opacity:.55}
+.pz-kb{display:flex;gap:10px;overflow-x:auto;align-items:flex-start;padding-bottom:10px}
+.pz-kb-col{flex:0 0 232px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);display:flex;flex-direction:column;max-height:calc(100vh - 260px)}
+.pz-kb-col.dragover{border-color:var(--glacier);background:var(--glacier-soft)}
+.pz-kb-col-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 10px;font-size:12px;font-weight:700;border-bottom:1px solid var(--line);border-radius:var(--radius-sm) var(--radius-sm) 0 0}
+.pz-kb-col-h span:last-child{font-variant-numeric:tabular-nums}
+.pz-kb-col-body{display:flex;flex-direction:column;gap:6px;padding:8px;overflow-y:auto;min-height:80px}
+.pz-kb-vacio{font-size:11.5px;color:var(--ink-3);text-align:center;padding:14px 6px;border:1px dashed var(--line);border-radius:6px}
+.pz-kb-a-ideas{flex-basis:170px;border-style:dashed}
+.pz-kb-a-ideas .pz-kb-col-h{color:var(--ink-2)}
+.pz-kb .pz-cal-piece-mini{aspect-ratio:auto;height:96px}
+.pz-kb .pz-cal-piece::before{content:attr(data-fecha-txt);font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--ink-3)}
 .pz-cal-day.dragover{border-color:var(--glacier);background:var(--glacier-soft)}
 .pz-cal-dow{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);padding:0 8px}
 .pz-cal-mes-ini{border-left:3px solid var(--ink-3)}
@@ -3567,7 +3583,7 @@ const CAMPOS_FORM = [
 // Planificador de contenido — listas chicas y estables, quedan hardcodeadas
 // en vez de tabla de lookup. Los ángulos sí son tabla (37, crecen, tienen
 // categoría/relevancia propia): ver angulosCache.
-const ESTADOS  = ["IDEA","Por definir","Definido","Por Hacer","Guionando","Guionado","Editando","Editado","Subido"];
+const ESTADOS  = ["En planificador","Definido","Por Hacer","Guionando","Guionado","Editando","Editado","Subido"];
 const FORMATOS = ["Narrativo","Broll Texto","Clip/s Paisaje","Carrusel","Foto con copy","Versus Victor H","Animado Clasico","Animado talking"];
 // PLANTILLA: pisar por los 10 destinos reales del cliente.
 const LUGARES  = ["Destino 1","Destino 2","Destino 3","Destino 4","Destino 5","Destino 6","Destino 7","Destino 8","Destino 9","Destino 10"];
@@ -3593,7 +3609,7 @@ const CATEGORIA_EMOJI = { 'Problema':'🔴', 'Solución':'🟢', 'Producto':'�
 // una lista de hues sueltos: el color tiene que leerse como avance.
 const ESTADO_COLOR = {
   'IDEA':        { fg:'var(--est-idea)',       bg:'var(--est-idea-bg)' },
-  'Por definir': { fg:'var(--est-pordefinir)', bg:'var(--est-pordefinir-bg)' },
+  'En planificador': { fg:'var(--est-pordefinir)', bg:'var(--est-pordefinir-bg)' },
   'Definido':    { fg:'var(--est-definido)',   bg:'var(--est-definido-bg)' },
   'Por Hacer':   { fg:'var(--est-porhacer)',   bg:'var(--est-porhacer-bg)' },
   'Guionando':   { fg:'var(--est-guionando)',  bg:'var(--est-guionando-bg)' },
@@ -4929,6 +4945,11 @@ async function pzActualizarDia(id, diaIdx){
 const PZ_EDIT_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
 const PZ_DEL_SVG  = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`;
 
+// "IDEA" no es un estado de la pieza: elegirlo la saca del Planificador y la
+// devuelve a la pestaña Ideas (pzVolverAIdeas).
+const PZ_A_IDEAS = 'IDEA';
+const PZ_OPT_A_IDEAS = `<option value="IDEA">Volver a Ideas</option>`;
+function pzOptsEstado(sel){ return pzOptsPlano(ESTADOS, sel) + PZ_OPT_A_IDEAS; }
 function pzOptsPlano(lista, sel){
   return `<option value="">—</option>` + lista.map(v =>
     `<option ${v===sel?'selected':''}>${esc(v)}</option>`).join('');
@@ -4998,7 +5019,7 @@ function pzRowEditableHtml(p){
   return `<tr data-id="${p.id}">
     <td class="col-fija"><input class="pz-cell" data-f="tema" value="${esc(p.tema)}" placeholder="Tema"></td>
     <td><select class="pz-cell" data-f="dia_sel">${pzOptsDia(diaIdx)}</select></td>
-    <td><select class="pz-cell" data-f="estado" ${pzChipEstiloAttr('estado', p.estado)}>${pzOptsPlano(ESTADOS, p.estado)}</select></td>
+    <td><select class="pz-cell" data-f="estado" ${pzChipEstiloAttr('estado', p.estado)}>${pzOptsEstado(p.estado)}</select></td>
     <td><select class="pz-cell" data-f="formato" ${pzChipEstiloAttr('formato', p.formato)}>${pzOptsPlano(FORMATOS, p.formato)}</select></td>
     <td><select class="pz-cell" data-f="lugar" ${pzChipEstiloAttr('lugar', p.lugar)}>${pzOptsPlano(LUGARES, p.lugar)}</select></td>
     <td>${angPickerHtml(p.angulo_id, { modo:'id', campo:'angulo_id' })}</td>
@@ -5089,6 +5110,7 @@ function pzWireCelda(input){
         input.value = (piezas.find(x => x.id === id) || {}).tema || '';
         return;
       }
+      if(campo === 'estado' && input.value === PZ_A_IDEAS){ pzVolverAIdeas(id); return; }
       let valor;
       if(input.type === 'checkbox') valor = input.checked;
       else valor = input.value;
@@ -5124,7 +5146,7 @@ async function pzAgregarRapido(){
   const btn = el('pz-add-btn');
   if(btn) btn.disabled = true;
   try{
-    const body = { tema:'Nueva pieza', estado:'IDEA' };
+    const body = { tema:'Nueva pieza', estado:ESTADOS[0] };
     // Si hay un período filtrado, la pieza nace ahí adentro -- si no, quedaría
     // "Sin fecha" y desaparecería del filtro apenas se crea. En modo mes nace
     // el día 1 del mes (queda editable después).
@@ -5425,6 +5447,101 @@ function renderPlanificadorCalendario(lista){
   });
 }
 
+// Kanban: una columna por estado, con las piezas del período elegido arriba
+// (Semana / Mes / Todo / Personalizado). Se arrastran las tarjetas entre
+// columnas para cambiar el estado; soltarlas en "Volver a Ideas" las saca del
+// Planificador. Las columnas se pueden esconder (queda en localStorage).
+function pzKbOcultas(){ try{ return new Set(JSON.parse(localStorage.getItem('pz_kb_ocultas') || '[]')); }catch(e){ return new Set(); } }
+function pzKbGuardarOcultas(set){ try{ localStorage.setItem('pz_kb_ocultas', JSON.stringify([...set])); }catch(e){} }
+
+function pzKbCardHtml(p){
+  const f = p.fecha ? new Date(soloFecha(p.fecha) + 'T12:00:00').toLocaleDateString('es-AR', { weekday:'short', day:'2-digit', month:'short' }) : 'Sin fecha';
+  return `<div class="pz-kb-card">${pzCalPiezaHtml(p).replace('<button type="button" class="pz-cal-piece', `<button type="button" data-fecha-txt="${esc(f)}" class="pz-cal-piece`)}</div>`;
+}
+
+function renderPlanificadorKanban(lista){
+  // Las piezas sin fecha no caen en ninguna semana pero también van al tablero
+  // (son las que recién llegan de Ideas).
+  if(pzFiltro.periodoTipo !== 'todo' && pzFiltro.periodo){
+    const t = pzFiltro.periodoTipo;
+    pzFiltro.periodoTipo = 'todo';
+    try{ lista = lista.concat(pzFilteredList().filter(p => !p.fecha)); }
+    finally{ pzFiltro.periodoTipo = t; }
+  }
+  const ocultas = pzKbOcultas();
+  const orden = (a, b) => (soloFecha(a.fecha) || '9999') .localeCompare(soloFecha(b.fecha) || '9999') || (a.hora_publicacion || '').localeCompare(b.hora_publicacion || '') || a.id - b.id;
+  const porEstado = {};
+  ESTADOS.forEach(e => { porEstado[e] = []; });
+  const otros = [];
+  lista.forEach(p => (porEstado[p.estado] || otros).push(p));
+  if(otros.length) porEstado[ESTADOS[0]].push(...otros);   // estado viejo o vacío: cae en la primera columna
+  const visibles = ESTADOS.filter(e => !ocultas.has(e));
+  const chips = ESTADOS.map(e => `<label class="pz-kb-chip"><input type="checkbox" data-est="${esc(e)}" ${ocultas.has(e) ? '' : 'checked'}> ${esc(e)} <span>${porEstado[e].length}</span></label>`).join('');
+  const col = (e) => {
+    const items = porEstado[e].sort(orden);
+    return `<section class="pz-kb-col" data-estado="${esc(e)}">
+      <header class="pz-kb-col-h" ${pzChipEstiloAttr('estado', e)}><span>${esc(e)}</span><span>${items.length}</span></header>
+      <div class="pz-kb-col-body">${items.map(pzKbCardHtml).join('') || '<div class="pz-kb-vacio">Soltá acá</div>'}</div>
+    </section>`;
+  };
+  el('pz-body').innerHTML = `
+    <div class="pz-kb-cols"><span class="pz-kb-cols-t">Columnas</span>${chips}</div>
+    <div class="pz-kb">
+      <section class="pz-kb-col pz-kb-a-ideas" data-estado="${PZ_A_IDEAS}">
+        <header class="pz-kb-col-h"><span>Volver a Ideas</span></header>
+        <div class="pz-kb-col-body"><div class="pz-kb-vacio">Soltá una pieza acá para sacarla del Planificador y devolverla a Ideas.</div></div>
+      </section>
+      ${visibles.map(col).join('')}
+    </div>`;
+  pzTraerFotosImportadas(lista);
+  const body = el('pz-body');
+  body.querySelectorAll('.pz-kb-cols input').forEach(c => c.addEventListener('change', () => {
+    const s = pzKbOcultas();
+    if(c.checked) s.delete(c.dataset.est); else s.add(c.dataset.est);
+    pzKbGuardarOcultas(s);
+    renderPlanificador();
+  }));
+  body.querySelectorAll('.pz-cal-piece').forEach(b => {
+    b.addEventListener('click', () => abrirDrawerPieza(Number(b.dataset.id)));
+    b.addEventListener('dragstart', e => {
+      arrastrando = true;
+      b.classList.add('dragging');
+      e.dataTransfer.setData('text/plain', b.dataset.id);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    b.addEventListener('dragend', () => { arrastrando = false; b.classList.remove('dragging'); });
+  });
+  body.querySelectorAll('.pz-kb-col').forEach(c => {
+    c.addEventListener('dragover', e => { e.preventDefault(); c.classList.add('dragover'); });
+    c.addEventListener('dragleave', e => { if(!c.contains(e.relatedTarget)) c.classList.remove('dragover'); });
+    c.addEventListener('drop', e => {
+      e.preventDefault();
+      c.classList.remove('dragover');
+      arrastrando = false;
+      const id = Number(e.dataTransfer.getData('text/plain'));
+      if(id) pzCambiarEstado(id, c.dataset.estado);
+    });
+  });
+}
+
+// Cambio de estado desde el Kanban: se pinta primero y se guarda después.
+async function pzCambiarEstado(id, estado){
+  const p = piezas.find(x => x.id === id);
+  if(!p || p.estado === estado) return;
+  if(estado === PZ_A_IDEAS){ pzVolverAIdeas(id); return; }
+  const antes = p.estado;
+  p.estado = estado;
+  renderPlanificador();
+  try{
+    await api('/api/piezas/' + id, { method:'PATCH', body:JSON.stringify({ estado }) });
+    cargarIdeas();
+  }catch(e){
+    p.estado = antes;
+    renderPlanificador();
+    if(e.message !== 'unauthorized') toast('No se pudo cambiar el estado: ' + e.message, { tipo:'error' });
+  }
+}
+
 // Mover una pieza de dia arrastrandola en el calendario. Se pinta primero y
 // se guarda despues; si el PATCH falla, vuelve a donde estaba.
 async function pzMoverPiezaA(id, fecha){
@@ -5672,7 +5789,7 @@ async function cargarIdeas(){
     idVistas = vistas;
     ideasCargado = true;
     if(seccion === 'planificador' && pzVista === 'ideas') renderIdeador();
-    if(seccion === 'planificador' && pzVista === 'calendario' && !pzEditando && !arrastrando) renderPlanificador();
+    if(seccion === 'planificador' && (pzVista === 'calendario' || pzVista === 'kanban') && !pzEditando && !arrastrando) renderPlanificador();
   }catch(e){
     if(e.message !== 'unauthorized' && !ideasCargado){
       const b = el('pz-body');
@@ -6514,13 +6631,55 @@ async function idPasarAPieza(){
     const row = await guardarIdea({ cerrar:false, avisar:false });
     if(!row) return;
     const id = await pzCrearDesdeIdea(row, null);
+    // El panel no se cierra: pasa directo a la ficha de la pieza para ponerle
+    // fecha y lo demás.
     cerrarDrawerIdea();
-    toast('Pieza creada en el Planificador (sin fecha).', { accion:{ label:'Abrir', fn:() => abrirDrawerPieza(id) } });
+    abrirDrawerPieza(id);
+    toast('Pieza creada en el Planificador. Ponele fecha acá.');
+    setTimeout(() => { const f = el('pz-f-fecha'); if(f) f.focus(); }, 60);
   }catch(e){
     if(e.message !== 'unauthorized') toast('No se pudo crear la pieza: ' + e.message, { tipo:'error' });
   }finally{
     idPasando = false;
     btn.disabled = false;
+  }
+}
+
+// Pieza -> de vuelta a Ideas. Si nació de una idea, esa idea se libera
+// (sin pieza, sin marca de uso) y vuelve a la lista; si se creó directo en el
+// Planificador, se arma una idea nueva con su tema/hook/link/ángulo. Después
+// la pieza se borra del Planificador.
+const pzVolviendo = new Set();
+async function pzVolverAIdeas(id){
+  const p = piezas.find(x => x.id === id);
+  if(!p || pzVolviendo.has(id)) return;
+  pzVolviendo.add(id);
+  try{
+    let idea = ideas.find(i => i.pieza_id === id);
+    if(!idea){
+      idea = await api('/api/ideas', { method:'POST', body:JSON.stringify({
+        url: p.inspiracion || null,
+        texto: p.hook || p.tema || null,
+        aplicacion: p.descripcion || (p.hook && p.tema !== p.hook ? p.tema : null),
+        formato: p.formato || null,
+        angulo_ids: p.angulo_id ? [p.angulo_id] : [],
+        tipo: esLink(p.inspiracion || '') ? undefined : 'sin_insp',
+        origen: 'planificador',
+      }) });
+    }
+    idReemplazar(await api('/api/ideas/' + idea.id, { method:'PATCH', body:JSON.stringify({ pieza_id:null, uso:'' }) }));
+    await api('/api/piezas/' + id, { method:'DELETE' });
+    const i = piezas.indexOf(p);
+    if(i >= 0) piezas.splice(i, 1);
+    if(seccion === 'planificador') renderPlanificador();
+    cargarPiezas();
+    toast(`"${p.tema || 'Pieza'}" volvió a Ideas.`, { accion:{ label:'Ver en Ideas', fn:() => { pzVista = 'ideas'; renderPlanificador(); } } });
+  }catch(e){
+    if(e.message !== 'unauthorized') toast('No se pudo volver a Ideas: ' + e.message, { tipo:'error' });
+    await cargarPiezas();
+    if(seccion === 'planificador') renderPlanificador();
+  }finally{
+    pzVolviendo.delete(id);
   }
 }
 
@@ -6530,7 +6689,7 @@ async function idPasarAPieza(){
 async function pzCrearDesdeIdea(idea, fecha){
   const tema = (idea.tipo === 'audio' && idea.audio_nombre ? 'Con el audio: ' + idTextoCorto(idAudioTexto(idea)) : (idea.texto || idea.aplicacion || idea.transcripcion || 'Idea del ideador')).split('\n')[0].slice(0, 120);
   const { id } = await api('/api/piezas', { method:'POST', body:JSON.stringify({
-    tema, estado:'IDEA', formato: idFormatos(idea.formato).find(f => FORMATOS.includes(f)) || null,
+    tema, estado:ESTADOS[0], formato: idFormatos(idea.formato).find(f => FORMATOS.includes(f)) || null,
     angulo_id: idea.angulo_ids[0] || null, inspiracion: idea.url || null,
     hook: idea.texto || null, descripcion: idea.aplicacion || null,
     fecha: fecha || null, semana: fecha ? pzSemanaInfo(fecha).labelSemana : null,
@@ -6744,6 +6903,7 @@ function pzToolbarIzqHtml(idBoton, textoBoton){
     <div class="cv-vswitch" id="pz-vswitch">
       <button data-v="tabla" aria-current="${pzVista==='tabla'}">Tabla</button>
       <button data-v="calendario" aria-current="${pzVista==='calendario'}">Calendario</button>
+      <button data-v="kanban" aria-current="${pzVista==='kanban'}">Kanban</button>
       <button data-v="matriz" aria-current="${pzVista==='matriz'}">Matriz de Ángulos</button>
       <button data-v="filtro" aria-current="${pzVista==='filtro'}">Filtro</button>
       <button data-v="ideas" aria-current="${pzVista==='ideas'}">Ideas</button>
@@ -7112,6 +7272,7 @@ function renderPlanificador(){
 
   if(pzVista === 'tabla') renderPlanificadorTabla(lista);
   else if(pzVista === 'calendario') renderPlanificadorCalendario(lista);
+  else if(pzVista === 'kanban') renderPlanificadorKanban(lista);
   else renderMatrizAngulos();
 
   el(enMatriz ? 'mz-add-btn' : 'pz-add-btn').addEventListener('click', enMatriz ? mzAgregarRapido : pzAgregarRapido);
@@ -12314,7 +12475,7 @@ function pzPoblarSelects(){
   selRecurso.innerHTML = `<option value="">—</option>` + recursosCache
     .map(r => `<option value="${r.id}">${esc(r.nombre)}</option>`).join('');
 
-  el('pz-f-estado').innerHTML = ESTADOS.map(e => `<option>${e}</option>`).join('');
+  el('pz-f-estado').innerHTML = ESTADOS.map(e => `<option>${e}</option>`).join('') + PZ_OPT_A_IDEAS;
   el('pz-f-formato').innerHTML = `<option value="">—</option>` + FORMATOS.map(f => `<option>${f}</option>`).join('');
   el('pz-f-lugar').innerHTML = `<option value="">—</option>` + LUGARES.map(l => `<option>${l}</option>`).join('');
 }
@@ -12346,7 +12507,7 @@ function abrirDrawerPieza(id){
   el('pz-miniatura-wrap').hidden = !miniId;
   if(miniId) el('pz-miniatura').src = pzMiniaturaUrl(miniId);
   else el('pz-miniatura').removeAttribute('src');
-  if(!p) el('pz-f-estado').value = 'IDEA';
+  if(!p) el('pz-f-estado').value = ESTADOS[0];
   pzActualizarHintSemana();
 
   // La etiqueta queda de solo lectura si ya trajo leads — cambiarla los
@@ -12626,9 +12787,20 @@ async function guardarPieza(){
   }
 
   const id = el('pz-f-id').value;
+  // "Volver a Ideas": se guarda lo editado sin tocar el estado y la pieza
+  // sale del Planificador.
+  const aIdeas = body.estado === PZ_A_IDEAS;
+  if(aIdeas){ if(id) delete body.estado; else body.estado = ESTADOS[0]; }
   try{
+    let piezaId = Number(id);
     if(id) await api('/api/piezas/' + id, { method:'PATCH', body:JSON.stringify(body) });
-    else   await api('/api/piezas',       { method:'POST',  body:JSON.stringify(body) });
+    else   piezaId = (await api('/api/piezas', { method:'POST',  body:JSON.stringify(body) })).id;
+    if(aIdeas){
+      cerrarDrawerPieza();
+      await cargarPiezas();
+      await pzVolverAIdeas(piezaId);
+      return;
+    }
     cerrarDrawerPieza();
     await cargarPiezas();
     cargarIdeas();

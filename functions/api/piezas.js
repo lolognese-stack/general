@@ -79,7 +79,7 @@ export async function onRequestPost({ request, env }) {
   if (!body.tema) return json({ error: 'tema requerido' }, 400);
 
   const now = new Date().toISOString();
-  const datos = { ...body, estado: body.estado || 'IDEA', portada: body.portada ? 1 : 0 };
+  const datos = { ...body, estado: body.estado || 'En planificador', portada: body.portada ? 1 : 0 };
 
   const cols = CAMPOS_PIEZA.filter((c) => datos[c] !== undefined && datos[c] !== '');
   const sql = `INSERT INTO piezas (${cols.join(', ')}, creado_en, actualizado_en)
