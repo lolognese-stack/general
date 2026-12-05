@@ -3583,7 +3583,7 @@ const CAMPOS_FORM = [
 // Planificador de contenido — listas chicas y estables, quedan hardcodeadas
 // en vez de tabla de lookup. Los ángulos sí son tabla (37, crecen, tienen
 // categoría/relevancia propia): ver angulosCache.
-const ESTADOS  = ["En planificador","Definido","Por Hacer","Guionando","Guionado","Editando","Editado","Subido"];
+const ESTADOS  = ["En planificador","Definido","Guionando","Guionado","Editando","Editado","Subido"];
 const FORMATOS = ["Narrativo","Broll Texto","Clip/s Paisaje","Carrusel","Foto con copy","Versus Victor H","Animado Clasico","Animado talking"];
 // PLANTILLA: pisar por los 10 destinos reales del cliente.
 const LUGARES  = ["Destino 1","Destino 2","Destino 3","Destino 4","Destino 5","Destino 6","Destino 7","Destino 8","Destino 9","Destino 10"];
@@ -5459,6 +5459,32 @@ function pzKbCardHtml(p){
   return `<div class="pz-kb-card">${pzCalPiezaHtml(p).replace('<button type="button" class="pz-cal-piece', `<button type="button" data-fecha-txt="${esc(f)}" class="pz-cal-piece`)}</div>`;
 }
 
+let pzKbScroll = null;
+function pzKbScrollers(){
+  const out = [];
+  for(let n = el('view-planificador'); n && n !== document.body; n = n.parentElement){
+    if(n.scrollHeight > n.clientHeight || n.scrollTop) out.push(n);
+  }
+  return out;
+}
+function pzKbAnotarScroll(){
+  const kb = document.querySelector('#pz-body .pz-kb');
+  if(!kb) return null;
+  const cols = {};
+  kb.querySelectorAll('.pz-kb-col').forEach(c => { const b = c.querySelector('.pz-kb-col-body, .pz-kb-lista'); if(b && b.scrollTop) cols[c.dataset.estado] = b.scrollTop; });
+  return { x: kb.scrollLeft, cols, win: window.scrollY, padres: pzKbScrollers().map(n => [n, n.scrollTop]) };
+}
+function pzKbDevolverScroll(g){
+  if(!g) return;
+  const kb = document.querySelector('#pz-body .pz-kb');
+  if(kb){
+    kb.scrollLeft = g.x;
+    kb.querySelectorAll('.pz-kb-col').forEach(c => { const b = c.querySelector('.pz-kb-col-body, .pz-kb-lista'); const y = g.cols[c.dataset.estado]; if(b && y) b.scrollTop = y; });
+  }
+  g.padres.forEach(([n, y]) => { if(n.isConnected) n.scrollTop = y; });
+  if(window.scrollY !== g.win) window.scrollTo(window.scrollX, g.win);
+}
+
 function renderPlanificadorKanban(lista){
   // Las piezas sin fecha no caen en ninguna semana pero también van al tablero
   // (son las que recién llegan de Ideas).
@@ -5494,6 +5520,8 @@ function renderPlanificadorKanban(lista){
       ${visibles.map(col).join('')}
     </div>`;
   pzTraerFotosImportadas(lista);
+  pzKbDevolverScroll(pzKbScroll);
+  pzKbScroll = null;
   const body = el('pz-body');
   body.querySelectorAll('.pz-kb-cols input').forEach(c => c.addEventListener('change', () => {
     const s = pzKbOcultas();
@@ -7232,6 +7260,9 @@ function renderPlanificadorIdeas(){
 }
 
 function renderPlanificador(){
+  // El Kanban se rearma entero en cada refresco (y al cambiar un estado): se
+  // anota dónde estaba cada scroll para devolverlo y que no salte arriba.
+  pzKbScroll = pzKbAnotarScroll();
   // Antes de tirar el DOM viejo, se anota hasta dónde estaba deslizada la tira
   // de ideas (null = se acaba de cambiar el filtro, arranca desde el principio).
   const tiraViva = document.querySelector('.pz-bandeja-lista');
