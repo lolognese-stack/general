@@ -12,9 +12,18 @@ compatibility_date = "2026-09-01"
 name = "RELOJ"
 class_name = "Reloj"
 
+# Sala: conexiones en vivo del chat del equipo (WebSockets en hibernación). El reloj no se toca.
+[[durable_objects.bindings]]
+name = "SALA"
+class_name = "Sala"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Reloj"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Sala"]
 
 [vars]
 CRM_URL = "https://crm-plantilla.pages.dev"

@@ -1117,6 +1117,51 @@
     sincronizando = false;
   }
 
+  // ---------- conexión en vivo ----------
+  // Un WebSocket a la Sala (Worker app-avisos). Por ahí solo llega "hay algo nuevo": los cambios se le piden
+  // igual al CRM, que decide qué puede ver cada uno. Si no conecta o se cae, el chat sigue preguntando cada tanto.
+  let ws = null, enVivo = false, conectando = false, intentos = 0, tReconectar = null, tLatido = null, tPong = null;
+  async function conectarVivo() {
+    if (!activo || !yo || elegir || ws || conectando || !('WebSocket' in window) || document.visibilityState !== 'visible') return;
+    conectando = true;
+    let d = null;
+    try { d = await api('pase', { method: 'POST' }); } catch { d = null; }
+    conectando = false;
+    if (!d || !d.vivo || !d.url || !d.pase) { if (d && d.vivo === false) return; return reintentarVivo(); }   // sin Sala en este CRM: no se insiste
+    let s;
+    try { s = new WebSocket(d.url + '?pase=' + encodeURIComponent(d.pase)); } catch { return reintentarVivo(); }
+    ws = s;
+    s.onopen = () => {
+      if (ws !== s) return;
+      enVivo = true; intentos = 0;
+      sincronizar().then(programar);   // por si algo cambió mientras conectaba
+      clearInterval(tLatido);
+      tLatido = setInterval(() => {
+        if (ws !== s || s.readyState !== 1) return;
+        try { s.send('ping'); } catch {}
+        clearTimeout(tPong); tPong = setTimeout(() => { try { s.close(); } catch {} }, 10000);   // sin respuesta: está muerta
+      }, 45000);
+    };
+    s.onmessage = (e) => {
+      if (e.data === 'pong') { clearTimeout(tPong); return; }
+      let m = null; try { m = JSON.parse(e.data); } catch {}
+      if (m && m.t === 'rev' && m.rev !== rev) { huboMovimiento(); sincronizar().then(programar); }
+    };
+    const fin = () => {
+      if (ws !== s) return;
+      ws = null; enVivo = false; clearInterval(tLatido); clearTimeout(tPong);
+      programar(); reintentarVivo();
+    };
+    s.onclose = fin; s.onerror = () => { try { s.close(); } catch {} };
+  }
+  function reintentarVivo() {
+    clearTimeout(tReconectar);
+    if (!activo) return;
+    intentos++;
+    tReconectar = setTimeout(conectarVivo, Math.min(300000, [3000, 8000, 20000, 60000][Math.min(intentos - 1, 3)] * (intentos > 4 ? 5 : 1)));
+  }
+  function cortarVivo() { clearTimeout(tReconectar); const s = ws; ws = null; enVivo = false; clearInterval(tLatido); clearTimeout(tPong); if (s) { try { s.close(); } catch {} } }
+
   // Con la sección a la vista pregunta cada 3 s mientras hay movimiento; si nadie escribe hace un minuto baja a 6 s,
   // y a los cinco minutos a 10 s. De fondo o con la pestaña tapada, cada 20 s. Cada pregunta es una llamada al
   // servidor y la cuenta tiene un tope por día: así una pantalla abierta y quieta gasta la tercera parte.
@@ -1126,7 +1171,8 @@
     clearTimeout(tPoll);
     if (!activo) return;
     const quieto = Date.now() - movimiento;
-    const ms = (visible || hayWidgetALaVista()) && document.visibilityState === 'visible' ? (quieto < 60e3 ? 3000 : quieto < 300e3 ? 6000 : 10000) : 20000;
+    // Con la conexión en vivo andando, preguntar es solo una red de seguridad: una vez por minuto.
+    const ms = enVivo ? 60000 : (visible || hayWidgetALaVista()) && document.visibilityState === 'visible' ? (quieto < 60e3 ? 3000 : quieto < 300e3 ? 6000 : 10000) : 20000;
     tPoll = setTimeout(async () => { await sincronizar(); programar(); }, ms);
   }
 
@@ -1275,7 +1321,7 @@
       const b = document.querySelector('.nav [data-seccion="equipo"]');
       if (b) b.hidden = !activo;
       if (window.appOrdenarBarra) window.appOrdenarBarra();
-      if (activo) { pintarContador(); programar(); }
+      if (activo) { pintarContador(); programar(); conectarVivo(); }
     })();
     return pArranque;
   }
@@ -1392,7 +1438,7 @@
     soy.poner(nombre);
     try { await cargarInicio(); } catch (er) { aviso(er.message, true); }
     if (window.ct && window.ct.pintarSoy) window.ct.pintarSoy();
-    pintarTodo(); seguirRuta(); sincronizar().then(programar);
+    pintarTodo(); seguirRuta(); sincronizar().then(programar); conectarVivo();
   }
   async function sumarme(f) {
     const nombre = f.nombre.value.trim();
@@ -1467,7 +1513,8 @@
     d.showModal();
   }
 
-  document.addEventListener('visibilitychange', () => { if (activo && document.visibilityState === 'visible') { sincronizar().then(programar); if (visible) marcarLeido(); } else programar(); });
+  document.addEventListener('visibilitychange', () => { if (activo && document.visibilityState === 'visible') { sincronizar().then(programar); if (visible) marcarLeido(); if (!ws) { intentos = 0; conectarVivo(); } } else programar(); });
+  window.addEventListener('online', () => { if (activo && !ws) { intentos = 0; conectarVivo(); } });
 
-  window.equipo = { mostrar, ocultar, arrancarFondo, ruta: rutaTxt, setRuta, elegirSoy, montar, pedirAprobacion, get activo() { return activo; } };
+  window.equipo = { mostrar, ocultar, arrancarFondo, ruta: rutaTxt, setRuta, elegirSoy, montar, pedirAprobacion, get activo() { return activo; }, get enVivo() { return enVivo; }, cortarVivo };
 })();

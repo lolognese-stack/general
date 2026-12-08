@@ -13,16 +13,29 @@
 //   GET    metoca                         POST menciones/:id/listo
 //   POST   mensajes { …, archivos: [{ nombre, mime, datos(base64), ancho, alto }] }      GET archivos/:id (el archivo en sí)
 //   POST   mensajes/:id/tarea { para_id, vence, titulo }      POST tareas/:id/cerrar
+//   POST   pase                           pase de un solo uso para abrir la conexión en vivo (WebSocket a la Sala)
 // Apagado si falta el secret CHAT_ACTIVO = 1 o las tablas (migración 075): inicio responde { activo: false }.
 import { rolDeOperacion, json } from '../../_lib/auth.js';
 import { chatActivo, personaDe, inicio, sync, mensajes, hilo, enviar, editar, borrar, leer, directo, listarPersonas, guardarPersona } from '../../_lib/chat.js';
 import { verObjeto, escribirEnObjeto, pedirAprobacion, resolverAprobacion, meToca, mencionLista } from '../../_lib/chat-objetos.js';
 import { bajarArchivo, crearTareaDeMensaje, cerrarTareaChat } from '../../_lib/chat-extras.js';
+import { paseNuevo, repartir } from '../../_lib/chat-vivo.js';
 
 const leerJson = async (request) => { try { return (await request.json()) || {}; } catch { return {}; } };
 const entero = (v) => (/^\d+$/.test(String(v ?? '')) ? Number(v) : NaN);
 
+// Todo lo que cambia algo en el chat termina avisándole a la Sala, para que las pantallas abiertas se enteren ya.
 export async function onRequest(context) {
+  const r = await atender(context);
+  const m = context.request.method;
+  if (m !== 'GET' && r.status < 400 && !/\/(leer|pase)$/.test(new URL(context.request.url).pathname)) {
+    const aviso = repartir(context.env);
+    if (context.waitUntil) context.waitUntil(aviso); else await aviso;
+  }
+  return r;
+}
+
+async function atender(context) {
   const { request, env, params } = context;
   const partes = [].concat(params.ruta || []);
   const ruta = partes.join('/');
@@ -45,6 +58,7 @@ export async function onRequest(context) {
     const persona = await personaDe(env, request, rol);
     if (!persona) return json({ error: 'Elegí quién sos', elegir: true }, 403);
 
+    if (ruta === 'pase' && m === 'POST') return await paseNuevo(env, rol, persona);
     if (ruta === 'mensajes' && m === 'GET') return await mensajes(env, rol, persona, { canal: entero(url.searchParams.get('canal')), antes: entero(url.searchParams.get('antes')) });
     if (ruta === 'hilo' && m === 'GET') return await hilo(env, rol, persona, entero(url.searchParams.get('id')));
     if (ruta === 'mensajes' && m === 'POST') return await enviar(env, rol, persona, await leerJson(request), esperar);

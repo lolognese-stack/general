@@ -1,5 +1,9 @@
 // Reloj de la app del celular: un Durable Object con una alarma que se reprograma cada minuto y
 // llama al CRM (/api/app/tick). El CRM decide qué avisar y toca a los celulares.
+// Además aloja la Sala: la conexión en vivo del chat del equipo (src/sala.js).
+import { Sala } from './sala.js';
+export { Sala };
+
 const MINUTO = 60_000;
 
 export class Reloj {
@@ -26,6 +30,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/arrancar' && request.method === 'POST' && iguales(request.headers.get('x-app-secret') || '', env.APP_TICK_SECRET || '')) {
       return env.RELOJ.get(env.RELOJ.idFromName('reloj')).fetch('https://reloj/');
+    }
+    // Chat del equipo en vivo. /sala: la pantalla abre su WebSocket con un pase del CRM. /repartir: el CRM avisa que hubo cambios.
+    if (url.pathname === '/sala' && env.SALA) return env.SALA.get(env.SALA.idFromName('sala')).fetch(request);
+    if (url.pathname === '/repartir' && request.method === 'POST' && env.SALA && iguales(request.headers.get('x-app-secret') || '', env.APP_TICK_SECRET || '')) {
+      return env.SALA.get(env.SALA.idFromName('sala')).fetch(request);
     }
     return new Response('Not found', { status: 404 });
   },

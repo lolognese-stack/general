@@ -31,6 +31,7 @@ import {
 } from '../../_lib/ct-cotizaciones.js';
 import { mandarARevision, aprobar, pedirCambios } from '../../_lib/ct-revision.js';
 import { cerrarAprobaciones } from '../../_lib/chat-objetos.js';
+import { repartir } from '../../_lib/chat-vivo.js';
 import { paraPropuesta } from '../../_lib/ct-propuesta.js';
 import { cargarCatalogo, esVigente, elegirVariante, cargarWeb } from '../../_lib/ct-cotizaciones.js';
 import { destinosDePaquete } from '../../_lib/ct-armado.js';
@@ -363,7 +364,7 @@ export async function onRequest({ request, env, params }) {
         const quienes = { ...cot, revisor: por };
         const hecho = sub === 'aprobar' ? await aprobar(env, quienes, body, { rol, origen: new URL(request.url).origin }) : await pedirCambios(env, quienes, body);
         // Si había una tarjeta de aprobación en el chat del equipo, queda cerrada con quién y cuándo.
-        if (hecho.status < 400) { try { await cerrarAprobaciones(env, id, sub === 'aprobar' ? 'aprobada' : 'cambios', por, { motivo: sub === 'aprobar' ? (body.nota || null) : (body.texto || null), total_cent: cot.total_venta_cent }); } catch { /* el chat es un extra */ } }
+        if (hecho.status < 400) { try { await cerrarAprobaciones(env, id, sub === 'aprobar' ? 'aprobada' : 'cambios', por, { motivo: sub === 'aprobar' ? (body.nota || null) : (body.texto || null), total_cent: cot.total_venta_cent }); await repartir(env); } catch { /* el chat es un extra */ } }
         return hecho;
       }
       if (sub === 'propuesta' && m === 'GET') {

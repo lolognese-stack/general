@@ -122,6 +122,6 @@ export async function cerrarTareaChat(env, rol, persona, id) {
 export async function tareaCerradaEnOperacion(env, id) {
   try {
     const t = await env.DB.prepare('SELECT chat_mensaje_id FROM op_tareas WHERE id = ?').bind(id).first();
-    if (t && t.chat_mensaje_id) await subirRevDe(env, t.chat_mensaje_id);
+    if (t && t.chat_mensaje_id) { await subirRevDe(env, t.chat_mensaje_id); await (await import('./chat-vivo.js')).repartir(env); }
   } catch { /* sin chat en este CRM */ }
 }
