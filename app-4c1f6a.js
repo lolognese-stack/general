@@ -36,6 +36,7 @@
 #app-avisos{display:none;align-items:center;gap:6px;margin-left:auto;white-space:nowrap}
 .app-mas-btn{display:none}
 #app-avisos[data-on="1"] b{color:var(--si,#1E7B4F)}
+#app-avisos svg{width:15px;height:15px;flex:none}
 @media (max-width:760px){
   .modo-app .shell{grid-template-rows:1fr;grid-template-columns:1fr}
   .modo-app .rail,.modo-app .rail:hover,.modo-app .rail:has(:focus-visible){position:fixed;left:0;right:0;bottom:0;top:auto;z-index:1000;width:auto;height:auto;
@@ -110,7 +111,7 @@
 .app-hoja .fila small{color:var(--ink-3)}
 .app-dlg{border:1px solid var(--line);border-radius:14px;padding:18px 20px;width:calc(100% - 32px);max-width:420px;background:var(--surface);color:var(--ink)}
 .app-dlg::backdrop{background:rgba(0,0,0,.45)}.app-dlg h3{margin:0 0 6px}.app-dlg p{color:var(--ink-3);font-size:14px;margin:6px 0 12px}
-.app-dlg label{display:flex;gap:10px;align-items:center;padding:8px 0;font-size:15px}.app-dlg input[type=text]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+.app-dlg label{display:flex;gap:10px;align-items:center;padding:8px 0;font-size:15px}.app-dlg input[type=text]{width:100%;margin-top:6px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
 .app-dlg .acc{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}`;
   document.head.appendChild(css);
 
@@ -133,7 +134,7 @@
     const s = await suscripcion().catch(() => null);
     const on = !!s && window.Notification && Notification.permission === 'granted';
     b.dataset.on = on ? '1' : '0';
-    b.innerHTML = `<span aria-hidden="true">🔔</span><b>${on ? 'Avisos' : 'Activar avisos'}</b>`;
+    b.innerHTML = `${ICO.avisos}<b>${on ? 'Avisos' : 'Activar avisos'}</b>`;
   }
 
   async function abrir() {

@@ -63,7 +63,7 @@
   const ESTADOS = [['nuevo', 'Nuevo · sin pedido'], ['pedido', 'Pedido derivado'], ['cotizado', 'Cotizado'], ['caliente', 'Lead caliente'], ['curioso', 'Curioso'], ['compro', 'Compró / reservó'], ['frio', 'No califica / perdido'], ['sin_lead', 'Sin lead']];
   const estadoDe = (c) => (c && c.lead_id > 0 && !c.es_grupo && typeof ibColorDe === 'function' ? ibColorDe(c) : null);
   const califLbl = (k) => (typeof ibCalifLbl === 'function' ? ibCalifLbl(k || '') : k || 'Sin calificar');
-  const nombreChat = (c) => c.nombre || (c.numero ? '+' + c.numero : c.es_grupo ? 'Grupo' : c.jid.split('@')[0]);
+  const nombreChat = (c) => c.nombre || c.lead_nombre || (c.numero ? '+' + c.numero : c.es_grupo ? 'Grupo' : c.jid.split('@')[0]);
   const iniciales = (n) => (String(n || '?').replace(/^\+/, '').match(/\p{L}|\d/gu) || ['?']).slice(0, 2).join('').toUpperCase();
   const colorDe = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 45% 42%)`; };
 
@@ -178,7 +178,7 @@
       <div class="wa-qr" id="wa-qr" hidden></div>
       <div class="ib wa" id="wa-root" data-abierto="0">
         <div class="ib-col ib-col-lista">
-          <div class="wa-busca"><input type="search" id="wa-q" placeholder="Buscar un chat o un número" autocomplete="off" aria-label="Buscar chats">
+          <div class="wa-busca"><input type="search" id="wa-q" placeholder="Buscar chat o número" autocomplete="off" aria-label="Buscar chats">
             <select id="wa-estado" aria-label="Filtrar por estado del lead"><option value="">Estado: todos</option>${ESTADOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
           <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar chats">
             <button type="button" data-f="todos" aria-pressed="true">Todos</button>
@@ -478,10 +478,12 @@
         if (!confirm(`¿Cambiar la calificación de ${nombreChat(c)} de "${califLbl(cal)}" a "${califLbl(nuevo)}"? La IA ya no la va a cambiar.`)) return;
         try {
           await api('lead', { body: { jid: c.jid, accion: 'calificacion', ia_calificacion: nuevo } });
-          c.ia_calificacion = nuevo || null; c.ia_calificacion_por = nuevo ? 'persona' : null;
+          // El sondeo pudo haber cambiado el objeto del chat mientras tanto: se toca el que está en la lista ahora.
+          for (const x of new Set([c, chats.get(c.jid) || c])) { x.ia_calificacion = nuevo || null; x.ia_calificacion_por = nuevo ? 'persona' : null; }
           // La ficha y el Inbox leen el mismo lead: se les avisa el cambio sin esperar la próxima recarga.
           try { const l = leads.find((x) => x.id === c.lead_id); if (l) { l.ia_calificacion = c.ia_calificacion; l.ia_calificacion_por = c.ia_calificacion_por; } } catch {}
           pintarCabeza(); pintarLista();
+          cursor = Math.max(0, cursor - 60000); poll();   // y se vuelve a pedir, por si venía una respuesta vieja en camino
         } catch (x) { aviso(x.message, true); }
       });
     }
@@ -677,8 +679,11 @@
     }
   }
   function mostrar() {
+    const recien = !$('wa-root');
     armar();
     visible = true;
+    // Los chats ya pueden estar cargados (el contador de la pestaña los trae de fondo): se pintan al armar.
+    if (recien && chats.size) { pintarLista(); contarNoLeidos(); }
     const jid = leerHash(), num = jid ? null : numeroDelHash();
     if (num) abrirNumero(num);
     else if (jid && jid !== sel) abrir(jid, false);

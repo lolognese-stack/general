@@ -20733,7 +20733,10 @@ async function mandarPropWa(p, btn) {
     if (b2) {
       b2.textContent = 'Mandada ✓'; b2.disabled = true;
       const ver = chatDeEnvioProp(r);
-      if (ver && !$('#ct-prop-ver')) b2.insertAdjacentHTML('afterend', `<a class="grande" id="ct-prop-ver" href="${esc(ver)}">Ver chat</a>`);
+      if (ver && !$('#ct-prop-chat')) {
+        b2.insertAdjacentHTML('afterend', '<button type="button" class="grande" id="ct-prop-chat">Ver chat</button>');
+        $('#ct-prop-chat').addEventListener('click', () => { location.hash = ver; });
+      }
     }
   } catch (x) {
     alert(x.message);
