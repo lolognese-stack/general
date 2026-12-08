@@ -17388,6 +17388,7 @@ async function ibPasarCotizador(){
   const f = el('ib-pase'), ok = el('ib-pase-ok'), res = el('ib-pase-res');
   const sinCot = 'Todavía no hay cotizador marcado: en su chat, Más › Es el cotizador. Mientras, copiá el mensaje y pegalo a mano.';
   f.dataset.cot = cot ? String(cot.id) : '';
+  f.dataset.conv = ibHilo.conversacion.id;
   el('ib-pase-quien').textContent = cot ? ibNombre(cot) : 'el cotizador';
   ok.textContent = cot ? 'Enviar a ' + ibNombre(cot) : 'Enviar';
   ok.disabled = true;
@@ -17417,9 +17418,15 @@ async function ibAnalisisParaPase(c){
   const cache = wrCache[c.id];
   let d = cache && cache.clave === clave ? cache.d : await api('/api/wa-radar/' + c.id);
   const habla = ibHilo.mensajes.some(m => m.autor === 'lead');
-  if(habla && (!d.reporte || d.viejo)) d = await api('/api/wa-radar/' + c.id, { method:'POST', body:'{}' });
-  let dt = d.reporte && d.reporte.datos;
   let aviso = '';
+  if(habla && (!d.reporte || d.viejo)){
+    try{ d = await api('/api/wa-radar/' + c.id, { method:'POST', body:'{}' }); }
+    catch(e){
+      if(e.message === 'unauthorized' || !d.reporte) throw e;
+      aviso = 'No se pudo analizar los mensajes nuevos (' + e.message + '): sale con el análisis anterior.';
+    }
+  }
+  let dt = d.reporte && d.reporte.datos;
   const aplicables = dt ? (dt.cambios || []).filter(x => WR_APLICABLES.includes(x.dato)) : [];
   if(aplicables.length && !d.reporte.aplicado_en && ibHilo.lead){
     const r = await api('/api/wa-radar/' + c.id + '/aplicar', { method:'POST', body:'{}' });
@@ -17428,7 +17435,7 @@ async function ibAnalisisParaPase(c){
     if(enLista) Object.assign(enLista, r.campos || {});
     d = await api('/api/wa-radar/' + c.id);
     dt = d.reporte && d.reporte.datos;
-    aviso = 'Ficha ajustada con el chat: ' + aplicables.map(x => `${(WR_DATO[x.dato] || x.dato).toLowerCase()} ${x.antes} → ${x.ahora}`).join(', ') + '.';
+    aviso += (aviso ? ' ' : '') + 'Ficha ajustada con el chat: ' + aplicables.map(x => `${(WR_DATO[x.dato] || x.dato).toLowerCase()} ${x.antes} → ${x.ahora}`).join(', ') + '.';
     wrSincronizarForm(ibHilo.lead.id, r.campos || {});
   }
   wrCache[c.id] = { clave, d };
@@ -17508,17 +17515,26 @@ function ibDestinosPedido(l, dias){
 }
 
 function ibPrecargaPedido(l, an){
-  const { diasTot } = ibDatosViaje(l);
-  const dias = ibEntero(diasTot);
   const v = an && an.viaje ? an.viaje : null;
+  const cambio = k => !!(an && (an.cambios || []).some(x => x.dato === k));
+  const dias = (v && v.dias_max) || ibEntero(ibDatosViaje(l).diasTot);
+  const f = v && v.fecha;
+  const fechaChat = f && f.precision === 'exacta' ? ibFechaISO(f.desde) : '';
+  // Si el chat cambió la fecha y no dio un día exacto, la fecha vieja de la ficha ya no sirve.
+  const fecha = fechaChat || (cambio('fecha') ? '' : ibFechaISO(l.llegada) || ibFechaISO(l.fecha_viaje));
+  // El itinerario de la web (ciudades y noches) vale mientras el chat no cambie destinos ni días.
+  const delChat = v && v.destinos && v.destinos.length && (!l.itinerario || cambio('destinos') || cambio('dias'));
+  const web = itArmadorWeb(l) || {};
   return {
     nombre: l.nombre || '', pais: l.pais || (v && v.desde_donde) || '',
-    pasajeros: ibEntero(l.personas) || '',
-    fecha_inicio: ibFechaISO(l.llegada) || ibFechaISO(l.fecha_viaje), fecha_tentativa: false,
+    pasajeros: (v && v.personas) || ibEntero(l.personas) || '',
+    fecha_inicio: fecha, fecha_tentativa: false,
     dias: dias || '', categoria_hotel: ibCategoriaHotel(l.categoria_hotel),
-    destinos: ibDestinosPedido(l, dias),
-    excursiones: (itArmadorWeb(l) || {}).excursiones || [],
-    pedidos_especiales: [l.ocasion ? 'Ocasión: ' + l.ocasion : '', an && an.que_busca ? an.que_busca : '', (itArmadorWeb(l) || {}).itinerario_url ? 'Armó su itinerario en la web: ' + itArmadorWeb(l).itinerario_url : ''].filter(Boolean).join('. '),
+    destinos: ibDestinosPedido(delChat ? { destinos: v.destinos.map(d => d.replace(/^Otro:\s*/, '')).join(', ') } : l, dias),
+    excursiones: delChat && cambio('destinos') ? [] : web.excursiones || [],
+    pedidos_especiales: [l.ocasion ? 'Ocasión: ' + l.ocasion : '', an && an.que_busca ? an.que_busca : '',
+      an && an.presupuesto ? 'Presupuesto: ' + an.presupuesto : '', ...((an && an.novedades) || []),
+      web.itinerario_url ? 'Armó su itinerario en la web: ' + web.itinerario_url : ''].filter(Boolean).join('. ').slice(0, 2000),
   };
 }
 
@@ -17672,6 +17688,7 @@ async function ibNuevoPedido(){
   if(!ibHilo || !ibHilo.lead) return;
   const f = el('ib-pedido'), res = el('ib-np-res'), ok = el('ib-np-ok');
   f.hidden = false; ok.disabled = true; el('ib-np-cuerpo').innerHTML = ''; res.dataset.base = '';
+  f.dataset.conv = ibHilo.conversacion.id;
   res.textContent = 'Leyendo el chat…';
   const convId = ibHilo.conversacion.id;
   let an = null, aviso = '';
@@ -17747,6 +17764,7 @@ function ibPintarFicha(){
   const box = el('ib-ficha');
   if(!box || !ibHilo) return;
   const l = ibHilo.lead, a = ibHilo.analisis, c = ibHilo.conversacion;
+  ['ib-pedido', 'ib-pase'].forEach(id => { const f = el(id); if(f && f.dataset.conv !== String(c.id)) f.hidden = true; });
   if(!l){ box.innerHTML = c.rol ? `<h3>${esc(ibNombre(c))}</h3><p>Contacto del equipo (${c.rol}). No es un lead: acá le llegan las fichas con «Pasar al cotizador» desde el chat de cada cliente.</p>` : `<h3>Lead</h3><p>Este chat todavía no tiene lead.</p>`; return; }
   const etapa = (ETAPAS.find(e => e.key === l.etapa) || { label: l.etapa || '—' }).label;
   const cal = l.calificado ? (CALIFICACIONES.find(x => x.key === l.calificado) || { label: l.calificado }).label : '—';
@@ -17781,6 +17799,7 @@ function ibPintarFicha(){
     </dl>
     <div id="ib-pedidos"></div>
     <div class="ib-ficha-acc"><button type="button" class="btn btn-primary btn-sm" id="ib-nuevo-pedido" title="Arma la cotización en Cotizaciones con lo que dice el chat">Nuevo pedido</button><button type="button" class="btn btn-ghost btn-sm" id="ib-abrir-lead">Abrir panel lateral</button>${l.manychat_id ? `<a class="btn btn-ghost btn-sm" href="${esc(MANYCHAT_CHAT(l.manychat_id))}" target="_blank" rel="noopener">Abrir chat en ManyChat</a>` : ''}</div>
+    <div id="ib-wr" style="margin-top:8px"></div>
     <details class="ib-desp" id="ib-desp">
       <summary>${flecha}Desplegar ficha completa</summary>
       ${l.ia_resumen ? `<h3>Resumen de la IA</h3><p>${esc(l.ia_resumen)}</p>` : ''}
@@ -17790,8 +17809,6 @@ function ibPintarFicha(){
         ${fila('Objeciones', lista(a.objeciones_json).map(o => o.objecion || o).join(' · '))}
         ${fila('Sin responder', lista(a.preguntas_sin_respuesta_json).join(' · '))}
       </dl>` : `<p>Todavía no hay análisis de este chat.</p>`}
-      <h3 style="margin-top:var(--s4)">Análisis de WhatsApp</h3>
-      <div id="ib-wr"></div>
     </details>`;
   el('ib-nuevo-pedido').addEventListener('click', ibNuevoPedido);
   ibPintarPedidos();
@@ -17832,8 +17849,7 @@ function wrPintar(convId, leadId, body, d, clave){
   const r = d.reporte, dt = r && r.datos;
   const cuando = s => s ? new Date(s).toLocaleString('es-AR', { timeZone:'America/Lima', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
   if(!r){
-    body.innerHTML = `<p class="hint" style="margin:0 0 8px">Lee el chat y arma el mismo reporte que el Radar de Instagram. Como en WhatsApp la gente cambia fecha, personas y destinos, marca qué cambió respecto de lo que ya sabíamos.</p>
-      <button type="button" class="btn btn-primary btn-sm" data-wr="analizar">Analizar chat</button>`;
+    body.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-wr="analizar" style="width:100%;justify-content:center;min-height:40px" title="Lee el chat y marca qué cambió respecto de lo que ya sabíamos (fecha, personas, destinos)">Analizar chat</button>`;
   }else if(!dt){
     body.innerHTML = `<div class="hint">El análisis guardado está dañado.</div><button type="button" class="btn btn-ghost btn-sm" data-wr="analizar">Volver a analizar</button>`;
   }else{
@@ -17875,6 +17891,11 @@ async function wrAccion(convId, leadId, body, clave, btn, sufijo, textoEspera){
     wrPintar(convId, leadId, body, d, clave);
     await load();
     wrSincronizarForm(leadId, sufijo ? (r.campos || {}) : null);
+    if(ibHilo && ibHilo.conversacion.id === convId && el('ib-ficha')){
+      await ibCargarHilo(convId, { silencioso:true });
+      const np = el('ib-pedido');
+      if(np && !np.hidden && ibHilo.lead){ ibPintarPedidoForm(ibPrecargaPedido(ibHilo.lead, d.reporte && d.reporte.datos)); ibNpValidar(); }
+    }
     if(sufijo) toast('Lead actualizado con lo que dijo por WhatsApp', { tipo:'ok', ms:4000 });
   }catch(e){
     btn.disabled = false; btn.textContent = original;
