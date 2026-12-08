@@ -15,7 +15,8 @@ import { armarDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambi
 import { renderPagina, configEfectivo, hoyLima, SLUG_OK } from './propuesta-pagina.js';
 import { PROPUESTAS_URL } from './propuestas.js';
 import { setterActivo, alWorker } from './setter.js';
-import { puenteActivo, enviarPorPuente } from './puente.js';
+import { puenteActivo } from './puente.js';
+import { jidDeNumero, enviarWaweb } from './waweb.js';
 
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const ANTES_DE_ENVIADA = ['lead_nuevo', 'contactado', 'propuesta_pendiente'];
@@ -243,37 +244,66 @@ export async function servirPropuesta(env, slug, { reservar = false, origen } = 
   return new Response(html, { headers: CABECERAS });
 }
 
-// Manda el link de la propuesta publicada al chat del cliente por WhatsApp (la API de Kapso, el número de Luna Llena).
-// Con la ventana de 24 h abierta va como mensaje normal (texto editable); cerrada, va la plantilla aprobada
-// propuesta_viaje_lista ("Hola {nombre}! Ya está lista la propuesta… {link}"), que es lo único que WhatsApp deja.
+// Manda el link de la propuesta publicada al cliente por WhatsApp.
+// Camino normal: el WhatsApp del QR (el puente), como un mensaje común y sin ventana de 24 h; queda en la
+// pestaña WhatsApp. Alcanza con que el lead tenga número: no hace falta que tenga chat en el Inbox.
+// Respaldo, solo si el puente no está disponible: la API de Kapso, como antes (mensaje con la ventana de 24 h
+// abierta; cerrada, la plantilla aprobada propuesta_viaje_lista). La respuesta dice por dónde salió.
 export const PLANTILLA_PROPUESTA = 'propuesta_viaje_lista';
+const soloNumero = (v) => { const d = String(v || '').replace(/[\s()+.-]/g, ''); return /^\d{8,15}$/.test(d) ? d : ''; };
 export async function enviarPropuesta(env, id, body, por) {
-  if (!setterActivo(env)) return json({ error: 'El WhatsApp del CRM no está activo' }, 409);
   const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE id = ?`).bind(id).first();
   if (!r) return json({ error: 'No existe' }, 404);
   if (r.estado !== 'publicada') return json({ error: 'Primero publícala: sin publicar no hay link para el cliente' }, 409);
   const link = `${PROPUESTAS_URL(env)}/${r.slug}/`;
   const ped = await env.DB.prepare(`SELECT id, nombre, lead_id, conversacion_id FROM ct_pedidos WHERE id = ?`).bind(r.pedido_id).first();
   let conv = ped && ped.conversacion_id ? await env.DB.prepare(`SELECT * FROM wa_conversaciones WHERE id = ?`).bind(ped.conversacion_id).first() : null;
-  const leadId = (ped && ped.lead_id) || r.lead_id;
+  let leadId = (ped && ped.lead_id) || r.lead_id || null;
   if (!conv && leadId) conv = await env.DB.prepare(`SELECT * FROM wa_conversaciones WHERE lead_id = ? ORDER BY ultimo_en DESC LIMIT 1`).bind(leadId).first();
-  if (!conv) return json({ error: 'Este pedido no tiene chat de WhatsApp: ábrelo en el Inbox (o agrégalo como contacto) y vuelve a probar', sin_chat: true }, 409);
-  const lead = conv.lead_id ? await env.DB.prepare(`SELECT nombre FROM leads WHERE id = ?`).bind(conv.lead_id).first() : null;
-  const nombre = String(body.nombre || (lead && lead.nombre) || conv.alias || conv.nombre_perfil || '').trim().split(/\s+/)[0].replace(/^\+?\d+$/, '') || 'hola';
+  leadId = leadId || (conv && conv.lead_id) || null;
+  const lead = leadId ? await env.DB.prepare(`SELECT nombre, whatsapp FROM leads WHERE id = ?`).bind(leadId).first() : null;
+  // El número con el que el cliente ya escribe manda sobre el que se cargó a mano en el lead.
+  const numero = soloNumero(conv && conv.wa_id) || soloNumero(lead && lead.whatsapp);
+  if (!numero && !conv) return json({ error: 'Este pedido no tiene WhatsApp: cárgale el número al lead y vuelve a probar', sin_chat: true }, 409);
+  const nombre = String(body.nombre || (lead && lead.nombre) || (conv && (conv.alias || conv.nombre_perfil)) || '').trim().split(/\s+/)[0].replace(/^\+?\d+$/, '') || 'hola';
   const ahora = new Date().toISOString();
-  const ventana = !!(conv.ventana_hasta && conv.ventana_hasta > ahora);
   let texto = typeof body.texto === 'string' ? body.texto.trim().slice(0, 4000) : '';
   if (texto && !texto.includes(link)) texto += `\n\n${link}`;
   const textoFinal = texto || `Hola ${nombre}! Ya está lista la propuesta de tu viaje 🌕\n\n${link}\n\nCualquier duda o cambio, me escribes por aquí.`;
-  // Pasadas las 24 h: por el puente WhatsApp Web como mensaje normal. Sin puente, la plantilla aprobada.
-  if (!ventana && (await puenteActivo(env))) {
-    try { await enviarPorPuente(env, conv.wa_id, textoFinal); }
-    catch (e) { return json({ error: 'WhatsApp Web (puente): ' + e.message }, 502); }
-    if (conv.ia_activa) await env.DB.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = 'asesora_respondio' WHERE id = ?`).bind(conv.id).run();
+  // Escribir a mano pausa la IA en ese chat (igual que responder desde el Inbox), y queda en la historia del lead.
+  const registrar = async (como) => {
+    if (conv && conv.ia_activa) await env.DB.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = 'asesora_respondio' WHERE id = ?`).bind(conv.id).run();
     await env.DB.prepare('INSERT INTO setter_eventos (conversacion_id, lead_id, tipo, detalle, creado_en) VALUES (?, ?, ?, ?, ?)')
-      .bind(conv.id, conv.lead_id, 'propuesta_enviada', `${link} · whatsapp web · ${por}`, ahora).run().catch(() => {});
-    return json({ ok: true, modo: 'puente', conversacion_id: conv.id, link });
+      .bind(conv ? conv.id : null, leadId, 'propuesta_enviada', `${link} · ${como} · ${por}`, ahora).run().catch(() => {});
+  };
+
+  // 1. El WhatsApp del QR.
+  let sinQr = numero ? 'la PC del puente está apagada' : 'el lead no tiene un número válido';
+  if (numero && (await puenteActivo(env))) {
+    let jid = null;
+    try { jid = await jidDeNumero(env, numero); }
+    catch (e) {
+      if (e.sin_whatsapp) return json({ error: `${e.message}: revisa el número del lead` }, 409);
+      sinQr = e.message;   // no llegó a salir nada: se puede ir por el respaldo
+    }
+    if (jid) {
+      try {
+        await enviarWaweb(env, { jid, texto: textoFinal, por });
+        await registrar('whatsapp qr');
+        return json({ ok: true, modo: 'whatsapp', jid, conversacion_id: conv ? conv.id : null, link });
+      } catch (e) {
+        // El puente contestó recién y ahora no: puede haber salido igual. No se repite por el respaldo.
+        if (e.sin_respuesta) return json({ error: 'El WhatsApp del QR dejó de responder mientras se mandaba. Mira el chat en la pestaña WhatsApp antes de reintentar: puede haber salido.', dudoso: true, jid }, 502);
+        if (![429, 503].includes(e.status)) return json({ error: 'WhatsApp del QR: ' + e.message }, e.status || 502);
+        sinQr = e.message;   // el puente dijo que no lo mandó (desvinculado o tope del día)
+      }
+    }
   }
+
+  // 2. Respaldo: el Inbox de Kapso.
+  if (!conv) return json({ error: `El WhatsApp del QR no está disponible (${sinQr}) y este cliente no tiene chat en el Inbox para usar de respaldo. Prende la PC del puente y reintenta, o copia el mensaje y mándalo a mano.`, sin_chat: true, sin_qr: true }, 503);
+  if (!setterActivo(env)) return json({ error: `El WhatsApp del QR no está disponible (${sinQr}) y el Inbox de respaldo no está activo en este CRM`, sin_qr: true }, 409);
+  const ventana = !!(conv.ventana_hasta && conv.ventana_hasta > ahora);
   const pedido = ventana
     ? { conversacion_id: conv.id, texto: textoFinal, autor: 'asesora_web' }
     : { conversacion_id: conv.id, plantilla: { nombre: PLANTILLA_PROPUESTA, idioma: 'es', params: [nombre, link] }, autor: 'asesora_web' };
@@ -282,13 +312,10 @@ export async function enviarPropuesta(env, id, body, por) {
   if (!w.ok) {
     const e = String(d.error || 'no se pudo enviar');
     const msg = /13200[01]|template|plantilla/i.test(e) && !ventana
-      ? `La plantilla ${PLANTILLA_PROPUESTA} todavía no está aprobada por Meta (o la rechazó): copia el link y mándalo desde el Inbox cuando el cliente escriba. Detalle: ${e}`
-      : e;
-    return json({ error: msg }, w.status >= 500 ? 502 : w.status);
+      ? `El WhatsApp del QR no está disponible (${sinQr}) y la plantilla ${PLANTILLA_PROPUESTA} del respaldo todavía no está aprobada por Meta (o la rechazó): prende la PC del puente y reintenta, o copia el mensaje y mándalo a mano. Detalle: ${e}`
+      : `El WhatsApp del QR no está disponible (${sinQr}) y el respaldo falló: ${e}`;
+    return json({ error: msg, sin_qr: true }, w.status >= 500 ? 502 : w.status);
   }
-  // Escribir a mano pausa la IA en ese chat (igual que responder desde el Inbox).
-  if (conv.ia_activa) await env.DB.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = 'asesora_respondio' WHERE id = ?`).bind(conv.id).run();
-  await env.DB.prepare('INSERT INTO setter_eventos (conversacion_id, lead_id, tipo, detalle, creado_en) VALUES (?, ?, ?, ?, ?)')
-    .bind(conv.id, conv.lead_id, 'propuesta_enviada', `${link} · ${ventana ? 'mensaje' : 'plantilla'} · ${por}`, ahora).run().catch(() => {});
-  return json({ ok: true, modo: ventana ? 'mensaje' : 'plantilla', conversacion_id: conv.id, link });
+  await registrar(`${ventana ? 'mensaje' : 'plantilla'} (respaldo)`);
+  return json({ ok: true, modo: ventana ? 'mensaje' : 'plantilla', respaldo: true, motivo_respaldo: sinQr, conversacion_id: conv.id, link });
 }

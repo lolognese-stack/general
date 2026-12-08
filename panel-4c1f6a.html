@@ -20631,12 +20631,16 @@ async function pintarPropuesta() {
   const pub = p.estado === 'publicada';
   const sinChat = !chat || !chat.conversacion_id;
   const num = chat && chat.wa_id ? '+' + chat.wa_id : '';
+  // Con el WhatsApp del QR alcanza con que el lead tenga número; el Inbox queda de respaldo.
+  const numQr = chat && chat.qr && chat.numero ? '+' + chat.numero : '';
+  const puedeWa = !!numQr || !sinChat;
   const envio = !bl.length ? `<div class="ct-envio">
       <div class="ct-envio-txt"><b>Mandar al cliente</b>
-        <small>${sinChat ? 'Este pedido no tiene chat de WhatsApp: copiá el mensaje y mandalo desde WhatsApp Business.'
+        <small>${numQr ? `Sale por el WhatsApp de Luna Llena a ${esc(numQr)}, como un mensaje normal. ${sinChat ? 'Si la PC del puente está apagada no sale: copiá el mensaje y mandalo a mano.' : 'Si la PC del puente está apagada, sale por el Inbox de respaldo.'}`
+          : sinChat ? 'Este pedido no tiene chat de WhatsApp: copiá el mensaje y mandalo desde WhatsApp Business.'
           : chat.ventana_abierta ? `Ventana de 24 h abierta: sale como mensaje normal a ${esc(num)}.`
           : `Pasaron más de 24 h: WhatsApp solo deja mandar la plantilla aprobada a ${esc(num)}. Si Meta todavía no la aprobó, copiá el mensaje y mandalo desde WhatsApp Business.`}</small></div>
-      <div class="ct-envio-acc">${sinChat ? '' : '<button type="button" class="prim grande" id="ct-prop-wa" title="Le manda el link al chat del cliente desde el WhatsApp de Luna Llena">Mandar por WhatsApp</button>'}<button type="button" class="${sinChat ? 'prim ' : ''}grande" id="ct-prop-msj">Copiar mensaje</button></div></div>` : '';
+      <div class="ct-envio-acc">${puedeWa ? '<button type="button" class="prim grande" id="ct-prop-wa" title="Le manda el link al chat del cliente desde el WhatsApp de Luna Llena">Mandar por WhatsApp</button>' : ''}<button type="button" class="${puedeWa ? '' : 'prim '}grande" id="ct-prop-msj">Copiar mensaje</button></div></div>` : '';
   caja.innerHTML = `<section class="pd-card pd-prop"><div class="pd-card-cab"><h3 class="pd-rot">Propuesta para el cliente</h3>
       <span class="pd-tag" data-tono="${pub ? 'ok' : ''}">${ESTADO_PROP[p.estado] || p.estado}${pub ? ' · v' + p.version : ''}</span></div>
     ${p.textos === 'base' ? '<p class="meta"><span class="pd-tag" data-tono="ojo" title="La IA no redactó: quedaron los textos de la ficha de la web">textos de la ficha</span></p>' : ''}
@@ -20710,17 +20714,27 @@ async function copiarMensajeProp(p, btn) {
 
 // Manda el link al chat del cliente por el WhatsApp de Luna Llena (Kapso). Con la ventana de 24 h abierta va como
 // mensaje; cerrada, como la plantilla aprobada propuesta_viaje_lista.
+// Dice por dónde salió la propuesta: el WhatsApp del QR o, si estaba apagado, el Inbox de respaldo.
+function avisoEnvioProp(r) {
+  toast(r.respaldo ? `El WhatsApp del QR está apagado: salió por el Inbox de respaldo${r.modo === 'plantilla' ? ', como plantilla' : ''}` : 'Mandada por WhatsApp');
+}
+const chatDeEnvioProp = (r) => (r.jid ? '#/whatsapp?c=' + encodeURIComponent(r.jid) : r.conversacion_id ? '#/inbox?c=' + r.conversacion_id : '');
 async function mandarPropWa(p, btn) {
   if (!usuario()) { elegirSoy(); return; }
   const nueva = p.estado !== 'publicada';
-  if (!confirm(`${nueva ? AVISO_PUBLICAR + ' y ' : ''}le mando el link al cliente por WhatsApp (número de Luna Llena). Si pasaron más de 24 h desde su último mensaje, va como plantilla. ¿Seguir?`)) return;
+  if (!confirm(`${nueva ? AVISO_PUBLICAR + ' y ' : ''}le mando el link al cliente por WhatsApp (número de Luna Llena). ¿Seguir?`)) return;
   btn.disabled = true; btn.textContent = 'Mandando…';
   try {
     await linkParaEnviar(p);
     const r = await api(`propuestas/${p.id}/enviar`, { method: 'POST', body: {} });
-    toast(r.modo === 'plantilla' ? 'Mandada como plantilla (fuera de las 24 h)' : r.modo === 'puente' ? 'Mandada por WhatsApp Web' : 'Mandada por WhatsApp');
+    avisoEnvioProp(r);
     if (nueva) await pintarPropuesta();
-    const b2 = $('#ct-prop-wa'); if (b2) { b2.textContent = 'Mandada ✓'; b2.disabled = true; }
+    const b2 = $('#ct-prop-wa');
+    if (b2) {
+      b2.textContent = 'Mandada ✓'; b2.disabled = true;
+      const ver = chatDeEnvioProp(r);
+      if (ver && !$('#ct-prop-ver')) b2.insertAdjacentHTML('afterend', `<a class="grande" id="ct-prop-ver" href="${esc(ver)}">Ver chat</a>`);
+    }
   } catch (x) {
     alert(x.message);
     if (nueva) await pintarPropuesta();
@@ -20742,7 +20756,7 @@ async function publicarProp(p) {
       <div class="pie"><button value="cancel">Listo</button><button class="prim" value="ok">Mandar por WhatsApp</button></div>`, async () => {
         const x = await api(`propuestas/${p.id}/enviar`, { method: 'POST', body: {} }).catch((e) => ({ error: e.message }));
         if (x.error) return x.error;
-        toast(x.modo === 'plantilla' ? 'Mandada como plantilla (fuera de las 24 h)' : x.modo === 'puente' ? 'Mandada por WhatsApp Web' : 'Mandada por WhatsApp');
+        avisoEnvioProp(x);
       });
   } catch (x) { alert(x.message); }
 }

@@ -6,6 +6,7 @@ import { armarItinerario, indexarReglas, lineasTraslados } from './ct-armado.js'
 import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
+import { puenteActivo } from './puente.js';
 
 export const ESTADOS_PEDIDO = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada', 'perdida'];
 const EDITABLES = ['borrador', 'cambios_pedidos', 'en_revision'];
@@ -351,13 +352,18 @@ export async function listarPedidos(env) {
 export async function chatDePedido(env, id) {
   const p = await env.DB.prepare(`SELECT conversacion_id, lead_id FROM ct_pedidos WHERE id = ?`).bind(id).first();
   if (!p) return json({ error: 'No existe' }, 404);
+  // numero + qr: a dónde sale la propuesta por el WhatsApp del QR (ct-propuestas.js › enviarPropuesta).
+  const soloNumero = (v) => { const d = String(v || '').replace(/[\s()+.-]/g, ''); return /^\d{8,15}$/.test(d) ? d : ''; };
+  const lead = p.lead_id ? await env.DB.prepare(`SELECT whatsapp FROM leads WHERE id = ?`).bind(p.lead_id).first() : null;
+  const qr = await puenteActivo(env).catch(() => false);
   let convId = p.conversacion_id;
   if (!convId && p.lead_id) convId = (await env.DB.prepare(`SELECT id FROM wa_conversaciones WHERE lead_id = ? ORDER BY actualizado_en DESC LIMIT 1`).bind(p.lead_id).first())?.id || null;
-  if (!convId) return json({ mensajes: [], conversacion_id: null });
+  if (!convId) return json({ mensajes: [], conversacion_id: null, numero: soloNumero(lead && lead.whatsapp), qr });
   const r = await env.DB.prepare(`SELECT * FROM (SELECT id, direccion, autor, tipo, texto, transcripcion, creado_en FROM wa_mensajes
       WHERE conversacion_id = ? AND tipo <> 'nota' ORDER BY creado_en DESC, id DESC LIMIT 80) ORDER BY creado_en, id`).bind(convId).all();
   const conv = await env.DB.prepare(`SELECT wa_id, ventana_hasta FROM wa_conversaciones WHERE id = ?`).bind(convId).first();
-  return json({ mensajes: r.results, conversacion_id: convId, wa_id: conv?.wa_id || null, ventana_abierta: !!(conv && conv.ventana_hasta && conv.ventana_hasta > new Date().toISOString()) });
+  return json({ mensajes: r.results, conversacion_id: convId, wa_id: conv?.wa_id || null, ventana_abierta: !!(conv && conv.ventana_hasta && conv.ventana_hasta > new Date().toISOString()),
+    numero: soloNumero(conv && conv.wa_id) || soloNumero(lead && lead.whatsapp), qr });
 }
 
 // Pedidos de un lead o de un chat del inbox (el chip de estado y el link del pase).

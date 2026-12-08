@@ -30,7 +30,8 @@ export async function alPuente(env, ruta, init = {}) {
       signal: AbortSignal.timeout(init.timeout || 25000),
     });
   } catch (e) {
-    throw Object.assign(new Error('no responde la PC del puente (¿está prendida?)'), { status: 503 });
+    // sin_respuesta: no se sabe si el pedido llegó. Quien manda un mensaje no debe repetirlo por otro lado.
+    throw Object.assign(new Error('no responde la PC del puente (¿está prendida?)'), { status: 503, sin_respuesta: true });
   }
 }
 
@@ -184,6 +185,19 @@ export async function vincularLeads(env, soloJid) {
     .bind(porSufijo.get(String(c.numero).slice(-9)) || 0, t, c.jid));
   for (let i = 0; i < st.length; i += 400) await env.DB.batch(st.slice(i, i + 400));
   return soloJid ? (porSufijo.get(String(filas[0].numero).slice(-9)) || 0) : null;
+}
+
+// Manda un mensaje por el puente (el WhatsApp del QR, sin ventana de 24 h) y lo guarda al toque;
+// el eco del puente después le actualiza las tildes. por = quién del equipo lo mandó.
+export async function enviarWaweb(env, { jid, texto = '', cita_id = null, archivo = null, por = null }) {
+  const r = await alPuenteJson(env, '/wa/enviar', { method: 'POST', timeout: 60000, body: JSON.stringify({ jid, texto, cita_id, archivo }) });
+  const m = r.mensaje || null;
+  if (m && m.cita_id && !m.cita_texto) {
+    const c = await env.DB.prepare(`SELECT texto, tipo, de_mi, autor_nombre FROM waweb_mensajes WHERE jid = ? AND id = ?`).bind(jid, m.cita_id).first();
+    if (c) Object.assign(m, { cita_texto: (c.texto || '(' + c.tipo + ')').slice(0, 300), cita_autor: c.de_mi ? 'Tú' : c.autor_nombre });
+  }
+  if (m) await ingerir(env, { mensajes: [{ ...m, enviado_por: por, nuevo: true }] });
+  return m;
 }
 
 // El jid de WhatsApp de un número. Se lo pregunta al puente porque no siempre es "<número>@…"
