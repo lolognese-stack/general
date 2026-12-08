@@ -7,6 +7,11 @@ import { puenteUrl } from './puente.js';
 export const COLS_MSJ = `jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, texto, media_mime, media_nombre, media_seg,
   cita_id, cita_texto, cita_autor, estado, editado, borrado, reacciones, enviado_por`;
 
+// Lo que el panel necesita de cada chat para la lista y la cabecera.
+export const COLS_CHAT = `c.jid, c.nombre, c.numero, c.es_grupo, c.ultimo_ts, c.ultimo_texto, c.ultimo_de_mi, c.ultimo_estado,
+  c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre`;
+export const DE_CHATS = `waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id`;
+
 export const ahoraMs = () => Date.now();
 
 export function usuarioDe(request) {
@@ -179,6 +184,33 @@ export async function vincularLeads(env, soloJid) {
     .bind(porSufijo.get(String(c.numero).slice(-9)) || 0, t, c.jid));
   for (let i = 0; i < st.length; i += 400) await env.DB.batch(st.slice(i, i + 400));
   return soloJid ? (porSufijo.get(String(filas[0].numero).slice(-9)) || 0) : null;
+}
+
+// El jid de WhatsApp de un número. Se lo pregunta al puente porque no siempre es "<número>@…"
+// (Argentina, México y Brasil cambian dígitos). Con un puente viejo, sin la ruta, se arma a mano.
+export async function jidDeNumero(env, numero) {
+  const d = String(numero || '').replace(/\D/g, '').replace(/^00/, '');
+  if (d.length < 8 || d.length > 15) throw Object.assign(new Error('número inválido'), { status: 400 });
+  let r;
+  try { r = await alPuenteJson(env, '/wa/existe?numero=' + d, { timeout: 12000 }); }
+  catch (e) { if (e.status === 404) return d + '@s.whatsapp.net'; throw e; }
+  if (!r.existe || !jidOk(r.jid)) throw Object.assign(new Error(`+${d} no tiene WhatsApp`), { status: 404, sin_whatsapp: true });
+  return r.jid;
+}
+
+// El chat de un número (el botón "Abrir WhatsApp" de un lead). Si ese número nunca escribió, se
+// crea el chat vacío: no se le manda nada, queda listo para escribirle.
+export async function chatDeNumero(env, numero) {
+  const d = String(numero || '').replace(/\D/g, '').replace(/^00/, '');
+  if (d.length < 8 || d.length > 15) throw Object.assign(new Error('número inválido'), { status: 400 });
+  const ya = await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.es_grupo = 0 AND c.numero IS NOT NULL AND substr(c.numero, -9) = ?
+    ORDER BY c.ultimo_ts DESC LIMIT 1`).bind(d.slice(-9)).first();
+  if (ya) return { chat: ya, nuevo: false };
+  const jid = await jidDeNumero(env, d);
+  await env.DB.prepare(`INSERT OR IGNORE INTO waweb_chats (jid, numero, es_grupo, actualizado_en) VALUES (?, ?, 0, ?)`).bind(jid, numeroDe(jid) || d, ahoraMs()).run();
+  await vincularLeads(env, jid).catch(() => {});
+  const chat = await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.jid = ?`).bind(jid).first();
+  return { chat, nuevo: true };
 }
 
 export async function estadoGuardado(env) {

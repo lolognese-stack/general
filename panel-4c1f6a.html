@@ -3437,6 +3437,7 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
         <div class="field"><label for="f-personas">Personas</label><input id="f-personas" type="number" min="1" inputmode="numeric"></div>
       </div>
       <div class="field"><label for="f-whatsapp">WhatsApp</label><input id="f-whatsapp" type="tel" autocomplete="tel"></div>
+      <div class="field" id="wachat-wrap" style="display:none"><a class="btn btn-ghost btn-sm" id="wachat-btn" title="Abre el chat de este número en la pestaña WhatsApp del CRM">Abrir WhatsApp</a></div>
       <div class="field"><label for="f-email">Mail</label><input id="f-email" type="email" autocomplete="email"></div>
       <div class="field" id="aviso-wrap" style="display:none"><button type="button" class="btn btn-ghost btn-sm" id="aviso-btn">Mandarme por mail para contactarla por WhatsApp</button></div>
       <div class="field" id="mc-wrap" style="display:none"><a class="btn btn-ghost btn-sm" id="mc-btn" target="_blank" rel="noopener">Abrir chat en ManyChat</a></div>
@@ -4834,6 +4835,12 @@ const COLS = [
   ['fecha_alta','Alta',''],
 ];
 
+// Dígitos del WhatsApp de un lead si se puede abrir en la pestaña WhatsApp (wa-4c1f6a.js); si no, ''.
+function waNumeroDe(tel){
+  if(!(window.wa && window.wa.activa)) return '';
+  const d = String(tel || '').replace(/\D/g, '');
+  return d.length >= 8 && d.length <= 15 ? d : '';
+}
 function renderTabla(lista){
   const filas = [...lista].sort((a,b) => {
     const va = a[orden.col], vb = b[orden.col];
@@ -4863,6 +4870,7 @@ function renderTabla(lista){
             if(k === 'etapa' && v)      v = (ETAPAS.find(e => e.key === v) || {label:v}).label;
             if(k === 'fecha_alta' && v) v = fechaCorta(v);
             if(k === 'score') return `<td class="num">${scoreChip(l) || ''}</td>`;
+            if(k === 'whatsapp' && waNumeroDe(v)) return `<td class="${cls || ''}"><a href="#/whatsapp?numero=${waNumeroDe(v)}" style="color:inherit" title="Abrir este chat en la pestaña WhatsApp">${esc(v)}</a></td>`;
             return `<td class="${cls || ''}${i === 0 ? ' col-fija' : ''}">${esc(v)}</td>`;
           }).join('')}</tr>`).join('') ||
           `<tr><td colspan="${COLS.length}" style="text-align:center;padding:32px;color:var(--ink-3)">Sin leads todavía.</td></tr>`}
@@ -4881,7 +4889,7 @@ function renderTabla(lista){
     });
   });
   el('view').querySelectorAll('tbody tr[data-id]').forEach(tr => {
-    tr.addEventListener('click', () => abrirDrawer(Number(tr.dataset.id)));
+    tr.addEventListener('click', e => { if(e.target.closest('a')) return; abrirDrawer(Number(tr.dataset.id)); });
   });
 }
 
@@ -12652,6 +12660,10 @@ function abrirDrawer(id){
   const mcId = l && l.manychat_id ? String(l.manychat_id).trim() : '';
   el('mc-wrap').style.display = mcId ? '' : 'none';
   if(mcId) el('mc-btn').href = MANYCHAT_CHAT(mcId);
+  // Chat de este número en la pestaña WhatsApp (solo en el CRM que tiene el WhatsApp por QR).
+  { const waDig = waNumeroDe(l && l.whatsapp);
+    el('wachat-wrap').style.display = waDig ? '' : 'none';
+    if(waDig){ el('wachat-btn').href = '#/whatsapp?numero=' + waDig; el('wachat-btn').onclick = () => cerrarDrawer(); } }
 
   calSeleccionada = l ? (l.calificado || null) : null;
   pintarCalificacion();

@@ -588,11 +588,34 @@
     const q = new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1));
     return q.get('c') || null;
   }
+  // #/whatsapp?numero=<n>: lo usa el botón "Abrir WhatsApp" de un lead.
+  function numeroDelHash() {
+    const i = location.hash.indexOf('?');
+    const q = new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1));
+    const d = String(q.get('numero') || '').replace(/\D/g, '').slice(0, 15);
+    return d.length >= 8 ? d : null;
+  }
+  async function abrirNumero(num) {
+    history.replaceState(history.state, '', '#/whatsapp');   // el número se resuelve una sola vez
+    const ya = [...chats.values()].find((c) => !c.es_grupo && c.numero && String(c.numero).slice(-9) === num.slice(-9));
+    if (ya) return abrir(ya.jid, false);
+    if (sel) cerrar();
+    $('wa-hilo').innerHTML = `<div class="ib-vacio">Buscando el chat de +${esc(num)}…</div>`;
+    try {
+      const r = await api('chat', { body: { numero: num } });
+      chats.set(r.chat.jid, r.chat);
+      await abrir(r.chat.jid, false);
+    } catch (e) {
+      const motivo = e.status === 404 ? `+${num} no tiene WhatsApp.` : `No se pudo abrir el chat de +${num}: ${e.message}.`;
+      $('wa-hilo').innerHTML = `<div class="ib-vacio">${esc(motivo)} <a href="https://wa.me/${esc(num)}" target="_blank" rel="noopener">Abrirlo en WhatsApp, fuera del CRM</a></div>`;
+    }
+  }
   function mostrar() {
     armar();
     visible = true;
-    const jid = leerHash();
-    if (jid && jid !== sel) abrir(jid, false);
+    const jid = leerHash(), num = jid ? null : numeroDelHash();
+    if (num) abrirNumero(num);
+    else if (jid && jid !== sel) abrir(jid, false);
     else if (!jid && sel) cerrar();
     cargarEstado();
     clearTimeout(tPoll); poll();
@@ -610,6 +633,8 @@
     if (est.motivo === 'sin_secreto') return;
     const b = document.querySelector('#ib-tabs [data-ib="whatsapp"]');
     if (b) b.hidden = false;
+    window.wa.activa = true;   // el panel muestra "Abrir WhatsApp" en los leads
+    if (document.querySelector('#lead-body table') && typeof window.render === 'function') window.render();
     if (!tPoll && !visible) tPoll = setTimeout(poll, 1000);
   }
   window.wa = { mostrar, ocultar, arrancarFondo };

@@ -1,13 +1,10 @@
 import { checkInbox, json } from '../../_lib/auth.js';
-import { COLS_MSJ } from '../../_lib/waweb.js';
+import { COLS_MSJ, COLS_CHAT } from '../../_lib/waweb.js';
 // GET /api/waweb/cambios?desde=<ms>&jid=<chat abierto>
 // → { cursor, chats: [...cambiados], mensajes: [...del chat abierto, cambiados] }
 // desde=0 trae la lista entera (los 600 chats más recientes) y los últimos 60 mensajes del chat.
 // El cursor vuelve 5 s para atrás a propósito: lo que se escribió justo mientras se leía no se pierde
 // (el panel junta por id, así que lo repetido no molesta).
-
-const COLS_CHAT = `c.jid, c.nombre, c.numero, c.es_grupo, c.ultimo_ts, c.ultimo_texto, c.ultimo_de_mi, c.ultimo_estado,
-  c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre`;
 
 export async function onRequestGet({ request, env }) {
   if (!checkInbox(request, env)) return json({ error: 'unauthorized' }, 401);
