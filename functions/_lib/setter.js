@@ -2,6 +2,11 @@
 // Binding SETTER (wrangler.toml) y el secret SETTER_INTERNAL_SECRET, todo
 // /api/setter/* responde "inactivo" y el panel no muestra la sección.
 
+// Etiqueta comercial del lead (la pone la IA o una persona, desde el Inbox o desde la pestaña WhatsApp)
+// y el "calificado" de la ficha que le corresponde.
+export const ETIQUETAS_LEAD = ['caliente', 'interesado', 'curioso', 'no_califica', 'cotizado'];
+export const CALIFICADO_DE = { caliente: 'si', interesado: 'si', curioso: 'curioso' };
+
 export function setterActivo(env) {
   return Boolean(env.SETTER && env.SETTER_INTERNAL_SECRET);
 }

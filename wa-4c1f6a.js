@@ -28,6 +28,7 @@
   let cursor = 0;                   // ms: "lo que cambió desde"
   let hayMas = true;                // hay mensajes más viejos para subir
   let filtro = 'todos';             // todos | no_leidos | grupos | archivados
+  let estadoF = '';                 // color del estado del lead (como en el Inbox) | sin_lead | '' = todos
   let busca = '';
   let cita = null;                  // mensaje que se está respondiendo
   let est = null;                   // estado del puente
@@ -58,6 +59,10 @@
     return `${d.getDate()} ${MESES[d.getMonth()]}${d.getFullYear() !== hoy.getFullYear() ? ' ' + d.getFullYear() : ''}`;
   }
   const seg = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
+  // Estado del lead del chat: el mismo color y rótulo del Inbox (ibColorDe, en el panel). Sin lead, no hay.
+  const ESTADOS = [['nuevo', 'Nuevo · sin pedido'], ['pedido', 'Pedido derivado'], ['cotizado', 'Cotizado'], ['caliente', 'Lead caliente'], ['curioso', 'Curioso'], ['compro', 'Compró / reservó'], ['frio', 'No califica / perdido'], ['sin_lead', 'Sin lead']];
+  const estadoDe = (c) => (c && c.lead_id > 0 && !c.es_grupo && typeof ibColorDe === 'function' ? ibColorDe(c) : null);
+  const califLbl = (k) => (typeof ibCalifLbl === 'function' ? ibCalifLbl(k || '') : k || 'Sin calificar');
   const nombreChat = (c) => c.nombre || (c.numero ? '+' + c.numero : c.es_grupo ? 'Grupo' : c.jid.split('@')[0]);
   const iniciales = (n) => (String(n || '?').replace(/^\+/, '').match(/\p{L}|\d/gu) || ['?']).slice(0, 2).join('').toUpperCase();
   const colorDe = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 45% 42%)`; };
@@ -154,6 +159,11 @@
 .wa-archivo[hidden]{display:none}
 .wa-archivo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wa-head-acc{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.wa-busca{display:flex;gap:8px}
+.wa-busca input{flex:1;min-width:0}
+.wa-busca select{flex:none;max-width:44%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:12.5px;padding:7px 8px}
+.wa-busca select.on{color:var(--ink);border-color:var(--ink-3);font-weight:600}
+.wa-item .wa-meta{display:block}
 .wa-off{padding:10px 16px;background:var(--surface-2);border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-2)}
 .wa-visor{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.86);display:grid;place-items:center;cursor:zoom-out}
 .wa-visor img,.wa-visor video{max-width:94vw;max-height:90vh;border-radius:4px}
@@ -168,7 +178,8 @@
       <div class="wa-qr" id="wa-qr" hidden></div>
       <div class="ib wa" id="wa-root" data-abierto="0">
         <div class="ib-col ib-col-lista">
-          <div class="wa-busca"><input type="search" id="wa-q" placeholder="Buscar un chat o un número" autocomplete="off" aria-label="Buscar chats"></div>
+          <div class="wa-busca"><input type="search" id="wa-q" placeholder="Buscar un chat o un número" autocomplete="off" aria-label="Buscar chats">
+            <select id="wa-estado" aria-label="Filtrar por estado del lead"><option value="">Estado: todos</option>${ESTADOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
           <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar chats">
             <button type="button" data-f="todos" aria-pressed="true">Todos</button>
             <button type="button" data-f="no_leidos" aria-pressed="false">No leídos<i id="wa-n-nl"></i></button>
@@ -184,6 +195,7 @@
         </div>
       </div>`;
     $('wa-q').addEventListener('input', (e) => { busca = e.target.value.trim().toLowerCase(); pintarLista(); });
+    $('wa-estado').addEventListener('change', (e) => { estadoF = e.target.value; e.target.classList.toggle('on', !!estadoF); pintarLista(); });
     $('wa-filtros').addEventListener('click', (e) => {
       const b = e.target.closest('[data-f]'); if (!b) return;
       filtro = b.dataset.f;
@@ -267,6 +279,8 @@
       let cambioLista = false;
       for (const c of d.chats) { chats.set(c.jid, c); cambioLista = true; }
       if (primera || cambioLista) pintarLista();
+      // El estado del chat abierto pudo cambiar (desde el Inbox o desde Leads): se repinta la cabecera, salvo con el menú abierto.
+      if (sel && d.chats.some((c) => c.jid === sel) && !($('wa-calif-pop') && !$('wa-calif-pop').hidden)) pintarCabeza();
       contarNoLeidos();
       if (sel && d.mensajes.length) {
         juntar(d.mensajes);
@@ -300,6 +314,7 @@
     else l = l.filter((c) => !c.archivado || (busca && true));
     if (filtro === 'no_leidos') l = l.filter((c) => c.no_leidos > 0);
     if (filtro === 'grupos') l = l.filter((c) => c.es_grupo);
+    if (estadoF) l = l.filter((c) => { const col = estadoDe(c); return estadoF === 'sin_lead' ? !c.es_grupo && !col : !!col && col.color === estadoF; });
     if (busca) {
       const d = busca.replace(/\D/g, '');
       l = l.filter((c) => (c.nombre || '').toLowerCase().includes(busca) || (c.lead_nombre || '').toLowerCase().includes(busca)
@@ -321,14 +336,21 @@
       host.innerHTML = `<div class="ib-vacio">${chats.size ? 'No hay chats con ese filtro.' : est && est.conectado ? 'Trayendo los chats del WhatsApp… (la primera vez tarda unos minutos)' : 'Todavía no hay chats. Escaneá el QR para traerlos.'}</div>`;
       return;
     }
-    host.innerHTML = l.slice(0, 400).map((c) => `
-      <button type="button" class="ib-item wa-item" data-jid="${esc(c.jid)}" aria-current="${String(c.jid === sel)}" data-noleido="${c.no_leidos > 0 ? 1 : 0}">
+    host.innerHTML = l.slice(0, 400).map((c) => {
+      const col = estadoDe(c);
+      // El estado va también en texto, no solo en el color (igual que en el Inbox).
+      const rotulo = !col ? '' : col.alerta && col.color === 'pedido'
+        ? `<span class="ib-alerta-tag">Pedido hace ${col.horas} h sin cotizar</span>`
+        : `<span class="ib-estado">${esc(col.lbl)}${col.color === 'pedido' && col.horas != null ? ` · hace ${col.horas < 1 ? 'menos de 1' : col.horas} h` : ''}</span>`;
+      return `
+      <button type="button" class="ib-item wa-item" data-jid="${esc(c.jid)}" aria-current="${String(c.jid === sel)}" data-noleido="${c.no_leidos > 0 ? 1 : 0}"${col ? ` data-color="${col.color}"${col.alerta ? ` data-alerta="${col.alerta}"` : ''} title="${esc(col.lbl)}"` : ''}>
         ${avatar(c)}
         <span>
           <span class="ib-item-top"><b>${esc(nombreChat(c))}</b><time>${esc(cuandoLista(c.ultimo_ts))}</time></span>
-          <span class="ib-prev">${c.ultimo_de_mi ? tildes(c.ultimo_estado || 2) : ''}<span>${esc(c.ultimo_texto || '')}</span>${c.lead_id ? '<i class="wa-tag">Lead</i>' : ''}${c.fijado ? '<svg class="wa-fij" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="Fijado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-5-5 5-1-1 5-5-5-4 1-2 5 1 4-4z"/></svg>' : ''}${c.no_leidos > 0 ? `<i class="ib-nl">${c.no_leidos}</i>` : ''}</span>
+          <span class="ib-prev">${c.ultimo_de_mi ? tildes(c.ultimo_estado || 2) : ''}<span>${esc(c.ultimo_texto || '')}</span>${c.lead_id > 0 && !col ? '<i class="wa-tag">Lead</i>' : ''}${c.fijado ? '<svg class="wa-fij" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="Fijado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-5-5 5-1-1 5-5-5-4 1-2 5 1 4-4z"/></svg>' : ''}${c.no_leidos > 0 ? `<i class="ib-nl">${c.no_leidos}</i>` : ''}</span>
+          ${rotulo ? `<span class="ib-meta wa-meta">${rotulo}</span>` : ''}
         </span>
-      </button>`).join('');
+      </button>`; }).join('');
     cargarFotos(host);
   }
   // Fotos de perfil: solo las que se ven, de a una, y cacheadas.
@@ -406,12 +428,21 @@
     const h = $('wa-head'); if (!h) return;
     const c = sel && chats.get(sel);
     if (!c) { h.innerHTML = ''; return; }
-    const sub = c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : '';
-    const lead = c.lead_id ? (window.crmRol === 'cotizador' ? `<span class="wa-tag">Lead: ${esc(c.lead_nombre || '#' + c.lead_id)}</span>` : `<button type="button" class="btn btn-ghost btn-sm" id="wa-lead">Ver lead${c.lead_nombre ? ': ' + esc(c.lead_nombre) : ''}</button>`)
-      : c.es_grupo ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="wa-buscar-lead" title="Busca en el CRM un lead con este número">Buscar lead</button>`;
+    const col = estadoDe(c);
+    const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : '') + (col ? ' · ' + col.lbl : '');
+    const equipo = window.crmRol !== 'cotizador';
+    // Etiqueta del lead, tocable: el mismo control del Inbox.
+    const cal = c.ia_calificacion || '';
+    const califs = typeof IB_CALIF !== 'undefined' ? [['', 'Sin calificar'], ...IB_CALIF] : [];
+    const calif = col && califs.length ? ` <span class="ib-calif-w">
+        <button type="button" class="ib-chip-c ib-calif" id="wa-calif" data-c="${esc(cal)}" aria-haspopup="true" aria-expanded="false" aria-controls="wa-calif-pop" title="${c.ia_calificacion_por === 'persona' ? 'Calificación puesta por una persona' : 'Calificación de la IA'} · tocá para cambiarla">${esc(califLbl(cal))}<svg class="ib-calif-fl" width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <span class="ib-calif-pop" id="wa-calif-pop" role="radiogroup" aria-label="Calificación" hidden>${califs.filter(([k]) => k !== cal).map(([k, lbl]) => `<button type="button" class="ib-chip-c" role="radio" aria-checked="false" data-c="${k}" data-calif="${k}">${lbl}</button>`).join('')}</span>
+      </span>` : '';
+    const lead = c.lead_id > 0 ? (window.crmRol === 'cotizador' ? `<span class="wa-tag">Lead: ${esc(c.lead_nombre || '#' + c.lead_id)}</span>` : `<button type="button" class="btn btn-ghost btn-sm" id="wa-lead">Ver lead${c.lead_nombre ? ': ' + esc(c.lead_nombre) : ''}</button>`)
+      : c.es_grupo ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="wa-buscar-lead" title="Busca en el CRM un lead con este número">Buscar lead</button>${equipo && c.numero ? '<button type="button" class="btn btn-ghost btn-sm" id="wa-crear-lead" title="Crea un lead con el nombre y el número de este chat, para poder darle estado">Crear lead</button>' : ''}`;
     h.innerHTML = `<button type="button" class="btn btn-ghost btn-sm ib-volver" id="wa-volver">Chats</button>
       ${avatar(c, true)}
-      <div class="ib-head-quien"><b>${esc(nombreChat(c))}</b><small>${esc(sub)}</small></div>
+      <div class="ib-head-quien"><b>${esc(nombreChat(c))}${calif}</b><small>${esc(sub)}</small></div>
       <div class="wa-head-acc">${lead}${!c.es_grupo && c.numero ? `<a class="btn btn-ghost btn-sm" href="#/inbox?numero=${esc(c.numero)}" title="El mismo chat en el Inbox de Kapso (con IA, plantillas y pedidos)">Abrir en Inbox</a>` : ''}</div>`;
     const v = $('wa-volver'); if (v) v.onclick = () => { if (history.state && history.state.waChat) history.back(); else { cerrar(); history.replaceState(null, '', '#/whatsapp'); } };
     const l = $('wa-lead'); if (l) l.onclick = () => { if (typeof window.abrirDrawer === 'function') window.abrirDrawer(c.lead_id); else location.hash = '#/leads/tabla'; };
@@ -419,6 +450,41 @@
       try { const r = await api('lead', { body: { jid: c.jid } }); if (r.lead_id) { aviso('Lead encontrado'); cursor = Math.max(0, cursor - 60000); poll(); } else aviso('No hay ningún lead con este número en el CRM'); }
       catch (e) { aviso(e.message, true); }
     };
+    const bc = $('wa-crear-lead'); if (bc) bc.onclick = async () => {
+      if (!confirm(`¿Crear un lead con ${nombreChat(c)} (+${c.numero})?`)) return;
+      bc.disabled = true;
+      try {
+        const r = await api('lead', { body: { jid: c.jid, accion: 'crear' } });
+        aviso(r.creado ? 'Lead creado' : 'Ya había un lead con este número: quedó unido al chat');
+        if (typeof load === 'function') load();   // que Leads y la ficha ya lo tengan
+        cursor = Math.max(0, cursor - 60000); poll();
+      } catch (e) { aviso(e.message, true); bc.disabled = false; }
+    };
+    const cf = $('wa-calif'), pop = $('wa-calif-pop');
+    if (cf && pop) {
+      const cerrarPop = () => { pop.hidden = true; cf.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', fuera, true); document.removeEventListener('keydown', tecla); };
+      const fuera = (e) => { if (!e.target.closest('.ib-calif-w')) cerrarPop(); };
+      const tecla = (e) => { if (e.key === 'Escape') { cerrarPop(); cf.focus(); } };
+      cf.addEventListener('click', () => {
+        if (!pop.hidden) return cerrarPop();
+        pop.hidden = false; cf.setAttribute('aria-expanded', 'true');
+        document.addEventListener('click', fuera, true); document.addEventListener('keydown', tecla);
+        const p = pop.querySelector('button'); if (p) p.focus();
+      });
+      pop.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-calif]'); if (!b) return;
+        const nuevo = b.dataset.calif;
+        cerrarPop();
+        if (!confirm(`¿Cambiar la calificación de ${nombreChat(c)} de "${califLbl(cal)}" a "${califLbl(nuevo)}"? La IA ya no la va a cambiar.`)) return;
+        try {
+          await api('lead', { body: { jid: c.jid, accion: 'calificacion', ia_calificacion: nuevo } });
+          c.ia_calificacion = nuevo || null; c.ia_calificacion_por = nuevo ? 'persona' : null;
+          // La ficha y el Inbox leen el mismo lead: se les avisa el cambio sin esperar la próxima recarga.
+          try { const l = leads.find((x) => x.id === c.lead_id); if (l) { l.ia_calificacion = c.ia_calificacion; l.ia_calificacion_por = c.ia_calificacion_por; } } catch {}
+          pintarCabeza(); pintarLista();
+        } catch (x) { aviso(x.message, true); }
+      });
+    }
     cargarFotos(h);
   }
 

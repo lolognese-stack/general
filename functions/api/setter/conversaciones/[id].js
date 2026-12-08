@@ -1,5 +1,6 @@
 import { checkInbox, json } from '../../../_lib/auth.js';
-import { setterActivo, evento } from '../../../_lib/setter.js';
+import { setterActivo, evento, ETIQUETAS_LEAD, CALIFICADO_DE } from '../../../_lib/setter.js';
+import { tocarChatsDeLead } from '../../../_lib/waweb.js';
 // Un chat del Inbox: el hilo, la ficha resumida del lead y el análisis.
 // PATCH { accion }:
 //   tomar_control   la IA se calla en este chat (pausa manual)
@@ -17,9 +18,8 @@ const CAMPOS_LEAD = `id, nombre, etapa, calificado, score, setter, closer, fuent
   whatsapp, email, pais, dias, pasajes, llegada, salida, itinerario, manychat_id,
   ia_estado, ia_resumen, ia_score_motivo, ia_origen, ia_primera_intencion, ia_calificacion, ia_calificacion_por`;
 
-const ETIQUETAS = ['caliente', 'interesado', 'curioso', 'no_califica', 'cotizado'];
+const ETIQUETAS = ETIQUETAS_LEAD;
 // La calificación de siempre del CRM (si/masomenos/curioso) sigue a la etiqueta.
-const CALIFICADO_DE = { caliente: 'si', interesado: 'si', curioso: 'curioso' };
 
 async function conversacion(env, id) {
   return env.DB.prepare('SELECT * FROM wa_conversaciones WHERE id = ?').bind(id).first();
@@ -102,6 +102,7 @@ export async function onRequestPatch({ request, env, params }) {
     await env.DB.prepare(
       `UPDATE leads SET ia_calificacion = ?, ia_calificacion_por = ?, calificado = coalesce(?, calificado), actualizado_en = ? WHERE id = ?`
     ).bind(v, v ? 'persona' : null, CALIFICADO_DE[v] || null, ahora, conv.lead_id).run();
+    await tocarChatsDeLead(env, conv.lead_id);   // que la pestaña WhatsApp vea el cambio sin recargar
     await evento(env.DB, conv, 'calificacion_manual', v || 'sin etiqueta');
   } else if (b.accion === 'anclar') {
     await upd('anclada = ?', b.anclada ? 1 : 0);

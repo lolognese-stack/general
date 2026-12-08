@@ -3,14 +3,21 @@
 // El puente escribe todo lo que pasa en POST /api/waweb/ingesta; el panel lee de D1 y manda
 // por el puente. El Inbox de Kapso (wa_*) no se toca: queda de respaldo cuando se cae el QR.
 import { puenteUrl } from './puente.js';
+import { ETIQUETAS_LEAD, CALIFICADO_DE } from './setter.js';
 
 export const COLS_MSJ = `jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, texto, media_mime, media_nombre, media_seg,
   cita_id, cita_texto, cita_autor, estado, editado, borrado, reacciones, enviado_por`;
 
-// Lo que el panel necesita de cada chat para la lista y la cabecera.
+// Lo que el panel necesita de cada chat para la lista y la cabecera. Con el estado del lead, igual que
+// en el Inbox (ibColorDe en el panel): etiqueta, etapa, último pedido y si ya compró.
+// El último pedido y las ventas se juntan una sola vez por consulta (no una subconsulta por chat).
 export const COLS_CHAT = `c.jid, c.nombre, c.numero, c.es_grupo, c.ultimo_ts, c.ultimo_texto, c.ultimo_de_mi, c.ultimo_estado,
-  c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre`;
-export const DE_CHATS = `waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id`;
+  c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre,
+  l.etapa, l.ia_calificacion, l.ia_calificacion_por, pe.estado AS pedido_estado, pe.creado_en AS pedido_en, (vv.lead_id IS NOT NULL) AS compro`;
+export const DE_CHATS = `waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
+  LEFT JOIN (SELECT lead_id, MAX(id) AS pid FROM ct_pedidos WHERE lead_id IS NOT NULL GROUP BY lead_id) up ON up.lead_id = c.lead_id
+  LEFT JOIN ct_pedidos pe ON pe.id = up.pid
+  LEFT JOIN (SELECT DISTINCT lead_id FROM ventas WHERE lead_id IS NOT NULL AND estado NOT IN ('cancelada', 'anulada')) vv ON vv.lead_id = c.lead_id`;
 
 export const ahoraMs = () => Date.now();
 
@@ -225,6 +232,42 @@ export async function chatDeNumero(env, numero) {
   await vincularLeads(env, jid).catch(() => {});
   const chat = await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.jid = ?`).bind(jid).first();
   return { chat, nuevo: true };
+}
+
+// Cuando cambia algo del lead que se ve en la lista, sus chats se marcan como cambiados: el panel los vuelve a pedir.
+export const tocarChatsDeLead = (env, leadId) => env.DB.prepare(`UPDATE waweb_chats SET actualizado_en = ? WHERE lead_id = ?`).bind(ahoraMs(), leadId).run().catch(() => {});
+
+// Etiqueta comercial del lead de un chat. Es la misma del Inbox: vive en el lead, y la IA ya no la cambia.
+export async function calificarLeadDeChat(env, jid, valor, por) {
+  const v = valor || null;
+  if (v !== null && !ETIQUETAS_LEAD.includes(v)) throw Object.assign(new Error('calificación inválida'), { status: 400 });
+  const c = await env.DB.prepare(`SELECT lead_id FROM waweb_chats WHERE jid = ?`).bind(String(jid || '')).first();
+  if (!c) throw Object.assign(new Error('no existe el chat'), { status: 404 });
+  if (!(c.lead_id > 0)) throw Object.assign(new Error('el chat no tiene lead'), { status: 400 });
+  const ahora = new Date().toISOString();
+  await env.DB.prepare(`UPDATE leads SET ia_calificacion = ?, ia_calificacion_por = ?, calificado = coalesce(?, calificado), actualizado_en = ? WHERE id = ?`)
+    .bind(v, v ? 'persona' : null, CALIFICADO_DE[v] || null, ahora, c.lead_id).run();
+  await env.DB.prepare('INSERT INTO setter_eventos (conversacion_id, lead_id, tipo, detalle, creado_en) VALUES (NULL, ?, ?, ?, ?)')
+    .bind(c.lead_id, 'calificacion_manual', `${v || 'sin etiqueta'} · desde WhatsApp${por ? ' · ' + por : ''}`, ahora).run().catch(() => {});
+  await tocarChatsDeLead(env, c.lead_id);
+  return { lead_id: c.lead_id, ia_calificacion: v };
+}
+
+// Lead nuevo desde un chat que no tiene (botón "Crear lead"). Antes busca uno con ese número, para no duplicar.
+export async function crearLeadDeChat(env, jid) {
+  const c = await env.DB.prepare(`SELECT jid, nombre, numero, es_grupo FROM waweb_chats WHERE jid = ?`).bind(String(jid || '')).first();
+  if (!c) throw Object.assign(new Error('no existe el chat'), { status: 404 });
+  if (c.es_grupo) throw Object.assign(new Error('un grupo no puede ser un lead'), { status: 400 });
+  if (!c.numero) throw Object.assign(new Error('este chat no tiene el número a la vista: crea el lead desde Leads'), { status: 400 });
+  const ya = await vincularLeads(env, c.jid);
+  if (ya) return { lead_id: ya, creado: false };
+  const ahora = new Date().toISOString();
+  const r = await env.DB.prepare(`INSERT INTO leads (nombre, whatsapp, fuente, etapa, fecha_alta, creado_en, actualizado_en) VALUES (?, ?, 'WhatsApp', 'lead_nuevo', ?, ?, ?)`)
+    .bind(c.nombre || '+' + c.numero, '+' + c.numero, ahora, ahora, ahora).run();
+  const id = r.meta.last_row_id;
+  await env.DB.prepare(`INSERT INTO eventos (lead_id, etapa_desde, etapa_hasta, quien, creado_en) VALUES (?, NULL, 'lead_nuevo', 'whatsapp', ?)`).bind(id, ahora).run().catch(() => {});
+  await env.DB.prepare(`UPDATE waweb_chats SET lead_id = ?, actualizado_en = ? WHERE jid = ?`).bind(id, ahoraMs(), c.jid).run();
+  return { lead_id: id, creado: true };
 }
 
 export async function estadoGuardado(env) {

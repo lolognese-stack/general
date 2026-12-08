@@ -1,5 +1,5 @@
 import { checkInbox, json } from '../../_lib/auth.js';
-import { COLS_MSJ, COLS_CHAT } from '../../_lib/waweb.js';
+import { COLS_MSJ, COLS_CHAT, DE_CHATS } from '../../_lib/waweb.js';
 // GET /api/waweb/cambios?desde=<ms>&jid=<chat abierto>
 // → { cursor, chats: [...cambiados], mensajes: [...del chat abierto, cambiados] }
 // desde=0 trae la lista entera (los 600 chats más recientes) y los últimos 60 mensajes del chat.
@@ -13,8 +13,8 @@ export async function onRequestGet({ request, env }) {
   const jid = u.searchParams.get('jid') || '';
   const ahora = Date.now();
   const chats = desde
-    ? await env.DB.prepare(`SELECT ${COLS_CHAT} FROM waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id WHERE c.actualizado_en > ? ORDER BY c.actualizado_en LIMIT 500`).bind(desde).all()
-    : await env.DB.prepare(`SELECT ${COLS_CHAT} FROM waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id WHERE c.ultimo_ts IS NOT NULL ORDER BY c.ultimo_ts DESC LIMIT 600`).all();
+    ? await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.actualizado_en > ? ORDER BY c.actualizado_en LIMIT 500`).bind(desde).all()
+    : await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.ultimo_ts IS NOT NULL ORDER BY c.ultimo_ts DESC LIMIT 600`).all();
   let mensajes = { results: [] };
   if (jid) {
     mensajes = desde
