@@ -9,6 +9,7 @@ import { json } from './auth.js';
 import { vistaCotizacion, esVigente } from './ct-cotizaciones.js';
 import { mandarARevision, aprobar, pedirCambios, mensajePase, linkPedido } from './ct-revision.js';
 import { SUBIR_REV, REV, fila, error, esEquipo, puedeVer, avisarChat, enviar } from './chat.js';
+import { colgarExtras } from './chat-extras.js';
 
 // Cada tipo de objeto conversa en un canal: así lo ve exactamente la gente que ve ese canal.
 export const OBJETOS = { pedido: 'cotizaciones', lead: 'general', venta: 'operacion' };
@@ -42,7 +43,7 @@ async function datosObjeto(env, tipo, id) {
 }
 
 // La raíz del hilo de un objeto. Con crear: true la da de alta la primera vez (una sola por objeto, índice único).
-async function raizObjeto(env, tipo, id, { crear = false } = {}) {
+export async function raizObjeto(env, tipo, id, { crear = false } = {}) {
   const buscar = () => env.DB.prepare('SELECT * FROM chat_mensajes WHERE objeto_tipo = ? AND objeto_id = ? AND hilo_id IS NULL').bind(tipo, String(id)).first();
   let raiz = await buscar();
   if (raiz || !crear) return raiz;
@@ -149,7 +150,7 @@ export async function hidratar(env, mensajes, rol, persona) {
       if (ap) m.vivo = await vistaAprobacion(env, ap, rol);
     }
   }
-  return mensajes;
+  return colgarExtras(env, mensajes);   // adjuntos y tarea de cada mensaje
 }
 
 // Cierra las tarjetas pendientes de una cotización y le avisa a quien la pidió. La llaman la tarjeta y también el

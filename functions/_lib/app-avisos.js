@@ -12,6 +12,7 @@ import { avisar } from './push.js';
 import { listaVentas, hoyLima } from './op.js';
 import { formatoMonto } from './ventas.js';
 import { vistaPrevia } from './waweb.js';
+import { publicarAvisos } from './chat-sistema.js';
 
 const APP = '/panel-4c1f6a?app=1';
 const corto = (t, n = 110) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -128,7 +129,10 @@ export async function avisosDiario(env, { forzar = false } = {}) {
 }
 
 export async function revisar(env, { forzarDiario = false, fetchImpl } = {}) {
+  // Chat del equipo: los avisos que publica "Sistema" en los canales. Va primero y aparte: si falla, lo del celular sigue.
+  let chat = null;
+  try { chat = await publicarAvisos(env, { forzarDiario }); } catch (e) { chat = { fallas: [String((e && e.message) || e)] }; }
   const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario }))];
-  if (!avisos.length) return { avisos: 0 };
-  return avisar(env, avisos, fetchImpl);
+  if (!avisos.length) return { avisos: 0, chat };
+  return { ...(await avisar(env, avisos, fetchImpl)), chat };
 }

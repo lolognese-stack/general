@@ -90,6 +90,13 @@
     hash: ico('<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>'),
     x: ico('<path d="M18 6 6 18M6 6l12 12"/>'),
     check: ico('<path d="M20 6 9 17l-5-5"/>', 15),
+    clip: ico('<path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.4a1.7 1.7 0 0 1-2.4-2.4L15.5 8"/>'),
+    doc: ico('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>', 16),
+    ojo: ico('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 15),
+    fuego: ico('<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5S12.500 5.500 12 3c-2.200 2-3 3.900-2 6 .5 1 1 1.600 1 3a2.500 2.500 0 0 1-5 0c-.600.700-1 1.800-1 3a7 7 0 0 0 7 7z"/>', 15),
+    alerta: ico('<path d="M12 9v4M12 17h.01"/><path d="M10.300 3.900 1.800 18a2 2 0 0 0 1.700 3h17a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z"/>', 15),
+    cal: ico('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', 15),
+    tarea: ico('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', 15),
     bandeja: ico('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>'),
     atras: ico('<path d="m15 18-6-6 6-6"/>', 20),
     arroba: ico('<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>'),
@@ -267,6 +274,34 @@
   .eq-mt-acc .eq-btn{min-height:44px;flex:1;justify-content:center}
   .eq-link{min-height:44px}
 }
+.eq-sis{margin-top:2px;border:1px solid var(--line);border-left:3px solid var(--tono,var(--ink-2));border-radius:var(--radius-sm);background:var(--surface);padding:var(--s2) var(--s3);max-width:520px}
+.eq-sis[data-tono="cobro"]{--tono:var(--danger)}
+.eq-sis[data-tono="lead"]{--tono:var(--masomenos)}
+.eq-sis[data-tono="vista"]{--tono:var(--curioso)}
+.eq-sis[data-tono="ok"]{--tono:var(--si)}
+.eq-sis-et{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--tono,var(--ink-2))}
+.eq-sis-tit{font-weight:600}
+.eq-sis-sub{color:var(--ink-2);font-size:13px}
+.eq-sis ul{margin:4px 0;padding-left:18px;font-size:13px;color:var(--ink-2)}
+.eq-sis a{color:var(--ink);font-weight:600;font-size:13px}
+.eq-sis li a{font-weight:400}
+.eq-adjs{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--s2);margin-top:var(--s1)}
+.eq-img{border:1px solid var(--line);border-radius:var(--radius-sm);padding:0;background:var(--surface-sunk);width:min(320px,100%);max-height:260px;overflow:hidden;display:block}
+.eq-img img{display:block;width:100%;height:100%;object-fit:cover}
+.eq-adj{display:flex;align-items:center;gap:var(--s2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:var(--s2) var(--s3);max-width:320px;font-size:13px;background:var(--surface);min-height:40px;text-align:left}
+.eq-adj:hover{background:var(--glacier-soft)}
+.eq-adj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eq-adj small{color:var(--ink-3);margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.eq-por-mandar{display:flex;flex-wrap:wrap;gap:var(--s2);padding:var(--s1) var(--s1) var(--s2)}
+.eq-chip-adj{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:2px 2px 2px 6px;font-size:12px;max-width:100%}
+.eq-chip-adj img{width:28px;height:28px;object-fit:cover;border-radius:4px}
+.eq-chip-adj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+.eq-chip-adj small{color:var(--ink-3)}
+.eq-chip-adj .eq-ic{width:28px;height:28px}
+.eq-tarea{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s1);font-size:13px;color:var(--ink-2)}
+.eq-tarea[data-hecha="1"]{color:var(--si)}
+.eq-tarea b{color:inherit}
+@media (max-width:760px){.eq-chip-adj .eq-ic{width:44px;height:44px}}
 @media (prefers-reduced-motion:no-preference){
   .eq[data-hilo="1"] .eq-hilo{animation:eq-entra .2s ease-out}
   .eq-m.recien{animation:eq-aparece .15s ease-out}
@@ -342,7 +377,15 @@
     R().addEventListener('keydown', alTeclear);
     R().addEventListener('input', alEscribir);
     R().addEventListener('submit', alEnviarForm);
-    R().addEventListener('paste', (e) => { const t = e.target; if (t && t.matches && t.matches('.eq-esc textarea')) setTimeout(() => crecer(t), 0); });
+    R().addEventListener('paste', (e) => {
+      const t = e.target;
+      if (!t || !t.matches || !t.matches('.eq-esc textarea')) return;
+      // Pegar una imagen (una captura, por ejemplo) la adjunta.
+      const pegados = [...((e.clipboardData && e.clipboardData.files) || [])].filter((f) => f.type.startsWith('image/') || f.type === 'application/pdf');
+      if (pegados.length) { e.preventDefault(); sumarAdjuntos(t.dataset.clave, pegados); return; }
+      setTimeout(() => crecer(t), 0);
+    });
+    R().addEventListener('change', (e) => { const t = e.target; if (t && t.matches && t.matches('input[data-adj]') && t.files.length) { const fs = [...t.files]; const clave = t.dataset.adj; t.value = ''; sumarAdjuntos(clave, fs); } });
   }
 
   function pintarTodo() {
@@ -411,20 +454,23 @@
     else if (editando === m.id) cuerpo = `<form class="eq-editar" data-f="editar" data-id="${m.id}"><textarea name="texto" aria-label="Editar mensaje" maxlength="4000">${esc(m.texto)}</textarea><div><button class="eq-btn p">Guardar</button><button type="button" class="eq-btn" data-a="no-editar">Cancelar</button><small>Esc cancela</small></div></form>`;
     else if (m.tipo === 'objeto') cuerpo = tarjetaObjeto(m);
     else if (m.tipo === 'aprobacion') cuerpo = tarjetaAprobacion(m);
-    else cuerpo = `<p class="eq-t">${formato(m.texto, canal)}${m.editado ? ' <span class="eq-ed">(editado)</span>' : ''}</p>`;
+    else if (m.tipo === 'aviso') cuerpo = tarjetaAviso(m);
+    else cuerpo = `${m.texto || !(m.archivos || []).length ? `<p class="eq-t">${formato(m.texto, canal)}${m.editado ? ' <span class="eq-ed">(editado)</span>' : ''}</p>` : ''}${adjuntosHtml(m)}${tareaHtml(m)}`;
     // Una respuesta que también se muestra en el canal (la tarjeta de aprobación): lleva a su conversación.
     const resp = !enHilo && m.hilo_id ? `<button type="button" class="eq-resp" data-hilo="${m.hilo_id}">Ver la conversación</button>`
       : !enHilo && m.respuestas_n > 0
       ? `<button type="button" class="eq-resp${m.ultima_respuesta_id > leidoAlAbrir && m.ultima_respuesta_id > (canal ? canal.leido : 0) ? ' nuevo' : ''}" data-hilo="${m.id}">${m.respuestas_n} ${m.respuestas_n === 1 ? 'respuesta' : 'respuestas'}${m.ultima_respuesta_en ? ' · última ' + hora(m.ultima_respuesta_en) : ''}</button>` : '';
     let acc = '';
+    const puedeTarea = comun && !m.borrado && !m.tarea && puedeTareas();
     if (!m.borrado && editando !== m.id) {
       const confirmar = borrarDe === m.id;
       acc = `<div class="eq-acc" data-abierto="${menuDe === m.id || confirmar ? 1 : 0}">${confirmar
         ? `<span>¿Borrar?</span><button type="button" class="peligro" data-a="borrar-si" data-id="${m.id}">Sí, borrar</button><button type="button" data-a="borrar-no">No</button>`
         : `<button type="button" class="eq-mas" data-a="menu" data-id="${m.id}" aria-label="Acciones del mensaje">${I.mas}</button>
            ${enHilo ? '' : `<button type="button" data-hilo="${m.hilo_id || m.id}">Responder</button>`}
+           ${puedeTarea ? `<button type="button" data-a="tarea" data-id="${m.id}">Tarea</button>` : ''}
            ${mio && comun ? `<button type="button" data-a="editar" data-id="${m.id}">Editar</button><button type="button" class="peligro" data-a="borrar" data-id="${m.id}">Borrar</button>` : ''}`}</div>`;
-      if ((enHilo && (!mio || !comun)) || sinAcciones) acc = '';
+      if (sinAcciones || (enHilo && !(mio && comun) && !puedeTarea)) acc = '';
     }
     return `<div class="eq-m${sigue ? ' sigue' : ''}" data-m="${m.id}">
       ${sigue ? `<span class="eq-hh">${hora(m.creado_en)}</span>` : `<span class="eq-av g" aria-hidden="true">${esc(iniciales(nombre))}</span>`}
@@ -433,7 +479,7 @@
 
   function filaCola(q) {
     return `<div class="eq-m${q.estado === 'error' ? '' : ' eq-pend'}" data-tmp="${q.tmp}"><span class="eq-av g" aria-hidden="true">${esc(iniciales(yo ? yo.nombre : ''))}</span>
-      <div><div class="eq-q"><b>${esc(yo ? yo.nombre : '')}</b><time>${q.estado === 'error' ? '' : 'enviando…'}</time></div><p class="eq-t">${esc(q.texto)}</p>
+      <div><div class="eq-q"><b>${esc(yo ? yo.nombre : '')}</b><time>${q.estado === 'error' ? '' : 'enviando…'}</time></div><p class="eq-t">${esc(q.texto)}${(q.archivos || []).length ? `${q.texto ? ' · ' : ''}${q.archivos.length === 1 ? '1 adjunto' : q.archivos.length + ' adjuntos'}` : ''}</p>
       ${q.estado === 'error' ? `<div class="eq-fallo" role="alert">No se envió: ${esc(q.error || 'sin conexión')}. <button type="button" data-a="reintentar" data-tmp="${q.tmp}">Reintentar</button><button type="button" data-a="descartar" data-tmp="${q.tmp}">Descartar</button></div>` : ''}</div></div>`;
   }
 
@@ -452,8 +498,9 @@
     const clave = donde === 'hilo' ? 'h' + hiloId : 'c' + sel;
     const marca = donde === 'hilo' ? 'Responder en el hilo' : canal.tipo === 'directo' ? `Escribirle a ${canal.nombre}` : `Escribir en #${canal.nombre}`;
     return `<form class="eq-esc" data-f="enviar" data-donde="${donde}"><div class="eq-auto" id="eq-auto-${donde}" role="listbox" aria-label="Personas" hidden></div>
-      <textarea name="texto" rows="1" maxlength="4000" placeholder="${esc(marca)}" aria-label="${esc(marca)}" data-clave="${clave}">${esc(borradores.get(clave) || '')}</textarea>
-      <div class="eq-barra"><button type="button" class="eq-ic" data-a="arroba" aria-label="Nombrar a alguien" title="Nombrar a alguien">${I.arroba}</button>
+      ${porMandarHtml(clave)}<textarea name="texto" rows="1" maxlength="4000" placeholder="${esc(marca)}" aria-label="${esc(marca)}" data-clave="${clave}">${esc(borradores.get(clave) || '')}</textarea>
+      <div class="eq-barra"><button type="button" class="eq-ic" data-a="clip" aria-label="Adjuntar imagen o PDF" title="Adjuntar imagen o PDF (también podés pegar una imagen)">${I.clip}</button><input type="file" data-adj="${clave}" accept="image/*,application/pdf" multiple hidden>
+        <button type="button" class="eq-ic" data-a="arroba" aria-label="Nombrar a alguien" title="Nombrar a alguien">${I.arroba}</button>
         <span class="eq-ayuda">Enter envía · Shift+Enter baja de línea</span><button class="eq-btn p">Enviar</button></div></form>`;
   }
 
@@ -484,6 +531,7 @@
     caja.addEventListener('scroll', alScroll, { passive: true });
     devolverFoco(el, foco);
     el.querySelectorAll('.eq-esc textarea').forEach(crecer);
+    cargarImagenes();
   }
 
   function pintarHilo() {
@@ -505,6 +553,7 @@
     if (abajo) caja.scrollTop = caja.scrollHeight; else caja.scrollTop = pos;
     devolverFoco(el, foco);
     el.querySelectorAll('.eq-esc textarea').forEach(crecer);
+    cargarImagenes();
   }
 
   const pegadoAbajo = (caja) => caja.scrollHeight - caja.scrollTop - caja.clientHeight < 60;
@@ -525,6 +574,153 @@
   function alScroll() {
     const caja = $('eq-msjs');
     if (caja && pegadoAbajo(caja)) { const b = $('eq-nuevos'); if (b) b.hidden = true; marcarLeido(); }
+  }
+
+  // ---------- avisos del sistema ----------
+  // Borde de color + icono + etiqueta escrita: el color nunca va solo.
+  const AVISO = { propuesta_vista: ['vista', 'ojo'], propuesta_aceptada: ['ok', 'check'], lead_caliente: ['lead', 'fuego'], cobro_vencido: ['cobro', 'alerta'], servicios: ['dia', 'cal'] };
+  const interna = (u) => (typeof u === 'string' && u.startsWith('#/') ? u : '');
+  function tarjetaAviso(m) {
+    const d = m.datos || {};
+    const [tono, ic] = AVISO[d.clase] || ['dia', 'cal'];
+    return `<div class="eq-sis" data-tono="${tono}"><div class="eq-sis-et">${I[ic] || ''}${esc(d.etiqueta || 'Aviso')}</div>
+      ${d.titulo ? `<div class="eq-sis-tit">${esc(d.titulo)}</div>` : ''}${d.sub ? `<div class="eq-sis-sub">${esc(d.sub)}</div>` : ''}
+      ${(d.lineas || []).length ? `<ul>${d.lineas.map((l) => `<li>${interna(l.url) ? `<a href="${esc(l.url)}">${esc(l.t)}</a>` : esc(l.t)}</li>`).join('')}${d.mas ? `<li>y ${d.mas} más</li>` : ''}</ul>` : ''}
+      ${interna(d.url) ? `<a href="${esc(d.url)}">${esc(d.url_txt || 'Abrir')}</a>` : ''}</div>`;
+  }
+
+  // ---------- adjuntos ----------
+  const peso = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+  const blobs = new Map();      // id del archivo → dirección local, ya bajado
+  const bajando = new Map();    // id → promesa
+  function traerArchivo(id) {
+    if (blobs.has(id)) return Promise.resolve(blobs.get(id));
+    if (!bajando.has(id)) {
+      bajando.set(id, fetch('/api/chat/archivos/' + id, { headers: { 'x-crm-token': token(), 'x-crm-usuario': encodeURIComponent(soy.nombre()) } })
+        .then((r) => { if (!r.ok) throw new Error('No se pudo abrir el archivo'); return r.blob(); })
+        .then((b) => { const u = URL.createObjectURL(b); blobs.set(id, u); bajando.delete(id); return u; })
+        .catch((e) => { bajando.delete(id); throw e; }));
+    }
+    return bajando.get(id);
+  }
+  function adjuntosHtml(m) {
+    if (!m.archivos || !m.archivos.length) return '';
+    return `<div class="eq-adjs">${m.archivos.map((a) => (a.mime.startsWith('image/')
+      ? `<button type="button" class="eq-img" data-arch="${a.id}" aria-label="Abrir la imagen ${esc(a.nombre)}" style="aspect-ratio:${a.ancho && a.alto ? a.ancho + '/' + a.alto : '4/3'}"><img data-arch-img="${a.id}" alt="${esc(a.nombre)}"${blobs.has(a.id) ? ` src="${blobs.get(a.id)}"` : ''}></button>`
+      : `<button type="button" class="eq-adj" data-arch="${a.id}" data-pdf="1">${I.doc}<span>${esc(a.nombre)}</span><small>${peso(a.tamano)}</small></button>`)).join('')}</div>`;
+  }
+  // Trae las imágenes que quedaron a la vista (el <img> no puede mandar el token: se piden por fetch).
+  function cargarImagenes() {
+    document.querySelectorAll('img[data-arch-img]:not([src])').forEach((img) => {
+      const id = Number(img.dataset.archImg);
+      traerArchivo(id).then((u) => document.querySelectorAll(`img[data-arch-img="${id}"]`).forEach((x) => { if (!x.getAttribute('src')) x.src = u; })).catch(() => { img.alt = 'No se pudo cargar la imagen'; });
+    });
+  }
+  function abrirArchivo(t) {
+    const id = Number(t.dataset.arch);
+    if (blobs.has(id)) { window.open(blobs.get(id), '_blank', 'noopener'); return; }
+    // La pestaña se abre ya (con el toque) y se llena cuando llega el archivo: si no, el navegador la bloquea.
+    const w = window.open('', '_blank');
+    traerArchivo(id).then((u) => { if (w) w.location = u; else { const a = document.createElement('a'); a.href = u; a.download = (t.querySelector('span') || {}).textContent || 'archivo'; a.click(); } })
+      .catch((e) => { if (w) w.close(); aviso(e.message, true); });
+  }
+
+  // Lo que se está por mandar: por cada campo de escribir, sus adjuntos ya achicados.
+  const adjuntos = new Map();   // clave del campo → [{ nombre, mime, datos, tamano, ancho, alto, previa }]
+  const IMG_OBJETIVO = 300 * 1024, IMG_TOPE = 400 * 1024, PDF_TOPE = 1024 * 1024, MAX_ADJ = 4;
+  const aBase64 = (blob) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => mal(new Error('No se pudo leer el archivo')); r.readAsDataURL(blob); });
+  const aBlob = (canvas, tipo, q) => new Promise((ok) => canvas.toBlob(ok, tipo, q));
+  // Achica una imagen en el navegador hasta unos 300 KB (lado máximo 1600 px). Los PDF van tal cual, hasta 1 MB.
+  async function prepararArchivo(f) {
+    if (f.type === 'application/pdf') {
+      if (f.size > PDF_TOPE) throw new Error(`${f.name} pesa ${peso(f.size)}: los PDF van hasta 1 MB`);
+      return { nombre: f.name || 'documento.pdf', mime: 'application/pdf', datos: await aBase64(f), tamano: f.size };
+    }
+    if (!f.type.startsWith('image/')) throw new Error('Solo se pueden adjuntar imágenes y PDF');
+    let bmp;
+    try { bmp = await createImageBitmap(f); } catch { throw new Error(`No se pudo leer ${f.name || 'la imagen'}. Probá con JPG o PNG.`); }
+    let lado = 1600, q = 0.82, blob = null, w = 0, h = 0;
+    for (let i = 0; i < 8; i++) {
+      const k = Math.min(1, lado / Math.max(bmp.width, bmp.height));
+      w = Math.max(1, Math.round(bmp.width * k)); h = Math.max(1, Math.round(bmp.height * k));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      blob = await aBlob(c, 'image/webp', q);
+      if (!blob || blob.type !== 'image/webp') blob = await aBlob(c, 'image/jpeg', q);
+      if (blob && blob.size <= IMG_OBJETIVO) break;
+      if (q > 0.6) q -= 0.12; else { lado = Math.round(lado * 0.75); q = 0.78; }
+    }
+    if (bmp.close) bmp.close();
+    if (!blob || blob.size > IMG_TOPE) throw new Error('No se pudo achicar esa imagen lo suficiente');
+    const base = String(f.name || 'imagen').replace(/\.[^.]+$/, '') || 'imagen';
+    return { nombre: base + (blob.type === 'image/webp' ? '.webp' : '.jpg'), mime: blob.type, datos: await aBase64(blob), tamano: blob.size, ancho: w, alto: h, previa: URL.createObjectURL(blob) };
+  }
+  async function sumarAdjuntos(clave, archivos) {
+    const lista = adjuntos.get(clave) || [];
+    for (const f of archivos) {
+      if (lista.length >= MAX_ADJ) { aviso(`Hasta ${MAX_ADJ} adjuntos por mensaje`, true); break; }
+      try { lista.push(await prepararArchivo(f)); } catch (e) { aviso(e.message, true); }
+    }
+    adjuntos.set(clave, lista);
+    pintarConv(); pintarHilo();
+  }
+  function porMandarHtml(clave) {
+    const lista = adjuntos.get(clave) || [];
+    if (!lista.length) return '';
+    return `<div class="eq-por-mandar">${lista.map((a, i) => `<span class="eq-chip-adj">${a.previa ? `<img src="${a.previa}" alt="">` : I.doc}<span>${esc(a.nombre)}</span><small>${peso(a.tamano)}</small><button type="button" class="eq-ic" data-a="quitar-adj" data-clave="${esc(clave)}" data-i="${i}" aria-label="Quitar ${esc(a.nombre)}">${I.x}</button></span>`).join('')}</div>`;
+  }
+
+  // ---------- tareas desde un mensaje ----------
+  const puedeTareas = () => rol === 'admin' || rol === 'cliente' || rol === 'cotizador';
+  function tareaHtml(m) {
+    const t = m.tarea;
+    if (!t) return '';
+    const mia = yo && [t.para, t.por].some((x) => sinAcentos(x) === sinAcentos(yo.nombre));
+    return `<div class="eq-tarea" data-hecha="${t.hecha ? 1 : 0}">${t.hecha ? I.check : I.tarea}<span><b>${t.hecha ? 'Tarea hecha' : 'Tarea'}</b> · ${esc(t.para)}${t.vence && !t.hecha ? ' · vence el ' + diaMes(t.vence) : ''}${t.titulo && t.titulo !== String(m.texto || '').replace(/\s+/g, ' ').trim() ? ' · ' + esc(t.titulo) : ''}</span>
+      ${!t.hecha && (mia || esEquipo()) ? `<button type="button" class="eq-link" data-a="tarea-hecha" data-id="${t.id}">Marcar hecha</button>` : ''}</div>`;
+  }
+  function todosLosMensajes() {
+    const l = [...msjs, ...(hilo ? [hilo.raiz, ...hilo.respuestas] : []), ...((mt && mt.menciones) || [])];
+    for (const w of widgets) if (w.datos) l.push(...w.datos.respuestas);
+    return l;
+  }
+  async function tareaHecha(id) {
+    try { await api(`tareas/${id}/cerrar`, { method: 'POST' }); } catch (er) { return aviso(er.message, true); }
+    for (const m of todosLosMensajes()) if (m.tarea && m.tarea.id === id) m.tarea.hecha = true;
+    if (mt && mt.tareas.some((t) => t.id === id)) { mt.tareas = mt.tareas.filter((t) => t.id !== id); meTocaN = Math.max(0, meTocaN - 1); }
+    aviso('Tarea hecha');
+    repintar();
+  }
+  function crearTareaDlg(id) {
+    const m = todosLosMensajes().find((x) => x.id === id);
+    if (!m) return;
+    const gente = personas.slice().sort((a, b) => a.nombre.localeCompare(b.nombre));
+    const d = document.createElement('dialog'); d.className = 'eq-dlg';
+    const campo = 'width:100%;margin-top:4px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;padding:8px 10px;min-height:40px';
+    d.innerHTML = `<h3>Crear tarea</h3><p>Queda en Operación › Hoy y en "Me toca" de quien la hace. Cerrarla en un lado la cierra en el otro.</p>
+      <label style="display:block;font-size:12px;font-weight:600;color:var(--ink-2)">Qué hay que hacer<br><input data-c="titulo" maxlength="200" style="${campo}" value="${esc(String(m.texto || '').replace(/\s+/g, ' ').trim().slice(0, 200))}"></label>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:12px">
+        <label style="font-size:12px;font-weight:600;color:var(--ink-2)">Quién la hace<br><select data-c="para" style="${campo}">${gente.map((p) => `<option value="${p.id}"${yo && p.id === yo.id ? ' selected' : ''}>${esc(p.nombre)}${yo && p.id === yo.id ? ' (yo)' : ''}</option>`).join('')}</select></label>
+        <label style="font-size:12px;font-weight:600;color:var(--ink-2)">Para cuándo (opcional)<br><input type="date" data-c="vence" style="${campo}"></label></div>
+      <div class="eq-err" role="alert"></div>
+      <div class="eq-pie"><button type="button" class="eq-btn" data-x>Cancelar</button><button type="button" class="eq-btn p" data-ok>Crear tarea</button></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('close', () => d.remove());
+    d.querySelector('[data-x]').onclick = () => d.close();
+    const ok = d.querySelector('[data-ok]');
+    ok.onclick = async () => {
+      ok.disabled = true;
+      try {
+        const r = await api(`mensajes/${id}/tarea`, { body: { para_id: Number(d.querySelector('[data-c="para"]').value), vence: d.querySelector('[data-c="vence"]').value || undefined, titulo: d.querySelector('[data-c="titulo"]').value } });
+        d.close();
+        if (r.mensaje) { tomarCambio(r.mensaje); if (hilo && hilo.raiz.id === r.mensaje.id) hilo.raiz = r.mensaje; }
+        menuDe = null;
+        aviso('Tarea creada');
+        huboMovimiento(); sincronizar().then(programar);
+        repintar();
+      } catch (er) { d.querySelector('.eq-err').textContent = er.message; ok.disabled = false; }
+    };
+    d.showModal();
   }
 
   // ---------- tarjetas: la del objeto (pedido, lead, viaje) y la de aprobación ----------
@@ -696,7 +892,7 @@
       }).join('')}`;
       if (mt.tareas.length) cuerpo += `<h3 class="eq-mt-sec">Tus tareas · ${mt.tareas.length}</h3>${mt.tareas.map((t) => `<div class="eq-mt-fila">
           <div class="eq-mt-t"><b>${esc(t.titulo)}</b> <small>${t.vence ? 'vence el ' + diaMes(t.vence) : 'sin fecha'}${t.por ? ' · la pidió ' + esc(t.por) : ''}${t.prioridad === 'urgente' ? ' · urgente' : ''}</small>${t.nota ? `<p>${esc(t.nota)}</p>` : ''}</div>
-          <div class="eq-mt-acc"><a class="eq-btn" href="${t.venta_id ? '#/op/venta/' + encodeURIComponent(t.venta_id) : '#/op/hoy'}">Abrir en Operación</a></div></div>`).join('')}`;
+          <div class="eq-mt-acc"><a class="eq-btn" href="${t.venta_id ? '#/op/venta/' + encodeURIComponent(t.venta_id) : '#/op/hoy'}">Abrir en Operación</a><button type="button" class="eq-btn" data-a="tarea-hecha" data-id="${t.id}">Hecha</button></div></div>`).join('')}`;
     }
     const foco = focoActual(el);
     el.innerHTML = `${cab}<div class="eq-msjs eq-mt" id="eq-msjs">${cuerpo}</div>`;
@@ -726,6 +922,8 @@
         const t = e.target.closest('button'); const mio = [...widgets].find((x) => x.el === el);
         if (!t || !mio) return;
         if (t.dataset.ap) return accionTarjeta(t);
+        if (t.dataset.arch) return abrirArchivo(t);
+        if (t.dataset.a === 'tarea-hecha') return tareaHecha(Number(t.dataset.id));
         if (t.dataset.w === 'enviar') return enviarW(mio);
       });
       el.addEventListener('keydown', (e) => {
@@ -761,6 +959,7 @@
     if (abajo) caja.scrollTop = caja.scrollHeight; else caja.scrollTop = pos;
     devolverFoco(w.el, foco);
     w.el.querySelectorAll('[data-w-esc] textarea').forEach(crecer);
+    cargarImagenes();
   }
   async function enviarW(w) {
     const t = w.el.querySelector('[data-w-esc] textarea');
@@ -936,7 +1135,9 @@
     q.estado = 'enviando'; q.error = '';
     if (visible) { pintarConv(); pintarHilo(); bajar(q.hilo_id ? 'hilo' : 'canal'); }
     try {
-      const d = await api('mensajes', { body: { canal_id: q.canal_id, hilo_id: q.hilo_id || undefined, texto: q.texto } });
+      const d = await api('mensajes', { body: { canal_id: q.canal_id, hilo_id: q.hilo_id || undefined, texto: q.texto, archivos: (q.archivos || []).length ? q.archivos.map(({ previa, ...a }) => a) : undefined } });
+      // Lo recién subido ya está en esta compu: no hace falta volver a bajarlo para mostrarlo.
+      (d.mensaje.archivos || []).forEach((a, i) => { const local = (q.archivos || [])[i]; if (local && local.previa) blobs.set(a.id, local.previa); });
       cola = cola.filter((x) => x !== q);
       const m = d.mensaje;
       if (m.canal_id === sel) {
@@ -964,9 +1165,11 @@
   function enviarDe(form) {
     const t = form.querySelector('textarea');
     const texto = t.value.trim();
-    if (!texto || !sel) return;
+    const adj = adjuntos.get(t.dataset.clave) || [];
+    if ((!texto && !adj.length) || !sel) return;
     const enHilo = form.dataset.donde === 'hilo';
-    const q = { tmp: ++tmpId, canal_id: sel, hilo_id: enHilo ? hiloId : null, texto, estado: 'enviando' };
+    const q = { tmp: ++tmpId, canal_id: sel, hilo_id: enHilo ? hiloId : null, texto, archivos: adj, estado: 'enviando' };
+    adjuntos.delete(t.dataset.clave);
     cola.push(q);
     borradores.delete(t.dataset.clave);
     t.value = ''; crecer(t); cerrarSug();
@@ -1082,6 +1285,7 @@
     const t = e.target.closest('button,[data-soy]');
     if (!t || !R().contains(t)) { if (menuDe) { menuDe = null; pintarConv(); pintarHilo(); } return; }
     if (t.dataset.ap) return accionTarjeta(t);
+    if (t.dataset.arch) return abrirArchivo(t);
     if (t.dataset.sug !== undefined) return elegirSug(Number(t.dataset.sug));
     if (t.dataset.soy) return decirSoy(t.dataset.soy);
     if (t.dataset.canal) return ir(Number(t.dataset.canal), null);
@@ -1091,6 +1295,10 @@
     if (!a) return;
     if (a === 'volver') return ir(null, null);
     if (a === 'metoca') return ir('metoca', null);
+    if (a === 'clip') { const f = t.closest('form').querySelector('input[data-adj]'); if (f) f.click(); return; }
+    if (a === 'quitar-adj') { const l = adjuntos.get(t.dataset.clave) || []; const [q] = l.splice(Number(t.dataset.i), 1); if (q && q.previa) URL.revokeObjectURL(q.previa); pintarConv(); return pintarHilo(); }
+    if (a === 'tarea') return crearTareaDlg(id);
+    if (a === 'tarea-hecha') return tareaHecha(id);
     if (a === 'mt-abrir') return ir(Number(t.dataset.c), Number(t.dataset.h) || null);
     if (a === 'mt-listo') return mencionLista(id);
     if (a === 'cerrar-hilo') return ir(sel, null);

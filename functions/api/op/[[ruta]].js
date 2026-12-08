@@ -26,6 +26,7 @@ import {
   listarPropuestasExtras, guardarExtras, saldoAFavor, fichaCliente, importarClientes, mandarWhatsApp, avisosBiblioteca, exportarTarifario,
   listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe,
 } from '../../_lib/op-mas.js';
+import { tareaCerradaEnOperacion } from '../../_lib/chat-extras.js';
 
 function quien(request, rol) {
   let u = request.headers.get('x-crm-usuario') || '';
@@ -132,7 +133,7 @@ export async function onRequest({ request, env, params }) {
     if (ruta === 'calendario' && metodo === 'GET') return calendario(env, /^\d{4}-\d{2}$/.test(q('mes')) ? q('mes') : hoyLima().slice(0, 7), rol);
     if (ruta === 'hoja' && metodo === 'GET') return hojaDelDia(env, q('fecha') || hoyLima());
     if (a === 'tareas' && !id) { if (metodo === 'GET') return listarTareas(env, por, rol); if (metodo === 'POST') return crearTarea(env, b, por); }
-    if (a === 'tareas' && id && sub === 'cerrar' && metodo === 'POST') return cerrarTarea(env, Number(id), b, por);
+    if (a === 'tareas' && id && sub === 'cerrar' && metodo === 'POST') { const r = await cerrarTarea(env, Number(id), b, por); if (r.status < 400) await tareaCerradaEnOperacion(env, Number(id)); return r; }
 
     // ----- proveedores y gastos -----
     if (a === 'proveedores') { if (metodo === 'GET') return listarProveedores(env); if (metodo === 'POST') return guardarProveedor(env, null, b); if (metodo === 'PATCH' && id) return guardarProveedor(env, Number(id), b); }

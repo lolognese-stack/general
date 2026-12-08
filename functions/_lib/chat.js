@@ -9,6 +9,7 @@
 import { json } from './auth.js';
 import { avisar } from './push.js';
 import { hidratar, cuantoMeToca } from './chat-objetos.js';
+import { leerArchivos, hayLugar, guardarArchivos } from './chat-extras.js';
 
 export const GRUPO = { admin: 'equipo', cliente: 'equipo', cotizador: 'cotizador', operativo: 'operativo' };
 export const ROLES_DE = { equipo: ['admin', 'cliente'], cotizador: ['cotizador'], operativo: ['operativo'] };
@@ -204,7 +205,10 @@ export async function hilo(env, rol, persona, id) {
 
 export async function enviar(env, rol, persona, b, esperar) {
   const texto = String(b.texto ?? '').replace(/\r\n/g, '\n').trim();
-  if (!texto) return error('Escribí algo');
+  const adj = leerArchivos(b.archivos);
+  if (adj.err) return error(adj.err);
+  if (!texto && !adj.lista.length) return error('Escribí algo');
+  if (adj.lista.length && !(await hayLugar(env, adj.lista.reduce((s, a) => s + a.tamano, 0)))) return error('El chat llegó al tope de adjuntos. Avisale a Lorenzo para liberar lugar.', 507);
   if (texto.length > MAX_TEXTO) return error(`El mensaje es muy largo (máximo ${MAX_TEXTO} letras)`);
   const c = await canalSi(env, Number(b.canal_id), rol, persona);
   if (!c) return error('No tenés ese canal', 403);
@@ -227,6 +231,7 @@ export async function enviar(env, rol, persona, b, esperar) {
   if (raiz) st.push(env.DB.prepare(`UPDATE chat_menciones SET resuelta_en = datetime('now') WHERE persona_id = ? AND resuelta_en IS NULL AND (hilo_id = ? OR mensaje_id = ?)`).bind(persona.id, raiz.id, raiz.id));
   const r = await env.DB.batch(st);
   const m = await env.DB.prepare('SELECT * FROM chat_mensajes WHERE id = ?').bind(r[1].meta.last_row_id).first();
+  await guardarArchivos(env, m.id, adj.lista);
 
   // Menciones y avisos al celular. Un directo avisa siempre; un canal, solo a quien se nombra.
   const candidatos = (await personasActivas(env)).filter((p) => p.id !== persona.id && personaVeCanal(c, p));
@@ -235,8 +240,9 @@ export async function enviar(env, rol, persona, b, esperar) {
   let destinatarios = nombrados;
   if (c.tipo === 'directo') destinatarios = candidatos;
   else if (esEquipo(rol) && nombraATodos(texto)) destinatarios = candidatos;
-  await avisarChat(env, { canal: c, mensaje: m, autor: persona, destinatarios, esperar });
-  return json({ mensaje: fila(m), rev: m.rev }, 201);
+  await avisarChat(env, { canal: c, mensaje: texto ? m : { ...m, texto: adj.lista.length === 1 ? `Adjunto: ${adj.lista[0].nombre}` : `${adj.lista.length} adjuntos` }, autor: persona, destinatarios, esperar });
+  const [hid] = await hidratar(env, [fila(m)], rol, persona);
+  return json({ mensaje: hid, rev: m.rev }, 201);
 }
 
 async function mioSi(env, id, rol, persona) {
@@ -254,9 +260,9 @@ export async function editar(env, rol, persona, id, b, esperar) {
   const { m, c, resp } = await mioSi(env, id, rol, persona);
   if (resp) return resp;
   const texto = String(b.texto ?? '').replace(/\r\n/g, '\n').trim();
-  if (!texto) return error('Escribí algo');
+  if (!texto && !(await env.DB.prepare('SELECT 1 AS x FROM chat_archivos WHERE mensaje_id = ?').bind(m.id).first().catch(() => null))) return error('Escribí algo');
   if (texto.length > MAX_TEXTO) return error(`El mensaje es muy largo (máximo ${MAX_TEXTO} letras)`);
-  if (texto === m.texto) return json({ mensaje: fila(m), rev: m.rev });
+  if (texto === m.texto) return json({ mensaje: (await hidratar(env, [fila(m)], rol, persona))[0], rev: m.rev });
   await env.DB.batch([
     env.DB.prepare(SUBIR_REV),
     env.DB.prepare(`UPDATE chat_mensajes SET texto = ?, editado_en = datetime('now'), rev = ${REV} WHERE id = ?`).bind(texto, m.id),
@@ -272,7 +278,7 @@ export async function editar(env, rol, persona, id, b, esperar) {
   if (st.length) await env.DB.batch(st);
   const n = await env.DB.prepare('SELECT * FROM chat_mensajes WHERE id = ?').bind(m.id).first();
   if (c.tipo === 'canal') await avisarChat(env, { canal: c, mensaje: n, autor: persona, destinatarios: nuevas, esperar });
-  return json({ mensaje: fila(n), rev: n.rev });
+  return json({ mensaje: (await hidratar(env, [fila(n)], rol, persona))[0], rev: n.rev });
 }
 
 export async function borrar(env, rol, persona, id) {
@@ -282,6 +288,7 @@ export async function borrar(env, rol, persona, id) {
     env.DB.prepare(SUBIR_REV),
     env.DB.prepare(`UPDATE chat_mensajes SET texto = '', borrado_en = datetime('now'), rev = ${REV} WHERE id = ?`).bind(m.id),
     env.DB.prepare('DELETE FROM chat_menciones WHERE mensaje_id = ?').bind(m.id),
+    env.DB.prepare('DELETE FROM chat_archivos WHERE mensaje_id = ?').bind(m.id),   // el adjunto se va con el mensaje: libera lugar
   ]);
   const n = await env.DB.prepare('SELECT * FROM chat_mensajes WHERE id = ?').bind(m.id).first();
   return json({ mensaje: fila(n), rev: n.rev });

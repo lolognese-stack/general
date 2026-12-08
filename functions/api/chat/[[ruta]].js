@@ -11,10 +11,13 @@
 //   POST   aprobaciones { cotizacion_id, a_id, nota, urgente }        "Pedir aprobación a…" (solo el equipo)
 //   POST   aprobaciones/:id/aprobar { huella, nota } | /pedir-cambios { huella, texto }
 //   GET    metoca                         POST menciones/:id/listo
+//   POST   mensajes { …, archivos: [{ nombre, mime, datos(base64), ancho, alto }] }      GET archivos/:id (el archivo en sí)
+//   POST   mensajes/:id/tarea { para_id, vence, titulo }      POST tareas/:id/cerrar
 // Apagado si falta el secret CHAT_ACTIVO = 1 o las tablas (migración 075): inicio responde { activo: false }.
 import { rolDeOperacion, json } from '../../_lib/auth.js';
 import { chatActivo, personaDe, inicio, sync, mensajes, hilo, enviar, editar, borrar, leer, directo, listarPersonas, guardarPersona } from '../../_lib/chat.js';
 import { verObjeto, escribirEnObjeto, pedirAprobacion, resolverAprobacion, meToca, mencionLista } from '../../_lib/chat-objetos.js';
+import { bajarArchivo, crearTareaDeMensaje, cerrarTareaChat } from '../../_lib/chat-extras.js';
 
 const leerJson = async (request) => { try { return (await request.json()) || {}; } catch { return {}; } };
 const entero = (v) => (/^\d+$/.test(String(v ?? '')) ? Number(v) : NaN);
@@ -45,6 +48,9 @@ export async function onRequest(context) {
     if (ruta === 'mensajes' && m === 'GET') return await mensajes(env, rol, persona, { canal: entero(url.searchParams.get('canal')), antes: entero(url.searchParams.get('antes')) });
     if (ruta === 'hilo' && m === 'GET') return await hilo(env, rol, persona, entero(url.searchParams.get('id')));
     if (ruta === 'mensajes' && m === 'POST') return await enviar(env, rol, persona, await leerJson(request), esperar);
+    if (partes[0] === 'mensajes' && partes[1] && partes[2] === 'tarea' && m === 'POST') return await crearTareaDeMensaje(env, rol, persona, entero(partes[1]), await leerJson(request), esperar);
+    if (partes[0] === 'tareas' && partes[1] && partes[2] === 'cerrar' && m === 'POST') return await cerrarTareaChat(env, rol, persona, entero(partes[1]));
+    if (partes[0] === 'archivos' && partes[1] && m === 'GET') return await bajarArchivo(env, rol, persona, entero(partes[1]));
     if (partes[0] === 'mensajes' && partes[1] && m === 'PATCH') return await editar(env, rol, persona, entero(partes[1]), await leerJson(request), esperar);
     if (partes[0] === 'mensajes' && partes[1] && m === 'DELETE') return await borrar(env, rol, persona, entero(partes[1]));
     if (ruta === 'leer' && m === 'POST') return await leer(env, rol, persona, await leerJson(request));

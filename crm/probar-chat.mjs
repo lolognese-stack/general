@@ -22,6 +22,8 @@ function armar({ activo = true } = {}) {
   sub('Lorenzo', 'operativo');   // un guía que puso "Lorenzo" en su celular: no tiene que recibir lo de Lorenzo
   DB.cargar(aqui('./migracion-075-equipo-chat.sql'));
   DB.cargar(aqui('./migracion-076-equipo-objetos.sql'));
+  DB.sqlite.exec(`CREATE TABLE op_tareas (id INTEGER PRIMARY KEY AUTOINCREMENT, titulo TEXT NOT NULL, nota TEXT, venta_id TEXT, lead_id INTEGER, para TEXT NOT NULL, por TEXT, vence TEXT, prioridad TEXT, estado TEXT NOT NULL DEFAULT 'abierta', cierre_nota TEXT, vista_en TEXT, creado_en TEXT NOT NULL, cerrada_en TEXT)`);
+  DB.cargar(aqui('./migracion-077-equipo-avisos-tareas-archivos.sql'));
   const env = { DB, CRM_ADMIN_TOKEN: TOKENS.admin, CRM_TOKEN: TOKENS.cliente, CRM_COTIZADOR_TOKEN: TOKENS.cotizador, CRM_OPERATIVO_TOKEN: TOKENS.operativo, ...(activo ? { CHAT_ACTIVO: '1' } : {}) };
   const pedir = async (rol, nombre, metodo, ruta, body) => {
     const [camino, query = ''] = ruta.split('?');

@@ -11,6 +11,7 @@ import { onRequest as app } from '../../functions/api/app/[[ruta]].js';
 import { onRequest as ct } from '../../functions/api/ct/[[ruta]].js';
 import { onRequest as op } from '../../functions/api/op/[[ruta]].js';
 import { onRequestGet as yo } from '../../functions/api/yo.js';
+import { revisar } from '../../functions/_lib/app-avisos.js';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const puerto = Number(process.argv[2]) || 8799;
@@ -30,11 +31,20 @@ for (const [nombre, conFalta] of [['Familia Roldán', false], ['Pareja Ibáñez'
 DB.sqlite.prepare(`INSERT INTO ventas (id, lead_id, ct_cotizacion_id, origen, producto_slug, producto_nombre, fecha_inicio, total_centavos, sena_centavos, nombre, email, creado_en, actualizado_en)
   VALUES ('v-roldan', ?, 1, 'manual', 'cusco', 'Cusco 4 días', '2027-03-14', 548000, 274000, 'Marta Roldán', 'm@x.test', '2026-12-01', '2026-12-01')`).run(lead);
 
+// Una primera vuelta del reloj: deja los cursores de los avisos del sistema al día (el historial no se publica).
+await revisar(env, { fetchImpl: async () => ({ ok: true, status: 201 }) });
+
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${puerto}`);
   try {
+    // Solo en este banco de pruebas: correr SQL contra la base en memoria, para armar datos desde las pruebas de navegador.
+    if (url.pathname === '/__banco/sql' && req.method === 'POST') {
+      const sql = await new Promise((ok) => { const t = []; req.on('data', (x) => t.push(x)); req.on('end', () => ok(Buffer.concat(t).toString('utf8'))); });
+      DB.sqlite.exec(sql);
+      res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"ok":true}');
+    }
     if (url.pathname.startsWith('/api/')) {
       const cuerpo = await new Promise((ok) => { const t = []; req.on('data', (c) => t.push(c)); req.on('end', () => ok(Buffer.concat(t))); });
       const request = new Request(url, { method: req.method, headers: req.headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : cuerpo });
