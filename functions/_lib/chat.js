@@ -8,18 +8,19 @@
 //      pregunta "¿cambió algo desde la rev N?" y eso cuesta una sola fila leída cuando no cambió nada.
 import { json } from './auth.js';
 import { avisar } from './push.js';
+import { hidratar, cuantoMeToca } from './chat-objetos.js';
 
 export const GRUPO = { admin: 'equipo', cliente: 'equipo', cotizador: 'cotizador', operativo: 'operativo' };
-const ROLES_DE = { equipo: ['admin', 'cliente'], cotizador: ['cotizador'], operativo: ['operativo'] };
+export const ROLES_DE = { equipo: ['admin', 'cliente'], cotizador: ['cotizador'], operativo: ['operativo'] };
 const PANEL = '/panel-4c1f6a?app=1#/equipo/';
 const MAX_TEXTO = 4000;
 const TOPE_NO_LEIDOS = 99;
 
 export const chatActivo = (env) => String(env.CHAT_ACTIVO || '').trim() === '1';
-const esEquipo = (rol) => rol === 'admin' || rol === 'cliente';
+export const esEquipo = (rol) => rol === 'admin' || rol === 'cliente';
 export const limpiarNombre = (s) => String(s ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 const sinAcentos = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const error = (texto, status = 400, extra = {}) => json({ error: texto, ...extra }, status);
+export const error = (texto, status = 400, extra = {}) => json({ error: texto, ...extra }, status);
 
 // ---------- personas ----------
 // La primera vez la lista se arma con lo que ya está cargado en Operación › Ajustes (equipo, guías, choferes).
@@ -47,7 +48,7 @@ async function sembrarPersonas(env) {
   if (st.length) await env.DB.batch(st);
 }
 
-async function personasActivas(env) {
+export async function personasActivas(env) {
   return (await env.DB.prepare('SELECT id, nombre, grupo FROM chat_personas WHERE activo = 1 ORDER BY nombre').all()).results;
 }
 
@@ -109,15 +110,17 @@ async function estadoCanales(env, rol, persona, personas) {
   return salida;
 }
 
-const fila = (m) => ({
+export const fila = (m) => ({
   id: m.id, canal_id: m.canal_id, hilo_id: m.hilo_id, autor_id: m.autor_id, autor: m.autor, tipo: m.tipo,
+  objeto_tipo: m.objeto_tipo || undefined, objeto_id: m.objeto_id || undefined, en_canal: m.en_canal ? 1 : undefined,
+  datos: (() => { try { return m.datos ? JSON.parse(m.datos) : undefined; } catch { return undefined; } })(),
   texto: m.borrado_en ? '' : m.texto, creado_en: m.creado_en, editado: !!m.editado_en, borrado: !!m.borrado_en,
   respuestas_n: m.respuestas_n, ultima_respuesta_id: m.ultima_respuesta_id, ultima_respuesta_en: m.ultima_respuesta_en, rev: m.rev,
 });
 
-const revActual = async (env) => ((await env.DB.prepare(`SELECT n FROM chat_estado WHERE clave = 'rev'`).first()) || { n: 0 }).n;
-const SUBIR_REV = `UPDATE chat_estado SET n = n + 1 WHERE clave = 'rev'`;
-const REV = `(SELECT n FROM chat_estado WHERE clave = 'rev')`;
+export const revActual = async (env) => ((await env.DB.prepare(`SELECT n FROM chat_estado WHERE clave = 'rev'`).first()) || { n: 0 }).n;
+export const SUBIR_REV = `UPDATE chat_estado SET n = n + 1 WHERE clave = 'rev'`;
+export const REV = `(SELECT n FROM chat_estado WHERE clave = 'rev')`;
 
 // ---------- menciones ----------
 // "@Nombre" contra la lista de personas que ven el canal. Primero los nombres más largos ("Ana María" antes que "Ana").
@@ -139,11 +142,11 @@ export function mencionados(texto, candidatos) {
 }
 const nombraATodos = (texto) => /(^|[^\p{L}\p{N}])@todos(?![\p{L}\p{N}])/iu.test(sinAcentos(texto));
 
-async function avisarChat(env, { canal, mensaje, autor, destinatarios, esperar }) {
+export async function avisarChat(env, { canal, mensaje, autor, destinatarios, esperar, titulo: tituloDado }) {
   if (!destinatarios.length) return;
-  const titulo = canal.tipo === 'directo' ? autor.nombre : `${autor.nombre} en #${canal.nombre}`;
+  const titulo = tituloDado || (canal.tipo === 'directo' ? autor.nombre : `${autor.nombre} en #${canal.nombre}`);
   const url = PANEL + canal.id + (mensaje.hilo_id ? '/h/' + mensaje.hilo_id : '');
-  const avisos = destinatarios.map((p) => ({ tipo: 'chat', titulo, texto: mensaje.texto.slice(0, 160), url, tag: 'chat-' + canal.id, usuario: p.nombre, roles: ROLES_DE[p.grupo] }));
+  const avisos = destinatarios.map((p) => ({ tipo: 'chat', titulo, texto: String(mensaje.texto || '').slice(0, 160), url, tag: 'chat-' + canal.id, usuario: p.nombre, roles: ROLES_DE[p.grupo] }));
   const tarea = avisar(env, avisos).catch(() => null);
   if (esperar) esperar(tarea); else await tarea;
 }
@@ -156,7 +159,7 @@ export async function inicio(env, request, rol) {
   if (!persona) {
     return json({ activo: true, elegir: true, rol, puede_sumar: esEquipo(rol), personas: personas.filter((p) => p.grupo === GRUPO[rol]) });
   }
-  return json({ activo: true, rol, yo: persona, puede_personas: esEquipo(rol), personas, canales: await estadoCanales(env, rol, persona, personas), rev: await revActual(env) });
+  return json({ activo: true, rol, yo: persona, puede_personas: esEquipo(rol), personas, canales: await estadoCanales(env, rol, persona, personas), me_toca: await cuantoMeToca(env, rol, persona), rev: await revActual(env) });
 }
 
 // Lo que cambió desde la rev que tiene la pantalla. Sin cambios responde solo { rev }: una fila leída.
@@ -172,12 +175,12 @@ export async function sync(env, request, rol, desde) {
   if (!recargar) {
     const { results } = await env.DB.prepare('SELECT * FROM chat_mensajes WHERE rev > ? ORDER BY rev LIMIT 201').bind(desde).all();
     if (results.length > 200) recargar = true;
-    else cambios = results.filter((m) => ids.has(m.canal_id)).map(fila);
+    else cambios = await hidratar(env, results.filter((m) => ids.has(m.canal_id)).map(fila), rol, persona);
   }
-  return json({ rev, canales, personas, cambios, recargar });
+  return json({ rev, canales, personas, cambios, recargar, me_toca: await cuantoMeToca(env, rol, persona) });
 }
 
-async function canalSi(env, id, rol, persona) {
+export async function canalSi(env, id, rol, persona) {
   const c = Number.isInteger(id) ? await env.DB.prepare('SELECT * FROM chat_canales WHERE id = ?').bind(id).first() : null;
   return puedeVer(c, rol, persona) ? c : null;
 }
@@ -186,15 +189,17 @@ export async function mensajes(env, rol, persona, { canal, antes }) {
   const c = await canalSi(env, canal, rol, persona);
   if (!c) return error('No tenés ese canal', 403);
   const tope = Number.isInteger(antes) && antes > 0 ? antes : 9e15;
-  const { results } = await env.DB.prepare('SELECT * FROM chat_mensajes WHERE canal_id = ? AND hilo_id IS NULL AND id < ? ORDER BY id DESC LIMIT 51').bind(c.id, tope).all();
-  return json({ mensajes: results.slice(0, 50).reverse().map(fila), hay_mas: results.length > 50 });
+  // En el canal van las raíces y las respuestas marcadas "también en el canal" (tarjetas de aprobación).
+  const { results } = await env.DB.prepare('SELECT * FROM chat_mensajes WHERE canal_id = ? AND (hilo_id IS NULL OR en_canal = 1) AND id < ? ORDER BY id DESC LIMIT 51').bind(c.id, tope).all();
+  return json({ mensajes: await hidratar(env, results.slice(0, 50).reverse().map(fila), rol, persona), hay_mas: results.length > 50 });
 }
 
 export async function hilo(env, rol, persona, id) {
   const raiz = Number.isInteger(id) ? await env.DB.prepare('SELECT * FROM chat_mensajes WHERE id = ? AND hilo_id IS NULL').bind(id).first() : null;
   if (!raiz || !(await canalSi(env, raiz.canal_id, rol, persona))) return error('No existe ese hilo', 404);
   const { results } = await env.DB.prepare('SELECT * FROM chat_mensajes WHERE hilo_id = ? ORDER BY id LIMIT 500').bind(raiz.id).all();
-  return json({ raiz: fila(raiz), respuestas: results.map(fila) });
+  const [r0, ...resto] = await hidratar(env, [raiz, ...results].map(fila), rol, persona);
+  return json({ raiz: r0, respuestas: resto });
 }
 
 export async function enviar(env, rol, persona, b, esperar) {
@@ -218,6 +223,8 @@ export async function enviar(env, rol, persona, b, esperar) {
   ];
   if (raiz) st.push(env.DB.prepare(`UPDATE chat_mensajes SET respuestas_n = respuestas_n + 1, ultima_respuesta_id = (SELECT MAX(id) FROM chat_mensajes WHERE hilo_id = ?),
     ultima_respuesta_en = datetime('now'), rev = ${REV} WHERE id = ?`).bind(raiz.id, raiz.id));
+  // Contestar en el hilo da por respondidas las menciones que me hicieron ahí (salen de "Me toca").
+  if (raiz) st.push(env.DB.prepare(`UPDATE chat_menciones SET resuelta_en = datetime('now') WHERE persona_id = ? AND resuelta_en IS NULL AND (hilo_id = ? OR mensaje_id = ?)`).bind(persona.id, raiz.id, raiz.id));
   const r = await env.DB.batch(st);
   const m = await env.DB.prepare('SELECT * FROM chat_mensajes WHERE id = ?').bind(r[1].meta.last_row_id).first();
 

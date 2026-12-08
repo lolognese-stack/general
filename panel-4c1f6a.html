@@ -3584,6 +3584,7 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
       <div class="field"><label for="f-precio">Precio</label><input id="f-precio" placeholder="USD 1.155 pp"></div>
       <div class="field"><label for="f-notas">Notas</label><textarea id="f-notas"></textarea></div>
     </fieldset>
+    <div id="eq-lead" hidden style="margin:0 0 var(--s4)"></div>
 
     <fieldset class="fieldset">
       <legend>Cierre y cobro</legend>
@@ -12674,6 +12675,9 @@ function abrirDrawer(id){
   if(!l) el('f-etapa').value = 'lead_nuevo';
   pintarItinerario(l);
   el('aviso-wrap').style.display = l ? '' : 'none';
+  // Conversación del equipo sobre este lead (chat interno). Sin lead guardado o sin chat, no aparece.
+  { const cv = el('eq-lead');
+    if(cv){ if(l && window.equipo && window.equipo.activo){ window.equipo.montar(cv, 'lead', l.id); cv.onclick = (e) => { if(e.target.closest('a[href^="#/"]')) cerrarDrawer(); }; } else { cv.hidden = true; cv.innerHTML = ''; } } }
   el('aviso-btn').onclick = l ? () => avisoPorMail(l.id) : null;
   const mcId = l && l.manychat_id ? String(l.manychat_id).trim() : '';
   el('mc-wrap').style.display = mcId ? '' : 'none';
@@ -19221,6 +19225,7 @@ let cotElegida = null;
 let faltaAbierta = null;   // lista "Te falta": null = según el ancho (abierta al lado del itinerario, plegada cuando va arriba); después, lo que eligió la persona
 
 async function pintarPedido(id) {
+  if (window.equipo) { try { await window.equipo.arrancarFondo(); } catch {} }   // para saber si el pedido lleva la pestaña Conversación
   if (!ped || ped.pedido.id !== Number(id)) { vistaCot = 'itinerario'; faltaAbierta = null; }
   ped = await api(`pedidos/${id}`);
   if (!datos) await cargarTarifario();
@@ -19955,22 +19960,27 @@ function dibujarCotizacion() {
   const el = $('#ct-cot');
   // Pestañas del pedido: las tres vistas de la cotización y, aparte, los datos del pedido y el historial.
   const TABS_COT = [['itinerario', 'Itinerario'], ['precios', 'Precios'], ['excel', 'Excel', 'Formato de presupuesto en planilla: se edita acá y se baja a Excel o Google Sheets']];
-  const TABS_PED = [['datos', 'Datos del pedido'], ['historial', 'Versiones e historial']];
+  const conChat = !!(window.equipo && window.equipo.activo);
+  const TABS_PED = [...(conChat ? [['conversacion', 'Conversación', 'Lo que el equipo habló de este pedido. Es el mismo hilo que se ve en Equipo › #cotizaciones']] : []), ['datos', 'Datos del pedido'], ['historial', 'Versiones e historial']];
+  if (vistaCot === 'conversacion' && !conChat) vistaCot = 'itinerario';
+  const convHtml = '<div id="ct-conv"></div>';
+  const montarConv = () => { if (vistaCot === 'conversacion' && $('#ct-conv')) window.equipo.montar($('#ct-conv'), 'pedido', ped.pedido.id); };
   const tabBtn = ([k, n, tit]) => `<button type="button" role="tab" data-vista-cot="${k}" aria-selected="${vistaCot === k}"${tit ? ` title="${tit}"` : ''}>${n}</button>`;
   const tabsHtml = (deCot) => `<div class="pd-tabs" role="tablist" aria-label="Secciones del pedido">${deCot.map(tabBtn).join('')}<span class="pd-tabs-sep" aria-hidden="true"></span>${TABS_PED.map(tabBtn).join('')}</div>`;
   const enlazarTabs = () => RAIZ().querySelectorAll('[data-vista-cot]').forEach((b) => b.addEventListener('click', () => { vistaCot = b.dataset.vistaCot; dibujarCotizacion(); }));
   const estadosHtml = `<section class="pd-card"><div class="pd-card-cab"><h3>Estados del pedido</h3></div>
       <ol class="pd-hist">${ped.estados.slice().reverse().map((s) => `<li><b>${esc(NOMBRE_ESTADO[s.estado] || s.estado)}</b><span>${peru(s.creado_en)}${s.por ? ' · ' + esc(s.por) : ''}</span>${s.nota ? `<p>${esc(s.nota)}</p>` : ''}</li>`).join('')}</ol></section>`;
   if (!cot) {
-    if (!['datos', 'historial'].includes(vistaCot)) vistaCot = 'itinerario';
+    if (!['datos', 'historial', 'conversacion'].includes(vistaCot)) vistaCot = 'itinerario';
     el.innerHTML = `${tabsHtml([['itinerario', 'Cotización']])}
       <div class="pd-lay" data-vista="sin"><div class="pd-main">
-        ${vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'historial' ? estadosHtml
+        ${vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'historial' ? estadosHtml : vistaCot === 'conversacion' ? convHtml
           : '<div class="vacio pd-vacio"><p>Este pedido todavía no tiene cotización.</p><button type="button" class="prim grande" id="ct-armar">Armar borrador</button></div>'}
       </div></div>`;
     enlazarTabs();
     if ($('#ct-armar')) $('#ct-armar').addEventListener('click', rearmarCot);
     if (vistaCot === 'datos') enlazarCabPedido();
+    montarConv();
     return;
   }
   const c = cot.cotizacion, p = cot.pedido, t = cot.totales, ed = c.editable;
@@ -20032,8 +20042,8 @@ function dibujarCotizacion() {
     : c.estado === 'en_revision' && !esCotizador() ? 'Los cambios de precio quedan registrados en Versiones e historial.' : '';
   const acciones = [
     puedeAprobar ? `<button type="button" class="prim grande" id="ct-aprobar" ${pe.total ? 'disabled' : ''}>Aprobar y generar propuesta</button>` : '',
-    puedePasar ? `<button type="button" class="${puedeAprobar ? '' : 'prim '}grande" id="ct-pasar">Pasar a ${REVISOR}</button>` : '',
-    msjRevisor ? `<button type="button" id="ct-a-revision" title="Cambiar la nota o la urgencia y volver a copiar el mensaje">Mensaje para ${REVISOR}</button>` : '',
+    puedePasar ? `<button type="button" class="${puedeAprobar ? '' : 'prim '}grande" id="ct-pasar">${conChat ? 'Pedir aprobación' : 'Pasar a ' + REVISOR}</button>` : '',
+    msjRevisor ? `<button type="button" id="ct-a-revision" title="${conChat ? 'Cambiar la nota, la urgencia o a quién se la pedís' : 'Cambiar la nota o la urgencia y volver a copiar el mensaje'}">${conChat ? 'Volver a pedir aprobación' : 'Mensaje para ' + REVISOR}</button>` : '',
   ].join('');
   const railHtml = `<aside class="pd-rail" aria-label="Resumen del pedido">
       <section class="pd-card pd-precio">
@@ -20092,11 +20102,12 @@ function dibujarCotizacion() {
     <div class="pd-lay" data-vista="${vistaCot}">
       <div class="pd-main">
         ${enCot ? avisosHtml : ''}
-        ${vistaCot === 'itinerario' ? itinerarioHtml(nDias, porDia, ed) : vistaCot === 'excel' ? excelHtml(nDias, porDia, ed) : vistaCot === 'precios' ? preciosHtml : vistaCot === 'datos' ? cabPedidoHtml() : historialHtml}
+        ${vistaCot === 'itinerario' ? itinerarioHtml(nDias, porDia, ed) : vistaCot === 'excel' ? excelHtml(nDias, porDia, ed) : vistaCot === 'precios' ? preciosHtml : vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'conversacion' ? convHtml : historialHtml}
       </div>
       ${railHtml}
     </div>`;
   enlazarTabs();
+  montarConv();
   if (vistaCot === 'datos') enlazarCabPedido();
   if ($('#ct-pasar')) $('#ct-pasar').addEventListener('click', pasarDlg);
   if ($('#ct-falta-lista')) $('#ct-falta-lista').addEventListener('toggle', (e) => { faltaAbierta = e.currentTarget.open; });
@@ -20194,6 +20205,11 @@ function pasarDlg() {
   if (!cot) { alert('Todavía no hay cotización: armá el borrador primero.'); return; }
   const c = cot.cotizacion, p = ped.pedido;
   const pe = cot.pendientes || { total: 0 };
+  // Con el chat del equipo: se elige a quién, le llega el aviso y queda la tarjeta en #cotizaciones. Por dentro es el mismo pase.
+  if (window.equipo && window.equipo.activo) {
+    window.equipo.pedirAprobacion({ cotizacion_id: c.id, falta: pe.total, nota: p.estado === 'en_revision' ? p.nota_pase || '' : '', urgente: p.estado === 'en_revision' && !!p.urgente, alTerminar: () => pintarPedido(ped.pedido.id) });
+    return;
+  }
   abrirDialogo(`<h3>Pasar a ${REVISOR}</h3>
     ${pe.total ? `<p class="nota" style="margin:0">Le van a aparecer ${pe.total} cosa${pe.total > 1 ? 's' : ''} en "Te falta" (las resuelve él).</p>` : ''}
     <label>Nota para ${REVISOR} (opcional)<textarea name="nota" maxlength="1000" placeholder="Lo que tenga que saber: qué pidió el cliente, qué dudas hay…">${esc(p.estado === 'en_revision' ? p.nota_pase || '' : '')}</textarea></label>
@@ -20216,6 +20232,8 @@ function pasarDlg() {
     });
 }
 const mandarRevisionDlg = pasarDlg;
+// Aprobaron o pidieron cambios desde la tarjeta del chat: si ese pedido está abierto, se repinta con el estado nuevo.
+window.addEventListener('equipo:aprobacion', (e) => { if (ped && e.detail && ped.pedido.id === e.detail.pedido_id && RAIZ() && !RAIZ().hidden) pintarPedido(ped.pedido.id); });
 function aprobarDlg() {
   if (!usuario()) { elegirSoy(); return; }
   const c = cot.cotizacion;
@@ -21153,7 +21171,8 @@ async function arrancarSesion(){
     const r = await fetch('/api/yo', { headers:{ 'x-crm-token': getToken() } });
     if(r.ok) window.crmRol = (await r.json()).rol;
   }catch(e){}
-  if(window.ct) window.ct.contar();
+  // Con el acceso de guías no se piden los pedidos: Cotizaciones les contesta 401 y ese 401 cerraba la sesión.
+  if(window.ct && window.crmRol !== 'operativo') window.ct.contar();
   if(window.equipo) window.equipo.arrancarFondo();   // chat interno: aparece solo si este CRM lo tiene activado
   if(window.crmRol === 'cotizador'){ modoCotizador(); return; }
   if(window.crmRol === 'operativo'){

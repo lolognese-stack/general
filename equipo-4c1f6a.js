@@ -89,6 +89,8 @@
   const I = {
     hash: ico('<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>'),
     x: ico('<path d="M18 6 6 18M6 6l12 12"/>'),
+    check: ico('<path d="M20 6 9 17l-5-5"/>', 15),
+    bandeja: ico('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>'),
     atras: ico('<path d="m15 18-6-6 6-6"/>', 20),
     arroba: ico('<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>'),
     mas: ico('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
@@ -207,6 +209,64 @@
 .eq-dlg .eq-fila.baja input,.eq-dlg .eq-fila.baja select{opacity:.5}
 .eq-dlg .eq-pie{display:flex;justify-content:flex-end;gap:var(--s2);margin-top:var(--s4)}
 .eq-dlg .eq-err{color:var(--danger);font-size:13px;font-weight:600;min-height:20px;margin-top:var(--s2)}
+.eq-obj{border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);padding:var(--s2) var(--s3);max-width:520px;margin-top:2px}
+.eq-obj-t{font-size:12px;font-weight:700;color:var(--ink-3)}
+.eq-obj b{display:block;font-size:15px}
+.eq-obj p{margin:0;color:var(--ink-2);font-size:13px}
+.eq-obj a,.eq-apr a,.eq-mt a,.eq-w-links a{color:var(--ink);font-weight:600;font-size:13px}
+.eq-ctx{font-size:12px;color:var(--ink-3);margin:0}
+.eq-link{border:0;background:none;padding:3px 0;font-weight:600;font-size:13px;color:var(--ink-2);text-decoration:underline}
+.eq-link:hover{color:var(--ink)}
+.eq-apr{margin-top:var(--s1);border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);max-width:520px;overflow:hidden}
+.eq-apr-cab{display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s3);background:var(--surface-2);border-bottom:1px solid var(--line-soft);font-size:12px;font-weight:700;color:var(--ink-2)}
+.eq-apr-cab i{font-style:normal;color:var(--danger)}
+.eq-apr-est{margin-left:auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.eq-apr-est[data-e="pendiente"]{color:var(--masomenos)}
+.eq-apr-est[data-e="aprobada"]{color:var(--si)}
+.eq-apr-est[data-e="cambios"]{color:var(--danger)}
+.eq-apr-c{padding:var(--s3)}
+.eq-apr-c h3{margin:0 0 var(--s2);font-size:15px;font-weight:700}
+.eq-apr dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2) var(--s4);margin:0}
+.eq-apr dt{font-size:12px;color:var(--ink-3)}
+.eq-apr dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.eq-apr-nota{margin:var(--s3) 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.eq-apr-nota small{display:block;font-size:12px;color:var(--ink-3)}
+.eq-apr-falta{margin-top:var(--s3);padding:var(--s2) var(--s3);background:var(--masomenos-bg);color:var(--masomenos);border-radius:var(--radius-sm);font-size:13px}
+.eq-apr-falta ul{margin:4px 0 0;padding-left:18px}
+.eq-apr-pie{display:flex;align-items:center;gap:var(--s2);padding:var(--s3);border-top:1px solid var(--line-soft);flex-wrap:wrap;font-size:13px;color:var(--ink-2)}
+.eq-apr-pie .eq-der{margin-left:auto;display:flex;gap:var(--s3);align-items:center}
+.eq-apr-pie textarea{flex-basis:100%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;padding:var(--s2);min-height:64px;resize:vertical}
+.eq-apr-pie textarea:focus-visible{outline:0;border-color:var(--ink)}
+.eq-apr-preg{flex-basis:100%;margin:0;color:var(--ink);font-weight:600}
+.eq-mt-sec{font-size:12px;font-weight:600;color:var(--ink-3);margin:0;padding:var(--s4) var(--s4) var(--s2)}
+.eq-mt-ap{padding:0 var(--s4) var(--s3)}
+.eq-mt-fila{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3) var(--s4);border-top:1px solid var(--line-soft)}
+.eq-mt-t{min-width:0;flex:1}
+.eq-mt-t small{color:var(--ink-3);font-size:12px}
+.eq-mt-t p{margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.eq-mt-acc{display:flex;gap:var(--s2);flex:none}
+.eq-mt-acc .eq-btn{min-height:32px;padding:0 var(--s3);display:inline-flex;align-items:center;text-decoration:none}
+.eq-item.eq-metoca{border:1px solid var(--line);background:var(--surface);min-height:44px;color:var(--ink);font-weight:600}
+.eq.eq-w{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);max-height:min(70vh,620px);min-height:240px;overflow:hidden}
+.eq-w .eq-msjs{min-height:90px}
+.eq-w-cab{min-height:44px;flex-wrap:wrap;padding-top:6px;padding-bottom:6px}
+.eq-w-links{margin-left:auto;display:flex;gap:var(--s3);flex-wrap:wrap}
+.eq-w .eq-esc{margin:var(--s2) var(--s3) var(--s3)}
+/* Dentro de Cotizaciones, Operación o la ficha del lead mandan los estilos de esa sección: acá se pisan a propósito. */
+.eq-w .eq-esc textarea{background:none!important;border:0!important;box-shadow:none!important;outline:0!important;padding:var(--s1) var(--s2)!important;min-height:40px!important;width:100%!important;margin:0!important;border-radius:0!important}
+.eq-w .eq-btn{min-height:36px!important;padding:0 var(--s4)!important;border-radius:var(--radius-sm)!important;border:1px solid var(--line)!important;background:var(--surface)!important;color:var(--ink)!important;font-weight:600!important;font-size:13px!important;width:auto!important}
+.eq-w .eq-btn.p{background:var(--brand)!important;color:var(--brand-on)!important;border-color:var(--brand)!important}
+.eq-w .eq-apr-pie textarea{border:1px solid var(--line)!important;background:var(--surface)!important;padding:var(--s2)!important;min-height:64px!important}
+.eq-w .eq-link{border:0!important;background:none!important;padding:3px 0!important;min-height:0!important;width:auto!important}
+@media (max-width:760px){
+  .eq-apr dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .eq-apr-pie .eq-btn{flex:1}
+  .eq-apr-pie .eq-der{margin-left:0;flex-basis:100%;justify-content:space-between}
+  .eq-mt-fila{flex-wrap:wrap}
+  .eq-mt-acc{flex-basis:100%}
+  .eq-mt-acc .eq-btn{min-height:44px;flex:1;justify-content:center}
+  .eq-link{min-height:44px}
+}
 @media (prefers-reduced-motion:no-preference){
   .eq[data-hilo="1"] .eq-hilo{animation:eq-entra .2s ease-out}
   .eq-m.recien{animation:eq-aparece .15s ease-out}
@@ -253,6 +313,8 @@
   .eq-dlg{padding:var(--s4)}
 }`;
 
+  { const st = document.createElement('style'); st.id = 'eq-css'; st.textContent = CSS; document.head.appendChild(st); }
+
   // ---------- texto de un mensaje: links y menciones ----------
   function formato(texto, canal) {
     let s = esc(texto);
@@ -269,10 +331,10 @@
   }
 
   // ---------- pintar ----------
-  function nivel() { return hiloId ? 'hilo' : sel ? 'canal' : 'lista'; }
+  function nivel() { return hiloId ? 'hilo' : sel || enMeToca ? 'canal' : 'lista'; }
 
   function esqueleto() {
-    R().innerHTML = `<style>${CSS}</style><div class="eq" id="eq" data-nivel="lista">
+    R().innerHTML = `<div class="eq" id="eq" data-nivel="lista">
       <nav class="eq-lista" id="eq-lista" aria-label="Canales y directos"></nav>
       <section class="eq-conv" id="eq-conv" aria-label="Conversación"></section>
       <aside class="eq-hilo" id="eq-hilo" aria-label="Hilo" hidden></aside></div>`;
@@ -323,6 +385,7 @@
     const otros = personas.filter((p) => yo && p.id !== yo.id && !conDirecto.has(p.id));
     $('eq-lista').innerHTML = `<div class="eq-soy"><button type="button" data-a="cambiar-soy" title="Cambiar quién usa este dispositivo">Soy ${esc(yo ? yo.nombre : '')}</button>
         ${puedePersonas ? `<button type="button" class="eq-per" data-a="personas">${I.gente}Personas</button>` : ''}</div>
+      <button type="button" class="eq-item eq-metoca" data-a="metoca" aria-current="${enMeToca}">${I.bandeja}<span class="eq-nom">Me toca</span>${meTocaN > 0 ? `<span class="eq-n mencion" aria-label="${meTocaN} cosas te esperan">${meTocaN > 99 ? '99+' : meTocaN}</span>` : ''}</button>
       <div class="eq-grupo">Canales</div>${cs.map(itemCanal).join('')}
       <div class="eq-grupo">Directos</div>${ds.map(itemCanal).join('')}
       ${otros.map((p) => `<button type="button" class="eq-item" data-directo="${p.id}"><span class="eq-av">${esc(iniciales(p.nombre))}</span><span class="eq-nom">${esc(p.nombre)}</span>${p.grupo === 'operativo' ? '<small>guía</small>' : ''}</button>`).join('')}
@@ -332,21 +395,26 @@
 
   // El número del menú: lo que es para mí (directos sin leer y menciones).
   function pintarContador() {
-    const n = canales.reduce((s, c) => s + (c.tipo === 'directo' ? c.no_leidos : c.menciones), 0);
+    const n = meTocaN + canales.reduce((s, c) => s + (c.tipo === 'directo' ? c.no_leidos : 0), 0);
     const t = $('nav-equipo-tally');
     if (t) t.textContent = n > 0 ? (n > 99 ? '99+' : String(n)) : '';
   }
 
-  function filaMensaje(m, previo, canal, enHilo) {
-    const sigue = previo && !previo.borrado && previo.autor_id === m.autor_id && mismoDia(fecha(previo.creado_en), fecha(m.creado_en)) && fecha(m.creado_en) - fecha(previo.creado_en) < 5 * 60e3;
+  function filaMensaje(m, previo, canal, enHilo, sinAcciones) {
+    const comun = m.tipo === 'texto';
+    const sigue = comun && previo && previo.tipo === 'texto' && !previo.borrado && previo.autor_id === m.autor_id && mismoDia(fecha(previo.creado_en), fecha(m.creado_en)) && fecha(m.creado_en) - fecha(previo.creado_en) < 5 * 60e3;
     const p = persona(m.autor_id);
     const nombre = p ? p.nombre : m.autor;
     const mio = yo && m.autor_id === yo.id;
     let cuerpo;
     if (m.borrado) cuerpo = '<p class="eq-borrado">Mensaje borrado</p>';
     else if (editando === m.id) cuerpo = `<form class="eq-editar" data-f="editar" data-id="${m.id}"><textarea name="texto" aria-label="Editar mensaje" maxlength="4000">${esc(m.texto)}</textarea><div><button class="eq-btn p">Guardar</button><button type="button" class="eq-btn" data-a="no-editar">Cancelar</button><small>Esc cancela</small></div></form>`;
+    else if (m.tipo === 'objeto') cuerpo = tarjetaObjeto(m);
+    else if (m.tipo === 'aprobacion') cuerpo = tarjetaAprobacion(m);
     else cuerpo = `<p class="eq-t">${formato(m.texto, canal)}${m.editado ? ' <span class="eq-ed">(editado)</span>' : ''}</p>`;
-    const resp = !enHilo && m.respuestas_n > 0
+    // Una respuesta que también se muestra en el canal (la tarjeta de aprobación): lleva a su conversación.
+    const resp = !enHilo && m.hilo_id ? `<button type="button" class="eq-resp" data-hilo="${m.hilo_id}">Ver la conversación</button>`
+      : !enHilo && m.respuestas_n > 0
       ? `<button type="button" class="eq-resp${m.ultima_respuesta_id > leidoAlAbrir && m.ultima_respuesta_id > (canal ? canal.leido : 0) ? ' nuevo' : ''}" data-hilo="${m.id}">${m.respuestas_n} ${m.respuestas_n === 1 ? 'respuesta' : 'respuestas'}${m.ultima_respuesta_en ? ' · última ' + hora(m.ultima_respuesta_en) : ''}</button>` : '';
     let acc = '';
     if (!m.borrado && editando !== m.id) {
@@ -354,9 +422,9 @@
       acc = `<div class="eq-acc" data-abierto="${menuDe === m.id || confirmar ? 1 : 0}">${confirmar
         ? `<span>¿Borrar?</span><button type="button" class="peligro" data-a="borrar-si" data-id="${m.id}">Sí, borrar</button><button type="button" data-a="borrar-no">No</button>`
         : `<button type="button" class="eq-mas" data-a="menu" data-id="${m.id}" aria-label="Acciones del mensaje">${I.mas}</button>
-           ${enHilo ? '' : `<button type="button" data-hilo="${m.id}">Responder</button>`}
-           ${mio ? `<button type="button" data-a="editar" data-id="${m.id}">Editar</button><button type="button" class="peligro" data-a="borrar" data-id="${m.id}">Borrar</button>` : ''}`}</div>`;
-      if (enHilo && !mio) acc = '';
+           ${enHilo ? '' : `<button type="button" data-hilo="${m.hilo_id || m.id}">Responder</button>`}
+           ${mio && comun ? `<button type="button" data-a="editar" data-id="${m.id}">Editar</button><button type="button" class="peligro" data-a="borrar" data-id="${m.id}">Borrar</button>` : ''}`}</div>`;
+      if ((enHilo && (!mio || !comun)) || sinAcciones) acc = '';
     }
     return `<div class="eq-m${sigue ? ' sigue' : ''}" data-m="${m.id}">
       ${sigue ? `<span class="eq-hh">${hora(m.creado_en)}</span>` : `<span class="eq-av g" aria-hidden="true">${esc(iniciales(nombre))}</span>`}
@@ -369,12 +437,12 @@
       ${q.estado === 'error' ? `<div class="eq-fallo" role="alert">No se envió: ${esc(q.error || 'sin conexión')}. <button type="button" data-a="reintentar" data-tmp="${q.tmp}">Reintentar</button><button type="button" data-a="descartar" data-tmp="${q.tmp}">Descartar</button></div>` : ''}</div></div>`;
   }
 
-  function listaMensajes(lista, canal, enHilo) {
+  function listaMensajes(lista, canal, enHilo, sinAcciones) {
     let html = '', previo = null, rayaPuesta = false;
     for (const m of lista) {
       if (!previo || !mismoDia(fecha(previo.creado_en), fecha(m.creado_en))) { html += `<div class="eq-dia">${etiquetaDia(m.creado_en)}</div>`; previo = null; }
       if (!enHilo && !rayaPuesta && leidoAlAbrir && m.id > leidoAlAbrir && !(yo && m.autor_id === yo.id)) { html += '<div class="eq-dia nuevos">Nuevos</div>'; rayaPuesta = true; previo = null; }
-      html += filaMensaje(m, previo, canal, enHilo);
+      html += filaMensaje(m, previo, canal, enHilo, sinAcciones);
       previo = m;
     }
     return html;
@@ -392,6 +460,7 @@
   function pintarConv() {
     const c = canalSel();
     const el = $('eq-conv');
+    if (enMeToca) return pintarMeToca(el);
     if (!c) {
       el.innerHTML = `<div class="eq-vacio"><b>Elegí un canal</b>O escribile a alguien de la lista.</div>`;
       return;
@@ -458,13 +527,265 @@
     if (caja && pegadoAbajo(caja)) { const b = $('eq-nuevos'); if (b) b.hidden = true; marcarLeido(); }
   }
 
+  // ---------- tarjetas: la del objeto (pedido, lead, viaje) y la de aprobación ----------
+  // Sus datos vienen en m.vivo, leídos en el servidor al mostrarlas: nunca son una foto vieja.
+  const usd = (c) => (c == null ? '—' : 'US$ ' + (c / 100).toLocaleString('es', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2, useGrouping: 'always' }));
+  const diaMes = (iso) => { const p = String(iso || '').slice(0, 10).split('-').map(Number); return p.length === 3 && p[1] >= 1 && p[1] <= 12 && p[2] ? `${p[2]} ${MESES[p[1] - 1]}` : String(iso || ''); };
+  const rango = (a, b) => (a ? diaMes(a) + (b && b !== a ? ' – ' + diaMes(b) : '') : 'sin fecha');
+  const TIPO_TXT = { pedido: 'Pedido', lead: 'Lead', venta: 'Viaje' };
+  const ABRIR_TXT = { pedido: 'Abrir pedido', venta: 'Abrir viaje' };
+  const EST_AP = { pendiente: 'Pendiente', aprobada: 'Aprobada', cambios: 'Pidió cambios', reemplazada: 'Reemplazada' };
+  let apAbierta = null;   // { id, modo: 'aprobar' | 'cambios' }: la tarjeta que está pidiendo confirmación
+
+  function tarjetaObjeto(m) {
+    const v = m.vivo || {};
+    const tipo = TIPO_TXT[m.objeto_tipo] || 'Ficha';
+    if (v.borrado) return `<div class="eq-obj"><span class="eq-obj-t">${tipo}</span><p>Ya no existe en el CRM.</p></div>`;
+    const sub = [v.estado, v.pasajeros ? `${v.pasajeros} ${v.pasajeros === 1 ? 'pasajero' : 'pasajeros'}` : '', v.fecha_inicio ? rango(v.fecha_inicio, v.fecha_fin) : '', (v.destinos || []).join(', ')].filter(Boolean).join(' · ');
+    return `<div class="eq-obj"><span class="eq-obj-t">${tipo}</span><b>${esc(v.titulo || '')}</b><p>${esc(sub)}</p>${v.url ? `<a href="${esc(v.url)}">${ABRIR_TXT[m.objeto_tipo] || 'Abrir'}</a>` : ''}</div>`;
+  }
+
+  function tarjetaAprobacion(m) {
+    const v = m.vivo;
+    if (!v) return '<p class="eq-borrado">Pedido de aprobación</p>';
+    const p = v.pedido || {};
+    const viva = v.estado === 'pendiente' && !v.caduca;
+    const estado = v.caduca ? 'reemplazada' : v.estado;
+    const paraMi = yo && v.pedida_a_id === yo.id;
+    const cab = `<div class="eq-apr-cab">${v.urgente && viva ? '<i>Urgente ·</i>' : ''}Pedido de aprobación · para ${esc(v.pedida_a)}<span class="eq-apr-est" data-e="${estado}">${estado === 'aprobada' ? I.check : ''}${v.caduca ? 'Sin efecto' : EST_AP[estado] || estado}</span></div>`;
+    const dato = (t, x) => `<div><dt>${t}</dt><dd>${x}</dd></div>`;
+    const datos = `<dl>${dato('Fechas', esc(rango(p.fecha_inicio, p.fecha_fin)))}${dato('Pasajeros', p.pasajeros ?? '—')}${dato('Versión', 'v' + v.version)}
+      ${v.pp_cent != null ? dato('Por persona', usd(v.pp_cent)) : ''}${v.total_cent != null ? dato('Total', usd(v.total_cent)) : ''}${v.margen_pct != null ? dato('Margen', String(v.margen_pct).replace('.', ',') + ' %') : ''}</dl>`;
+    let avisos = '';
+    if (viva) {
+      if (v.cambio) avisos += '<div class="eq-apr-falta"><b>Cambió desde que se pidió.</b> Estos son los datos de ahora.</div>';
+      if (v.usa_prueba) avisos += '<div class="eq-apr-falta">Tiene precios de prueba.</div>';
+      if (v.falta_n) avisos += `<div class="eq-apr-falta"><b>Te falta:</b><ul>${(v.falta || []).map((x) => `<li>${esc(x)}</li>`).join('')}${v.falta_n > (v.falta || []).length ? `<li>y ${v.falta_n - v.falta.length} más</li>` : ''}</ul></div>`;
+      else if (v.bloqueo) avisos += `<div class="eq-apr-falta">${esc(v.bloqueo)}</div>`;
+    } else if (v.caduca) avisos = `<div class="eq-apr-falta">${esc(v.porque || 'Este pedido de aprobación quedó sin efecto.')}</div>`;
+    else if (v.estado === 'cambios' && v.motivo) avisos = `<p class="eq-apr-nota"><small>${esc(v.resuelta_por || '')} pidió:</small>${esc(v.motivo)}</p>`;
+    else if (v.estado === 'aprobada' && v.motivo) avisos = `<p class="eq-apr-nota"><small>Nota de ${esc(v.resuelta_por || '')}:</small>${esc(v.motivo)}</p>`;
+    const abrir = `<a href="${esc(v.url)}">Abrir pedido</a>`;
+    let pie;
+    if (!viva) {
+      pie = `${v.resuelta_por && !v.caduca && v.estado !== 'reemplazada' ? `${v.estado === 'aprobada' ? I.check : ''}<span>${esc(v.resuelta_por)} · ${v.resuelta_en ? etiquetaDia(v.resuelta_en).toLowerCase() + ' ' + hora(v.resuelta_en) : ''}</span>` : ''}<span class="eq-der">${abrir}</span>`;
+    } else if (apAbierta && apAbierta.id === v.id && apAbierta.modo === 'aprobar') {
+      pie = `<p class="eq-apr-preg">¿Aprobar la versión ${v.version} por ${usd(v.total_cent)}? Aprobada no se edita.</p><button type="button" class="eq-btn p" data-ap="si" data-id="${v.id}">Sí, aprobar</button><button type="button" class="eq-btn" data-ap="cancelar" data-id="${v.id}">No</button>`;
+    } else if (apAbierta && apAbierta.id === v.id && apAbierta.modo === 'cambios') {
+      pie = `<textarea data-clave="ap${v.id}" maxlength="2000" aria-label="Qué hay que cambiar" placeholder="Qué hay que cambiar (obligatorio)">${esc(borradores.get('ap' + v.id) || '')}</textarea>
+        <button type="button" class="eq-btn p" data-ap="enviar" data-id="${v.id}">Enviar pedido de cambios</button><button type="button" class="eq-btn" data-ap="cancelar" data-id="${v.id}">Cancelar</button>`;
+    } else {
+      // Un solo botón principal: "Aprobar", y solo para la persona a la que se le pidió.
+      pie = `<button type="button" class="eq-btn${paraMi ? ' p' : ''}" data-ap="aprobar" data-id="${v.id}"${v.puede_aprobar ? '' : ' disabled title="' + esc(v.bloqueo || '') + '"'}>Aprobar</button>
+        <button type="button" class="eq-btn" data-ap="cambios" data-id="${v.id}">Pedir cambios</button>
+        <span class="eq-der">${v.whatsapp ? `<button type="button" class="eq-link" data-ap="wa" data-id="${v.id}" title="Copia el mensaje con el link para pegárselo por WhatsApp">Copiar para WhatsApp</button>` : ''}${abrir}</span>`;
+    }
+    return `<div class="eq-apr" data-apr="${v.id}">${cab}<div class="eq-apr-c"><h3>${esc(p.nombre || 'Pedido')}${(p.destinos || []).length ? ' · ' + esc(p.destinos.join(', ')) : ''}</h3>${datos}
+      ${v.nota ? `<p class="eq-apr-nota"><small>Nota de ${esc(v.pedida_por)}:</small>${esc(v.nota)}</p>` : ''}${avisos}</div><div class="eq-apr-pie">${pie}</div></div>`;
+  }
+
+  function buscarAp(id) {
+    const todos = [...msjs, ...(hilo ? hilo.respuestas : []), ...((mt && mt.aprobaciones) || [])];
+    for (const w of widgets) if (w.datos) todos.push(...w.datos.respuestas);
+    return todos.find((m) => m.tipo === 'aprobacion' && m.vivo && m.vivo.id === id);
+  }
+  function repintar() { if (visible) pintarTodo(); for (const w of widgets) if (w.el.isConnected) pintarW(w); }
+  // Vuelve a pedir todo lo que está a la vista (después de un "cambió desde que la abriste").
+  async function refrescar() {
+    if (sel) {
+      try { const d = await api('mensajes?canal=' + sel); msjs = d.mensajes; hayMas = d.hay_mas; } catch {}
+      if (hiloId) { try { hilo = await api('hilo?id=' + hiloId); } catch {} }
+    }
+    if (enMeToca) await cargarMeToca();
+    for (const w of widgets) cargarW(w);
+    repintar();
+  }
+
+  async function accionTarjeta(t) {
+    const id = Number(t.dataset.id), que = t.dataset.ap;
+    const m = buscarAp(id);
+    if (!m) return;
+    if (que === 'aprobar' || que === 'cambios') {
+      apAbierta = { id, modo: que }; repintar();
+      const x = document.querySelector(`[data-apr="${id}"] ${que === 'cambios' ? 'textarea' : '[data-ap="si"]'}`); if (x) x.focus({ preventScroll: true });
+      return;
+    }
+    if (que === 'cancelar') { apAbierta = null; return repintar(); }
+    if (que === 'wa') {
+      try { await navigator.clipboard.writeText(m.vivo.whatsapp); aviso('Mensaje copiado: pegáselo por WhatsApp'); } catch { aviso('No se pudo copiar', true); }
+      return;
+    }
+    if (que !== 'si' && que !== 'enviar') return;
+    const caja = t.closest('.eq-apr');
+    const texto = que === 'enviar' ? ((caja && caja.querySelector('textarea')) || { value: '' }).value.trim() : '';
+    if (que === 'enviar' && !texto) return aviso('Escribí qué hay que cambiar', true);
+    t.disabled = true;
+    try {
+      const d = await api(`aprobaciones/${id}/${que === 'si' ? 'aprobar' : 'pedir-cambios'}`, { body: { huella: m.vivo.huella, texto } });
+      apAbierta = null; borradores.delete('ap' + id);
+      if (d.mensaje) tomarCambio(d.mensaje);
+      aviso(que === 'si' ? 'Aprobada. Para armar la propuesta, abrí el pedido.' : 'Pedido de cambios enviado');
+      if (mt) mt.aprobaciones = mt.aprobaciones.filter((x) => !(x.vivo && x.vivo.id === id));
+      meTocaN = Math.max(0, meTocaN - (yo && m.vivo.pedida_a_id === yo.id ? 1 : 0));
+      // El pedido abierto en Cotizaciones se entera y se repinta con el estado nuevo.
+      try { window.dispatchEvent(new CustomEvent('equipo:aprobacion', { detail: { pedido_id: d.pedido_id } })); } catch {}
+    } catch (er) {
+      aviso(er.message, true);
+      if (er.datos && er.datos.cambio) { apAbierta = null; return refrescar(); }
+    }
+    repintar();
+  }
+
+  // "Pedir aprobación a…": reemplaza a "Pasar a Álvaro". Por dentro hace lo mismo y además deja la tarjeta.
+  function pedirAprobacion({ cotizacion_id, falta = 0, nota = '', urgente = false, alTerminar } = {}) {
+    const gente = personas.filter((p) => yo && p.id !== yo.id && (p.grupo === 'cotizador' || p.grupo === 'equipo')).sort((a, b) => (a.grupo === 'cotizador' ? 0 : 1) - (b.grupo === 'cotizador' ? 0 : 1) || a.nombre.localeCompare(b.nombre));
+    if (!gente.length) return aviso('No hay a quién pedírsela: sumá a alguien en Equipo › Personas', true);
+    const d = document.createElement('dialog'); d.className = 'eq-dlg';
+    d.innerHTML = `<h3>Pedir aprobación</h3>
+      <p>Le llega un aviso al celular y le queda en "Me toca". La tarjeta se ve en #cotizaciones y en la conversación del pedido.</p>
+      <label style="display:block;font-size:12px;font-weight:600;color:var(--ink-2)">A quién<br><select data-c="a" style="width:100%;margin-top:4px">${gente.map((p) => `<option value="${p.id}">${esc(p.nombre)}${p.grupo === 'cotizador' ? ' · cotizador' : ''}</option>`).join('')}</select></label>
+      ${falta ? `<p style="margin:12px 0 0">Le van a aparecer ${falta} cosa${falta > 1 ? 's' : ''} en "Te falta". Hasta resolverlas no se puede aprobar.</p>` : ''}
+      <label style="display:block;font-size:12px;font-weight:600;color:var(--ink-2);margin-top:12px">Nota (opcional)<br><textarea data-c="nota" maxlength="1000" rows="3" style="width:100%;margin-top:4px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;padding:8px 10px" placeholder="Lo que tenga que saber: qué pidió el cliente, qué dudas hay…">${esc(nota)}</textarea></label>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px;min-height:32px"><input type="checkbox" data-c="urgente"${urgente ? ' checked' : ''}> Urgente</label>
+      <div class="eq-err" role="alert"></div>
+      <div class="eq-pie"><button type="button" class="eq-btn" data-x>Cancelar</button><button type="button" class="eq-btn p" data-ok>Pedir aprobación</button></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('close', () => d.remove());
+    d.querySelector('[data-x]').onclick = () => d.close();
+    const ok = d.querySelector('[data-ok]');
+    ok.onclick = async () => {
+      ok.disabled = true;
+      try {
+        const r = await api('aprobaciones', { body: { cotizacion_id, a_id: Number(d.querySelector('[data-c="a"]').value), nota: d.querySelector('[data-c="nota"]').value, urgente: d.querySelector('[data-c="urgente"]').checked } });
+        d.close();
+        aviso(`Aprobación pedida a ${r.a}`);
+        huboMovimiento(); sincronizar().then(programar);
+        if (alTerminar) alTerminar(r);
+      } catch (er) { d.querySelector('.eq-err').textContent = er.message; ok.disabled = false; }
+    };
+    d.showModal();
+  }
+
+  // ---------- "Me toca" ----------
+  let enMeToca = false, mt = null, meTocaN = 0, cargandoMt = false;
+  async function cargarMeToca() {
+    if (cargandoMt) return;
+    cargandoMt = true;
+    try { mt = await api('metoca'); meTocaN = mt.aprobaciones.length + mt.menciones.length + mt.tareas.length; } catch (e) { if (!mt) mt = { aprobaciones: [], menciones: [], tareas: [], error: e.message }; }
+    cargandoMt = false;
+    if (visible && enMeToca) { pintarConv(); pintarLista(); } else pintarContador();
+  }
+  function abrirMeToca() {
+    sel = null; hiloId = null; hilo = null; msjs = []; enMeToca = true;
+    pintarTodo();
+    cargarMeToca();
+  }
+  function pintarMeToca(el) {
+    const cab = `<header class="eq-cab"><button type="button" class="eq-ic eq-volver" data-a="volver" aria-label="Volver a la lista">${I.atras}</button>${I.bandeja}<b>Me toca</b><small>Lo que espera algo tuyo</small></header>`;
+    let cuerpo;
+    if (!mt) cuerpo = `<div class="eq-esq" aria-label="Cargando">${'<i></i>'.repeat(6)}</div>`;
+    else if (!(mt.aprobaciones.length + mt.menciones.length + mt.tareas.length)) cuerpo = `<div class="eq-vacio"><b>No hay nada esperándote</b>${mt.error ? esc(mt.error) : 'Acá aparecen las aprobaciones que te piden, cuando te nombran y tus tareas.'}</div>`;
+    else {
+      cuerpo = '';
+      if (mt.aprobaciones.length) cuerpo += `<h3 class="eq-mt-sec">Aprobaciones que te pidieron · ${mt.aprobaciones.length}</h3>${mt.aprobaciones.map((m) => `<div class="eq-mt-ap">${tarjetaAprobacion(m)}<button type="button" class="eq-link" data-a="mt-abrir" data-c="${m.canal_id}" data-h="${m.hilo_id || m.id}">Ver la conversación del pedido</button></div>`).join('')}`;
+      if (mt.menciones.length) cuerpo += `<h3 class="eq-mt-sec">Te nombraron · ${mt.menciones.length}</h3>${mt.menciones.map((m) => {
+        const c = canales.find((x) => x.id === m.canal_id);
+        return `<div class="eq-mt-fila"><span class="eq-av g" aria-hidden="true">${esc(iniciales(m.autor))}</span>
+          <div class="eq-mt-t"><b>${esc(m.autor)}</b> <small>${m.canal ? 'en #' + esc(m.canal) : 'por mensaje directo'} · ${etiquetaDia(m.creado_en).toLowerCase()} ${hora(m.creado_en)}</small><p>${formato(m.texto, c)}</p></div>
+          <div class="eq-mt-acc"><button type="button" class="eq-btn" data-a="mt-abrir" data-c="${m.canal_id}" data-h="${m.hilo_id || m.id}">Abrir</button><button type="button" class="eq-btn" data-a="mt-listo" data-id="${m.mencion_id}">Listo</button></div></div>`;
+      }).join('')}`;
+      if (mt.tareas.length) cuerpo += `<h3 class="eq-mt-sec">Tus tareas · ${mt.tareas.length}</h3>${mt.tareas.map((t) => `<div class="eq-mt-fila">
+          <div class="eq-mt-t"><b>${esc(t.titulo)}</b> <small>${t.vence ? 'vence el ' + diaMes(t.vence) : 'sin fecha'}${t.por ? ' · la pidió ' + esc(t.por) : ''}${t.prioridad === 'urgente' ? ' · urgente' : ''}</small>${t.nota ? `<p>${esc(t.nota)}</p>` : ''}</div>
+          <div class="eq-mt-acc"><a class="eq-btn" href="${t.venta_id ? '#/op/venta/' + encodeURIComponent(t.venta_id) : '#/op/hoy'}">Abrir en Operación</a></div></div>`).join('')}`;
+    }
+    const foco = focoActual(el);
+    el.innerHTML = `${cab}<div class="eq-msjs eq-mt" id="eq-msjs">${cuerpo}</div>`;
+    devolverFoco(el, foco);
+  }
+  async function mencionLista(id) {
+    try { await api(`menciones/${id}/listo`, { method: 'POST' }); } catch (er) { return aviso(er.message, true); }
+    if (mt) mt.menciones = mt.menciones.filter((m) => m.mencion_id !== id);
+    meTocaN = Math.max(0, meTocaN - 1);
+    pintarConv(); pintarLista();
+  }
+
+  // ---------- la conversación de un pedido, lead o viaje, metida en su ficha ----------
+  // window.equipo.montar(elemento, 'pedido' | 'lead' | 'venta', id). Sin <form> adentro: las fichas ya son un form.
+  const widgets = new Set();
+  const QUE_TXT = { pedido: 'este pedido', lead: 'este lead', venta: 'este viaje' };
+  function montar(el, tipo, id) {
+    if (!el) return;
+    for (const w of widgets) if (w.el === el || !w.el.isConnected) widgets.delete(w);
+    if (!activo || !yo) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    const w = { el, tipo, id: String(id), datos: null, error: '', clave: 'o' + tipo + id, enviando: false };
+    widgets.add(w);
+    if (!el.dataset.eqListo) {
+      el.dataset.eqListo = '1';
+      el.addEventListener('click', (e) => {
+        const t = e.target.closest('button'); const mio = [...widgets].find((x) => x.el === el);
+        if (!t || !mio) return;
+        if (t.dataset.ap) return accionTarjeta(t);
+        if (t.dataset.w === 'enviar') return enviarW(mio);
+      });
+      el.addEventListener('keydown', (e) => {
+        const mio = [...widgets].find((x) => x.el === el);
+        if (mio && e.target.matches && e.target.matches('[data-w-esc] textarea') && e.key === 'Enter' && !e.shiftKey && !e.isComposing && !tactil()) { e.preventDefault(); e.stopPropagation(); enviarW(mio); }
+      });
+      el.addEventListener('input', (e) => { const t = e.target; if (t.matches && t.matches('textarea[data-clave]')) { borradores.set(t.dataset.clave, t.value); if (t.closest('[data-w-esc]')) crecer(t); } });
+    }
+    pintarW(w); cargarW(w);
+    huboMovimiento(); programar();
+  }
+  async function cargarW(w) {
+    try { w.datos = await api(`objeto?tipo=${w.tipo}&id=${encodeURIComponent(w.id)}`); w.error = ''; }
+    catch (e) { w.error = e.status === 403 ? 'no' : e.message; }
+    if (w.el.isConnected && widgets.has(w)) pintarW(w);
+  }
+  function pintarW(w) {
+    if (w.error === 'no') { w.el.hidden = true; w.el.innerHTML = ''; return; }   // este acceso no ve esa conversación
+    const d = w.datos, que = QUE_TXT[w.tipo] || 'esto';
+    const c = d ? canales.find((x) => x.id === d.canal_id) : null;
+    const vieja = w.el.querySelector('.eq-msjs');
+    const abajo = !vieja || pegadoAbajo(vieja), pos = vieja ? vieja.scrollTop : 0;
+    const foco = focoActual(w.el);
+    const cuerpo = !d ? (w.error ? `<div class="eq-vacio">${esc(w.error)}</div>` : `<div class="eq-esq" aria-label="Cargando">${'<i></i>'.repeat(3)}</div>`)
+      : d.respuestas.length ? listaMensajes(d.respuestas, c, true, true)
+      : `<div class="eq-vacio"><b>Todavía nadie escribió sobre ${que}</b>Lo que escribas acá también se ve en #${esc(d.canal)}.</div>`;
+    w.el.innerHTML = `<div class="eq eq-w"><header class="eq-cab eq-w-cab"><b>Conversación del equipo</b><small>${d ? '#' + esc(d.canal) : ''}</small>
+        <span class="eq-w-links">${(d ? d.hermanos : []).map((h) => `<a href="${esc(h.url)}">${TIPO_TXT[h.tipo] || ''}: ${esc(h.titulo)}</a>`).join('')}${d && d.raiz ? `<a href="#/equipo/${d.canal_id}/h/${d.raiz.id}">Abrir en Equipo</a>` : ''}</span></header>
+      <div class="eq-msjs" role="log" aria-live="polite" aria-label="Conversación del equipo">${cuerpo}</div>
+      <div class="eq-esc" data-w-esc><textarea rows="1" maxlength="4000" placeholder="Escribirle al equipo sobre ${que}" aria-label="Escribirle al equipo sobre ${que}" data-clave="${w.clave}">${esc(borradores.get(w.clave) || '')}</textarea>
+        <div class="eq-barra"><span class="eq-ayuda">Enter envía · Shift+Enter baja de línea</span><button type="button" class="eq-btn p" data-w="enviar"${w.enviando ? ' disabled' : ''}>Enviar</button></div></div></div>`;
+    const caja = w.el.querySelector('.eq-msjs');
+    if (abajo) caja.scrollTop = caja.scrollHeight; else caja.scrollTop = pos;
+    devolverFoco(w.el, foco);
+    w.el.querySelectorAll('[data-w-esc] textarea').forEach(crecer);
+  }
+  async function enviarW(w) {
+    const t = w.el.querySelector('[data-w-esc] textarea');
+    const texto = t ? t.value.trim() : '';
+    if (!texto || w.enviando) return;
+    w.enviando = true; pintarW(w);
+    try {
+      await api('objeto', { body: { tipo: w.tipo, id: w.id, texto } });
+      borradores.delete(w.clave);
+      huboMovimiento();
+    } catch (er) { aviso(er.message, true); }
+    w.enviando = false;
+    await cargarW(w);
+    const caja = w.el.querySelector('.eq-msjs'); if (caja) caja.scrollTop = caja.scrollHeight;
+    const t2 = w.el.querySelector('[data-w-esc] textarea'); if (t2 && !tactil()) t2.focus({ preventScroll: true });
+  }
+  const hayWidgetALaVista = () => [...widgets].some((w) => w.el.isConnected && w.el.offsetParent !== null);
+
   // ---------- datos ----------
   function tomarInicio(d) {
     activo = !!d.activo;
     if (!activo) return;
     rol = d.rol;
     if (d.elegir) { elegir = { personas: d.personas || [], puede_sumar: !!d.puede_sumar }; yo = null; return; }
-    elegir = null; yo = d.yo; personas = d.personas || []; canales = d.canales || []; rev = d.rev; puedePersonas = !!d.puede_personas;
+    elegir = null; yo = d.yo; personas = d.personas || []; canales = d.canales || []; rev = d.rev; puedePersonas = !!d.puede_personas; meTocaN = d.me_toca || 0;
     if (yo && yo.nombre !== soy.nombre()) soy.poner(yo.nombre);
   }
 
@@ -478,6 +799,7 @@
     const c = canales.find((x) => x.id === id);
     if (!c) { sel = null; hiloId = null; hilo = null; msjs = []; pintarTodo(); return; }
     const cambia = sel !== id;
+    enMeToca = false;
     sel = id;
     try { localStorage.setItem('eq_canal', String(id)); } catch {}
     if (cambia) {
@@ -549,15 +871,26 @@
     canales = d.canales.map((c) => (leidos.has(c.id) && leidos.get(c.id) > c.leido ? { ...c, leido: leidos.get(c.id), no_leidos: c.id === sel ? 0 : c.no_leidos, menciones: c.id === sel ? 0 : c.menciones } : c));
     if (d.personas) personas = d.personas;
     if (sel && !canalSel()) { sel = null; hiloId = null; hilo = null; }
+    // "Me toca": si cambió la cuenta o hubo movimiento, se vuelve a pedir la lista (solo si se está mirando).
+    if (d.me_toca !== undefined) { const antes = meTocaN; meTocaN = d.me_toca; if (enMeToca && visible && (antes !== meTocaN || (d.cambios || []).length)) cargarMeToca(); }
+    // Las conversaciones metidas en las fichas: se recargan si les llegó algo.
+    for (const w of widgets) {
+      if (!w.el.isConnected) { widgets.delete(w); continue; }
+      const r = w.datos && w.datos.raiz;
+      if (d.recargar || (d.cambios || []).some((m) => (r ? m.id === r.id || m.hilo_id === r.id : m.objeto_tipo === w.tipo && String(m.objeto_id) === w.id))) cargarW(w);
+    }
     if (d.recargar && habia !== null && sel) { const id = sel, h = hiloId; sel = null; abrirCanal(id, h); return; }
+    // Una aprobación se resolvió (acá o en otro dispositivo): el pedido abierto en Cotizaciones se repinta.
+    for (const m of d.cambios || []) if (m.tipo === 'aprobacion' && m.vivo && m.vivo.estado !== 'pendiente' && m.vivo.pedido_id) { try { window.dispatchEvent(new CustomEvent('equipo:aprobacion', { detail: { pedido_id: m.vivo.pedido_id } })); } catch {} }
     let nuevosAjenos = 0;
     for (const m of d.cambios || []) {
       if (m.canal_id !== sel) continue;
-      if (!m.hilo_id) {
+      if (!m.hilo_id || m.en_canal) {
         const conocido = msjs.some((x) => x.id === m.id);
         if (conocido || !msjs.length || m.id > msjs[0].id || !hayMas) { if (poner(msjs, m) && !(yo && m.autor_id === yo.id)) nuevosAjenos++; }
-        if (hilo && hilo.raiz.id === m.id) hilo.raiz = m;
-      } else if (hilo && m.hilo_id === hiloId) poner(hilo.respuestas, m);
+      }
+      if (!m.hilo_id && hilo && hilo.raiz.id === m.id) hilo.raiz = m;
+      if (m.hilo_id && hilo && m.hilo_id === hiloId) poner(hilo.respuestas, m);
     }
     const caja = $('eq-msjs');
     const estabaAbajo = !caja || pegadoAbajo(caja);
@@ -594,7 +927,7 @@
     clearTimeout(tPoll);
     if (!activo) return;
     const quieto = Date.now() - movimiento;
-    const ms = visible && document.visibilityState === 'visible' ? (quieto < 60e3 ? 3000 : quieto < 300e3 ? 6000 : 10000) : 20000;
+    const ms = (visible || hayWidgetALaVista()) && document.visibilityState === 'visible' ? (quieto < 60e3 ? 3000 : quieto < 300e3 ? 6000 : 10000) : 20000;
     tPoll = setTimeout(async () => { await sincronizar(); programar(); }, ms);
   }
 
@@ -686,6 +1019,7 @@
   // ---------- navegación ----------
   const rutaTxt = () => (ruta.canal ? '/' + ruta.canal + (ruta.hilo ? '/h/' + ruta.hilo : '') : '');
   function setRuta(t) {
+    if (/^metoca/.test(String(t || ''))) { ruta = { canal: 'metoca', hilo: null }; return; }
     const m = String(t || '').match(/^(\d+)(?:\/h\/(\d+))?/);
     ruta = m ? { canal: Number(m[1]), hilo: m[2] ? Number(m[2]) : null } : { canal: null, hilo: null };
   }
@@ -704,6 +1038,8 @@
       const d = canales.find((x) => x.id === ultimo) || canales[0];
       if (d) { ir(d.id, null, true); return; }
     }
+    if (c === 'metoca') { if (!enMeToca) abrirMeToca(); else pintarTodo(); return; }
+    enMeToca = false;
     if (c && !canales.some((x) => x.id === c)) { ir(null, null, true); return; }
     if (!c) { sel = null; hiloId = null; hilo = null; msjs = []; pintarTodo(); return; }
     abrirCanal(c, ruta.hilo);
@@ -745,6 +1081,7 @@
   function alTocar(e) {
     const t = e.target.closest('button,[data-soy]');
     if (!t || !R().contains(t)) { if (menuDe) { menuDe = null; pintarConv(); pintarHilo(); } return; }
+    if (t.dataset.ap) return accionTarjeta(t);
     if (t.dataset.sug !== undefined) return elegirSug(Number(t.dataset.sug));
     if (t.dataset.soy) return decirSoy(t.dataset.soy);
     if (t.dataset.canal) return ir(Number(t.dataset.canal), null);
@@ -753,6 +1090,9 @@
     const a = t.dataset.a, id = Number(t.dataset.id);
     if (!a) return;
     if (a === 'volver') return ir(null, null);
+    if (a === 'metoca') return ir('metoca', null);
+    if (a === 'mt-abrir') return ir(Number(t.dataset.c), Number(t.dataset.h) || null);
+    if (a === 'mt-listo') return mencionLista(id);
     if (a === 'cerrar-hilo') return ir(sel, null);
     if (a === 'bajar') { bajar('canal'); t.hidden = true; return marcarLeido(); }
     if (a === 'anteriores') return anteriores();
@@ -787,9 +1127,10 @@
   }
   function alEscribir(e) {
     const t = e.target;
-    if (!t.matches || !t.matches('.eq-esc textarea')) return;
-    crecer(t);
+    if (!t.matches || !t.matches('textarea[data-clave]')) return;
     borradores.set(t.dataset.clave, t.value);
+    if (!t.matches('.eq-esc textarea')) return;   // el texto de "pedir cambios" de una tarjeta: solo se guarda
+    crecer(t);
     if (Date.now() - movimiento > 60e3) { huboMovimiento(); programar(); } else huboMovimiento();
     mirarSug(t);
   }
@@ -818,6 +1159,7 @@
   function tomarCambio(m) {
     const i = msjs.findIndex((x) => x.id === m.id); if (i >= 0) msjs[i] = m;
     if (hilo) { if (hilo.raiz.id === m.id) hilo.raiz = m; const j = hilo.respuestas.findIndex((x) => x.id === m.id); if (j >= 0) hilo.respuestas[j] = m; }
+    for (const w of widgets) if (w.datos) { const k = w.datos.respuestas.findIndex((x) => x.id === m.id); if (k >= 0) w.datos.respuestas[k] = m; }
   }
   async function anteriores() {
     if (!msjs.length) return;
@@ -870,7 +1212,7 @@
     try { const d = await api('inicio'); lista = d.elegir ? d.personas : d.personas.filter((p) => d.yo && p.grupo === d.yo.grupo); } catch { return ''; }
     return new Promise((ok) => {
       const d = document.createElement('dialog'); d.className = 'eq-dlg';
-      d.innerHTML = `<style>${CSS}</style><h3>¿Quién usa este dispositivo?</h3><p>Queda registrado en lo que hagas. Vale para todo el CRM.</p>
+      d.innerHTML = `<h3>¿Quién usa este dispositivo?</h3><p>Queda registrado en lo que hagas. Vale para todo el CRM.</p>
         <div style="display:grid;gap:8px">${lista.map((p) => `<button type="button" class="eq-btn" style="min-height:44px;text-align:left" data-n="${esc(p.nombre)}">${esc(p.nombre)}</button>`).join('') || '<p>Todavía no hay nadie cargado con tu acceso. Pedile al equipo que te sume en Equipo › Personas.</p>'}</div>
         <div class="eq-pie"><button type="button" class="eq-btn" data-x>Cancelar</button></div>`;
       document.body.appendChild(d);
@@ -919,5 +1261,5 @@
 
   document.addEventListener('visibilitychange', () => { if (activo && document.visibilityState === 'visible') { sincronizar().then(programar); if (visible) marcarLeido(); } else programar(); });
 
-  window.equipo = { mostrar, ocultar, arrancarFondo, ruta: rutaTxt, setRuta, elegirSoy, get activo() { return activo; } };
+  window.equipo = { mostrar, ocultar, arrancarFondo, ruta: rutaTxt, setRuta, elegirSoy, montar, pedirAprobacion, get activo() { return activo; } };
 })();

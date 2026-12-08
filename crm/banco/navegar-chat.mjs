@@ -79,7 +79,10 @@ await paso('a Álvaro le llega solo (sin recargar) con la mención contada en el
   await foto(alvaro, '2-alvaro-con-mencion');
   await alvaro.evaluate(() => [...document.querySelectorAll('#eq-lista [data-canal]')].find((b) => b.textContent.includes('cotizaciones')).click());
   await alvaro.waitForSelector('#eq-msjs .eq-arroba.yo');
-  await alvaro.waitForFunction(() => document.querySelector('#nav-equipo-tally').textContent === '', { timeout: 4000 });
+  // Leer el canal apaga el número del canal, pero la mención sigue en "Me toca" hasta que la conteste.
+  await alvaro.waitForFunction(() => ![...document.querySelectorAll('#eq-lista [data-canal]')].some((b) => b.querySelector('.eq-n')), { timeout: 4000 });
+  assert.equal(await alvaro.$eval('#nav-equipo-tally', (t) => t.textContent), '1');
+  assert.equal(await alvaro.$eval('.eq-metoca .eq-n', (t) => t.textContent), '1');
 });
 
 await paso('Álvaro responde en el hilo; a Lorenzo le aparece "1 respuesta" y lo abre', async () => {
@@ -89,6 +92,7 @@ await paso('Álvaro responde en el hilo; a Lorenzo le aparece "1 respuesta" y lo
   await escribir(alvaro, 'hilo', 'Falta el hotel de la noche 5. Lo cargo y aviso.');
   await alvaro.keyboard.press('Enter');
   await alvaro.waitForFunction(() => document.querySelectorAll('#eq-hilo .eq-m:not(.eq-pend) .eq-t').length === 2);
+  await alvaro.waitForFunction(() => document.querySelector('#nav-equipo-tally').textContent === '', { timeout: 8000 });   // contestó en el hilo: sale de "Me toca"
   await lorenzo.waitForSelector('#eq-msjs .eq-resp', { timeout: 8000 });
   assert.match(await lorenzo.$eval('#eq-msjs .eq-resp', (b) => b.textContent), /^1 respuesta/);
   assert.equal((await textos(lorenzo)).length, 1, 'la respuesta no ensucia el canal');

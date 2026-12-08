@@ -158,6 +158,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     if (!R()) return;
     if (!document.getElementById('op-body')) esqueleto();
     if (!cfg) { try { cfg = await api('config'); } catch (e) { cfg = { equipo: [] }; } }
+    if (window.equipo) { try { await window.equipo.arrancarFondo(); } catch (e) {} }   // para saber si el viaje lleva la pestaña Conversación
     if (!tabsVisibles().some(([k]) => k === ruta.tab)) ruta.tab = 'hoy';
     pintarTabs();
     const b = document.getElementById('op-body');
@@ -300,7 +301,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       fichaActual = await api('ventas/' + ruta.venta);
     }
     const f = fichaActual; const v = f.venta;
-    const subs = SUBS.filter(([k]) => !(esOp() && (k === 'cobros' || k === 'dinero')));
+    const subs = SUBS.filter(([k]) => !(esOp() && (k === 'cobros' || k === 'dinero'))).concat(window.equipo && window.equipo.activo ? [['equipo', 'Conversación']] : []);
     if (!subs.some(([k]) => k === ruta.sub)) ruta.sub = 'guia';
     const pax = v.adultos + v.menores;
     const diasViaje = v.fecha_inicio ? dias(hoyISO(), v.fecha_inicio) : null;
@@ -324,6 +325,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const bt = b.querySelector('#op-tarea-v'); if (bt) bt.onclick = () => nuevaTarea(v.id);
     const bc = b.querySelector('#op-compl'); if (bc) bc.onclick = () => complementaria(v);
     const s = b.querySelector('#op-sub');
+    // Conversación: el hilo de este viaje en el chat del equipo (lo ven también guías y choferes; nunca lleva montos).
+    if (ruta.sub === 'equipo' && window.equipo) { s.style.maxWidth = '760px'; window.equipo.montar(s, 'venta', v.id); return; }
+    s.style.maxWidth = '';
     ({ guia: subGuia, servicios: subServicios, viajeros: subViajeros, cobros: subCobros, documentos: subDocumentos, dinero: subDinero, historial: subHistorial }[ruta.sub] || subGuia)(s, f);
   }
   const recargar = (f) => { fichaActual = f; vistaVenta(document.getElementById('op-body'), false); };

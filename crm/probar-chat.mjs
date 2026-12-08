@@ -21,6 +21,7 @@ function armar({ activo = true } = {}) {
   sub('Lorenzo', 'admin'); sub('Ana', 'cliente'); sub('Álvaro', 'cotizador'); sub('Wilber', 'operativo');
   sub('Lorenzo', 'operativo');   // un guía que puso "Lorenzo" en su celular: no tiene que recibir lo de Lorenzo
   DB.cargar(aqui('./migracion-075-equipo-chat.sql'));
+  DB.cargar(aqui('./migracion-076-equipo-objetos.sql'));
   const env = { DB, CRM_ADMIN_TOKEN: TOKENS.admin, CRM_TOKEN: TOKENS.cliente, CRM_COTIZADOR_TOKEN: TOKENS.cotizador, CRM_OPERATIVO_TOKEN: TOKENS.operativo, ...(activo ? { CHAT_ACTIVO: '1' } : {}) };
   const pedir = async (rol, nombre, metodo, ruta, body) => {
     const [camino, query = ''] = ruta.split('?');

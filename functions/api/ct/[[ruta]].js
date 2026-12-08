@@ -30,6 +30,7 @@ import {
   vistaCotizacion, editarCotizacion, agregarLinea, editarLinea, borrarLinea, cambiosCotizacion, chatDePedido, ordenarLineas,
 } from '../../_lib/ct-cotizaciones.js';
 import { mandarARevision, aprobar, pedirCambios } from '../../_lib/ct-revision.js';
+import { cerrarAprobaciones } from '../../_lib/chat-objetos.js';
 import { paraPropuesta } from '../../_lib/ct-propuesta.js';
 import { cargarCatalogo, esVigente, elegirVariante, cargarWeb } from '../../_lib/ct-cotizaciones.js';
 import { destinosDePaquete } from '../../_lib/ct-armado.js';
@@ -360,7 +361,10 @@ export async function onRequest({ request, env, params }) {
         if (!cot) return json({ error: 'No existe' }, 404);
         if (!(await esVigente(env, cot))) return json({ error: 'Hay una versión más nueva' }, 409);
         const quienes = { ...cot, revisor: por };
-        return sub === 'aprobar' ? aprobar(env, quienes, body, { rol, origen: new URL(request.url).origin }) : pedirCambios(env, quienes, body);
+        const hecho = sub === 'aprobar' ? await aprobar(env, quienes, body, { rol, origen: new URL(request.url).origin }) : await pedirCambios(env, quienes, body);
+        // Si había una tarjeta de aprobación en el chat del equipo, queda cerrada con quién y cuándo.
+        if (hecho.status < 400) { try { await cerrarAprobaciones(env, id, sub === 'aprobar' ? 'aprobada' : 'cambios', por, { motivo: sub === 'aprobar' ? (body.nota || null) : (body.texto || null), total_cent: cot.total_venta_cent }); } catch { /* el chat es un extra */ } }
+        return hecho;
       }
       if (sub === 'propuesta' && m === 'GET') {
         const v = await vistaCotizacion(env, id);

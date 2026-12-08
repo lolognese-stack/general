@@ -5,23 +5,30 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { abrirD1 } from './d1.mjs';
+import { baseCompleta, TOKENS } from './base.mjs';
 import { onRequest as chat } from '../../functions/api/chat/[[ruta]].js';
 import { onRequest as app } from '../../functions/api/app/[[ruta]].js';
+import { onRequest as ct } from '../../functions/api/ct/[[ruta]].js';
+import { onRequest as op } from '../../functions/api/op/[[ruta]].js';
 import { onRequestGet as yo } from '../../functions/api/yo.js';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const puerto = Number(process.argv[2]) || 8799;
 const raiz = path.resolve(process.argv[3] || path.join(aqui, '..', '..'));
-export const TOKENS = { admin: 'tok-admin', cliente: 'tok-equipo', cotizador: 'tok-cotizador', operativo: 'tok-operativo' };
+export { TOKENS };
 
-const DB = abrirD1();
-DB.sqlite.exec(`CREATE TABLE wa_mensajes (id INTEGER PRIMARY KEY); CREATE TABLE propuesta_alertas (id INTEGER PRIMARY KEY);
-  CREATE TABLE op_config (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, actualizado_en TEXT NOT NULL);
-  INSERT INTO op_config VALUES ('equipo', '["Lorenzo","Álvaro","Ana"]', ''), ('guias', '["Wilber","Rosa"]', ''), ('choferes', '["Edgar"]', '');`);
-DB.cargar(path.join(aqui, '..', 'migracion-071-app-celular.sql'));
-DB.cargar(path.join(aqui, '..', 'migracion-075-equipo-chat.sql'));
-const env = { DB, CRM_ADMIN_TOKEN: TOKENS.admin, CRM_TOKEN: TOKENS.cliente, CRM_COTIZADOR_TOKEN: TOKENS.cotizador, CRM_OPERATIVO_TOKEN: TOKENS.operativo, CHAT_ACTIVO: process.env.CHAT_ACTIVO ?? '1' };
+// La base entera del CRM (schema + migraciones + tarifario de ejemplo), con un lead, un pedido con cotización y un viaje.
+const { DB, env } = baseCompleta();
+env.CHAT_ACTIVO = process.env.CHAT_ACTIVO ?? '1';
+const interno = async (fn, zona, ruta, body, nombre = 'Lorenzo') => (await fn({ request: new Request(`http://x/api/${zona}/${ruta}`, { method: 'POST', headers: { 'x-crm-token': TOKENS.admin, 'x-crm-usuario': encodeURIComponent(nombre), 'content-type': 'application/json' }, body: JSON.stringify(body) }), env, params: { ruta: ruta.split('/') } })).json();
+const lead = Number(DB.sqlite.prepare(`INSERT INTO leads (nombre, creado_en, actualizado_en) VALUES ('Marta Roldán', '2026-12-01', '2026-12-01')`).run().lastInsertRowid);
+for (const [nombre, conFalta] of [['Familia Roldán', false], ['Pareja Ibáñez', true]]) {
+  const p = await interno(ct, 'ct', 'pedidos', { nombre, pasajeros: nombre === 'Familia Roldán' ? 4 : 2, destinos: [{ ciudad: 'Cusco', noches: 3 }], fecha_inicio: '2027-03-14', dias: 4, categoria_hotel: 'sin_hotel', lead_id: nombre === 'Familia Roldán' ? lead : null });
+  await interno(ct, 'ct', `cotizaciones/${p.cotizacion_id}/lineas`, { dia: 1, tipo: 'manual', descripcion: 'City tour privado', neto: '800' });
+  if (conFalta) await interno(ct, 'ct', `cotizaciones/${p.cotizacion_id}/lineas`, { dia: 2, tipo: 'traslado', que: 'Traslado a Ollantaytambo' });
+}
+DB.sqlite.prepare(`INSERT INTO ventas (id, lead_id, ct_cotizacion_id, origen, producto_slug, producto_nombre, fecha_inicio, total_centavos, sena_centavos, nombre, email, creado_en, actualizado_en)
+  VALUES ('v-roldan', ?, 1, 'manual', 'cusco', 'Cusco 4 días', '2027-03-14', 548000, 274000, 'Marta Roldán', 'm@x.test', '2026-12-01', '2026-12-01')`).run(lead);
 
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 
@@ -36,7 +43,8 @@ http.createServer(async (req, res) => {
       if (zona === 'chat') r = await chat({ request, env, params: { ruta: resto } });
       else if (zona === 'app') r = await app({ request, env, params: { ruta: resto } });
       else if (zona === 'yo') r = await yo({ request, env });
-      else if (url.pathname === '/api/op/config') r = Response.json({ equipo: ['Lorenzo', 'Álvaro', 'Ana'], guias: ['Wilber', 'Rosa'], choferes: ['Edgar'] });
+      else if (zona === 'ct') r = await ct({ request, env, params: { ruta: resto } });
+      else if (zona === 'op') r = await op({ request, env, params: { ruta: resto } });
       else r = Response.json(zona === 'setter' || zona === 'waweb' ? { activo: false, motivo: 'sin_secreto' } : []);
       res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json' });
       return res.end(Buffer.from(await r.arrayBuffer()));

@@ -7,9 +7,14 @@
 //   PATCH  mensajes/:id { texto }         DELETE mensajes/:id        (solo los propios)
 //   POST   leer { canal_id, hasta }       POST directos { persona_id }
 //   GET|POST personas · PATCH personas/:id   (solo admin y equipo)
+//   GET    objeto?tipo=pedido|lead|venta&id=   la conversación de ese objeto (para su ficha)   POST objeto { tipo, id, texto }
+//   POST   aprobaciones { cotizacion_id, a_id, nota, urgente }        "Pedir aprobación a…" (solo el equipo)
+//   POST   aprobaciones/:id/aprobar { huella, nota } | /pedir-cambios { huella, texto }
+//   GET    metoca                         POST menciones/:id/listo
 // Apagado si falta el secret CHAT_ACTIVO = 1 o las tablas (migración 075): inicio responde { activo: false }.
 import { rolDeOperacion, json } from '../../_lib/auth.js';
 import { chatActivo, personaDe, inicio, sync, mensajes, hilo, enviar, editar, borrar, leer, directo, listarPersonas, guardarPersona } from '../../_lib/chat.js';
+import { verObjeto, escribirEnObjeto, pedirAprobacion, resolverAprobacion, meToca, mencionLista } from '../../_lib/chat-objetos.js';
 
 const leerJson = async (request) => { try { return (await request.json()) || {}; } catch { return {}; } };
 const entero = (v) => (/^\d+$/.test(String(v ?? '')) ? Number(v) : NaN);
@@ -44,6 +49,13 @@ export async function onRequest(context) {
     if (partes[0] === 'mensajes' && partes[1] && m === 'DELETE') return await borrar(env, rol, persona, entero(partes[1]));
     if (ruta === 'leer' && m === 'POST') return await leer(env, rol, persona, await leerJson(request));
     if (ruta === 'directos' && m === 'POST') return await directo(env, rol, persona, await leerJson(request));
+    const origen = url.origin;
+    if (ruta === 'objeto' && m === 'GET') return await verObjeto(env, rol, persona, url.searchParams.get('tipo') || '', url.searchParams.get('id') || '');
+    if (ruta === 'objeto' && m === 'POST') return await escribirEnObjeto(env, rol, persona, await leerJson(request), esperar);
+    if (ruta === 'aprobaciones' && m === 'POST') return await pedirAprobacion(env, rol, persona, await leerJson(request), { origen, esperar });
+    if (partes[0] === 'aprobaciones' && partes[1] && (partes[2] === 'aprobar' || partes[2] === 'pedir-cambios') && m === 'POST') return await resolverAprobacion(env, rol, persona, entero(partes[1]), partes[2], await leerJson(request), { origen, esperar });
+    if (ruta === 'metoca' && m === 'GET') return await meToca(env, rol, persona);
+    if (partes[0] === 'menciones' && partes[1] && partes[2] === 'listo' && m === 'POST') return await mencionLista(env, persona, entero(partes[1]));
     return json({ error: 'Ruta desconocida' }, 404);
   } catch (e) {
     const txt = String((e && e.message) || e);
