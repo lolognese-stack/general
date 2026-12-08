@@ -2,7 +2,7 @@
 // fotos, audios), a través del puente (repo/wa-puente) que corre en la PC de Luna Llena.
 // El puente escribe todo lo que pasa en POST /api/waweb/ingesta; el panel lee de D1 y manda
 // por el puente. El Inbox de Kapso (wa_*) no se toca: queda de respaldo cuando se cae el QR.
-import { puenteUrl } from './puente.js';
+import { puenteUrl, BIENVENIDA_DEFECTO } from './puente.js';
 import { ETIQUETAS_LEAD, CALIFICADO_DE } from './setter.js';
 
 export const COLS_MSJ = `jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, texto, media_mime, media_nombre, media_seg,
@@ -268,6 +268,36 @@ export async function crearLeadDeChat(env, jid) {
   await env.DB.prepare(`INSERT INTO eventos (lead_id, etapa_desde, etapa_hasta, quien, creado_en) VALUES (?, NULL, 'lead_nuevo', 'whatsapp', ?)`).bind(id, ahora).run().catch(() => {});
   await env.DB.prepare(`UPDATE waweb_chats SET lead_id = ?, actualizado_en = ? WHERE jid = ?`).bind(id, ahoraMs(), c.jid).run();
   return { lead_id: id, creado: true };
+}
+
+// "Por contactar": los que completaron el formulario de la web (o lo dejaron pasado el paso del WhatsApp),
+// siguen como lead nuevo y todavía nadie les escribió, ni por el WhatsApp del QR ni por el Inbox de Kapso.
+// Salen solos de la lista cuando se les manda el primer mensaje o cuando el lead cambia de etapa.
+// mensaje = el texto que se precarga al abrirles el chat (no se manda solo): la bienvenida de siempre
+// (setter_config.bienvenida_texto) o, si dejó el formulario a medias, una invitación a terminarlo por chat.
+const A_MEDIAS_DEFECTO = 'Hola {nombre}! 👋 Te escribimos de Luna Llena Travel. Vimos que empezaste a armar tu viaje a Perú en nuestra web. Si quieres, lo terminamos por aquí: cuéntanos qué tienes en mente y te ayudamos.';
+export async function porContactar(env) {
+  const { results } = await env.DB.prepare(`SELECT id, nombre, whatsapp, creado_en, destinos, personas, pais, meta_json FROM leads
+    WHERE fuente = 'Formulario viaje' AND etapa = 'lead_nuevo' AND unido_a IS NULL AND whatsapp IS NOT NULL AND whatsapp != ''
+    ORDER BY creado_en DESC LIMIT 90`).all();
+  const cand = results.map((l) => ({ ...l, numero: String(l.whatsapp).replace(/\D/g, '').replace(/^00/, '') })).filter((l) => l.numero.length >= 8 && l.numero.length <= 15);
+  if (!cand.length) return [];
+  const sufs = [...new Set(cand.map((l) => l.numero.slice(-9)))];
+  const qr = await env.DB.prepare(`SELECT DISTINCT substr(c.numero, -9) AS s FROM waweb_chats c
+    WHERE c.es_grupo = 0 AND c.numero IS NOT NULL AND substr(c.numero, -9) IN (${sufs.map(() => '?').join(',')})
+      AND EXISTS (SELECT 1 FROM waweb_mensajes m WHERE m.jid = c.jid AND m.de_mi = 1)`).bind(...sufs).all();
+  const kapso = await env.DB.prepare(`SELECT DISTINCT lead_id FROM wa_conversaciones WHERE lead_id IN (${cand.map(() => '?').join(',')}) AND ultimo_out_en IS NOT NULL`)
+    .bind(...cand.map((l) => l.id)).all().catch(() => ({ results: [] }));
+  const yaQr = new Set(qr.results.map((r) => r.s)), yaKapso = new Set(kapso.results.map((r) => r.lead_id));
+  const cfg = await env.DB.prepare(`SELECT valor FROM setter_config WHERE clave = 'bienvenida_texto'`).first().catch(() => null);
+  const vistos = new Set();
+  return cand.filter((l) => !yaQr.has(l.numero.slice(-9)) && !yaKapso.has(l.id) && !vistos.has(l.numero.slice(-9)) && vistos.add(l.numero.slice(-9))).map((l) => {
+    let meta = {}; try { meta = JSON.parse(l.meta_json || '{}') || {}; } catch {}
+    const aMedias = meta.completo === false;
+    const nombre = String(l.nombre || '').trim().split(/\s+/)[0].replace(/^\+?\d+$/, '');
+    const mensaje = (aMedias ? A_MEDIAS_DEFECTO : (cfg && cfg.valor) || BIENVENIDA_DEFECTO).replace(/\{nombre\}/g, nombre).replace(/Hola !/, 'Hola!');
+    return { lead_id: l.id, nombre: l.nombre || '', numero: l.numero, creado_en: l.creado_en, destinos: l.destinos || '', personas: l.personas || null, pais: l.pais || '', a_medias: aMedias, mensaje };
+  });
 }
 
 export async function estadoGuardado(env) {

@@ -29,6 +29,8 @@
   let hayMas = true;                // hay mensajes más viejos para subir
   let filtro = 'todos';             // todos | no_leidos | grupos | archivados
   let estadoF = '';                 // color del estado del lead (como en el Inbox) | sin_lead | '' = todos
+  let porContactar = [];            // leads del formulario de la web a los que todavía nadie les escribió
+  let tContactar = null, pContactar = Promise.resolve();
   let busca = '';
   let cita = null;                  // mensaje que se está respondiendo
   let est = null;                   // estado del puente
@@ -86,15 +88,16 @@
   // ---------- CSS propio (lo base sale de .ib del Inbox, para que se vean iguales) ----------
   const ESTILOS = `
 #view-whatsapp:not([hidden]){overflow:auto;display:flex;flex-direction:column}
-.wa-banda{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font-size:12.5px;color:var(--ink-2)}
-.wa-banda[data-tono="mal"]{background:var(--danger-bg);border-color:color-mix(in srgb,var(--danger) 35%,transparent);color:var(--ink)}
-.wa-banda[data-tono="ojo"]{background:var(--masomenos-bg);border-color:color-mix(in srgb,var(--masomenos) 35%,transparent);color:var(--ink)}
+.wa-top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-2);white-space:nowrap}
+.wa-top[hidden]{display:none}
+.wa-top b{font-weight:650;color:var(--ink)}
+.wa-top-acc{display:flex;gap:6px;align-items:center}
+.wa-top-acc:empty{display:none}
 .wa-punto{width:8px;height:8px;border-radius:50%;background:var(--ink-3);flex:none}
-.wa-banda[data-tono="ok"] .wa-punto{background:var(--si)}
-.wa-banda[data-tono="mal"] .wa-punto{background:var(--danger)}
-.wa-banda[data-tono="ojo"] .wa-punto{background:var(--masomenos)}
-.wa-banda b{font-weight:650}
-.wa-banda .wa-banda-acc{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.wa-top[data-tono="ok"] .wa-punto{background:var(--si)}
+.wa-top[data-tono="mal"] .wa-punto{background:var(--danger)}
+.wa-top[data-tono="ojo"] .wa-punto{background:var(--masomenos)}
+@media (max-width:760px){.wa-top .wa-top-mas{display:none}}
 .wa-qr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;padding:18px 20px;margin-bottom:8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
 .wa-qr[hidden]{display:none}
 .wa-qr-img{width:232px;height:232px;display:grid;place-items:center;background:#fff;border-radius:8px;border:1px solid var(--line)}
@@ -103,9 +106,9 @@
 .wa-qr ol{margin:0 0 10px;padding-left:18px;font-size:13px;line-height:1.6;color:var(--ink-2)}
 .wa-qr .hint{font-size:12px;color:var(--ink-3)}
 @media (max-width:760px){.wa-qr{grid-template-columns:1fr;justify-items:center;text-align:left}}
-.ib.wa{height:calc(100vh - 140px);min-height:420px;grid-template-columns:360px minmax(0,1fr)}
+.ib.wa{height:calc(100vh - 84px);min-height:420px;grid-template-columns:360px minmax(0,1fr)}
 @media (max-width:1180px){.ib.wa{grid-template-columns:300px minmax(0,1fr)}}
-@media (max-width:760px){.ib.wa{grid-template-columns:1fr;height:calc(100dvh - 215px)}}
+@media (max-width:760px){.ib.wa{grid-template-columns:1fr;height:calc(100dvh - 200px)}}
 .wa-busca{padding:8px 12px;border-bottom:1px solid var(--line)}
 .wa-busca input{width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;padding:8px 10px}
 .wa-filtros{display:flex;gap:0;border-bottom:1px solid var(--line);padding:0 8px}
@@ -164,6 +167,10 @@
 .wa-busca select{flex:none;max-width:44%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:12.5px;padding:7px 8px}
 .wa-busca select.on{color:var(--ink);border-color:var(--ink-3);font-weight:600}
 .wa-item .wa-meta{display:block}
+.wa-sec{display:flex;align-items:center;gap:6px;padding:10px 14px 4px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.wa-sec i{font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink)}
+.wa-sec + .wa-sec,.wa-pc + .wa-sec{margin-top:4px;border-top:1px solid var(--line-soft)}
+.wa-pc .wa-av{background:var(--surface-sunk);color:var(--ink-2);border:1px dashed var(--ink-3)}
 .wa-off{padding:10px 16px;background:var(--surface-2);border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-2)}
 .wa-visor{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.86);display:grid;place-items:center;cursor:zoom-out}
 .wa-visor img,.wa-visor video{max-width:94vw;max-height:90vh;border-radius:4px}
@@ -173,8 +180,14 @@
   function armar() {
     if ($('wa-root')) return;
     if (!$('wa-css')) { const st = document.createElement('style'); st.id = 'wa-css'; st.textContent = ESTILOS; document.head.appendChild(st); }
+    // El estado de la conexión (conectado como…, desvincular, QR) vive en la barra de arriba, mientras se mira esta pestaña.
+    if (!$('wa-banda')) {
+      const top = document.querySelector('.topbar');
+      const n = document.createElement('div'); n.className = 'wa-top'; n.id = 'wa-banda'; n.dataset.tono = ''; n.hidden = true; n.setAttribute('aria-live', 'polite');
+      n.innerHTML = '<span class="wa-punto"></span><span id="wa-banda-txt">Conectando con WhatsApp…</span><span class="wa-top-acc" id="wa-banda-acc"></span>';
+      if (top) top.insertBefore(n, top.querySelector('.sync'));
+    }
     R().innerHTML = `
-      <div class="wa-banda" id="wa-banda" data-tono="" aria-live="polite"><span class="wa-punto"></span><span id="wa-banda-txt">Conectando con el WhatsApp…</span><span class="wa-banda-acc" id="wa-banda-acc"></span></div>
       <div class="wa-qr" id="wa-qr" hidden></div>
       <div class="ib wa" id="wa-root" data-abierto="0">
         <div class="ib-col ib-col-lista">
@@ -202,7 +215,10 @@
       $('wa-filtros').querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       pintarLista();
     });
-    $('wa-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-jid]'); if (b) abrir(b.dataset.jid, true); });
+    $('wa-lista').addEventListener('click', (e) => {
+      const pc = e.target.closest('[data-pc]'); if (pc) return abrirNumero(pc.dataset.pc);
+      const b = e.target.closest('[data-jid]'); if (b) abrir(b.dataset.jid, true);
+    });
     $('wa-hilo').addEventListener('click', clicHilo);
     $('wa-hilo').addEventListener('scroll', () => { if ($('wa-hilo').scrollTop < 60) masViejos(); });
   }
@@ -227,26 +243,29 @@
   function pintarEstado() {
     const b = $('wa-banda'); if (!b) return;
     const txt = $('wa-banda-txt'), acc = $('wa-banda-acc'), qr = $('wa-qr');
-    let tono = 'ok', t = '', botones = '';
-    const respaldo = `<a class="btn btn-ghost btn-sm" href="#/inbox">Ir al Inbox (respaldo)</a>`;
+    let tono = 'ok', t = '', botones = '', detalle = '';
+    const respaldo = `<a class="btn btn-ghost btn-sm" href="#/inbox">Ir al Inbox</a>`;
     if (!est || !est.puente) {
       tono = 'mal';
-      t = est && est.motivo === 'sin_secreto' ? '<b>El puente de WhatsApp no está configurado en este CRM.</b>'
-        : `<b>WhatsApp por QR no disponible:</b> la PC del puente está apagada o sin internet${est && est.ultima_senal ? ` (última señal ${haceCuanto(est.ultima_senal)})` : ''}. Los chats de abajo son los guardados; para escribir usá el Inbox.`;
+      const sinConfig = est && est.motivo === 'sin_secreto';
+      t = sinConfig ? '<b>WhatsApp por QR sin configurar</b>' : `<b>WhatsApp por QR apagado</b>${est && est.ultima_senal ? `<span class="wa-top-mas"> · última señal ${haceCuanto(est.ultima_senal)}</span>` : ''}`;
+      detalle = sinConfig ? 'El puente de WhatsApp no está configurado en este CRM.' : 'La PC del puente está apagada o sin internet. Los chats son los guardados; para escribir usá el Inbox.';
       botones = respaldo;
       verQr = false;
     } else if (!est.conectado) {
       tono = 'ojo';
-      t = est.qr_png ? '<b>WhatsApp desvinculado.</b> Escaneá el QR con el celular de Luna Llena para volver a conectarlo.' : `<b>Conectando con WhatsApp…</b> ${esc(est.error || '')}`;
+      t = est.qr_png ? '<b>WhatsApp desvinculado</b>' : '<b>Conectando con WhatsApp…</b>';
+      detalle = est.qr_png ? 'Escaneá el QR con el celular de Luna Llena para volver a conectarlo.' : (est.error || '');
       botones = `${est.qr_png ? `<button type="button" class="btn btn-primary btn-sm" id="wa-ver-qr">${verQr ? 'Ocultar QR' : 'Escanear QR'}</button>` : ''}<button type="button" class="btn btn-ghost btn-sm" id="wa-reconectar">Reintentar</button>${respaldo}`;
       if (est.qr_png && !$('wa-qr').dataset.visto) { verQr = true; $('wa-qr').dataset.visto = '1'; }
     } else {
       tono = 'ok';
-      t = `<b>Conectado</b> como +${esc(est.numero || '')}${est.sincronizando ? ' · trayendo el historial…' : ''}${est.cola_crm ? ` · ${est.cola_crm} lote(s) por subir` : ''}`;
+      t = `<b>Conectado</b><span class="wa-top-mas"> como +${esc(est.numero || '')}${est.sincronizando ? ' · trayendo el historial…' : ''}${est.cola_crm ? ` · ${est.cola_crm} lote(s) por subir` : ''}</span>`;
       botones = `<button type="button" class="btn btn-ghost btn-sm" id="wa-salir" title="Desvincula el CRM del WhatsApp (en el celular desaparece de Dispositivos vinculados)">Desvincular</button>`;
       verQr = false;
       $('wa-qr').dataset.visto = '';
     }
+    b.title = detalle;
     b.dataset.tono = tono;
     txt.innerHTML = t;
     acc.innerHTML = botones;
@@ -329,14 +348,43 @@
     const grupo = c.es_grupo && !(typeof f === 'string' && f) ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M2.5 19c.4-3.6 3.1-5.6 6.5-5.6s6.1 2 6.5 5.6zM15.6 13.6c2.9-.1 5.4 1.6 5.9 5.4h-4.6c-.2-2-.6-3.8-1.3-5.4z"/></svg>' : '';
     return `<span class="wa-av${chico ? ' wa-av-s' : ''}" data-foto="${esc(c.jid)}" style="background:${colorDe(c.jid)}">${grupo || img}</span>`;
   }
+  // Los del formulario que faltan contactar. Se piden al entrar a la pestaña y cada 5 minutos.
+  function cargarContactar() {
+    clearTimeout(tContactar);
+    pContactar = api('contactar').then((d) => { porContactar = d.leads || []; pintarLista(); }).catch(() => {});
+    if (visible) tContactar = setTimeout(cargarContactar, 300000);
+    return pContactar;
+  }
+  const sufijo = (n) => String(n || '').replace(/\D/g, '').slice(-9);
+  const contactarDe = (num) => porContactar.find((p) => sufijo(p.numero) === sufijo(num)) || null;
+  function haceRato(iso) {
+    const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    return m < 60 ? `hace ${m || 1} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} día${Math.round(m / 1440) === 1 ? '' : 's'}`;
+  }
+  function contactarHtml() {
+    if (filtro !== 'todos' || busca || estadoF || !porContactar.length) return '';
+    return `<div class="wa-sec">Por contactar <i>${porContactar.length}</i></div>` + porContactar.map((p) => {
+      const n = p.nombre || '+' + p.numero;
+      const viaje = [p.destinos, p.personas ? `${p.personas} persona${p.personas === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+      return `
+      <button type="button" class="ib-item wa-item wa-pc" data-pc="${esc(p.numero)}" title="Abre el chat con el mensaje listo para mandar">
+        <span class="wa-av">${esc(iniciales(n))}</span>
+        <span>
+          <span class="ib-item-top"><b>${esc(n)}</b><time>${esc(haceRato(p.creado_en))}</time></span>
+          <span class="ib-prev"><span>${p.a_medias ? 'Dejó el formulario a medias' : 'Completó el formulario'}${viaje ? ' · ' + esc(viaje) : ''}</span></span>
+        </span>
+      </button>`; }).join('') + '<div class="wa-sec">Chats</div>';
+  }
   function pintarLista() {
     const host = $('wa-lista'); if (!host) return;
     const l = visibles();
+    const pc = contactarHtml();
+    if (!l.length && pc) { host.innerHTML = pc + '<div class="ib-vacio">Todavía no hay chats.</div>'; return; }
     if (!l.length) {
       host.innerHTML = `<div class="ib-vacio">${chats.size ? 'No hay chats con ese filtro.' : est && est.conectado ? 'Trayendo los chats del WhatsApp… (la primera vez tarda unos minutos)' : 'Todavía no hay chats. Escaneá el QR para traerlos.'}</div>`;
       return;
     }
-    host.innerHTML = l.slice(0, 400).map((c) => {
+    host.innerHTML = pc + l.slice(0, 400).map((c) => {
       const col = estadoDe(c);
       // El estado va también en texto, no solo en el color (igual que en el Inbox).
       const rotulo = !col ? '' : col.alerta && col.color === 'pedido'
@@ -639,6 +687,8 @@
       const r = await api('enviar', { body: { jid, texto, cita_id: citaId, archivo: arch ? { nombre: arch.nombre, mime: arch.mime, base64: arch.base64 } : null } });
       msjs = msjs.filter((m) => m.id !== tmp.id);
       if (r.mensaje && sel === jid) juntar([{ ...r.mensaje, enviado_por: tmp.enviado_por }]);
+      const cj = chats.get(jid);
+      if (cj && contactarDe(cj.numero)) { porContactar = porContactar.filter((p) => sufijo(p.numero) !== sufijo(cj.numero)); pintarLista(); }
       if (sel === jid) pintarHilo();
     } catch (e) {
       msjs = msjs.filter((m) => m.id !== tmp.id);
@@ -665,23 +715,30 @@
   }
   async function abrirNumero(num) {
     history.replaceState(history.state, '', '#/whatsapp');   // el número se resuelve una sola vez
-    const ya = [...chats.values()].find((c) => !c.es_grupo && c.numero && String(c.numero).slice(-9) === num.slice(-9));
-    if (ya) return abrir(ya.jid, false);
+    await pContactar;
+    const pend = contactarDe(num);
+    // El mensaje sugerido queda en la caja, sin mandar: se puede cambiar antes de tocar Enviar.
+    const precargar = () => { const t = $('wa-txt'); if (pend && t) { t.value = pend.mensaje; t.dispatchEvent(new Event('input')); t.focus(); t.setSelectionRange(t.value.length, t.value.length); } };
+    const ya = [...chats.values()].find((c) => !c.es_grupo && c.numero && sufijo(c.numero) === sufijo(num));
+    if (ya) { const p = abrir(ya.jid, true); precargar(); return p; }
     if (sel) cerrar();
     $('wa-hilo').innerHTML = `<div class="ib-vacio">Buscando el chat de +${esc(num)}…</div>`;
     try {
       const r = await api('chat', { body: { numero: num } });
       chats.set(r.chat.jid, r.chat);
-      await abrir(r.chat.jid, false);
+      const p = abrir(r.chat.jid, true); precargar();
+      await p;
     } catch (e) {
       const motivo = e.status === 404 ? `+${num} no tiene WhatsApp.` : `No se pudo abrir el chat de +${num}: ${e.message}.`;
-      $('wa-hilo').innerHTML = `<div class="ib-vacio">${esc(motivo)} <a href="https://wa.me/${esc(num)}" target="_blank" rel="noopener">Abrirlo en WhatsApp, fuera del CRM</a></div>`;
+      $('wa-hilo').innerHTML = `<div class="ib-vacio">${esc(motivo)} <a href="https://wa.me/${esc(num)}${pend ? '?text=' + encodeURIComponent(pend.mensaje) : ''}" target="_blank" rel="noopener">Abrirlo en WhatsApp, fuera del CRM</a></div>`;
     }
   }
   function mostrar() {
     const recien = !$('wa-root');
     armar();
     visible = true;
+    $('wa-banda').hidden = false;
+    cargarContactar();
     // Los chats ya pueden estar cargados (el contador de la pestaña los trae de fondo): se pintan al armar.
     if (recien && chats.size) { pintarLista(); contarNoLeidos(); }
     const jid = leerHash(), num = jid ? null : numeroDelHash();
@@ -691,7 +748,7 @@
     cargarEstado();
     clearTimeout(tPoll); poll();
   }
-  function ocultar() { visible = false; clearTimeout(tEstado); }
+  function ocultar() { visible = false; clearTimeout(tEstado); clearTimeout(tContactar); const tb = $('wa-banda'); if (tb) tb.hidden = true; }
   window.addEventListener('popstate', () => { if (visible && !leerHash() && sel) cerrar(); });
   document.addEventListener('visibilitychange', () => { if (visible && document.visibilityState === 'visible') { clearTimeout(tPoll); poll(); } });
 
