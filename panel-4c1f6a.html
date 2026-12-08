@@ -3249,6 +3249,7 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
         <button data-vt-view="salidas">Salidas<span class="tally" data-vt-tally="salidas">0</span></button>
       </nav>
       <nav class="subtabs" id="ib-tabs" aria-label="Inbox" hidden>
+        <button type="button" data-ib="whatsapp" hidden>WhatsApp<span class="tally" id="ib-tab-wa-tally"></span></button>
         <button type="button" data-ib="inbox">Inbox</button>
         <button type="button" data-ib="setter">Setter IA<span class="tally" id="ib-tab-setter-tally"></span></button>
       </nav>
@@ -3297,6 +3298,8 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
     <section class="view" id="view-formulario" hidden></section>
 
     <section class="view" id="view-inbox" hidden></section>
+
+    <section class="view" id="view-whatsapp" hidden></section>
 
     <section class="view" id="view-setter" hidden></section>
 
@@ -3825,6 +3828,7 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
 
 <script src="app-4c1f6a.js"></script>
 <script src="op-4c1f6a.js"></script>
+<script src="wa-4c1f6a.js"></script>
 <script>
 'use strict';
 
@@ -4484,7 +4488,7 @@ function renderLeads(){
 
 function irA(nuevaSeccion){
   // El rol cotizador (Álvaro) ve Cotizaciones y el Inbox: el resto de la API no le responde.
-  if(window.crmRol === 'cotizador' && nuevaSeccion !== 'inbox' && nuevaSeccion !== 'op') nuevaSeccion = 'cotizaciones';
+  if(window.crmRol === 'cotizador' && nuevaSeccion !== 'inbox' && nuevaSeccion !== 'whatsapp' && nuevaSeccion !== 'op') nuevaSeccion = 'cotizaciones';
   if(window.crmRol === 'operativo') nuevaSeccion = 'op';
   // App del celular: las secciones de marketing no se abren (app-4c1f6a.js).
   if(window.esApp && (window.APP_OCULTAS || []).includes(nuevaSeccion)) nuevaSeccion = window.crmRol === 'cotizador' ? 'cotizaciones' : 'leads';
@@ -4497,10 +4501,10 @@ function irA(nuevaSeccion){
   // Agendas & Setteo vive como cuarta vista de Leads (#/leads/agendas).
   // Historias vive como pestaña de Planificador y Setter IA como pestaña de
   // Inbox: en el menú se marca la sección madre.
-  const madre = seccion === 'historias' ? 'planificador' : seccion === 'setter' ? 'inbox' : seccion === 'agendas' ? 'leads' : seccion;
+  const madre = seccion === 'historias' ? 'planificador' : (seccion === 'setter' || seccion === 'whatsapp') ? 'inbox' : seccion === 'agendas' ? 'leads' : seccion;
   document.querySelectorAll('[data-seccion]').forEach(b =>
     b.setAttribute('aria-current', String(b.dataset.seccion === madre)));
-  el('ib-tabs').hidden = !(seccion === 'inbox' || seccion === 'setter');
+  el('ib-tabs').hidden = !(seccion === 'inbox' || seccion === 'setter' || seccion === 'whatsapp');
   el('ib-tabs').querySelectorAll('button[data-ib]').forEach(b => b.setAttribute('aria-current', String(b.dataset.ib === seccion)));
 
   el('view').hidden               = seccion !== 'leads';
@@ -4515,6 +4519,8 @@ function irA(nuevaSeccion){
   el('view-web').hidden           = seccion !== 'web';
   el('view-formulario').hidden    = seccion !== 'formulario';
   el('view-inbox').hidden         = seccion !== 'inbox';
+  el('view-whatsapp').hidden      = seccion !== 'whatsapp';
+  if(window.wa){ if(seccion === 'whatsapp') el('view-title').textContent = 'WhatsApp'; else window.wa.ocultar(); }
   el('view-setter').hidden        = seccion !== 'setter';
   el('view-cotizador').hidden     = seccion !== 'cotizador';
   el('view-cotizaciones').hidden  = seccion !== 'cotizaciones';
@@ -4530,7 +4536,8 @@ function irA(nuevaSeccion){
   el('search-wrap').hidden        = seccion === 'conversacion' || seccion === 'performance' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
   el('new-btn').hidden            = seccion === 'conversacion' || seccion === 'performance' || seccion === 'planificador' || seccion === 'historias' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
 
-  if(seccion === 'anuncios'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
+  if(seccion === 'anuncios' || seccion === 'whatsapp'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
+  if(seccion === 'whatsapp' && window.wa) window.wa.mostrar();
   el('new-btn-txt').textContent   = seccion === 'ventas' ? 'Nueva venta' : 'Nuevo lead';
 
   if(seccion === 'ventas')       el('view-title').textContent = 'Ventas';
@@ -4605,6 +4612,7 @@ function hashQuery(){
 // repintaría de nuevo lo que se acaba de pintar).
 function sincronizarHash(empujar){
   if(seccion === 'ventas' && vtDrawerAbierto) return;   // la URL apunta a la venta abierta
+  if(seccion === 'whatsapp') return;   // wa-4c1f6a.js maneja su ?c=<chat>
   const q = new URLSearchParams();
   if(busqueda) q.set('q', busqueda);
   if(seccion === 'leads' && ldSemana) q.set('semana', ldSemana);
@@ -4671,7 +4679,7 @@ function parseHash(){
     }
     return;
   }
-  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
+  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
   if(!m) return;
   // Agendas & Setteo es la cuarta vista de Leads; #/agendas sigue andando.
   if(m[1] === 'leads' && m[2] === 'agendas'){ m[1] = 'agendas'; m[2] = undefined; }
@@ -16313,6 +16321,7 @@ async function setterInit(){
   if(!ibActivo){ if(seccion === 'inbox' || seccion === 'setter') irA(window.crmRol === 'cotizador' ? 'cotizaciones' : 'leads'); return; }
   ibPulso();
   setInterval(ibPulso, 6000);
+  if(window.wa) window.wa.arrancarFondo();   // pestaña WhatsApp (QR): solo si el CRM tiene el puente
   // El navegador no deja sonar sin un gesto previo del usuario.
   document.addEventListener('pointerdown', () => {
     try{ ibAudio = ibAudio || new (window.AudioContext || window.webkitAudioContext)(); ibAudio.resume(); }catch(e){}

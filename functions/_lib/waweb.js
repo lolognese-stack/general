@@ -1,0 +1,184 @@
+// Inbox "WhatsApp" por QR: el WhatsApp Web del número de Luna Llena, tal cual (chats, grupos,
+// fotos, audios), a través del puente (repo/wa-puente) que corre en la PC de Luna Llena.
+// El puente escribe todo lo que pasa en POST /api/waweb/ingesta; el panel lee de D1 y manda
+// por el puente. El Inbox de Kapso (wa_*) no se toca: queda de respaldo cuando se cae el QR.
+import { puenteUrl } from './puente.js';
+
+export const COLS_MSJ = `jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, texto, media_mime, media_nombre, media_seg,
+  cita_id, cita_texto, cita_autor, estado, editado, borrado, reacciones, enviado_por`;
+
+export const ahoraMs = () => Date.now();
+
+export function usuarioDe(request) {
+  try { return decodeURIComponent(request.headers.get('x-crm-usuario') || '').trim().slice(0, 60) || null; }
+  catch { return null; }
+}
+
+// Llamada cruda al puente (para medios y fotos devuelve la Response tal cual).
+export async function alPuente(env, ruta, init = {}) {
+  const base = await puenteUrl(env);
+  if (!base) throw Object.assign(new Error('el puente no está conectado (¿la PC de Luna Llena está prendida?)'), { status: 503 });
+  try {
+    return await fetch(base + ruta, {
+      ...init,
+      headers: { 'content-type': 'application/json', 'x-puente-secret': env.PUENTE_SECRET, ...(init.headers || {}) },
+      signal: AbortSignal.timeout(init.timeout || 25000),
+    });
+  } catch (e) {
+    throw Object.assign(new Error('no responde la PC del puente (¿está prendida?)'), { status: 503 });
+  }
+}
+
+export async function alPuenteJson(env, ruta, init = {}) {
+  const r = await alPuente(env, ruta, init);
+  const d = await r.json().catch(() => ({ error: `el puente respondió ${r.status}` }));
+  if (!r.ok) throw Object.assign(new Error(d.error || `el puente respondió ${r.status}`), { status: r.status });
+  return d;
+}
+
+const num = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+const txt = (v, max = 8000) => (v === undefined || v === null ? null : String(v).slice(0, max));
+const bool = (v) => (v === undefined || v === null ? null : v ? 1 : 0);
+const jidOk = (j) => typeof j === 'string' && /^[0-9A-Za-z.:_-]{3,80}@(s\.whatsapp\.net|g\.us|lid|broadcast|newsletter)$/.test(j);
+const numeroDe = (jid) => (/@s\.whatsapp\.net$/.test(jid) ? jid.split('@')[0].split(':')[0] : null);
+
+export function vistaPrevia(m) {
+  if (m.borrado) return 'Se eliminó este mensaje';
+  const t = (m.texto || '').replace(/\s+/g, ' ').trim();
+  const pre = { imagen: '📷 Foto', video: '🎥 Video', audio: '🎤 Audio', documento: '📄 ' + (m.media_nombre || 'Documento'), sticker: 'Sticker', ubicacion: '📍 Ubicación', contacto: '👤 Contacto', encuesta: '📊 Encuesta' }[m.tipo];
+  if (pre) return t ? `${pre.split(' ')[0]} ${t}`.slice(0, 200) : pre;
+  return t.slice(0, 200);
+}
+
+// Guarda lo que manda el puente. Todo en lotes (D1 batch) para no gastar de más.
+export async function ingerir(env, b) {
+  const t = ahoraMs();
+  const stmts = [];
+  const chatsVistos = new Set();
+
+  const asegurarChat = (jid) => {
+    if (chatsVistos.has(jid)) return;
+    chatsVistos.add(jid);
+    stmts.push(env.DB.prepare(
+      `INSERT OR IGNORE INTO waweb_chats (jid, numero, es_grupo, actualizado_en) VALUES (?, ?, ?, ?)`
+    ).bind(jid, numeroDe(jid), jid.endsWith('@g.us') ? 1 : 0, t));
+  };
+
+  for (const c of (Array.isArray(b.chats) ? b.chats : []).slice(0, 2000)) {
+    if (!jidOk(c.jid) || c.jid.endsWith('@broadcast')) continue;
+    chatsVistos.add(c.jid);
+    stmts.push(env.DB.prepare(
+      `INSERT INTO waweb_chats (jid, nombre, numero, es_grupo, no_leidos, archivado, fijado, ultimo_ts, actualizado_en)
+       VALUES (?1, ?2, ?3, ?4, COALESCE(?5, 0), COALESCE(?6, 0), COALESCE(?7, 0), ?8, ?9)
+       ON CONFLICT(jid) DO UPDATE SET
+         nombre = COALESCE(excluded.nombre, nombre),
+         numero = COALESCE(excluded.numero, numero),
+         no_leidos = COALESCE(?5, no_leidos),
+         archivado = COALESCE(?6, archivado),
+         fijado = COALESCE(?7, fijado),
+         ultimo_ts = CASE WHEN ?8 IS NOT NULL AND (ultimo_ts IS NULL OR ?8 > ultimo_ts) THEN ?8 ELSE ultimo_ts END,
+         actualizado_en = ?9`
+    ).bind(c.jid, txt(c.nombre, 120), c.numero ? String(c.numero).replace(/\D/g, '').slice(0, 20) : numeroDe(c.jid),
+      c.jid.endsWith('@g.us') ? 1 : 0, num(c.no_leidos), bool(c.archivado), bool(c.fijado), num(c.ultimo_ts), t));
+  }
+
+  const msjs = (Array.isArray(b.mensajes) ? b.mensajes : []).slice(0, 3000);
+  // El último mensaje de cada chat en este lote: para la vista previa de la lista.
+  const ultimos = new Map();
+  for (const m of msjs) {
+    if (!jidOk(m.jid) || !m.id || !m.ts || m.jid.endsWith('@broadcast')) continue;
+    asegurarChat(m.jid);
+    stmts.push(env.DB.prepare(
+      `INSERT INTO waweb_mensajes (jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, texto, media_mime, media_nombre, media_seg,
+         cita_id, cita_texto, cita_autor, estado, editado, borrado, enviado_por, actualizado_en)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 0, 0, ?16, ?17)
+       ON CONFLICT(jid, id) DO UPDATE SET
+         autor_nombre = COALESCE(excluded.autor_nombre, autor_nombre),
+         texto = COALESCE(excluded.texto, texto),
+         estado = MAX(COALESCE(estado, 0), COALESCE(excluded.estado, 0)),
+         actualizado_en = ?17`
+    ).bind(m.jid, String(m.id).slice(0, 80), m.de_mi ? 1 : 0, txt(m.autor_jid, 80), txt(m.autor_nombre, 120), Number(m.ts),
+      txt(m.tipo, 20) || 'texto', txt(m.texto), txt(m.media_mime, 100), txt(m.media_nombre, 200), num(m.media_seg),
+      txt(m.cita_id, 80), txt(m.cita_texto, 300), txt(m.cita_autor, 120), num(m.estado), txt(m.enviado_por, 60), t));
+    if (m.tipo !== 'sistema') {
+      const u = ultimos.get(m.jid);
+      if (!u || Number(m.ts) >= Number(u.ts)) ultimos.set(m.jid, m);
+    }
+    if (m.nuevo && !m.de_mi) stmts.push(env.DB.prepare(`UPDATE waweb_chats SET no_leidos = no_leidos + 1, actualizado_en = ? WHERE jid = ?`).bind(t, m.jid));
+    if (m.de_mi && m.nuevo) stmts.push(env.DB.prepare(`UPDATE waweb_chats SET no_leidos = 0, actualizado_en = ? WHERE jid = ?`).bind(t, m.jid));
+  }
+  for (const [jid, m] of ultimos) {
+    stmts.push(env.DB.prepare(
+      `UPDATE waweb_chats SET ultimo_ts = ?1, ultimo_texto = ?2, ultimo_de_mi = ?3, ultimo_estado = ?4, actualizado_en = ?5
+       WHERE jid = ?6 AND (ultimo_ts IS NULL OR ultimo_ts <= ?1 OR ultimo_texto IS NULL)`
+    ).bind(Number(m.ts), vistaPrevia(m), m.de_mi ? 1 : 0, num(m.estado), t, jid));
+  }
+
+  for (const c of (Array.isArray(b.cambios) ? b.cambios : []).slice(0, 3000)) {
+    if (!jidOk(c.jid) || !c.id) continue;
+    if (c.estado != null) {
+      stmts.push(env.DB.prepare(`UPDATE waweb_mensajes SET estado = MAX(COALESCE(estado, 0), ?), actualizado_en = ? WHERE jid = ? AND id = ?`).bind(Number(c.estado), t, c.jid, c.id));
+      stmts.push(env.DB.prepare(
+        `UPDATE waweb_chats SET ultimo_estado = MAX(COALESCE(ultimo_estado, 0), ?1), actualizado_en = ?2
+         WHERE jid = ?3 AND ultimo_de_mi = 1 AND ultimo_ts = (SELECT ts FROM waweb_mensajes WHERE jid = ?3 AND id = ?4)`
+      ).bind(Number(c.estado), t, c.jid, c.id));
+    }
+    if (typeof c.texto === 'string') stmts.push(env.DB.prepare(`UPDATE waweb_mensajes SET texto = ?, editado = 1, actualizado_en = ? WHERE jid = ? AND id = ?`).bind(txt(c.texto), t, c.jid, c.id));
+    if (c.borrado) stmts.push(env.DB.prepare(`UPDATE waweb_mensajes SET borrado = 1, texto = NULL, actualizado_en = ? WHERE jid = ? AND id = ?`).bind(t, c.jid, c.id));
+    if (c.reaccion && c.reaccion.autor) {
+      const autor = String(c.reaccion.autor).slice(0, 80);
+      const emoji = c.reaccion.emoji ? String(c.reaccion.emoji).slice(0, 16) : null;
+      stmts.push(env.DB.prepare(
+        emoji
+          ? `UPDATE waweb_mensajes SET reacciones = json_set(COALESCE(reacciones, '{}'), '$."' || ?1 || '"', ?2), actualizado_en = ?3 WHERE jid = ?4 AND id = ?5`
+          : `UPDATE waweb_mensajes SET reacciones = json_remove(COALESCE(reacciones, '{}'), '$."' || ?1 || '"'), actualizado_en = ?3 WHERE jid = ?4 AND id = ?5`
+      ).bind(autor.replace(/"/g, ''), emoji, t, c.jid, c.id));
+    }
+  }
+
+  if (Array.isArray(b.chats_borrados)) {
+    for (const jid of b.chats_borrados.slice(0, 200)) {
+      if (!jidOk(jid)) continue;
+      stmts.push(env.DB.prepare(`DELETE FROM waweb_mensajes WHERE jid = ?`).bind(jid));
+      stmts.push(env.DB.prepare(`DELETE FROM waweb_chats WHERE jid = ?`).bind(jid));
+    }
+  }
+
+  if (b.estado && typeof b.estado === 'object') {
+    const e = { conectado: !!b.estado.conectado, numero: txt(b.estado.numero, 20), error: txt(b.estado.error, 300), sincronizando: !!b.estado.sincronizando, en: new Date(t).toISOString() };
+    stmts.push(env.DB.prepare(
+      `INSERT INTO setter_config (clave, valor, actualizado_en) VALUES ('waweb_estado', ?1, ?2)
+       ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+    ).bind(JSON.stringify(e), new Date(t).toISOString()));
+  }
+
+  for (let i = 0; i < stmts.length; i += 400) await env.DB.batch(stmts.slice(i, i + 400));
+  await vincularLeads(env).catch(() => {});
+  return { ok: true, escritos: stmts.length };
+}
+
+// Chats de personas sin lead: se busca el lead por los últimos 9 dígitos del número.
+// Se marca lead_id = 0 si no hay, para no volver a buscar en cada ingesta.
+export async function vincularLeads(env, soloJid) {
+  const pend = soloJid
+    ? await env.DB.prepare(`SELECT jid, numero FROM waweb_chats WHERE jid = ? AND numero IS NOT NULL`).bind(soloJid).all()
+    : await env.DB.prepare(`SELECT jid, numero FROM waweb_chats WHERE lead_id IS NULL AND es_grupo = 0 AND numero IS NOT NULL LIMIT 300`).all();
+  const filas = pend.results || [];
+  if (!filas.length) return null;
+  const leads = (await env.DB.prepare(`SELECT id, whatsapp FROM leads WHERE whatsapp IS NOT NULL AND whatsapp != ''`).all()).results || [];
+  const porSufijo = new Map();
+  for (const l of leads) {
+    const d = String(l.whatsapp).replace(/\D/g, '');
+    if (d.length >= 8) porSufijo.set(d.slice(-9), l.id);
+  }
+  const t = ahoraMs();
+  const st = filas.map((c) => env.DB.prepare(`UPDATE waweb_chats SET lead_id = ?, actualizado_en = ? WHERE jid = ?`)
+    .bind(porSufijo.get(String(c.numero).slice(-9)) || 0, t, c.jid));
+  for (let i = 0; i < st.length; i += 400) await env.DB.batch(st.slice(i, i + 400));
+  return soloJid ? (porSufijo.get(String(filas[0].numero).slice(-9)) || 0) : null;
+}
+
+export async function estadoGuardado(env) {
+  const f = await env.DB.prepare(`SELECT valor FROM setter_config WHERE clave = 'waweb_estado'`).first().catch(() => null);
+  try { return f && f.valor ? JSON.parse(f.valor) : null; } catch { return null; }
+}
