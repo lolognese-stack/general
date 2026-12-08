@@ -2,12 +2,15 @@
 // Modo app = abierta desde el ícono (display-mode standalone) o con ?app=1. En modo app no se ven
 // las secciones de marketing (contenido, performance, anuncios, objetivos, web y formulario) y en el
 // celular el menú va abajo.
+// En la compu (mouse) no hay modo app: se ve el CRM completo, instalado o en una pestaña, y solo se
+// suma el botón de notificaciones.
 (function () {
   const q = new URLSearchParams(location.search);
   const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   try { if (q.has('app')) sessionStorage.setItem('modo_app', '1'); } catch (e) {}
   let marcado = false; try { marcado = sessionStorage.getItem('modo_app') === '1'; } catch (e) {}
-  const esApp = standalone || q.has('app') || marcado;
+  const escritorio = !!(window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches);
+  const esApp = (standalone || q.has('app') || marcado) && !escritorio;
   window.esApp = esApp;
   window.APP_OCULTAS = ['planificador', 'historias', 'estadisticas', 'performance', 'anuncios', 'objetivos', 'web', 'formulario'];
 
@@ -15,19 +18,21 @@
     navigator.serviceWorker.register('/sw.js').catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.ir) location.href = e.data.ir; });
   }
-  if (!esApp) return;
-  document.documentElement.classList.add('modo-app');
+  if (!esApp && !escritorio) return;
+  document.documentElement.classList.add(esApp ? 'modo-app' : 'con-avisos');
 
   // Que no se haga zoom como en una web: sin pellizcar, sin doble toque y sin el zoom de iPhone al escribir.
   const vp = document.querySelector('meta[name="viewport"]');
-  if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
-  ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
-  document.addEventListener('touchmove', (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  if (esApp) {
+    if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+    document.addEventListener('touchmove', (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  }
 
   const css = document.createElement('style');
   css.textContent = `
 .modo-app ${window.APP_OCULTAS.map((s) => `[data-seccion="${s}"]`).join(',.modo-app ')}{display:none!important}
-.modo-app #app-avisos{display:inline-flex}
+.modo-app #app-avisos,.con-avisos #app-avisos{display:inline-flex}
 #app-avisos{display:none;align-items:center;gap:6px;margin-left:auto;white-space:nowrap}
 .app-mas-btn{display:none}
 #app-avisos[data-on="1"] b{color:var(--si,#1E7B4F)}
@@ -109,7 +114,7 @@
 .app-dlg .acc{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}`;
   document.head.appendChild(css);
 
-  const TIPOS = [['inbox', 'Mensajes nuevos del Inbox'], ['propuesta', 'Propuestas: la abrió, reservó o aceptó'], ['cobros', 'Cobros vencidos (cada mañana)'], ['servicios', 'Servicios del día (cada mañana)']];
+  const TIPOS = [['inbox', 'Mensajes nuevos de WhatsApp'], ['propuesta', 'Propuestas: la abrió, reservó o aceptó'], ['cobros', 'Cobros vencidos (cada mañana)'], ['servicios', 'Servicios del día (cada mañana)']];
   const rol = () => window.crmRol || 'cliente';
   const tiposDeRol = () => (rol() === 'operativo' ? ['servicios'] : rol() === 'cotizador' ? ['inbox', 'propuesta', 'servicios'] : TIPOS.map((t) => t[0]));
   const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -141,7 +146,7 @@
     const actual = await suscripcion().catch(() => null);
     let guardados = []; try { guardados = JSON.parse(localStorage.getItem('app_tipos') || 'null') || tiposDeRol(); } catch (e) { guardados = tiposDeRol(); }
     const d = document.createElement('dialog'); d.className = 'app-dlg';
-    d.innerHTML = `<form method="dialog"><h3>Notificaciones</h3><p>Te aviso en este celular aunque la app esté cerrada.</p>
+    d.innerHTML = `<form method="dialog"><h3>Notificaciones</h3><p>${escritorio ? 'Te aviso en esta compu aunque la ventana esté cerrada, mientras el navegador siga abierto de fondo.' : 'Te aviso en este celular aunque la app esté cerrada.'}</p>
       <label style="display:block">Tu nombre<input type="text" name="usuario" value="${(usuario() || '').replace(/"/g, '&quot;')}" placeholder="Lorenzo, Álvaro…" required></label>
       ${TIPOS.filter(([k]) => tiposDeRol().includes(k)).map(([k, t]) => `<label><input type="checkbox" name="t" value="${k}" ${guardados.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}
       ${rol() === 'operativo' ? '<p>Llegan tus servicios: el nombre tiene que ser igual al que figura como guía o chofer.</p>' : ''}
@@ -159,7 +164,7 @@
       const tipos = [...d.querySelectorAll('[name="t"]:checked')].map((x) => x.value);
       try {
         const perm = await Notification.requestPermission();
-        if (perm !== 'granted') { alert('El celular no dio permiso. Actívalo en Ajustes › Notificaciones › Luna Llena.'); return; }
+        if (perm !== 'granted') { alert(escritorio ? 'El navegador no dio permiso. Actívalo en el candado de la barra de direcciones › Notificaciones › Permitir.' : 'El celular no dio permiso. Actívalo en Ajustes › Notificaciones › Luna Llena.'); return; }
         const r = await fetch('/api/app/vapid'); const v = await r.json(); if (!v.clave) throw new Error(v.error || 'Falta configurar las notificaciones');
         const reg = await navigator.serviceWorker.ready;
         const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(v.clave) }));
@@ -267,6 +272,7 @@
     const b = document.createElement('button');
     b.type = 'button'; b.id = 'app-avisos'; b.className = 'btn btn-ghost btn-sm';
     b.onclick = abrir; top.appendChild(b); pintarBoton();
+    if (!esApp) return;   // en la compu: solo el botón, el menú queda como siempre
     ordenarBarra();
     new MutationObserver(revisarVista).observe(document.querySelector('.nav'), { attributes: true, subtree: true, attributeFilter: ['hidden', 'aria-current'] });
     setInterval(revisarVista, 400);

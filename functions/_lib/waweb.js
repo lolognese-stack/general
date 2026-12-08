@@ -85,6 +85,8 @@ export async function ingerir(env, b) {
   const msjs = (Array.isArray(b.mensajes) ? b.mensajes : []).slice(0, 3000);
   // El último mensaje de cada chat en este lote: para la vista previa de la lista.
   const ultimos = new Map();
+  // Entrantes en vivo de chats 1 a 1 (ni grupos, ni propios, ni historial): los que se avisan.
+  const entrantes = [];
   for (const m of msjs) {
     if (!jidOk(m.jid) || !m.id || !m.ts || m.jid.endsWith('@broadcast')) continue;
     asegurarChat(m.jid);
@@ -105,6 +107,7 @@ export async function ingerir(env, b) {
       if (!u || Number(m.ts) >= Number(u.ts)) ultimos.set(m.jid, m);
     }
     if (m.nuevo && !m.de_mi) stmts.push(env.DB.prepare(`UPDATE waweb_chats SET no_leidos = no_leidos + 1, actualizado_en = ? WHERE jid = ?`).bind(t, m.jid));
+    if (m.nuevo && !m.de_mi && m.tipo !== 'sistema' && /@(s\.whatsapp\.net|lid)$/.test(m.jid) && Number(m.ts) * 1000 > t - 600000) entrantes.push(m);
     if (m.de_mi && m.nuevo) stmts.push(env.DB.prepare(`UPDATE waweb_chats SET no_leidos = 0, actualizado_en = ? WHERE jid = ?`).bind(t, m.jid));
   }
   for (const [jid, m] of ultimos) {
@@ -154,7 +157,7 @@ export async function ingerir(env, b) {
 
   for (let i = 0; i < stmts.length; i += 400) await env.DB.batch(stmts.slice(i, i + 400));
   await vincularLeads(env).catch(() => {});
-  return { ok: true, escritos: stmts.length };
+  return { ok: true, escritos: stmts.length, entrantes };
 }
 
 // Chats de personas sin lead: se busca el lead por los últimos 9 dígitos del número.

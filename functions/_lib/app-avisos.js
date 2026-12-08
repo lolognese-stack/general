@@ -1,18 +1,59 @@
 // Qué se avisa al celular. Lo corre el Worker app-avisos cada minuto (POST /api/app/tick):
 // - Inbox: mensajes nuevos que entraron por WhatsApp (se mira wa_mensajes desde el último id visto,
 //   así no hace falta tocar el setter-worker).
+// - WhatsApp por QR: no espera al reloj. Lo avisa la ingesta del puente apenas entra el mensaje
+//   (avisarEntrantes), y abre ese chat en la pestaña WhatsApp. Como el número está en los dos lados,
+//   el mismo mensaje llega también por Kapso: el Inbox calla lo que el QR ya avisó. Con el puente
+//   apagado no entra nada por el QR y el Inbox avisa solo.
 // - Propuestas: cada alerta nueva de propuesta_alertas (abrió, reservó, aceptó…).
 // - Diario, una vez por día desde las 8:00 de Lima: cobros vencidos (equipo) y servicios del día
 //   (resumen al equipo y a cada guía o chofer los suyos).
 import { avisar } from './push.js';
 import { listaVentas, hoyLima } from './op.js';
 import { formatoMonto } from './ventas.js';
+import { vistaPrevia } from './waweb.js';
 
 const APP = '/panel-4c1f6a?app=1';
 const corto = (t, n = 110) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 async function leer(env, clave, def = null) { const r = await env.DB.prepare('SELECT valor FROM app_estado WHERE clave = ?').bind(clave).first(); return r ? r.valor : def; }
 const guardar = (env, clave, valor) => env.DB.prepare(`INSERT INTO app_estado (clave, valor, actualizado_en) VALUES (?, ?, datetime('now')) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`).bind(clave, String(valor)).run();
+// La misma etiqueta para el mismo número venga por donde venga: un aviso reemplaza al otro.
+const sufijo = (n) => String(n || '').replace(/\D/g, '').slice(-9);
+const tagChat = (numero, resto) => 'chat-' + (sufijo(numero).length >= 8 ? sufijo(numero) : resto);
+const ESPERA_QR_MS = 20000;      // lo que se le da al puente para subir el mismo mensaje antes de avisar por Kapso
+const VENTANA_QR_SEG = 300;
+
+// Números (últimos 9 dígitos) con un mensaje entrante reciente por el WhatsApp del QR.
+async function recienPorQr(env) {
+  try {
+    const { results } = await env.DB.prepare(`SELECT DISTINCT c.numero FROM waweb_mensajes m JOIN waweb_chats c ON c.jid = m.jid
+      WHERE m.de_mi = 0 AND m.ts >= ? AND c.es_grupo = 0 AND c.numero IS NOT NULL`).bind(Math.floor(Date.now() / 1000) - VENTANA_QR_SEG).all();
+    return new Set(results.map((r) => sufijo(r.numero)).filter((s) => s.length >= 8));
+  } catch { return new Set(); }   // CRM sin el WhatsApp por QR (sin las tablas)
+}
+
+// Mensajes entrantes en vivo del WhatsApp por QR (los devuelve ingerir): un aviso por chat.
+export async function avisosEntrantes(env, entrantes) {
+  const porChat = new Map();
+  for (const m of entrantes) { if (!porChat.has(m.jid)) porChat.set(m.jid, []); porChat.get(m.jid).push(m); }
+  const jids = [...porChat.keys()].slice(0, 50);
+  if (!jids.length) return [];
+  const { results } = await env.DB.prepare(`SELECT c.jid, c.nombre, c.numero, l.nombre AS lead_nombre FROM waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
+    WHERE c.jid IN (${jids.map(() => '?').join(',')})`).bind(...jids).all();
+  const datos = new Map(results.map((c) => [c.jid, c]));
+  return jids.map((jid) => {
+    const ms = porChat.get(jid).sort((a, b) => Number(a.ts) - Number(b.ts)); const u = ms[ms.length - 1]; const c = datos.get(jid) || {};
+    const quien = c.lead_nombre || c.nombre || u.autor_nombre || (c.numero ? '+' + c.numero : 'WhatsApp');
+    const texto = corto(vistaPrevia(u)) || 'Mensaje nuevo';
+    return { tipo: 'inbox', titulo: quien, texto: ms.length > 1 ? `${ms.length} mensajes · ${texto}` : texto, url: `${APP}#/whatsapp?c=${encodeURIComponent(jid)}`, tag: tagChat(c.numero, jid.split('@')[0].slice(-20)) };
+  });
+}
+export async function avisarEntrantes(env, entrantes, fetchImpl) {
+  const avisos = await avisosEntrantes(env, entrantes);
+  return avisos.length ? avisar(env, avisos, fetchImpl) : { avisos: 0 };
+}
+
 const horaLima = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Lima', hour: '2-digit', hour12: false }).format(new Date())) % 24;
 
 export async function avisosInbox(env) {
@@ -21,18 +62,28 @@ export async function avisosInbox(env) {
     const m = await env.DB.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM wa_mensajes').first();
     await guardar(env, 'ultimo_mensaje', m.n); return [];
   }
-  const { results } = await env.DB.prepare(`SELECT m.id, m.conversacion_id, m.tipo, m.texto, c.alias, c.nombre_perfil, c.wa_id, c.espera_persona, l.nombre AS lead_nombre
+  const { results: todos } = await env.DB.prepare(`SELECT m.id, m.conversacion_id, m.tipo, m.texto, m.creado_en, c.alias, c.nombre_perfil, c.wa_id, c.espera_persona, l.nombre AS lead_nombre
     FROM wa_mensajes m JOIN wa_conversaciones c ON c.id = m.conversacion_id LEFT JOIN leads l ON l.id = c.lead_id
     WHERE m.id > ? AND m.direccion = 'in' ORDER BY m.id LIMIT 200`).bind(desde).all();
-  const max = await env.DB.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM wa_mensajes WHERE id > ?').bind(desde).first();
+  // Los de los últimos segundos esperan a la próxima vuelta: así el puente del QR llega a subirlos y no se avisa dos veces.
+  const corte = new Date(Date.now() - ESPERA_QR_MS).toISOString();
+  const joven = todos.find((m) => String(m.creado_en || '') > corte);
+  const results = joven ? todos.filter((m) => m.id < joven.id) : todos;
+  const max = joven
+    ? await env.DB.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM wa_mensajes WHERE id > ? AND id < ?').bind(desde, joven.id).first()
+    : await env.DB.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM wa_mensajes WHERE id > ?').bind(desde).first();
   if (max.n > desde) await guardar(env, 'ultimo_mensaje', max.n);
+  const yaPorQr = results.length ? await recienPorQr(env) : new Set();
   const porConv = new Map();
-  for (const m of results) { if (!porConv.has(m.conversacion_id)) porConv.set(m.conversacion_id, []); porConv.get(m.conversacion_id).push(m); }
+  for (const m of results) {
+    if (yaPorQr.has(sufijo(m.wa_id))) continue;   // ya lo avisó el WhatsApp del QR
+    if (!porConv.has(m.conversacion_id)) porConv.set(m.conversacion_id, []); porConv.get(m.conversacion_id).push(m);
+  }
   return [...porConv.values()].map((ms) => {
     const u = ms[ms.length - 1];
     const quien = u.lead_nombre || u.alias || u.nombre_perfil || '+' + u.wa_id;
     const texto = u.texto ? corto(u.texto) : ({ image: '📷 Foto', audio: '🎤 Audio', video: '🎬 Video', document: '📎 Archivo', sticker: 'Sticker', location: '📍 Ubicación' }[u.tipo] || 'Mensaje nuevo');
-    return { tipo: 'inbox', titulo: `${u.espera_persona ? '🙋 ' : ''}${quien}`, texto: ms.length > 1 ? `${ms.length} mensajes · ${texto}` : texto, url: `${APP}#/inbox?c=${u.conversacion_id}`, tag: 'chat-' + u.conversacion_id };
+    return { tipo: 'inbox', titulo: `${u.espera_persona ? '🙋 ' : ''}${quien}`, texto: ms.length > 1 ? `${ms.length} mensajes · ${texto}` : texto, url: `${APP}#/inbox?c=${u.conversacion_id}`, tag: tagChat(u.wa_id, u.conversacion_id) };
   });
 }
 
