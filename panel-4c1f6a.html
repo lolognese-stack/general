@@ -19631,106 +19631,284 @@ function enlazarExcel(c) {
   }
 }
 
-// Hoja para Excel/Sheets: filas con valores y fórmulas (las sumas y los totales siguen vivos al editar la planilla).
-// Cada celda: texto, número (centavos → dólares) o { f: fórmula A1, v: valor }.
+// Hoja para Excel/Sheets: un solo modelo (filas, estilos, uniones, anchos) que dibujan los dos destinos, así el .xlsx
+// y lo que se pega en Google Sheets salen iguales. Las sumas y los totales van como fórmulas (siguen vivos al editar).
+// Celda: texto | null | { v, f (fórmula A1), fmt ('usd' | 'num' | 'ent'), e (estilo), nota, rico: [[texto, estilo]] }.
+const XL_ANCHOS = [19, 48, 14, 11, 16, 6, 13, 14, 14, 15];   // A..J, en caracteres
+const XL_FMT = { usd: '"US$" #,##0.00', num: '#,##0.00', ent: '0' };
+const XL_TINTA = '161616', XL_GRIS = '6B7280', XL_LINEA = 'E5E7EB', XL_MEDIA = '9CA3AF', XL_SUAVE = 'F4F4F5', XL_ROJO = 'B42318', XL_ROJO_BG = 'FDECEA';
+
+// Color de la agencia (el del tema). Si es casi blanco o casi negro no sirve de acento: no hay regla y el total va en gris.
+function xlColores() {
+  const m = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().match(/^#([0-9a-f]{6})$/i);
+  const rgb = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [17, 17, 17];
+  const luz = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  const hex = (c) => c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const conColor = luz > 0.12 && luz < 0.85;
+  return { marca: conColor ? hex(rgb) : null, tinte: conColor ? hex(rgb.map((x) => x + (255 - x) * 0.84)) : 'ECECEC' };
+}
+
 function xlHoja() {
-  const p = cot.pedido, c = cot.cotizacion;
+  const p = cot.pedido, c = cot.cotizacion, t = cot.totales;
   const nDias = Math.max(1, p.destinos.reduce((s, d) => s + d.noches, 0) + 1);
   const porDia = new Map();
   for (const l of cot.lineas) (porDia.get(l.dia) || porDia.set(l.dia, []).get(l.dia)).push(l);
   const m = xlModelo(nDias, porDia);
   const agencia = (document.title.split(' · ')[0] || '').replace(/^CRM$/, '') || 'Agencia de viajes';
-  const filas = [], estilos = {};
-  const usdN = (cent) => cent == null ? '' : { n: cent / 100 };
-  const add = (r, est) => { filas.push(r); if (est) estilos[filas.length - 1] = est; return filas.length; };   // devuelve el número de fila (1-based)
-  add([`PRESUPUESTO ${agencia.toUpperCase()}`], 'titulo');
-  add([`ITINERARIO ${nDias} DÍAS - ${nDias - 1} NOCHES · ${p.nombre}`], 'titulo');
-  const filaPax = add(['', 'PASAJEROS', { n: m.pax, plano: true }, p.fecha_inicio ? `${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'Sin fechas', '', '', '', '', '', `Versión ${c.version}${c.variante ? ' · ' + c.variante : ''}`]);
-  add([]);
-  add(['N°', 'ITINERARIO', 'DURACIÓN', 'SERVICIO', 'HORARIO', 'PAX', 'PRECIO PAX', 'GANANCIA PAX', 'TOTAL', 'GANANCIA TOTAL'], 'cab');
-  const filaLinea = (f, n) => {
-    const r = filas.length + 1;
-    return add([n, f.l.descripcion, f.dur, f.mod, f.hotel ? '' : f.l.horario || '', { n: f.div, plano: true }, usdN(f.precio), usdN(f.ganancia),
-      { f: `F${r}*G${r}`, n: f.l.venta_cent / 100 }, { f: `F${r}*H${r}`, n: f.ganancia == null ? 0 : (f.ganancia * f.div) / 100 }]);
+  const col = xlColores();
+  const est = {
+    marca: { sz: 9, b: 1, color: XL_GRIS, va: 'm' }, nombre: { sz: 18, b: 1, va: 'm' }, dato: { sz: 10, color: XL_GRIS, va: 'm' },
+    kEt: { sz: 9, b: 1, color: XL_GRIS, al: 'r', va: 'm' }, kVal: { sz: 11, b: 1, al: 'r', va: 'm' }, kGran: { sz: 16, b: 1, al: 'r', va: 'm' },
+    regla: col.marca ? { bb: [col.marca, 'medium'] } : {},
+    cab: { sz: 9, b: 1, color: 'FFFFFF', bg: XL_TINTA, va: 'm' },
+    lin: { bt: [XL_LINEA, 'thin'] }, ini: { bt: [XL_MEDIA, 'thin'] },
+    dia: { bg: XL_SUAVE, wrap: 1 }, diaT: { b: 1 }, diaD: { sz: 9, color: XL_GRIS },
+    fuera: { bg: XL_ROJO_BG, color: XL_ROJO, b: 1, wrap: 1 },
+    txt: { wrap: 1 }, gris: { color: XL_GRIS }, libre: { color: XL_GRIS, i: 1 }, falta: { bg: XL_ROJO_BG, color: XL_ROJO },
+    tipo: { sz: 9, b: 1, color: XL_GRIS },
+    sec: { sz: 9, b: 1, bg: XL_SUAVE, bt: [XL_MEDIA, 'thin'], va: 'm' },
+    cierre: { bt: [XL_MEDIA, 'thin'] },
+    sub: { sz: 9, b: 1, color: XL_GRIS, va: 'b' },
+    tot: { b: 1, va: 'm', bt: [XL_LINEA, 'thin'] },
+    gran: { b: 1, sz: 12, bg: col.tinte, bt: [XL_TINTA, 'medium'], va: 'm' },
+    menor: { color: XL_GRIS, va: 'm', bt: [XL_LINEA, 'thin'] },
+    etq: { al: 'r' },
+    aviso: { sz: 10, color: XL_ROJO, bg: XL_ROJO_BG, va: 'm' },
+    secT: { sz: 9, b: 1, color: XL_GRIS, va: 'b' },
+    cond: { sz: 10, color: '4B5563', wrap: 1 },
+  };
+  const ALIN = [null, null, null, null, null, { al: 'c' }, { al: 'r' }, { al: 'r' }, { al: 'r' }, { al: 'r' }];
+  // Estilo final de una celda: el de la fila, la alineación de la columna (solo en la tabla) y el propio.
+  const estilo = (fila, j, o) => ({ ...est[fila.e], ...(fila.t ? ALIN[j] : null), ...(o && o.e ? est[o.e] : null) });
+  const filas = [], uniones = [];
+  const add = (celdas, o = {}) => { filas.push({ c: celdas, ...o }); return filas.length; };   // devuelve el número de fila (1-based)
+  const unir = (r1, c1, r2, c2) => uniones.push([r1, c1, r2, c2]);   // filas y columnas 1-based
+  const fechaDe = (d) => p.fecha_inicio ? new Date(Date.parse(p.fecha_inicio + 'T12:00:00Z') + (d - 1) * 86400e3).toISOString().slice(0, 10) : null;
+
+  // ---- Encabezado: de quién es y, a la derecha, los tres números que importan (quedan fijos al bajar por la planilla) ----
+  const hoy = new Date();
+  const ruta = (p.destinos || []).filter((x) => x.ciudad && x.noches).map((x) => `${x.ciudad} (${x.noches} ${x.noches === 1 ? 'noche' : 'noches'})`).join(' · ');
+  const kPax = { v: m.pax, fmt: 'ent', e: 'kVal' }, kPP = { v: 0, fmt: 'usd', e: 'kGran' }, kTot = { v: 0, fmt: 'usd', e: 'kVal' }, kGan = { v: 0, fmt: 'usd', e: 'kVal' };
+  const PAX = '$I$1';
+  add([{ v: `${agencia.toUpperCase()} · PRESUPUESTO`, e: 'marca' }, null, null, null, null, null, { v: 'PASAJEROS', e: 'kEt' }, null, kPax], { alto: 18 });
+  add([{ v: p.nombre, e: 'nombre' }, null, null, null, null, null, { v: 'POR PASAJERO', e: 'kEt' }, null, kPP], { alto: 30 });
+  add([{ v: [`${nDias} días / ${nDias - 1} noches`, p.fecha_inicio ? `del ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'sin fechas', ruta].filter(Boolean).join(' · '), e: 'dato' }, null, null, null, null, null, { v: 'TOTAL GRUPO', e: 'kEt' }, null, kTot], { alto: 18 });
+  add([{ v: [`Versión ${c.version}${c.variante ? ' ' + c.variante : ''}`, COT_ESTADO[c.estado] || c.estado, `generado el ${fecha(new Date(hoy - hoy.getTimezoneOffset() * 60e3).toISOString().slice(0, 10))}`, 'importes en US$'].filter(Boolean).join(' · '), e: 'dato' },
+    null, null, null, null, null, { v: m.sin_ganancia ? 'GANANCIA (PARCIAL)' : 'GANANCIA', e: 'kEt' }, null, kGan], { alto: 18, e: 'regla' });
+  for (let r = 1; r <= 4; r++) { unir(r, 1, r, 6); unir(r, 7, r, 8); unir(r, 9, r, 10); }
+  add([], { alto: 8 });
+  const cab = add(['DÍA', 'ITINERARIO', 'DURACIÓN', 'SERVICIO', 'HORARIO', 'PAX', 'PRECIO PAX', 'GANANCIA PAX', 'TOTAL', 'GANANCIA TOTAL'], { e: 'cab', t: 1, alto: 24 });
+
+  // ---- Líneas ----
+  let hayFalta = false;
+  const filaLinea = (f, primera, e = 'lin', altoMin = 20) => {
+    const r = filas.length + 1, l = f.l;
+    const falta = l.problema || (l.origen_precio === 'ilustrativa' ? 'Ilustración: hay que ponerle precio' : l.sin_confirmar ? 'Precio sin confirmar' : '');
+    if (falta) hayFalta = true;
+    const nota = [falta, l.pisado_neto || l.pisado_venta ? 'Precio cambiado a mano' : ''].filter(Boolean).join(' · ');
+    // Por pasajero sin redondear (se ve con dos decimales): así PAX × PRECIO da el total exacto de la línea y la planilla suma igual que el CRM.
+    const precio = { v: l.venta_cent / f.div / 100, fmt: 'num', e: falta ? 'falta' : null, nota: nota || null };
+    return add([primera, { v: l.descripcion, e: 'txt' }, { v: f.dur, e: 'gris' }, f.mod, f.hotel ? '' : l.horario || '', { v: f.div, fmt: 'ent' }, precio, f.ganancia_total == null ? null : { v: f.ganancia_total / f.div / 100, fmt: 'num', e: 'gris' },
+      { f: `F${r}*G${r}`, v: l.venta_cent / 100, fmt: 'num' },
+      { f: `IF(H${r}="","",F${r}*H${r})`, v: f.ganancia_total == null ? '' : f.ganancia_total / 100, fmt: 'num', e: 'gris' }],
+    { e, t: 1, alto: Math.max(altoMin, 15 * Math.ceil(String(l.descripcion || '').length / 50) + 5) });
   };
   const tours = [], hoteles = [];
   for (const { d, filas: fs } of m.dias) {
-    if (!fs.length) { add([xlDia(d), 'Libre']); continue; }
-    fs.forEach((f, i) => tours.push(filaLinea(f, i ? '' : xlDia(d))));
+    const dd = destinoDelDiaCot(p, porDia, d), iso = fechaDe(d);
+    const dia = { rico: [[xlDia(d) + (iso ? ' · ' + diaTxt(iso) : ''), 'diaT'], ...(dd ? [['\n' + dd.txt, 'diaD']] : [])], e: 'dia' };
+    const altoDia = dd ? 34 : 20;
+    if (!fs.length) { add([dia, { v: 'Día libre', e: 'libre' }], { e: 'ini', t: 1, alto: altoDia }); continue; }
+    const r0 = filas.length + 1;
+    fs.forEach((f, i) => tours.push(filaLinea(f, i ? null : dia, i ? 'lin' : 'ini', fs.length === 1 ? altoDia : 20)));
+    if (fs.length > 1) unir(r0, 1, r0 + fs.length - 1, 1);
   }
-  m.fuera.forEach((f) => tours.push(filaLinea(f, 'FUERA')));
-  if (m.entradas.length || m.hoteles.length) { add([]); add(['', 'PAGOS, INGRESOS Y HOTEL'], 'sec'); }
-  m.entradas.forEach((f) => tours.push(filaLinea(f, '')));
-  m.hoteles.forEach((f) => hoteles.push(filaLinea(f, '')));
-  const rangos = (col, rs) => rs.length ? rs.map((r) => `${col}${r}`).join(',') : '0';
-  const sumaDe = (col, rs) => rs.length ? `SUM(${rangos(col, rs)})` : '0';
-  add([]);
-  add(['', '', '', '', '', '', 'POR PASAJERO', 'GANANCIA PAX', 'GRUPO', 'GANANCIA GRUPO'], 'cab');
-  const tot = (txt, fI, vI, fJ, vJ, est) => { const r = filas.length + 1; return add(['', txt, '', '', '', '', { f: `I${r}/$C$${filaPax}`, n: vI / m.pax }, fJ == null ? '' : { f: `J${r}/$C$${filaPax}`, n: vJ / m.pax }, { f: fI, n: vI }, fJ == null ? '' : { f: fJ, n: vJ }], est || 'tot'); };
-  const rT = tot('PRECIO TOTAL SOLO TOURS', sumaDe('I', tours), m.tours_cent / 100, sumaDe('J', tours), m.tours_g / 100);
-  const rH = m.hoteles.length ? tot('PRECIO TOTAL SOLO HOTEL', sumaDe('I', hoteles), m.hotel_cent / 100, sumaDe('J', hoteles), m.hotel_g / 100) : null;
-  const total = (m.tours_cent + m.hotel_cent) / 100;
-  const rTot = tot('PRECIO TOTAL TOURS Y HOTEL', rH ? `I${rT}+I${rH}` : `I${rT}`, total, rH ? `J${rT}+J${rH}` : `J${rT}`, (m.tours_g + m.hotel_g) / 100, 'gran');
+  if (m.fuera.length) {
+    const r0 = filas.length + 1;
+    m.fuera.forEach((f, i) => tours.push(filaLinea(f, i ? null : { v: 'FUERA DE LOS DÍAS DEL VIAJE', e: 'fuera' }, i ? 'lin' : 'ini', m.fuera.length === 1 ? 34 : 20)));
+    if (m.fuera.length > 1) unir(r0, 1, r0 + m.fuera.length - 1, 1);
+  }
+  if (m.entradas.length || m.hoteles.length) {
+    const r = add([m.hoteles.length && m.entradas.length ? 'PAGOS, INGRESOS Y HOTEL' : m.hoteles.length ? 'HOTEL' : 'PAGOS E INGRESOS'], { e: 'sec', alto: 20 });
+    unir(r, 1, r, 10);
+  }
+  // En esta sección la primera columna dice a qué días corresponde cada fila (el hotel, de la entrada a la salida).
+  const dias2 = (d) => String(d).padStart(2, '0');
+  m.entradas.forEach((f) => tours.push(filaLinea(f, f.l.dia ? { v: xlDia(f.l.dia), e: 'tipo' } : null)));
+  m.hoteles.forEach((f) => hoteles.push(filaLinea(f, f.l.dia ? { v: `${xlDia(f.l.dia)} AL ${dias2(f.l.dia + (f.l.cantidad || 1))}`, e: 'tipo' } : null)));
+
+  // ---- Totales ----
+  // Suma por tramos de filas seguidas: SUM(I8:I12,I14) en vez de una lista de celdas sueltas.
+  const sumaDe = (letra, rs) => {
+    if (!rs.length) return '0';
+    const tramos = [];
+    for (const r of rs) { const u = tramos[tramos.length - 1]; if (u && u[1] === r - 1) u[1] = r; else tramos.push([r, r]); }
+    return `SUM(${tramos.map(([a, b]) => a === b ? `${letra}${a}` : `${letra}${a}:${letra}${b}`).join(',')})`;
+  };
+  add([], { e: 'cierre', alto: 10 });
+  add([null, null, null, null, null, null, 'POR PASAJERO', 'GANANCIA PAX', 'GRUPO', 'GANANCIA GRUPO'], { e: 'sub', t: 1, alto: 18 });
+  // fI / fJ: fórmula del total del grupo y de su ganancia. Sin fórmula (null) el total es un importe fijo y la ganancia queda vacía.
+  const tot = (txt, fI, vI, fJ, vJ, e = 'tot') => {
+    const r = filas.length + 1;
+    add([{ v: txt, e: 'etq' }, null, null, null, null, null, { f: `I${r}/${PAX}`, v: vI / m.pax, fmt: e === 'gran' ? 'usd' : 'num' },
+      fJ == null ? null : { f: `J${r}/${PAX}`, v: vJ / m.pax, fmt: 'num' },
+      fI == null ? { v: vI, fmt: e === 'gran' ? 'usd' : 'num' } : { f: fI, v: vI, fmt: e === 'gran' ? 'usd' : 'num' },
+      fJ == null ? null : { f: fJ, v: vJ, fmt: 'num' }], { e, t: 1, alto: e === 'gran' ? 28 : 20 });
+    unir(r, 1, r, 6);
+    return r;
+  };
+  const porPaquete = t.modo === 'paquete_web' && t.paquete_web_cent != null;
+  // Sin hotel, "solo tours" y "tours y hotel" serían la misma fila dos veces: queda un único total.
+  const hayHotel = m.hoteles.length > 0, suma = (m.tours_cent + m.hotel_cent) / 100;
+  const etSuma = porPaquete ? 'SUMA DE LAS FILAS (REFERENCIA)' : hayHotel ? 'PRECIO TOTAL TOURS Y HOTEL' : 'PRECIO TOTAL', eSuma = porPaquete ? 'tot' : 'gran';
+  let rSuma;
+  if (hayHotel) {
+    const rT = tot('PRECIO TOTAL SOLO TOURS', sumaDe('I', tours), m.tours_cent / 100, sumaDe('J', tours), m.tours_g / 100);
+    const rH = tot('PRECIO TOTAL SOLO HOTEL', sumaDe('I', hoteles), m.hotel_cent / 100, sumaDe('J', hoteles), m.hotel_g / 100);
+    rSuma = tot(etSuma, `I${rT}+I${rH}`, suma, `J${rT}+J${rH}`, (m.tours_g + m.hotel_g) / 100, eSuma);
+  } else rSuma = tot(etSuma, sumaDe('I', tours), suma, sumaDe('J', tours), m.tours_g / 100, eSuma);
+  // Con paquete de la web vale el precio publicado, no la suma: va en su propia fila y de ahí salen factura, tarjeta y el encabezado.
+  const total = porPaquete ? t.paquete_web_cent / 100 : suma;
+  const rVale = porPaquete ? tot('PRECIO DEL PAQUETE WEB · VALE ESTE, NO LA SUMA', null, total, null, null, 'gran') : rSuma;
   const igv = Number(c.config.igv_pct) || 0, tar = Number(c.config.recargo_tarjeta_pct) || 0;
-  tot(`CON FACTURA (+${igv}% IGV)`, `I${rTot}*(1+${igv}/100)`, total * (1 + igv / 100), null, null);
-  tot(`PAGO CON TARJETA (+${tar}%)`, `I${rTot}*(1+${tar}/100)`, total * (1 + tar / 100), null, null);
-  add([]);
-  add(['', 'CONDICIONES'], 'sec');
-  add(['', '50% del total al inicio para las reservas; el otro 50% al llegar a Cusco.']);
-  add(['', `Pago con tarjeta: +${tar}% del monto total. Con factura: +${igv}% de IGV.`]);
-  if (cot.totales.modo === 'paquete_web' && cot.totales.paquete_web_cent != null) add(['', `Vale el precio del paquete web: US$ ${(cot.totales.paquete_web_cent / 100).toFixed(2)} (no la suma de las filas).`]);
-  if (c.notas_alvaro) add(['', 'Notas: ' + c.notas_alvaro.replace(/\s+/g, ' ')]);
-  return { filas, estilos, nombre: `Presupuesto ${p.nombre} v${c.version}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() };
+  tot(`CON FACTURA (+${igv}% IGV)`, `I${rVale}*(1+${igv}/100)`, total * (1 + igv / 100), null, null, 'menor');
+  tot(`PAGO CON TARJETA (+${tar}%)`, `I${rVale}*(1+${tar}/100)`, total * (1 + tar / 100), null, null, 'menor');
+  Object.assign(kPP, { f: `G${rVale}`, v: total / m.pax });
+  Object.assign(kTot, { f: `I${rVale}`, v: total });
+  if (porPaquete) Object.assign(kGan, { v: '—', fmt: null }); else Object.assign(kGan, { f: `J${rSuma}`, v: (m.tours_g + m.hotel_g) / 100 });
+
+  // ---- Avisos y condiciones ----
+  const largo = (txt, e, porLinea = 150) => { const r = add([{ v: txt, e }], { alto: Math.max(18, 14 * Math.ceil(txt.length / porLinea) + 4) }); unir(r, 1, r, 10); };
+  if (hayFalta || m.sin_ganancia) add([], { alto: 10 });
+  if (hayFalta) largo('Las celdas en rojo son precios a confirmar: ilustraciones, precios sin confirmar o servicios sin tarifa.', 'aviso');
+  if (m.sin_ganancia) largo('Ganancia parcial: las celdas de ganancia vacías son precios finales sin costo cargado.', 'dato');
+  add([], { alto: 10 });
+  largo('CONDICIONES', 'secT');
+  largo('50% del total al inicio para las reservas; el otro 50% al llegar a Cusco.', 'cond');
+  largo(`Pago con tarjeta: +${tar}% del monto total. Con factura: +${igv}% de IGV.`, 'cond');
+  if (c.notas_alvaro) largo('Notas: ' + c.notas_alvaro.replace(/\s+/g, ' ').trim(), 'cond');
+  return { filas, uniones, est, estilo, cab, agencia, pedido: p.nombre, anchos: XL_ANCHOS,
+    nombre: `Presupuesto ${p.nombre} v${c.version}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() };
+}
+const xlCelda = (v) => v != null && typeof v === 'object' ? v : { v };
+
+// ExcelJS escribe estilos, uniones, filas fijas y la página de impresión (SheetJS, el de las importaciones, no). Se baja al primer uso.
+const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+const EXCELJS_SRI = 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';
+let excelJsCarga = null;
+function excelJs() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  return excelJsCarga || (excelJsCarga = new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = EXCELJS_URL; s.integrity = EXCELJS_SRI; s.crossOrigin = 'anonymous';
+    s.onload = () => window.ExcelJS ? ok(window.ExcelJS) : mal(new Error('el generador de Excel no cargó'));
+    s.onerror = () => { excelJsCarga = null; s.remove(); mal(new Error('no se pudo bajar el generador de Excel (¿hay internet?)')); };
+    document.head.appendChild(s);
+  }));
 }
 
 async function bajarExcelCot() {
   const b = $('#ct-xl-bajar'); if (b) b.disabled = true;
   try {
-    const X = await xlsx();
-    const { filas, nombre } = xlHoja();
-    const FMT = '"US$" #,##0.00';
-    const aoa = filas.map((r) => r.map((v) => {
-      if (v && typeof v === 'object') {
-        const cel = { t: 'n', v: Math.round(v.n * 100) / 100 };
-        if (v.f) cel.f = v.f;
-        if (!v.plano) cel.z = FMT;
-        return cel;
+    const X = await excelJs();
+    const h = xlHoja();
+    const wb = new X.Workbook();
+    wb.creator = h.agencia; wb.created = new Date();
+    wb.calcProperties.fullCalcOnLoad = true;   // Excel recalcula al abrir: lo que se ve siempre sale de las fórmulas
+    const ws = wb.addWorksheet('Presupuesto', {
+      views: [{ state: 'frozen', ySplit: h.cab, showGridLines: false }],
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+        printTitlesRow: `${h.cab}:${h.cab}`, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
+      headerFooter: { oddFooter: `&L&8${`${h.agencia} · ${h.pedido}`.replace(/&/g, '&&')}&R&8Página &P de &N` },
+    });
+    ws.columns = h.anchos.map((width) => ({ width }));
+    const argb = (x) => ({ argb: 'FF' + x });
+    const fuente = (e) => ({ name: 'Calibri', size: e.sz || 11, bold: !!e.b, italic: !!e.i, color: argb(e.color || XL_TINTA) });
+    const borde = (x) => ({ style: x[1], color: argb(x[0]) });
+    h.filas.forEach((fila, i) => {
+      const row = ws.getRow(i + 1);
+      if (fila.alto) row.height = fila.alto;
+      for (let j = 0; j < h.anchos.length; j++) {
+        const o = xlCelda(fila.c[j]), e = h.estilo(fila, j, o), cel = row.getCell(j + 1);
+        if (o.rico) cel.value = { richText: o.rico.map(([text, k]) => ({ text, font: fuente({ ...e, ...h.est[k] }) })) };
+        else if (o.f) cel.value = { formula: o.f, result: o.v };
+        else if (o.v != null && o.v !== '') cel.value = o.v;
+        cel.font = fuente(e);
+        if (e.bg) cel.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(e.bg) };
+        cel.alignment = { horizontal: { c: 'center', r: 'right' }[e.al] || 'left', vertical: { m: 'middle', b: 'bottom' }[e.va] || 'top', wrapText: !!e.wrap };
+        if (e.bt || e.bb) cel.border = { ...(e.bt ? { top: borde(e.bt) } : null), ...(e.bb ? { bottom: borde(e.bb) } : null) };
+        if (o.fmt) cel.numFmt = XL_FMT[o.fmt];
+        if (o.nota) cel.note = o.nota;
       }
-      return v;
-    }));
-    const ws = X.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [{ wch: 9 }, { wch: 52 }, { wch: 18 }, { wch: 11 }, { wch: 22 }, { wch: 6 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }];
-    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }];
-    const wb = X.utils.book_new();
-    X.utils.book_append_sheet(wb, ws, 'Presupuesto');
-    X.writeFile(wb, nombre + '.xlsx');
+    });
+    for (const [r1, c1, r2, c2] of h.uniones) ws.mergeCells(r1, c1, r2, c2);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = h.nombre + '.xlsx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   } catch (x) { toast('No se pudo armar el Excel: ' + x.message); }
   finally { if (b) b.disabled = false; }
 }
 
-// Google Sheets: se copia como tabla (con fórmulas en el formato que entiende Sheets al pegar) y se abre una hoja nueva.
-async function copiarSheetsCot() {
-  const { filas, estilos } = xlHoja();
-  const ESTILO = { titulo: 'font-weight:bold;font-size:12pt', cab: 'font-weight:bold;background:#eeeeee', sec: 'font-weight:bold', tot: 'font-weight:bold', gran: 'font-weight:bold;background:#fff1e0' };
-  // Fórmula A1 → R1C1 relativa a la celda (lo que usa data-sheets-formula). $C$3 queda absoluta.
+// Google Sheets: la misma hoja como tabla con estilos y fórmulas en el formato que Sheets entiende al pegar, y se abre una hoja nueva.
+function xlSheetsHtml(h) {
+  const escA = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  // Fórmula A1 → R1C1 relativa a la celda (lo que usa data-sheets-formula). $I$1 queda absoluta.
   const aR1C1 = (f, r, c) => '=' + f.replace(/(\$?)([A-J])(\$?)(\d+)/g, (_, da, col, dr, row) => {
     const cc = col.charCodeAt(0) - 64, rr = Number(row);
     return `R${dr ? rr : `[${rr - r}]`}C${da ? cc : `[${cc - c}]`}`;
   });
-  const escA = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-  const html = '<google-sheets-html-origin><table>' + filas.map((fila, i) => `<tr${estilos[i] ? ` style="${ESTILO[estilos[i]] || ''}"` : ''}>${fila.map((v, j) => {
-    if (v && typeof v === 'object') {
-      const n = Math.round(v.n * 100) / 100;
-      const fmt = v.plano ? '' : ` data-sheets-numberformat="${escA(JSON.stringify({ 1: 2, 2: '"US$"#,##0.00', 3: 1 }))}"`;
-      return `<td data-sheets-value="${escA(JSON.stringify({ 1: 3, 3: n }))}"${fmt}${v.f ? ` data-sheets-formula="${escA(aR1C1(v.f, i + 1, j + 1))}"` : ''}>${v.plano ? n : n.toFixed(2)}</td>`;
+  const tapadas = new Set(), tramo = new Map();
+  for (const [r1, c1, r2, c2] of h.uniones) {
+    tramo.set(`${r1}:${c1}`, [r2 - r1 + 1, c2 - c1 + 1]);
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) tapadas.add(`${r}:${c}`);
+  }
+  const px = (x) => x[1] === 'medium' ? '2px' : '1px';
+  const letra = (e) => [`font-size:${(e.sz || 11) - 1}pt`, `font-weight:${e.b ? 'bold' : 'normal'}`, e.i ? 'font-style:italic' : '', `color:#${e.color || XL_TINTA}`].filter(Boolean).join(';');
+  const css = (e) => [letra(e), e.bg ? `background-color:#${e.bg}` : '', `text-align:${{ c: 'center', r: 'right' }[e.al] || 'left'}`,
+    `vertical-align:${{ m: 'middle', b: 'bottom' }[e.va] || 'top'}`, e.wrap ? 'wrap-strategy:4;white-space:normal;word-wrap:break-word' : 'white-space:nowrap',
+    e.bt ? `border-top:${px(e.bt)} solid #${e.bt[0]}` : '', e.bb ? `border-bottom:${px(e.bb)} solid #${e.bb[0]}` : '', 'overflow:hidden;padding:2px 4px'].filter(Boolean).join(';');
+  const cuerpo = h.filas.map((fila, i) => {
+    let tds = '';
+    for (let j = 0; j < h.anchos.length; j++) {
+      if (tapadas.has(`${i + 1}:${j + 1}`)) continue;
+      const o = xlCelda(fila.c[j]), e = h.estilo(fila, j, o), u = tramo.get(`${i + 1}:${j + 1}`);
+      let attr = ` style="${css(e)}"${u ? `${u[0] > 1 ? ` rowspan="${u[0]}"` : ''}${u[1] > 1 ? ` colspan="${u[1]}"` : ''}` : ''}${o.nota ? ` data-sheets-note="${escA(o.nota)}"` : ''}`, dentro = '';
+      if (o.rico) dentro = o.rico.map(([txt, k]) => `<span style="${letra({ ...e, ...h.est[k] })}">${esc(txt).replace(/\n/g, '<br>')}</span>`).join('');
+      else if (typeof o.v === 'number') {
+        const n = Math.round(o.v * 1e6) / 1e6;
+        attr += ` data-sheets-value="${escA(JSON.stringify({ 1: 3, 3: n }))}" data-sheets-numberformat="${escA(JSON.stringify({ 1: 2, 2: XL_FMT[o.fmt] || '0', 3: 1 }))}"`;
+        dentro = o.fmt === 'ent' ? String(n) : n.toFixed(2);
+      } else dentro = esc(o.v == null ? '' : o.v);
+      if (o.f) attr += ` data-sheets-formula="${escA(aR1C1(o.f, i + 1, j + 1))}"`;
+      tds += `<td${attr}>${dentro}</td>`;
     }
-    return `<td>${esc(v == null ? '' : v)}</td>`;
-  }).join('')}</tr>`).join('') + '</table></google-sheets-html-origin>';
-  const tsv = filas.map((fila) => fila.map((v) => v && typeof v === 'object' ? (Math.round(v.n * 100) / 100).toFixed(v.plano ? 0 : 2) : String(v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
-  try {
-    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tsv], { type: 'text/plain' }) })]);
-  } catch {
-    try { await navigator.clipboard.writeText(tsv); } catch (x) { toast('No se pudo copiar: ' + x.message); return; }
+    return `<tr style="height:${Math.round((fila.alto || 20) * 4 / 3)}px">${tds}</tr>`;
+  }).join('');
+  return `<google-sheets-html-origin><table cellspacing="0" cellpadding="0" style="border-collapse:collapse;table-layout:fixed;font-family:Arial"><colgroup>${h.anchos.map((w) => `<col width="${w * 7 + 5}">`).join('')}</colgroup><tbody>${cuerpo}</tbody></table></google-sheets-html-origin>`;
+}
+
+// Copia el HTML tal cual, como hace Sheets cuando copia: con el evento "copy" Chrome no lo reescribe (la API del portapapeles sí lo envuelve).
+function xlCopiarHtml(html, texto) {
+  let listo = false;
+  const alCopiar = (e) => { e.preventDefault(); e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', texto); listo = true; };
+  document.addEventListener('copy', alCopiar, true);
+  try { document.execCommand('copy'); } catch { /* sigue con la API */ } finally { document.removeEventListener('copy', alCopiar, true); }
+  return listo;
+}
+
+async function copiarSheetsCot() {
+  const h = xlHoja();
+  const html = xlSheetsHtml(h);
+  const plano = (v) => { const o = xlCelda(v); return o.rico ? o.rico.map(([x]) => x).join('') : typeof o.v === 'number' ? (Math.round(o.v * 100) / 100).toFixed(o.fmt === 'ent' ? 0 : 2) : String(o.v ?? ''); };
+  const tsv = h.filas.map((fila) => h.anchos.map((_, j) => plano(fila.c[j]).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+  if (!xlCopiarHtml(html, tsv)) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tsv], { type: 'text/plain' }) })]);
+    } catch {
+      try { await navigator.clipboard.writeText(tsv); } catch (x) { toast('No se pudo copiar: ' + x.message); return; }
+    }
   }
   toast('Tabla copiada. En la hoja nueva tocá la celda A1 y pegá con Ctrl+V');
   window.open('https://sheets.new', '_blank', 'noopener');
