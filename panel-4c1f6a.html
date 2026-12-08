@@ -19634,18 +19634,31 @@ function enlazarExcel(c) {
 // Hoja para Excel/Sheets: un solo modelo (filas, estilos, uniones, anchos) que dibujan los dos destinos, así el .xlsx
 // y lo que se pega en Google Sheets salen iguales. Las sumas y los totales van como fórmulas (siguen vivos al editar).
 // Celda: texto | null | { v, f (fórmula A1), fmt ('usd' | 'num' | 'ent'), e (estilo), nota, rico: [[texto, estilo]] }.
-const XL_ANCHOS = [19, 48, 14, 11, 16, 6, 13, 14, 14, 15];   // A..J, en caracteres
+const XL_ANCHOS = [20, 48, 14, 11, 16, 6, 13, 14, 14, 17];   // A..J, en caracteres
 const XL_FMT = { usd: '"US$" #,##0.00', num: '#,##0.00', ent: '0' };
-const XL_TINTA = '161616', XL_GRIS = '6B7280', XL_LINEA = 'E5E7EB', XL_MEDIA = '9CA3AF', XL_SUAVE = 'F4F4F5', XL_ROJO = 'B42318', XL_ROJO_BG = 'FDECEA';
+const XL_TINTA = '161616', XL_GRIS = '666666', XL_LINEA = 'E7E2DC', XL_MEDIA = 'B5ADA4', XL_ROJO = 'B42318', XL_ROJO_BG = 'FDECEA';
 
-// Color de la agencia (el del tema). Si es casi blanco o casi negro no sirve de acento: no hay regla y el total va en gris.
+// Paleta de la planilla, toda a partir del color de la agencia: bandas en negro, el total en el color, subtotales en su tinte,
+// filas alternadas en un tinte casi blanco, y el día y la ganancia en el color oscurecido (se lee sobre blanco).
+// Se toma el color del tema claro aunque la pantalla esté en oscuro: la planilla sale igual para todos.
+// Si es casi blanco o casi negro no sirve de acento y todo eso va en grises.
 function xlColores() {
-  const m = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().match(/^#([0-9a-f]{6})$/i);
+  let css = '';
+  for (const hoja of document.styleSheets) {
+    try { for (const r of hoja.cssRules) if (r.selectorText === ':root[data-theme="light"]') css = r.style.getPropertyValue('--brand').trim() || css; } catch { /* hoja de otro origen */ }
+  }
+  const m = (css || getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()).match(/^#([0-9a-f]{6})$/i);
   const rgb = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [17, 17, 17];
-  const luz = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
   const hex = (c) => c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
-  const conColor = luz > 0.12 && luz < 0.85;
-  return { marca: conColor ? hex(rgb) : null, tinte: conColor ? hex(rgb.map((x) => x + (255 - x) * 0.84)) : 'ECECEC' };
+  const luz = (c) => { const [r, g, b] = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const aBlanco = (c, k) => c.map((x) => x + (255 - x) * k);
+  const L = luz(rgb);
+  if (L < 0.03 || L > 0.7) return { marca: null, total: 'D4D4D8', sobre: XL_TINTA, texto: XL_TINTA, vivo: 'FFFFFF', claro: 'D4D4D8', tinte: 'E9E9EB', cebra: 'F6F6F7' };
+  let texto = rgb, vivo = rgb;
+  while (luz(texto) > 0.17) texto = texto.map((x) => x * 0.95);     // oscurecido hasta leerse sobre blanco
+  while (luz(vivo) < 0.25) vivo = aBlanco(vivo, 0.12);              // aclarado hasta leerse sobre la banda negra
+  return { marca: hex(rgb), total: hex(rgb), sobre: L > 0.3 ? '111111' : 'FFFFFF', texto: hex(texto), vivo: hex(vivo),
+    claro: hex(aBlanco(rgb, 0.5)), tinte: hex(aBlanco(rgb, 0.84)), cebra: hex(aBlanco(rgb, 0.94)) };
 }
 
 function xlHoja() {
@@ -19657,29 +19670,30 @@ function xlHoja() {
   const agencia = (document.title.split(' · ')[0] || '').replace(/^CRM$/, '') || 'Agencia de viajes';
   const col = xlColores();
   const est = {
-    marca: { sz: 9, b: 1, color: XL_GRIS, va: 'm' }, nombre: { sz: 18, b: 1, va: 'm' }, dato: { sz: 10, color: XL_GRIS, va: 'm' },
-    kEt: { sz: 9, b: 1, color: XL_GRIS, al: 'r', va: 'm' }, kVal: { sz: 11, b: 1, al: 'r', va: 'm' }, kGran: { sz: 16, b: 1, al: 'r', va: 'm' },
-    regla: col.marca ? { bb: [col.marca, 'medium'] } : {},
+    top: { bg: XL_TINTA, color: 'FFFFFF', va: 'm' }, franja: { bg: col.marca },
+    marca: { sz: 9, b: 1, color: col.claro, ind: 1 }, nombre: { sz: 18, b: 1, ind: 1 }, datoT: { sz: 10, color: 'C9C5BF', ind: 1 },
+    kEt: { sz: 9, b: 1, color: col.claro, al: 'r' }, kVal: { sz: 11, b: 1, al: 'r', ind: 1 }, kGran: { sz: 16, b: 1, color: col.vivo, al: 'r', ind: 1 },
     cab: { sz: 9, b: 1, color: 'FFFFFF', bg: XL_TINTA, va: 'm' },
     lin: { bt: [XL_LINEA, 'thin'] }, ini: { bt: [XL_MEDIA, 'thin'] },
-    dia: { bg: XL_SUAVE, wrap: 1 }, diaT: { b: 1 }, diaD: { sz: 9, color: XL_GRIS },
+    dia: { wrap: 1 }, diaT: { b: 1, color: col.texto }, diaD: { sz: 9, color: XL_GRIS },
     fuera: { bg: XL_ROJO_BG, color: XL_ROJO, b: 1, wrap: 1 },
-    txt: { wrap: 1 }, gris: { color: XL_GRIS }, libre: { color: XL_GRIS, i: 1 }, falta: { bg: XL_ROJO_BG, color: XL_ROJO },
-    tipo: { sz: 9, b: 1, color: XL_GRIS },
-    sec: { sz: 9, b: 1, bg: XL_SUAVE, bt: [XL_MEDIA, 'thin'], va: 'm' },
+    txt: { wrap: 1 }, gris: { color: XL_GRIS }, gan: { color: col.texto }, libre: { color: XL_GRIS, i: 1 }, falta: { bg: XL_ROJO_BG, color: XL_ROJO },
+    tipo: { sz: 9, b: 1, color: col.texto },
+    sec: { sz: 10, b: 1, color: 'FFFFFF', bg: XL_TINTA, va: 'm', ind: 1 },
     cierre: { bt: [XL_MEDIA, 'thin'] },
     sub: { sz: 9, b: 1, color: XL_GRIS, va: 'b' },
-    tot: { b: 1, va: 'm', bt: [XL_LINEA, 'thin'] },
-    gran: { b: 1, sz: 12, bg: col.tinte, bt: [XL_TINTA, 'medium'], va: 'm' },
-    menor: { color: XL_GRIS, va: 'm', bt: [XL_LINEA, 'thin'] },
+    tot: { b: 1, va: 'm', bg: col.tinte, bt: ['FFFFFF', 'thin'] },
+    gran: { b: 1, sz: 12, bg: col.total, color: col.sobre, va: 'm' },
+    menor: { color: XL_GRIS, va: 'm', bb: [XL_LINEA, 'thin'] },
     etq: { al: 'r' },
-    aviso: { sz: 10, color: XL_ROJO, bg: XL_ROJO_BG, va: 'm' },
-    secT: { sz: 9, b: 1, color: XL_GRIS, va: 'b' },
-    cond: { sz: 10, color: '4B5563', wrap: 1 },
+    dato: { sz: 10, color: XL_GRIS, va: 'm', ind: 1 },
+    aviso: { sz: 10, color: XL_ROJO, bg: XL_ROJO_BG, va: 'm', ind: 1 },
+    secT: { sz: 10, b: 1, va: 'm', bb: [col.marca || XL_MEDIA, 'medium'], ind: 1 },
+    cond: { sz: 10, color: '4A4A4A', wrap: 1, ind: 1 },
   };
-  const ALIN = [null, null, null, null, null, { al: 'c' }, { al: 'r' }, { al: 'r' }, { al: 'r' }, { al: 'r' }];
-  // Estilo final de una celda: el de la fila, la alineación de la columna (solo en la tabla) y el propio.
-  const estilo = (fila, j, o) => ({ ...est[fila.e], ...(fila.t ? ALIN[j] : null), ...(o && o.e ? est[o.e] : null) });
+  const ALIN = [{ ind: 1 }, null, null, null, null, { al: 'c' }, { al: 'r' }, { al: 'r' }, { al: 'r' }, { al: 'r', ind: 1 }];
+  // Estilo final de una celda: el fondo alternado de la fila, el de la fila, la alineación de la columna (solo en la tabla) y el propio.
+  const estilo = (fila, j, o) => ({ ...(fila.z ? { bg: col.cebra } : null), ...est[fila.e], ...(fila.t ? ALIN[j] : null), ...(o && o.e ? est[o.e] : null) });
   const filas = [], uniones = [];
   const add = (celdas, o = {}) => { filas.push({ c: celdas, ...o }); return filas.length; };   // devuelve el número de fila (1-based)
   const unir = (r1, c1, r2, c2) => uniones.push([r1, c1, r2, c2]);   // filas y columnas 1-based
@@ -19690,17 +19704,17 @@ function xlHoja() {
   const ruta = (p.destinos || []).filter((x) => x.ciudad && x.noches).map((x) => `${x.ciudad} (${x.noches} ${x.noches === 1 ? 'noche' : 'noches'})`).join(' · ');
   const kPax = { v: m.pax, fmt: 'ent', e: 'kVal' }, kPP = { v: 0, fmt: 'usd', e: 'kGran' }, kTot = { v: 0, fmt: 'usd', e: 'kVal' }, kGan = { v: 0, fmt: 'usd', e: 'kVal' };
   const PAX = '$I$1';
-  add([{ v: `${agencia.toUpperCase()} · PRESUPUESTO`, e: 'marca' }, null, null, null, null, null, { v: 'PASAJEROS', e: 'kEt' }, null, kPax], { alto: 18 });
-  add([{ v: p.nombre, e: 'nombre' }, null, null, null, null, null, { v: 'POR PASAJERO', e: 'kEt' }, null, kPP], { alto: 30 });
-  add([{ v: [`${nDias} días / ${nDias - 1} noches`, p.fecha_inicio ? `del ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'sin fechas', ruta].filter(Boolean).join(' · '), e: 'dato' }, null, null, null, null, null, { v: 'TOTAL GRUPO', e: 'kEt' }, null, kTot], { alto: 18 });
-  add([{ v: [`Versión ${c.version}${c.variante ? ' ' + c.variante : ''}`, COT_ESTADO[c.estado] || c.estado, `generado el ${fecha(new Date(hoy - hoy.getTimezoneOffset() * 60e3).toISOString().slice(0, 10))}`, 'importes en US$'].filter(Boolean).join(' · '), e: 'dato' },
-    null, null, null, null, null, { v: m.sin_ganancia ? 'GANANCIA (PARCIAL)' : 'GANANCIA', e: 'kEt' }, null, kGan], { alto: 18, e: 'regla' });
+  add([{ v: `${agencia.toUpperCase()} · PRESUPUESTO`, e: 'marca' }, null, null, null, null, null, { v: 'PASAJEROS', e: 'kEt' }, null, kPax], { alto: 20, e: 'top' });
+  add([{ v: p.nombre, e: 'nombre' }, null, null, null, null, null, { v: 'POR PASAJERO', e: 'kEt' }, null, kPP], { alto: 30, e: 'top' });
+  add([{ v: [`${nDias} días / ${nDias - 1} noches`, p.fecha_inicio ? `del ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'sin fechas', ruta].filter(Boolean).join(' · '), e: 'datoT' }, null, null, null, null, null, { v: 'TOTAL GRUPO', e: 'kEt' }, null, kTot], { alto: 18, e: 'top' });
+  add([{ v: [`Versión ${c.version}${c.variante ? ' ' + c.variante : ''}`, COT_ESTADO[c.estado] || c.estado, `generado el ${fecha(new Date(hoy - hoy.getTimezoneOffset() * 60e3).toISOString().slice(0, 10))}`, 'importes en US$'].filter(Boolean).join(' · '), e: 'datoT' },
+    null, null, null, null, null, { v: m.sin_ganancia ? 'GANANCIA (PARCIAL)' : 'GANANCIA', e: 'kEt' }, null, kGan], { alto: 22, e: 'top' });
   for (let r = 1; r <= 4; r++) { unir(r, 1, r, 6); unir(r, 7, r, 8); unir(r, 9, r, 10); }
-  add([], { alto: 8 });
+  add([], col.marca ? { alto: 5, e: 'franja' } : { alto: 8 });   // la franja del color entre las dos bandas negras
   const cab = add(['DÍA', 'ITINERARIO', 'DURACIÓN', 'SERVICIO', 'HORARIO', 'PAX', 'PRECIO PAX', 'GANANCIA PAX', 'TOTAL', 'GANANCIA TOTAL'], { e: 'cab', t: 1, alto: 24 });
 
   // ---- Líneas ----
-  let hayFalta = false;
+  let hayFalta = false, par = false;   // par: la fila lleva el fondo alternado
   const filaLinea = (f, primera, e = 'lin', altoMin = 20) => {
     const r = filas.length + 1, l = f.l;
     const falta = l.problema || (l.origen_precio === 'ilustrativa' ? 'Ilustración: hay que ponerle precio' : l.sin_confirmar ? 'Precio sin confirmar' : '');
@@ -19708,23 +19722,24 @@ function xlHoja() {
     const nota = [falta, l.pisado_neto || l.pisado_venta ? 'Precio cambiado a mano' : ''].filter(Boolean).join(' · ');
     // Por pasajero sin redondear (se ve con dos decimales): así PAX × PRECIO da el total exacto de la línea y la planilla suma igual que el CRM.
     const precio = { v: l.venta_cent / f.div / 100, fmt: 'num', e: falta ? 'falta' : null, nota: nota || null };
-    return add([primera, { v: l.descripcion, e: 'txt' }, { v: f.dur, e: 'gris' }, f.mod, f.hotel ? '' : l.horario || '', { v: f.div, fmt: 'ent' }, precio, f.ganancia_total == null ? null : { v: f.ganancia_total / f.div / 100, fmt: 'num', e: 'gris' },
+    return add([primera, { v: l.descripcion, e: 'txt' }, { v: f.dur, e: 'gris' }, f.mod, f.hotel ? '' : l.horario || '', { v: f.div, fmt: 'ent' }, precio, f.ganancia_total == null ? null : { v: f.ganancia_total / f.div / 100, fmt: 'num', e: 'gan' },
       { f: `F${r}*G${r}`, v: l.venta_cent / 100, fmt: 'num' },
-      { f: `IF(H${r}="","",F${r}*H${r})`, v: f.ganancia_total == null ? '' : f.ganancia_total / 100, fmt: 'num', e: 'gris' }],
-    { e, t: 1, alto: Math.max(altoMin, 15 * Math.ceil(String(l.descripcion || '').length / 50) + 5) });
+      { f: `IF(H${r}="","",F${r}*H${r})`, v: f.ganancia_total == null ? '' : f.ganancia_total / 100, fmt: 'num', e: 'gan' }],
+    { e, t: 1, z: par, alto: Math.max(altoMin, 15 * Math.ceil(String(l.descripcion || '').length / 50) + 5) });
   };
   const tours = [], hoteles = [];
   for (const { d, filas: fs } of m.dias) {
     const dd = destinoDelDiaCot(p, porDia, d), iso = fechaDe(d);
     const dia = { rico: [[xlDia(d) + (iso ? ' · ' + diaTxt(iso) : ''), 'diaT'], ...(dd ? [['\n' + dd.txt, 'diaD']] : [])], e: 'dia' };
     const altoDia = dd ? 34 : 20;
-    if (!fs.length) { add([dia, { v: 'Día libre', e: 'libre' }], { e: 'ini', t: 1, alto: altoDia }); continue; }
+    par = d % 2 === 0;
+    if (!fs.length) { add([dia, { v: 'Día libre', e: 'libre' }], { e: 'ini', t: 1, z: par, alto: altoDia }); continue; }
     const r0 = filas.length + 1;
     fs.forEach((f, i) => tours.push(filaLinea(f, i ? null : dia, i ? 'lin' : 'ini', fs.length === 1 ? altoDia : 20)));
     if (fs.length > 1) unir(r0, 1, r0 + fs.length - 1, 1);
   }
   if (m.fuera.length) {
-    const r0 = filas.length + 1;
+    const r0 = filas.length + 1; par = false;
     m.fuera.forEach((f, i) => tours.push(filaLinea(f, i ? null : { v: 'FUERA DE LOS DÍAS DEL VIAJE', e: 'fuera' }, i ? 'lin' : 'ini', m.fuera.length === 1 ? 34 : 20)));
     if (m.fuera.length > 1) unir(r0, 1, r0 + m.fuera.length - 1, 1);
   }
@@ -19734,8 +19749,9 @@ function xlHoja() {
   }
   // En esta sección la primera columna dice a qué días corresponde cada fila (el hotel, de la entrada a la salida).
   const dias2 = (d) => String(d).padStart(2, '0');
-  m.entradas.forEach((f) => tours.push(filaLinea(f, f.l.dia ? { v: xlDia(f.l.dia), e: 'tipo' } : null)));
-  m.hoteles.forEach((f) => hoteles.push(filaLinea(f, f.l.dia ? { v: `${xlDia(f.l.dia)} AL ${dias2(f.l.dia + (f.l.cantidad || 1))}`, e: 'tipo' } : null)));
+  par = true;
+  m.entradas.forEach((f) => tours.push((par = !par, filaLinea(f, f.l.dia ? { v: xlDia(f.l.dia), e: 'tipo' } : null))));
+  m.hoteles.forEach((f) => hoteles.push((par = !par, filaLinea(f, f.l.dia ? { v: `${xlDia(f.l.dia)} AL ${dias2(f.l.dia + (f.l.cantidad || 1))}`, e: 'tipo' } : null))));
 
   // ---- Totales ----
   // Suma por tramos de filas seguidas: SUM(I8:I12,I14) en vez de una lista de celdas sueltas.
@@ -19835,7 +19851,7 @@ async function bajarExcelCot() {
         else if (o.v != null && o.v !== '') cel.value = o.v;
         cel.font = fuente(e);
         if (e.bg) cel.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(e.bg) };
-        cel.alignment = { horizontal: { c: 'center', r: 'right' }[e.al] || 'left', vertical: { m: 'middle', b: 'bottom' }[e.va] || 'top', wrapText: !!e.wrap };
+        cel.alignment = { horizontal: { c: 'center', r: 'right' }[e.al] || 'left', vertical: { m: 'middle', b: 'bottom' }[e.va] || 'top', wrapText: !!e.wrap, ...(e.ind ? { indent: 1 } : null) };
         if (e.bt || e.bb) cel.border = { ...(e.bt ? { top: borde(e.bt) } : null), ...(e.bb ? { bottom: borde(e.bb) } : null) };
         if (o.fmt) cel.numFmt = XL_FMT[o.fmt];
         if (o.nota) cel.note = o.nota;
@@ -19868,7 +19884,7 @@ function xlSheetsHtml(h) {
   const letra = (e) => [`font-size:${(e.sz || 11) - 1}pt`, `font-weight:${e.b ? 'bold' : 'normal'}`, e.i ? 'font-style:italic' : '', `color:#${e.color || XL_TINTA}`].filter(Boolean).join(';');
   const css = (e) => [letra(e), e.bg ? `background-color:#${e.bg}` : '', `text-align:${{ c: 'center', r: 'right' }[e.al] || 'left'}`,
     `vertical-align:${{ m: 'middle', b: 'bottom' }[e.va] || 'top'}`, e.wrap ? 'wrap-strategy:4;white-space:normal;word-wrap:break-word' : 'white-space:nowrap',
-    e.bt ? `border-top:${px(e.bt)} solid #${e.bt[0]}` : '', e.bb ? `border-bottom:${px(e.bb)} solid #${e.bb[0]}` : '', 'overflow:hidden;padding:2px 4px'].filter(Boolean).join(';');
+    e.bt ? `border-top:${px(e.bt)} solid #${e.bt[0]}` : '', e.bb ? `border-bottom:${px(e.bb)} solid #${e.bb[0]}` : '', `overflow:hidden;padding:2px ${e.ind ? 10 : 4}px`].filter(Boolean).join(';');
   const cuerpo = h.filas.map((fila, i) => {
     let tds = '';
     for (let j = 0; j < h.anchos.length; j++) {
