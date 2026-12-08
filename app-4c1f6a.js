@@ -9,7 +9,7 @@
   let marcado = false; try { marcado = sessionStorage.getItem('modo_app') === '1'; } catch (e) {}
   const esApp = standalone || q.has('app') || marcado;
   window.esApp = esApp;
-  window.APP_OCULTAS = ['planificador', 'historias', 'performance', 'anuncios', 'objetivos', 'web', 'formulario'];
+  window.APP_OCULTAS = ['planificador', 'historias', 'estadisticas', 'performance', 'anuncios', 'objetivos', 'web', 'formulario'];
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
