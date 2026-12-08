@@ -2643,6 +2643,25 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #view-cotizaciones dialog h3{margin:0}
 #view-cotizaciones dialog .fila{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #view-cotizaciones dialog .pie{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+/* Buscador de servicios del diálogo "Agregar al día" */
+#view-cotizaciones dialog .sv{display:flex;flex-direction:column;gap:6px}
+#view-cotizaciones dialog .sv[hidden]{display:none}
+#view-cotizaciones dialog .sv input[type=search]{width:100%;min-height:40px}
+#view-cotizaciones dialog .sv-lista{max-height:min(44vh,300px);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface)}
+#view-cotizaciones dialog .sv-ciudad{position:sticky;top:0;z-index:1;padding:6px 12px;background:var(--surface-2);border-bottom:1px solid var(--line-soft);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+#view-cotizaciones dialog .sv-ciudad span{margin-left:6px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--si)}
+#view-cotizaciones dialog button.sv-op{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:7px 12px;border:0;border-bottom:1px solid var(--line-soft);border-radius:0;background:none;color:var(--ink);font-weight:400;text-align:left;cursor:pointer;transition:background-color .12s ease}
+#view-cotizaciones dialog button.sv-op:hover,#view-cotizaciones dialog button.sv-op.act{background:var(--surface-sunk)}
+#view-cotizaciones dialog button.sv-op[aria-selected="true"]{background:color-mix(in srgb,var(--brand) 12%,transparent);box-shadow:inset 3px 0 0 var(--brand)}
+#view-cotizaciones dialog button.sv-op:focus-visible{outline:2px solid var(--glacier);outline-offset:-2px}
+#view-cotizaciones dialog .sv-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+#view-cotizaciones dialog .sv-txt b{font-size:13.5px;font-weight:600;line-height:1.35}
+#view-cotizaciones dialog .sv-txt small{font-size:12px;color:var(--ink-3)}
+#view-cotizaciones dialog .sv-ok{flex:none;visibility:hidden;color:var(--ink)}
+#view-cotizaciones dialog button.sv-op[aria-selected="true"] .sv-ok{visibility:visible}
+#view-cotizaciones dialog .sv-vacio{margin:0;padding:var(--s4)}
+#view-cotizaciones dialog .sv-pie{margin:0;font-size:12.5px;min-height:1.5em}
+@media(prefers-reduced-motion:reduce){#view-cotizaciones dialog button.sv-op{transition:none}}
 #view-cotizaciones .msg{font-size:.88rem;color:var(--err);min-height:1.2em}
 #view-cotizaciones .ct-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:4px;font-size:.9rem;z-index:9}
 #view-cotizaciones .scroll{overflow-x:auto}
@@ -20001,6 +20020,72 @@ function porCiudadOpciones(lista, op) {
   return [...g.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([c, xs]) => `<optgroup label="${esc(c)}">${xs.map(op).join('')}</optgroup>`).join('');
 }
 
+// Buscador de servicios de "Agregar al día": se escribe y filtra por nombre, ciudad o tipo (sin tildes ni mayúsculas).
+// Las ciudades del viaje van primero. Flechas para moverse, Enter para elegir. El elegido viaja en servicio_id.
+function buscadorServicioHtml() {
+  return `<div data-t="servicio" class="sv"><label for="ct-sv-q">Servicio</label>
+      <input id="ct-sv-q" type="search" placeholder="Buscar por nombre, ciudad o tipo…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="ct-sv-lista" aria-autocomplete="list">
+      <div class="sv-lista" id="ct-sv-lista" role="listbox" aria-label="Servicios del catálogo"></div>
+      <input type="hidden" name="servicio_id" value="">
+      <p class="nota sv-pie" id="ct-sv-pie" aria-live="polite"></p></div>`;
+}
+function buscadorServicioEnlazar(f, ciudadesViaje) {
+  const q = f.querySelector('#ct-sv-q'), lista = f.querySelector('#ct-sv-lista'), pie = f.querySelector('#ct-sv-pie');
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  const rutaViaje = (ciudadesViaje || []).map(norm);
+  const delViaje = new Set(rutaViaje);
+  const lugarEnViaje = (c) => { const i = rutaViaje.indexOf(norm(c)); return i === -1 ? 999 : i; };   // primero las ciudades del viaje, en el orden del recorrido
+  const todos = datos.servicios.filter((s) => s.activo);
+  let visibles = [], activo = -1;
+  const marcar = (i, mover) => {
+    activo = i;
+    lista.querySelectorAll('.sv-op').forEach((b) => b.classList.toggle('act', Number(b.dataset.i) === i));
+    const b = lista.querySelector(`.sv-op[data-i="${i}"]`);
+    if (b) { q.setAttribute('aria-activedescendant', b.id); if (mover) b.scrollIntoView({ block: 'nearest' }); } else q.removeAttribute('aria-activedescendant');
+  };
+  const elegir = (id) => {
+    const s = todos.find((x) => x.id === id);
+    if (!s) return;
+    f.servicio_id.value = String(id);
+    lista.querySelectorAll('.sv-op').forEach((b) => b.setAttribute('aria-selected', String(Number(b.dataset.id) === id)));
+    pie.innerHTML = `Elegido: <b>${esc(s.nombre)}</b> · ${esc(s.ciudad)}${s.tarifas.length ? '' : ' · <span class="err">sin tarifa: entra sin precio</span>'}`;
+    const m = f.querySelector('#ct-dlg-msg'); if (m) m.textContent = '';
+  };
+  const pintar = () => {
+    const palabras = norm(q.value).split(/\s+/).filter(Boolean);
+    const pasan = todos.filter((s) => { const t = norm(`${s.nombre} ${s.ciudad} ${TIPOS[s.tipo] || s.tipo}`); return palabras.every((w) => t.includes(w)); });
+    const g = new Map();
+    for (const s of pasan) (g.get(s.ciudad) || g.set(s.ciudad, []).get(s.ciudad)).push(s);
+    const grupos = [...g.entries()].sort((a, b) => (lugarEnViaje(a[0]) - lugarEnViaje(b[0])) || a[0].localeCompare(b[0], 'es'));
+    visibles = grupos.flatMap(([, xs]) => xs);
+    const sel = Number(f.servicio_id.value) || null;
+    let i = 0;
+    lista.innerHTML = grupos.length ? grupos.map(([c, xs]) => `<div role="group" aria-label="${esc(c)}"><div class="sv-ciudad">${esc(c)}${delViaje.has(norm(c)) ? ' <span>en este viaje</span>' : ''}</div>${xs.map((s) => `<button type="button" role="option" class="sv-op" id="ct-sv-op-${s.id}" data-id="${s.id}" data-i="${i++}" aria-selected="${s.id === sel}"><span class="sv-txt"><b>${esc(s.nombre)}</b><small>${esc([TIPOS[s.tipo] || s.tipo, s.duracion].filter(Boolean).join(' · '))}${s.tarifas.length ? '' : ' · sin tarifa'}</small></span><span class="sv-ok">${ICO.ok}</span></button>`).join('')}</div>`).join('')
+      : '<p class="nota sv-vacio">Ningún servicio coincide. Probá con otra palabra, o cargalo como "Línea manual".</p>';
+    if (!sel) pie.textContent = `${visibles.length} servicio${visibles.length === 1 ? '' : 's'}${palabras.length ? ' con esa búsqueda' : ' en el catálogo'}. Elegí uno.`;
+    // Con texto escrito, el primero queda marcado para elegirlo con Enter.
+    marcar(palabras.length && visibles.length ? 0 : -1, false);
+    lista.scrollTop = 0;
+  };
+  q.addEventListener('input', pintar);
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!visibles.length) return;
+      e.preventDefault();
+      marcar(Math.max(0, Math.min(visibles.length - 1, activo + (e.key === 'ArrowDown' ? 1 : -1))), true);
+    } else if (e.key === 'Enter') {
+      const s = visibles[activo] || (visibles.length === 1 ? visibles[0] : null);
+      // Enter elige el marcado; si ya estaba elegido, deja pasar el Enter y se agrega.
+      if (s && String(s.id) !== f.servicio_id.value) { e.preventDefault(); elegir(s.id); }
+      else if (!f.servicio_id.value) e.preventDefault();
+    }
+  });
+  lista.addEventListener('click', (e) => { const b = e.target.closest('.sv-op'); if (b) { elegir(Number(b.dataset.id)); marcar(Number(b.dataset.i), false); } });
+  lista.addEventListener('dblclick', (e) => { if (e.target.closest('.sv-op')) f.querySelector('button[value=ok]').click(); });
+  pintar();
+  return q;
+}
+
 function agregarLineaDlg(dia) {
   if (!usuario()) { elegirSoy(); return; }
   const c = cot.cotizacion, p = cot.pedido;
@@ -20012,7 +20097,7 @@ function agregarLineaDlg(dia) {
       <div class="fila"><label>Modalidad<select name="modalidad_t"><option value="PRI">Privado</option><option value="GRU">Compartido</option></select></label>
         <label>Neto total (USD, vacío = falta el precio)<input name="neto_t" inputmode="decimal"></label></div>
       <p class="nota" style="margin:0">Con "Otro" podés elegir uno del tarifario y toma su tarifa. Si no, queda marcado "falta el precio" hasta que lo cargues.</p></div>
-    <div data-t="servicio"><label>Servicio<select name="servicio_id">${opcionesServicio(null)}</select></label></div>
+    ${buscadorServicioHtml()}
     <div data-t="hotel" hidden><label>Hotel<select name="hotel_id">${opcionesHotel(null)}</select></label>
       <div class="fila"><label>Habitación<select name="habitacion"><option>DBL</option><option>SGL</option><option>TPL</option></select></label><label>Habitaciones<input name="unidades" type="number" min="1" value="1"></label></div>
       <label>Noches<input name="noches" type="number" min="1" value="1"></label></div>
@@ -20023,7 +20108,7 @@ function agregarLineaDlg(dia) {
     async (f) => {
       const tipo = f.tipo.value;
       const body = { tipo, dia, pasajeros: Number(f.pasajeros.value) };
-      if (tipo === 'servicio') body.servicio_id = Number(f.servicio_id.value);
+      if (tipo === 'servicio') { if (!f.servicio_id.value) return 'Elegí un servicio de la lista'; body.servicio_id = Number(f.servicio_id.value); }
       if (tipo === 'hotel') Object.assign(body, { hotel_id: Number(f.hotel_id.value), habitacion: f.habitacion.value, unidades: Number(f.unidades.value), noches: Number(f.noches.value) });
       if (tipo === 'manual') Object.assign(body, { descripcion: f.descripcion.value, neto: f.neto.value, venta: f.venta.value });
       if (tipo === 'traslado') { const que = leerQue(); if (!que) return f['t-tipo'].value === 'Otro' ? 'Escribí qué traslado o tren' : 'Elegí desde dónde y hasta dónde'; Object.assign(body, { que, modalidad: f.modalidad_t.value, neto: f.neto_t.value }); }
@@ -20031,9 +20116,12 @@ function agregarLineaDlg(dia) {
     });
   const f = $('#ct-dlg-f');
   const leerQue = trasladoCamposEnlazar(f.querySelector('[data-t=traslado]'), 'ct-dlg-lug', 'ct-dlg-tras');
+  const buscador = buscadorServicioEnlazar(f, (p.destinos || []).map((d) => d.ciudad));
+  buscador.focus();
   f.tipo.addEventListener('change', () => {
     f.querySelectorAll('[data-t]').forEach((d) => { d.hidden = d.dataset.t !== f.tipo.value; });
     f.querySelector('[data-no-hotel]').hidden = f.tipo.value === 'hotel';
+    if (f.tipo.value === 'servicio') buscador.focus();
   });
 }
 
