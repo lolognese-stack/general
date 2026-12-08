@@ -1,0 +1,923 @@
+/* Equipo (#/equipo): el chat interno. Canales, directos, hilos y menciones. Habla solo con /api/chat/*.
+   Rutas: #/equipo (lista), #/equipo/<canal>, #/equipo/<canal>/h/<mensaje> (hilo abierto).
+   Los mensajes van en fila plana, sin burbuja: la burbuja ya significa "cliente" en WhatsApp e Inbox.
+   La sección aparece solo si el servidor dice que el chat está activado (secret CHAT_ACTIVO + migración 075). */
+(function () {
+  'use strict';
+  const R = () => document.getElementById('view-equipo');
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const token = () => { try { return localStorage.getItem('crm_token') || ''; } catch { return ''; } };
+  const sinAcentos = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const tactil = () => !!(window.matchMedia && matchMedia('(hover:none)').matches);
+  const angosto = () => !!(window.matchMedia && matchMedia('(max-width:760px)').matches);
+  const aviso = (t, error) => (window.toast ? window.toast(t, error ? { tipo: 'error' } : {}) : console.log(t));
+
+  // ---------- quién soy: un solo nombre para todo el CRM ----------
+  // Antes había dos (ct_usuario en Cotizaciones, op_usuario en Operación). Ahora manda crm_usuario y los
+  // otros dos se mantienen iguales, así las secciones que ya existían siguen leyendo lo de siempre.
+  const soy = {
+    nombre() {
+      try {
+        let n = localStorage.getItem('crm_usuario');
+        if (!n) { n = localStorage.getItem('op_usuario') || localStorage.getItem('ct_usuario') || ''; if (n) soy.poner(n); }
+        return n || '';
+      } catch { return ''; }
+    },
+    poner(n) {
+      n = String(n || '').trim().slice(0, 40);
+      if (!n) return;
+      try { localStorage.setItem('crm_usuario', n); localStorage.setItem('ct_usuario', n); localStorage.setItem('op_usuario', n); } catch {}
+    },
+  };
+  window.crmSoy = soy;
+
+  async function api(r, opt = {}) {
+    const res = await fetch('/api/chat/' + r, {
+      method: opt.method || (opt.body ? 'POST' : 'GET'),
+      headers: { 'x-crm-token': token(), 'x-crm-usuario': encodeURIComponent(soy.nombre()), ...(opt.body ? { 'content-type': 'application/json' } : {}) },
+      body: opt.body ? JSON.stringify(opt.body) : undefined,
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(d.error || 'No se pudo (' + res.status + ')'); e.status = res.status; e.datos = d; throw e; }
+    return d;
+  }
+
+  // ---------- estado ----------
+  let activo = false, arrancado = false, visible = false;
+  let yo = null, rol = null, puedePersonas = false, elegir = null;   // elegir = { personas, puede_sumar } si falta decir quién soy
+  let personas = [], canales = [], rev = null;
+  let sel = null, hiloId = null;            // canal e hilo abiertos (ids)
+  let msjs = [], hayMas = false;            // mensajes del canal abierto
+  let hilo = null;                          // { raiz, respuestas } del hilo abierto
+  let leidoAlAbrir = 0;                     // para la raya de "Nuevos"
+  let cargandoCanal = false, cargandoHilo = false;
+  let cola = [];                            // mensajes que todavía no confirmó el servidor
+  let editando = null, menuDe = null, borrarDe = null;
+  let fallos = 0, tPoll = null, sincronizando = false;
+  let ruta = { canal: null, hilo: null };
+  let sug = null;                           // autocompletar de @: { en, desde, lista, i }
+  const borradores = new Map();             // texto a medio escribir por canal / hilo
+  let tmpId = 0;
+
+  const canalSel = () => canales.find((c) => c.id === sel) || null;
+  const persona = (id) => personas.find((p) => p.id === id);
+  const ROLES_DE = { equipo: ['admin', 'cliente'], cotizador: ['cotizador'], operativo: ['operativo'] };
+  const GRUPO_TXT = { equipo: 'equipo', cotizador: 'cotizador', operativo: 'guía o chofer' };
+  const veCanal = (c, p) => (c.tipo === 'directo' ? p.id === c.con_id || (yo && p.id === yo.id) : (ROLES_DE[p.grupo] || []).some((r) => (c.roles || []).includes(r)));
+  const esEquipo = () => rol === 'admin' || rol === 'cliente';
+  const QUIEN_ENTRA = { admin: 'equipo', cliente: 'equipo', cotizador: 'cotizador', operativo: 'guías y choferes' };
+  const quienesTxt = (c) => [...new Set((c.roles || []).map((r) => QUIEN_ENTRA[r]).filter(Boolean))].join(', ');
+
+  // ---------- fechas ----------
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const fecha = (s) => new Date(String(s || '').replace(' ', 'T') + 'Z');
+  const hora = (s) => fecha(s).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const mismoDia = (a, b) => a.toDateString() === b.toDateString();
+  function etiquetaDia(s) {
+    const d = fecha(s), hoy = new Date(), ayer = new Date(Date.now() - 864e5);
+    if (mismoDia(d, hoy)) return 'Hoy';
+    if (mismoDia(d, ayer)) return 'Ayer';
+    if (Date.now() - d < 6 * 864e5) return DIAS[d.getDay()];
+    return `${d.getDate()} ${MESES[d.getMonth()]}${d.getFullYear() !== hoy.getFullYear() ? ' ' + d.getFullYear() : ''}`;
+  }
+  const iniciales = (n) => (String(n || '?').match(/\p{L}|\d/gu) || ['?']).slice(0, 2).join('').toUpperCase();
+
+  // ---------- iconos (un solo trazo, sin emojis) ----------
+  const ico = (d, t = 18) => `<svg class="eq-i" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I = {
+    hash: ico('<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>'),
+    x: ico('<path d="M18 6 6 18M6 6l12 12"/>'),
+    atras: ico('<path d="m15 18-6-6 6-6"/>', 20),
+    arroba: ico('<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>'),
+    mas: ico('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
+    red: ico('<path d="M2 2l20 20M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.7M19 12.9a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 10.7 5.1M12 20h.01"/>', 16),
+    gente: ico('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>', 16),
+    abajo: ico('<path d="M12 5v14M19 12l-7 7-7-7"/>', 16),
+  };
+
+  // ---------- estilos: solo tokens del panel, ningún color propio ----------
+  const CSS = `
+#view-equipo:not([hidden]){padding:0;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.eq{flex:1;min-height:0;display:grid;grid-template-columns:248px minmax(0,1fr);grid-template-rows:minmax(0,1fr);background:var(--surface);border-top:1px solid var(--line);font-size:14px;line-height:1.5}
+.eq[data-hilo="1"]{grid-template-columns:248px minmax(0,1fr) minmax(300px,360px)}
+.eq button{font:inherit;color:inherit;cursor:pointer}
+.eq :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.eq-i{flex:none}
+.eq-lista{background:var(--surface-2);border-right:1px solid var(--line);overflow:auto;padding:var(--s3) var(--s2);min-height:0}
+.eq-soy{display:flex;align-items:center;gap:var(--s2);padding:0 var(--s2) var(--s2);font-size:12px;color:var(--ink-3)}
+.eq-soy button{border:0;background:none;padding:6px 0;color:var(--ink-2);font-weight:600;font-size:12px}
+.eq-soy button:hover{color:var(--ink);text-decoration:underline}
+.eq-soy .eq-per{margin-left:auto;display:inline-flex;align-items:center;gap:4px}
+.eq-grupo{font-size:12px;font-weight:600;color:var(--ink-3);padding:var(--s4) var(--s2) var(--s1)}
+.eq-item{display:flex;align-items:center;gap:var(--s2);width:100%;min-height:34px;padding:0 var(--s2);border:0;background:none;border-radius:var(--radius-sm);text-align:left;color:var(--ink-2);transition:background-color .15s ease-out}
+.eq-item:hover{background:var(--glacier-soft)}
+.eq-item[aria-current="true"]{background:var(--surface-sunk);color:var(--ink);font-weight:600}
+.eq-item.nuevo{color:var(--ink);font-weight:600}
+.eq-item .eq-nom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.eq-item small{color:var(--ink-3);font-weight:400;font-size:12px;white-space:nowrap}
+.eq-n{margin-left:auto;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
+.eq-n.mencion{background:var(--brand);color:var(--brand-on);border-radius:var(--radius-sm);padding:0 6px}
+.eq-av{width:22px;height:22px;border-radius:var(--radius-sm);background:var(--surface-sunk);color:var(--ink-2);font-size:11px;font-weight:700;display:grid;place-items:center;flex:none}
+.eq-av.g{width:32px;height:32px;font-size:13px}
+.eq-conv,.eq-hilo{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.eq-hilo{border-left:1px solid var(--line)}
+.eq-cab{display:flex;align-items:center;gap:var(--s2);min-height:52px;padding:0 var(--s4);border-bottom:1px solid var(--line);flex:none}
+.eq-cab b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eq-cab small{color:var(--ink-3);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eq-ic{border:0;background:none;width:36px;height:36px;border-radius:var(--radius-sm);display:grid;place-items:center;color:var(--ink-2);flex:none;transition:background-color .15s ease-out}
+.eq-ic:hover{background:var(--glacier-soft);color:var(--ink)}
+.eq-cab .eq-cerrar{margin-left:auto}
+.eq-volver{display:none}
+.eq-sinred{display:flex;gap:var(--s2);align-items:center;background:var(--masomenos-bg);color:var(--masomenos);font-size:13px;font-weight:600;padding:6px var(--s4);flex:none}
+.eq-msjs{flex:1;min-height:0;overflow:auto;padding:var(--s3) 0;overscroll-behavior:contain}
+.eq-dia{display:flex;align-items:center;gap:var(--s3);padding:var(--s2) var(--s4);color:var(--ink-3);font-size:12px;font-weight:600}
+.eq-dia::before,.eq-dia::after{content:"";flex:1;height:1px;background:var(--line-soft)}
+.eq-dia.nuevos{color:var(--danger)}
+.eq-dia.nuevos::before,.eq-dia.nuevos::after{background:var(--danger);opacity:.45}
+.eq-m{display:grid;grid-template-columns:32px minmax(0,1fr);gap:var(--s3);padding:6px var(--s4);position:relative}
+.eq-m:hover,.eq-m:focus-within{background:var(--surface-2)}
+.eq-m.sigue{padding-top:1px;padding-bottom:1px}
+.eq-m.sigue .eq-hh{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums;text-align:right;line-height:21px;visibility:hidden}
+.eq-m.sigue:hover .eq-hh{visibility:visible}
+.eq-q{display:flex;align-items:baseline;gap:var(--s2)}
+.eq-q b{font-size:14px}
+.eq-q time,.eq-ed{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.eq-t{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.eq-t a{color:inherit;text-decoration:underline}
+.eq-arroba{font-weight:600;background:var(--glacier-soft);border-radius:4px;padding:0 3px}
+.eq-arroba.yo{background:var(--masomenos-bg);color:var(--masomenos)}
+.eq-borrado{color:var(--ink-3);font-style:italic;margin:0}
+.eq-resp{display:inline-flex;align-items:center;gap:var(--s2);margin-top:2px;border:0;background:none;padding:3px 0;font-size:13px;font-weight:600;color:var(--ink-2)}
+.eq-resp:hover{color:var(--ink);text-decoration:underline}
+.eq-resp.nuevo{color:var(--ink)}
+.eq-resp.nuevo::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--danger)}
+.eq-acc{position:absolute;top:2px;right:var(--s4);display:flex;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .15s ease-out}
+.eq-m:hover .eq-acc,.eq-m:focus-within .eq-acc,.eq-acc[data-abierto="1"]{opacity:1;pointer-events:auto}
+.eq-acc button{border:0;background:none;padding:4px 10px;font-size:12px;font-weight:600;color:var(--ink-2);border-radius:4px;min-height:28px}
+.eq-acc button:hover{background:var(--glacier-soft);color:var(--ink)}
+.eq-acc button.peligro{color:var(--danger)}
+.eq-acc span{align-self:center;padding:0 6px;font-size:12px;color:var(--ink-2)}
+.eq-pend{opacity:.55}
+.eq-fallo{color:var(--danger);font-size:12px;font-weight:600;display:flex;gap:var(--s2);align-items:center}
+.eq-fallo button{border:0;background:none;padding:2px 0;font-weight:700;text-decoration:underline;color:var(--danger)}
+.eq-editar textarea{width:100%;border:1px solid var(--ink);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;padding:var(--s2);resize:vertical;min-height:60px}
+.eq-editar div{display:flex;gap:var(--s2);margin-top:var(--s1);align-items:center}
+.eq-editar small{color:var(--ink-3);font-size:12px}
+.eq-btn{min-height:36px;padding:0 var(--s4);border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:13px;transition:background-color .15s ease-out,opacity .15s ease-out}
+.eq-btn:hover{background:var(--glacier-soft)}
+.eq-btn.p{background:var(--brand);color:var(--brand-on);border-color:var(--brand)}
+.eq-btn.p:hover{opacity:.88}
+.eq-btn[disabled]{opacity:.45;cursor:not-allowed}
+.eq-esc{flex:none;margin:var(--s2) var(--s4) var(--s4);border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:var(--s2);position:relative}
+.eq-esc:focus-within{border-color:var(--ink)}
+.eq-esc textarea:focus-visible{outline:0}
+.eq-hilo .eq-ayuda{display:none}
+.eq-hilo .eq-barra .eq-btn{margin-left:auto}
+.eq-esc textarea{display:block;width:100%;border:0;outline:0;background:none;color:var(--ink);font:inherit;resize:none;min-height:40px;max-height:160px;padding:var(--s1) var(--s2)}
+.eq-barra{display:flex;align-items:center;gap:var(--s1)}
+.eq-ayuda{margin-left:auto;font-size:12px;color:var(--ink-3)}
+.eq-barra .eq-btn{margin-left:var(--s2)}
+.eq-auto{position:absolute;left:0;bottom:calc(100% + 6px);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);box-shadow:var(--shadow);width:min(260px,100%);padding:var(--s1);z-index:5}
+.eq-auto button{display:flex;align-items:center;gap:var(--s2);width:100%;padding:6px var(--s2);border:0;background:none;border-radius:4px;text-align:left;min-height:34px}
+.eq-auto button[aria-selected="true"]{background:var(--surface-sunk)}
+.eq-auto small{color:var(--ink-3);margin-left:auto;font-size:12px}
+.eq-nuevos{position:absolute;left:50%;transform:translateX(-50%);bottom:112px;z-index:4;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-sm);box-shadow:var(--shadow);padding:6px 12px;font-size:12px;font-weight:700}
+.eq-vacio{margin:auto;text-align:center;color:var(--ink-2);padding:var(--s5);max-width:44ch}
+.eq-vacio b{display:block;color:var(--ink);font-size:15px;margin-bottom:var(--s1)}
+.eq-esq{padding:var(--s4)}
+.eq-esq i{display:block;height:12px;border-radius:4px;background:var(--surface-sunk);margin:0 0 var(--s3) 44px}
+.eq-esq i:nth-child(3n+1){width:30%}.eq-esq i:nth-child(3n+2){width:72%}.eq-esq i:nth-child(3n){width:55%;margin-bottom:var(--s5)}
+.eq-ver-mas{display:block;margin:0 auto var(--s3)}
+.eq-elegir{margin:auto;max-width:420px;width:100%;padding:var(--s5)}
+.eq-elegir h2{font-size:18px;margin:0 0 var(--s1)}
+.eq-elegir p{color:var(--ink-2);margin:0 0 var(--s4)}
+.eq-elegir .eq-nombres{display:grid;gap:var(--s2)}
+.eq-elegir .eq-btn{min-height:44px;text-align:left;font-size:15px}
+.eq-elegir form{display:flex;gap:var(--s2);margin-top:var(--s4)}
+.eq-elegir label{display:block;font-size:12px;font-weight:600;color:var(--ink-2);margin-top:var(--s5)}
+.eq-elegir input,.eq-dlg input,.eq-dlg select{border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;padding:8px 10px;min-height:40px;min-width:0}
+.eq-elegir input{flex:1}
+.eq-dlg{border:1px solid var(--line);border-radius:var(--radius);padding:var(--s5);width:calc(100% - 32px);max-width:520px;background:var(--surface);color:var(--ink);font-size:14px}
+.eq-dlg::backdrop{background:rgba(0,0,0,.45)}
+.eq-dlg h3{margin:0 0 var(--s1);font-size:17px}
+.eq-dlg p{color:var(--ink-2);margin:0 0 var(--s4)}
+.eq-dlg .eq-fila{display:grid;grid-template-columns:minmax(0,1fr) 150px 116px;gap:var(--s2);align-items:center;margin-bottom:var(--s2)}
+.eq-dlg .eq-fila.baja input,.eq-dlg .eq-fila.baja select{opacity:.5}
+.eq-dlg .eq-pie{display:flex;justify-content:flex-end;gap:var(--s2);margin-top:var(--s4)}
+.eq-dlg .eq-err{color:var(--danger);font-size:13px;font-weight:600;min-height:20px;margin-top:var(--s2)}
+@media (prefers-reduced-motion:no-preference){
+  .eq[data-hilo="1"] .eq-hilo{animation:eq-entra .2s ease-out}
+  .eq-m.recien{animation:eq-aparece .15s ease-out}
+}
+@keyframes eq-entra{from{transform:translateX(16px);opacity:0}to{transform:none;opacity:1}}
+@keyframes eq-aparece{from{opacity:0}to{opacity:1}}
+@media (hover:none){
+  /* Sin mouse no hay "pasar por arriba": un botón de tres puntos a la derecha abre las acciones del mensaje. */
+  .eq-acc{opacity:1;pointer-events:auto;box-shadow:none;border:0;background:none;top:0;right:var(--s1)}
+  .eq-acc .eq-mas{width:44px;height:44px;padding:0;display:grid;place-items:center;color:var(--ink-3)}
+  .eq-acc:not([data-abierto="1"]) button:not(.eq-mas){display:none}
+  .eq-acc[data-abierto="1"]{position:static;grid-column:2;margin-top:2px}
+  .eq-acc[data-abierto="1"] .eq-mas{display:none}
+  .eq-acc[data-abierto="1"] button{padding:6px 14px 6px 0;min-height:40px;font-size:13px}
+  .eq-m:not(.sigue) .eq-q{padding-right:40px}
+  .eq-m.sigue .eq-hh{visibility:visible}
+}
+@media (hover:hover){.eq-acc .eq-mas{display:none}}
+@media (max-width:1100px) and (min-width:761px){
+  .eq[data-hilo="1"]{grid-template-columns:200px minmax(0,1fr) minmax(280px,340px)}
+  .eq{grid-template-columns:200px minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .eq,.eq[data-hilo="1"]{grid-template-columns:minmax(0,1fr);border-top:0}
+  .eq[data-nivel="lista"] .eq-conv,.eq[data-nivel="lista"] .eq-hilo,
+  .eq[data-nivel="canal"] .eq-lista,.eq[data-nivel="canal"] .eq-hilo,
+  .eq[data-nivel="hilo"] .eq-lista,.eq[data-nivel="hilo"] .eq-conv{display:none}
+  .eq-lista{border-right:0;background:var(--surface);padding:var(--s2)}
+  .eq-hilo{border-left:0}
+  .eq-item{min-height:48px;font-size:16px;padding:0 var(--s3)}
+  .eq-soy button{min-height:44px}
+  .eq-cab{min-height:56px;padding:0 var(--s2)}
+  .eq-volver{display:grid}
+  .eq-ic{width:44px;height:44px}
+  .eq-cab .eq-cerrar{display:none}
+  .eq-m{padding-left:var(--s3);padding-right:var(--s3);font-size:15px}
+  .eq-esc{margin:var(--s2)}
+  .eq-esc textarea{font-size:16px}
+  .eq-btn{min-height:44px}
+  .eq-ayuda{display:none}
+  .eq-barra .eq-btn{margin-left:auto}
+  .eq-nuevos{bottom:96px}
+  .eq-dlg .eq-fila{grid-template-columns:minmax(0,1fr) 112px 104px}
+  .eq-dlg{padding:var(--s4)}
+}`;
+
+  // ---------- texto de un mensaje: links y menciones ----------
+  function formato(texto, canal) {
+    let s = esc(texto);
+    s = s.replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)"']/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+    const gente = personas.filter((p) => !canal || veCanal(canal, p)).sort((a, b) => b.nombre.length - a.nombre.length);
+    const nombres = gente.map((p) => esc(p.nombre).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (canal && canal.tipo === 'canal') nombres.push('todos');
+    if (!nombres.length) return s;
+    const re = new RegExp('(^|[^\\p{L}\\p{N}@/])@(' + nombres.join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
+    return s.replace(re, (m, antes, n) => {
+      const mio = yo && (sinAcentos(n) === sinAcentos(yo.nombre) || sinAcentos(n) === 'todos');
+      return `${antes}<span class="eq-arroba${mio ? ' yo' : ''}">@${n}</span>`;
+    });
+  }
+
+  // ---------- pintar ----------
+  function nivel() { return hiloId ? 'hilo' : sel ? 'canal' : 'lista'; }
+
+  function esqueleto() {
+    R().innerHTML = `<style>${CSS}</style><div class="eq" id="eq" data-nivel="lista">
+      <nav class="eq-lista" id="eq-lista" aria-label="Canales y directos"></nav>
+      <section class="eq-conv" id="eq-conv" aria-label="Conversación"></section>
+      <aside class="eq-hilo" id="eq-hilo" aria-label="Hilo" hidden></aside></div>`;
+    R().addEventListener('click', alTocar);
+    R().addEventListener('keydown', alTeclear);
+    R().addEventListener('input', alEscribir);
+    R().addEventListener('submit', alEnviarForm);
+    R().addEventListener('paste', (e) => { const t = e.target; if (t && t.matches && t.matches('.eq-esc textarea')) setTimeout(() => crecer(t), 0); });
+  }
+
+  function pintarTodo() {
+    if (!R()) return;
+    if (!$('eq')) esqueleto();
+    const eq = $('eq');
+    if (elegir) { eq.dataset.nivel = 'canal'; eq.dataset.hilo = '0'; $('eq-lista').innerHTML = ''; $('eq-hilo').hidden = true; pintarElegir(); return; }
+    eq.dataset.nivel = nivel();
+    eq.dataset.hilo = hiloId ? '1' : '0';
+    pintarLista(); pintarConv(); pintarHilo();
+  }
+
+  function pintarElegir() {
+    const lista = elegir.personas || [];
+    $('eq-conv').innerHTML = `<div class="eq-elegir">
+      <h2>¿Quién sos?</h2>
+      <p>Tu nombre sale en cada mensaje. Se elige una vez y queda para todo el CRM en este dispositivo.</p>
+      ${lista.length ? `<div class="eq-nombres">${lista.map((p) => `<button type="button" class="eq-btn" data-soy="${esc(p.nombre)}">${esc(p.nombre)}</button>`).join('')}</div>`
+        : `<p><b>Todavía no hay nadie cargado con tu acceso.</b></p>`}
+      ${elegir.puede_sumar ? `<label for="eq-otro">No estás en la lista</label><form data-f="sumarme"><input id="eq-otro" name="nombre" maxlength="40" placeholder="Tu nombre" autocomplete="off" required><button class="eq-btn p">Sumarme</button></form>`
+        : lista.length ? '' : `<p>Pedile a alguien del equipo que te sume en Equipo › Personas.</p>`}
+    </div>`;
+  }
+
+  function itemCanal(c) {
+    const nuevo = c.no_leidos > 0;
+    const n = c.tipo === 'directo' ? c.no_leidos : c.menciones;
+    const cuenta = n > 0 ? `<span class="eq-n mencion" aria-label="${n} para vos">${c.mas && c.tipo === 'directo' ? '99+' : n}</span>`
+      : nuevo ? `<span class="eq-n" aria-label="${c.no_leidos} sin leer">${c.mas ? '99+' : c.no_leidos}</span>` : '';
+    const p = c.tipo === 'directo' ? persona(c.con_id) : null;
+    return `<button type="button" class="eq-item${nuevo ? ' nuevo' : ''}" data-canal="${c.id}" aria-current="${c.id === sel}">
+      ${c.tipo === 'directo' ? `<span class="eq-av">${esc(iniciales(c.nombre))}</span>` : I.hash}
+      <span class="eq-nom">${esc(c.nombre)}</span>${p && p.grupo === 'operativo' ? '<small>guía</small>' : ''}${cuenta}</button>`;
+  }
+
+  function pintarLista() {
+    const cs = canales.filter((c) => c.tipo === 'canal');
+    const ds = canales.filter((c) => c.tipo === 'directo');
+    const conDirecto = new Set(ds.map((c) => c.con_id));
+    const otros = personas.filter((p) => yo && p.id !== yo.id && !conDirecto.has(p.id));
+    $('eq-lista').innerHTML = `<div class="eq-soy"><button type="button" data-a="cambiar-soy" title="Cambiar quién usa este dispositivo">Soy ${esc(yo ? yo.nombre : '')}</button>
+        ${puedePersonas ? `<button type="button" class="eq-per" data-a="personas">${I.gente}Personas</button>` : ''}</div>
+      <div class="eq-grupo">Canales</div>${cs.map(itemCanal).join('')}
+      <div class="eq-grupo">Directos</div>${ds.map(itemCanal).join('')}
+      ${otros.map((p) => `<button type="button" class="eq-item" data-directo="${p.id}"><span class="eq-av">${esc(iniciales(p.nombre))}</span><span class="eq-nom">${esc(p.nombre)}</span>${p.grupo === 'operativo' ? '<small>guía</small>' : ''}</button>`).join('')}
+      ${!ds.length && !otros.length ? '<div class="eq-grupo" style="font-weight:400">Todavía no hay nadie más en la lista.</div>' : ''}`;
+    pintarContador();
+  }
+
+  // El número del menú: lo que es para mí (directos sin leer y menciones).
+  function pintarContador() {
+    const n = canales.reduce((s, c) => s + (c.tipo === 'directo' ? c.no_leidos : c.menciones), 0);
+    const t = $('nav-equipo-tally');
+    if (t) t.textContent = n > 0 ? (n > 99 ? '99+' : String(n)) : '';
+  }
+
+  function filaMensaje(m, previo, canal, enHilo) {
+    const sigue = previo && !previo.borrado && previo.autor_id === m.autor_id && mismoDia(fecha(previo.creado_en), fecha(m.creado_en)) && fecha(m.creado_en) - fecha(previo.creado_en) < 5 * 60e3;
+    const p = persona(m.autor_id);
+    const nombre = p ? p.nombre : m.autor;
+    const mio = yo && m.autor_id === yo.id;
+    let cuerpo;
+    if (m.borrado) cuerpo = '<p class="eq-borrado">Mensaje borrado</p>';
+    else if (editando === m.id) cuerpo = `<form class="eq-editar" data-f="editar" data-id="${m.id}"><textarea name="texto" aria-label="Editar mensaje" maxlength="4000">${esc(m.texto)}</textarea><div><button class="eq-btn p">Guardar</button><button type="button" class="eq-btn" data-a="no-editar">Cancelar</button><small>Esc cancela</small></div></form>`;
+    else cuerpo = `<p class="eq-t">${formato(m.texto, canal)}${m.editado ? ' <span class="eq-ed">(editado)</span>' : ''}</p>`;
+    const resp = !enHilo && m.respuestas_n > 0
+      ? `<button type="button" class="eq-resp${m.ultima_respuesta_id > leidoAlAbrir && m.ultima_respuesta_id > (canal ? canal.leido : 0) ? ' nuevo' : ''}" data-hilo="${m.id}">${m.respuestas_n} ${m.respuestas_n === 1 ? 'respuesta' : 'respuestas'}${m.ultima_respuesta_en ? ' · última ' + hora(m.ultima_respuesta_en) : ''}</button>` : '';
+    let acc = '';
+    if (!m.borrado && editando !== m.id) {
+      const confirmar = borrarDe === m.id;
+      acc = `<div class="eq-acc" data-abierto="${menuDe === m.id || confirmar ? 1 : 0}">${confirmar
+        ? `<span>¿Borrar?</span><button type="button" class="peligro" data-a="borrar-si" data-id="${m.id}">Sí, borrar</button><button type="button" data-a="borrar-no">No</button>`
+        : `<button type="button" class="eq-mas" data-a="menu" data-id="${m.id}" aria-label="Acciones del mensaje">${I.mas}</button>
+           ${enHilo ? '' : `<button type="button" data-hilo="${m.id}">Responder</button>`}
+           ${mio ? `<button type="button" data-a="editar" data-id="${m.id}">Editar</button><button type="button" class="peligro" data-a="borrar" data-id="${m.id}">Borrar</button>` : ''}`}</div>`;
+      if (enHilo && !mio) acc = '';
+    }
+    return `<div class="eq-m${sigue ? ' sigue' : ''}" data-m="${m.id}">
+      ${sigue ? `<span class="eq-hh">${hora(m.creado_en)}</span>` : `<span class="eq-av g" aria-hidden="true">${esc(iniciales(nombre))}</span>`}
+      <div>${sigue ? '' : `<div class="eq-q"><b>${esc(nombre)}</b><time datetime="${esc(m.creado_en)}">${hora(m.creado_en)}</time></div>`}${cuerpo}${resp}</div>${acc}</div>`;
+  }
+
+  function filaCola(q) {
+    return `<div class="eq-m${q.estado === 'error' ? '' : ' eq-pend'}" data-tmp="${q.tmp}"><span class="eq-av g" aria-hidden="true">${esc(iniciales(yo ? yo.nombre : ''))}</span>
+      <div><div class="eq-q"><b>${esc(yo ? yo.nombre : '')}</b><time>${q.estado === 'error' ? '' : 'enviando…'}</time></div><p class="eq-t">${esc(q.texto)}</p>
+      ${q.estado === 'error' ? `<div class="eq-fallo" role="alert">No se envió: ${esc(q.error || 'sin conexión')}. <button type="button" data-a="reintentar" data-tmp="${q.tmp}">Reintentar</button><button type="button" data-a="descartar" data-tmp="${q.tmp}">Descartar</button></div>` : ''}</div></div>`;
+  }
+
+  function listaMensajes(lista, canal, enHilo) {
+    let html = '', previo = null, rayaPuesta = false;
+    for (const m of lista) {
+      if (!previo || !mismoDia(fecha(previo.creado_en), fecha(m.creado_en))) { html += `<div class="eq-dia">${etiquetaDia(m.creado_en)}</div>`; previo = null; }
+      if (!enHilo && !rayaPuesta && leidoAlAbrir && m.id > leidoAlAbrir && !(yo && m.autor_id === yo.id)) { html += '<div class="eq-dia nuevos">Nuevos</div>'; rayaPuesta = true; previo = null; }
+      html += filaMensaje(m, previo, canal, enHilo);
+      previo = m;
+    }
+    return html;
+  }
+
+  function escribirHtml(donde, canal) {
+    const clave = donde === 'hilo' ? 'h' + hiloId : 'c' + sel;
+    const marca = donde === 'hilo' ? 'Responder en el hilo' : canal.tipo === 'directo' ? `Escribirle a ${canal.nombre}` : `Escribir en #${canal.nombre}`;
+    return `<form class="eq-esc" data-f="enviar" data-donde="${donde}"><div class="eq-auto" id="eq-auto-${donde}" role="listbox" aria-label="Personas" hidden></div>
+      <textarea name="texto" rows="1" maxlength="4000" placeholder="${esc(marca)}" aria-label="${esc(marca)}" data-clave="${clave}">${esc(borradores.get(clave) || '')}</textarea>
+      <div class="eq-barra"><button type="button" class="eq-ic" data-a="arroba" aria-label="Nombrar a alguien" title="Nombrar a alguien">${I.arroba}</button>
+        <span class="eq-ayuda">Enter envía · Shift+Enter baja de línea</span><button class="eq-btn p">Enviar</button></div></form>`;
+  }
+
+  function pintarConv() {
+    const c = canalSel();
+    const el = $('eq-conv');
+    if (!c) {
+      el.innerHTML = `<div class="eq-vacio"><b>Elegí un canal</b>O escribile a alguien de la lista.</div>`;
+      return;
+    }
+    const cabecera = `<header class="eq-cab"><button type="button" class="eq-ic eq-volver" data-a="volver" aria-label="Volver a la lista">${I.atras}</button>
+      ${c.tipo === 'directo' ? `<span class="eq-av">${esc(iniciales(c.nombre))}</span>` : I.hash}<b>${esc(c.nombre)}</b>
+      <small>${c.tipo === 'directo' ? 'Mensaje directo' : esc(quienesTxt(c))}</small></header>`;
+    const pend = cola.filter((q) => q.canal_id === sel && !q.hilo_id);
+    let cuerpo;
+    if (cargandoCanal) cuerpo = `<div class="eq-esq" aria-label="Cargando">${'<i></i>'.repeat(9)}</div>`;
+    else if (!msjs.length && !pend.length) cuerpo = `<div class="eq-vacio"><b>Todavía no hay mensajes</b>${c.tipo === 'directo' ? `Lo que escribas acá lo ven solo ${esc(c.nombre)} y vos.` : `Escribí el primero en #${esc(c.nombre)}.`}</div>`;
+    else cuerpo = `${hayMas ? '<button type="button" class="eq-btn eq-ver-mas" data-a="anteriores">Ver anteriores</button>' : ''}${listaMensajes(msjs, c, false)}${pend.map(filaCola).join('')}`;
+    const vieja = el.querySelector('.eq-msjs');
+    const abajo = !vieja || pegadoAbajo(vieja), pos = vieja ? vieja.scrollTop : 0;
+    const foco = focoActual(el);
+    el.innerHTML = `${cabecera}${fallos >= 2 ? `<div class="eq-sinred" role="status">${I.red}Sin conexión. Reintentando.</div>` : ''}
+      <div class="eq-msjs" id="eq-msjs" role="log" aria-live="polite" aria-label="Mensajes" style="display:flex;flex-direction:column"><div style="margin-top:auto"></div>${cuerpo}</div>
+      <button type="button" class="eq-nuevos" id="eq-nuevos" data-a="bajar" hidden>${I.abajo}Mensajes nuevos</button>${escribirHtml('canal', c)}`;
+    const caja = $('eq-msjs');
+    if (abajo) caja.scrollTop = caja.scrollHeight; else caja.scrollTop = pos;
+    caja.addEventListener('scroll', alScroll, { passive: true });
+    devolverFoco(el, foco);
+    el.querySelectorAll('.eq-esc textarea').forEach(crecer);
+  }
+
+  function pintarHilo() {
+    const el = $('eq-hilo');
+    el.hidden = !hiloId;
+    if (!hiloId) { el.innerHTML = ''; return; }
+    const c = canalSel();
+    const pend = cola.filter((q) => q.hilo_id === hiloId);
+    let cuerpo;
+    if (cargandoHilo || !hilo) cuerpo = `<div class="eq-esq" aria-label="Cargando">${'<i></i>'.repeat(6)}</div>`;
+    else cuerpo = `${filaMensaje(hilo.raiz, null, c, true)}<div class="eq-dia">${hilo.respuestas.length ? `${hilo.respuestas.length} ${hilo.respuestas.length === 1 ? 'respuesta' : 'respuestas'}` : 'Sin respuestas todavía'}</div>${listaMensajes(hilo.respuestas, c, true).replace(/<div class="eq-dia">Hoy<\/div>/, '')}${pend.map(filaCola).join('')}`;
+    const vieja = el.querySelector('.eq-msjs');
+    const abajo = !vieja || pegadoAbajo(vieja), pos = vieja ? vieja.scrollTop : 0;
+    const foco = focoActual(el);
+    el.innerHTML = `<header class="eq-cab"><button type="button" class="eq-ic eq-volver" data-a="cerrar-hilo" aria-label="Volver al canal">${I.atras}</button><b>Hilo</b>
+      <small>${c ? (c.tipo === 'directo' ? esc(c.nombre) : '#' + esc(c.nombre)) : ''}</small><button type="button" class="eq-ic eq-cerrar" data-a="cerrar-hilo" aria-label="Cerrar el hilo">${I.x}</button></header>
+      <div class="eq-msjs" role="log" aria-live="polite" aria-label="Respuestas del hilo">${cuerpo}</div>${c ? escribirHtml('hilo', c) : ''}`;
+    const caja = el.querySelector('.eq-msjs');
+    if (abajo) caja.scrollTop = caja.scrollHeight; else caja.scrollTop = pos;
+    devolverFoco(el, foco);
+    el.querySelectorAll('.eq-esc textarea').forEach(crecer);
+  }
+
+  const pegadoAbajo = (caja) => caja.scrollHeight - caja.scrollTop - caja.clientHeight < 60;
+  function focoActual(cont) {
+    const a = document.activeElement;
+    if (!a || !cont.contains(a) || !a.matches('textarea')) return null;
+    return { clave: a.dataset.clave || (a.closest('[data-f="editar"]') ? 'editar' : ''), ini: a.selectionStart, fin: a.selectionEnd, valor: a.value };
+  }
+  function devolverFoco(cont, f) {
+    if (!f) return;
+    const t = f.clave === 'editar' ? cont.querySelector('[data-f="editar"] textarea') : cont.querySelector(`textarea[data-clave="${f.clave}"]`);
+    if (!t) return;
+    if (f.clave === 'editar') t.value = f.valor;
+    t.focus({ preventScroll: true });
+    try { t.setSelectionRange(f.ini, f.fin); } catch {}
+  }
+  function crecer(t) { t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; }
+  function alScroll() {
+    const caja = $('eq-msjs');
+    if (caja && pegadoAbajo(caja)) { const b = $('eq-nuevos'); if (b) b.hidden = true; marcarLeido(); }
+  }
+
+  // ---------- datos ----------
+  function tomarInicio(d) {
+    activo = !!d.activo;
+    if (!activo) return;
+    rol = d.rol;
+    if (d.elegir) { elegir = { personas: d.personas || [], puede_sumar: !!d.puede_sumar }; yo = null; return; }
+    elegir = null; yo = d.yo; personas = d.personas || []; canales = d.canales || []; rev = d.rev; puedePersonas = !!d.puede_personas;
+    if (yo && yo.nombre !== soy.nombre()) soy.poner(yo.nombre);
+  }
+
+  async function cargarInicio() {
+    const d = await api('inicio');
+    tomarInicio(d);
+    return d;
+  }
+
+  async function abrirCanal(id, conHilo) {
+    const c = canales.find((x) => x.id === id);
+    if (!c) { sel = null; hiloId = null; hilo = null; msjs = []; pintarTodo(); return; }
+    const cambia = sel !== id;
+    sel = id;
+    try { localStorage.setItem('eq_canal', String(id)); } catch {}
+    if (cambia) {
+      msjs = []; hayMas = false; cargandoCanal = true; leidoAlAbrir = c.no_leidos ? c.leido : 0; editando = menuDe = borrarDe = null;
+      hiloId = conHilo || null; hilo = null; cargandoHilo = !!hiloId;
+      pintarTodo();
+      try {
+        const d = await api('mensajes?canal=' + id);
+        if (sel !== id) return;
+        msjs = d.mensajes; hayMas = d.hay_mas;
+      } catch (e) { if (sel === id) aviso(e.message, true); }
+      cargandoCanal = false;
+      if (sel !== id) return;
+      pintarTodo();
+      const caja = $('eq-msjs'); if (caja) caja.scrollTop = caja.scrollHeight;
+      marcarLeido();
+      if (hiloId) cargarHilo(hiloId);
+      if (!angosto() && !tactil() && !hiloId) { const t = R().querySelector('#eq-conv .eq-esc textarea'); if (t) t.focus({ preventScroll: true }); }
+    } else if ((conHilo || null) !== hiloId) {
+      hiloId = conHilo || null; hilo = null; cargandoHilo = !!hiloId;
+      pintarTodo();
+      if (hiloId) cargarHilo(hiloId);
+    }
+  }
+
+  async function cargarHilo(id) {
+    try {
+      const d = await api('hilo?id=' + id);
+      if (hiloId !== id) return;
+      hilo = d;
+    } catch (e) {
+      if (hiloId !== id) return;
+      aviso(e.message, true); cargandoHilo = false; ir(sel, null, true); return;
+    }
+    cargandoHilo = false;
+    pintarTodo();
+    const caja = R().querySelector('#eq-hilo .eq-msjs'); if (caja) caja.scrollTop = caja.scrollHeight;
+    if (!tactil()) { const t = R().querySelector('#eq-hilo .eq-esc textarea'); if (t) t.focus({ preventScroll: true }); }
+  }
+
+  let tLeer = null;
+  function marcarLeido() {
+    const c = canalSel();
+    if (!c || !visible || document.visibilityState !== 'visible' || c.leido >= c.ultimo_id) return;
+    const caja = $('eq-msjs');
+    if (caja && !pegadoAbajo(caja)) return;
+    const hasta = c.ultimo_id;
+    c.leido = hasta; c.no_leidos = 0; c.menciones = 0; c.mas = false;
+    pintarLista();
+    clearTimeout(tLeer);
+    tLeer = setTimeout(() => api('leer', { body: { canal_id: c.id, hasta } }).catch(() => {}), 400);
+  }
+
+  function poner(lista, m) {
+    const i = lista.findIndex((x) => x.id === m.id);
+    if (i >= 0) { lista[i] = m; return false; }
+    lista.push(m); lista.sort((a, b) => a.id - b.id);
+    return true;
+  }
+
+  // Aplica lo que cambió: mensajes nuevos, editados, borrados y contadores.
+  function aplicar(d) {
+    if (d.rev === undefined) return;
+    const habia = rev;
+    rev = d.rev;
+    if (!d.canales) return;
+    if (habia !== null && habia !== rev) huboMovimiento();
+    const leidos = new Map(canales.map((c) => [c.id, c.leido]));
+    canales = d.canales.map((c) => (leidos.has(c.id) && leidos.get(c.id) > c.leido ? { ...c, leido: leidos.get(c.id), no_leidos: c.id === sel ? 0 : c.no_leidos, menciones: c.id === sel ? 0 : c.menciones } : c));
+    if (d.personas) personas = d.personas;
+    if (sel && !canalSel()) { sel = null; hiloId = null; hilo = null; }
+    if (d.recargar && habia !== null && sel) { const id = sel, h = hiloId; sel = null; abrirCanal(id, h); return; }
+    let nuevosAjenos = 0;
+    for (const m of d.cambios || []) {
+      if (m.canal_id !== sel) continue;
+      if (!m.hilo_id) {
+        const conocido = msjs.some((x) => x.id === m.id);
+        if (conocido || !msjs.length || m.id > msjs[0].id || !hayMas) { if (poner(msjs, m) && !(yo && m.autor_id === yo.id)) nuevosAjenos++; }
+        if (hilo && hilo.raiz.id === m.id) hilo.raiz = m;
+      } else if (hilo && m.hilo_id === hiloId) poner(hilo.respuestas, m);
+    }
+    const caja = $('eq-msjs');
+    const estabaAbajo = !caja || pegadoAbajo(caja);
+    if (visible) {
+      pintarTodo();
+      if (nuevosAjenos && !estabaAbajo) { const b = $('eq-nuevos'); if (b) b.hidden = false; }
+      if (estabaAbajo) marcarLeido();
+    } else pintarContador();
+  }
+
+  async function sincronizar() {
+    if (sincronizando || !activo || elegir || !token()) return;
+    sincronizando = true;
+    try {
+      const d = await api('sync' + (rev === null ? '' : '?rev=' + rev));
+      const estabaCaido = fallos >= 2;
+      fallos = 0;
+      aplicar(d);
+      if (estabaCaido && visible) pintarConv();
+    } catch (e) {
+      if (e.status === 403 && e.datos && e.datos.elegir) { try { await cargarInicio(); } catch {} if (visible) pintarTodo(); }
+      else if (e.status === 401 || e.status === 404) { activo = false; }
+      else { fallos++; if (fallos === 2 && visible) pintarConv(); }
+    }
+    sincronizando = false;
+  }
+
+  // Con la sección a la vista pregunta cada 3 s mientras hay movimiento; si nadie escribe hace un minuto baja a 6 s,
+  // y a los cinco minutos a 10 s. De fondo o con la pestaña tapada, cada 20 s. Cada pregunta es una llamada al
+  // servidor y la cuenta tiene un tope por día: así una pantalla abierta y quieta gasta la tercera parte.
+  let movimiento = Date.now();
+  const huboMovimiento = () => { movimiento = Date.now(); };
+  function programar() {
+    clearTimeout(tPoll);
+    if (!activo) return;
+    const quieto = Date.now() - movimiento;
+    const ms = visible && document.visibilityState === 'visible' ? (quieto < 60e3 ? 3000 : quieto < 300e3 ? 6000 : 10000) : 20000;
+    tPoll = setTimeout(async () => { await sincronizar(); programar(); }, ms);
+  }
+
+  // ---------- enviar ----------
+  async function mandar(q) {
+    q.estado = 'enviando'; q.error = '';
+    if (visible) { pintarConv(); pintarHilo(); bajar(q.hilo_id ? 'hilo' : 'canal'); }
+    try {
+      const d = await api('mensajes', { body: { canal_id: q.canal_id, hilo_id: q.hilo_id || undefined, texto: q.texto } });
+      cola = cola.filter((x) => x !== q);
+      const m = d.mensaje;
+      if (m.canal_id === sel) {
+        if (!m.hilo_id) poner(msjs, m);
+        else if (hilo && m.hilo_id === hiloId) {
+          poner(hilo.respuestas, m);
+          const raiz = msjs.find((x) => x.id === m.hilo_id);
+          if (raiz) { raiz.respuestas_n = hilo.respuestas.length; raiz.ultima_respuesta_id = m.id; raiz.ultima_respuesta_en = m.creado_en; }
+        }
+      }
+      const c = canales.find((x) => x.id === m.canal_id);
+      if (c) { c.ultimo_id = Math.max(c.ultimo_id, m.id); c.leido = Math.max(c.leido, m.id); }
+      leidoAlAbrir = 0;
+    } catch (e) {
+      q.estado = 'error'; q.error = e.status ? e.message : 'sin conexión';
+      if (e.status === 403 && e.datos && e.datos.elegir) { try { await cargarInicio(); } catch {} }
+    }
+    if (visible) { pintarTodo(); bajar(q.hilo_id ? 'hilo' : 'canal'); }
+  }
+  function bajar(donde) {
+    const caja = donde === 'hilo' ? R().querySelector('#eq-hilo .eq-msjs') : $('eq-msjs');
+    if (caja) caja.scrollTop = caja.scrollHeight;
+  }
+
+  function enviarDe(form) {
+    const t = form.querySelector('textarea');
+    const texto = t.value.trim();
+    if (!texto || !sel) return;
+    const enHilo = form.dataset.donde === 'hilo';
+    const q = { tmp: ++tmpId, canal_id: sel, hilo_id: enHilo ? hiloId : null, texto, estado: 'enviando' };
+    cola.push(q);
+    borradores.delete(t.dataset.clave);
+    t.value = ''; crecer(t); cerrarSug();
+    mandar(q);
+    t.focus({ preventScroll: true });
+  }
+
+  // ---------- autocompletar @ ----------
+  function candidatos(pref) {
+    const c = canalSel();
+    if (!c) return [];
+    const p = sinAcentos(pref);
+    const lista = personas.filter((x) => yo && x.id !== yo.id && veCanal(c, x)).map((x) => ({ nombre: x.nombre, sub: GRUPO_TXT[x.grupo] || '' }));
+    if (c.tipo === 'canal' && esEquipo()) lista.push({ nombre: 'todos', sub: 'avisa a todo el canal' });
+    return lista.filter((x) => sinAcentos(x.nombre).startsWith(p) || sinAcentos(x.nombre).split(' ').some((w) => w.startsWith(p))).slice(0, 6);
+  }
+  function mirarSug(t) {
+    const antes = t.value.slice(0, t.selectionStart);
+    const m = antes.match(/(^|[\s(])@([\p{L}\p{N}.'-]*(?: [\p{L}\p{N}.'-]*)?)$/u);
+    const donde = t.closest('form').dataset.donde;
+    if (!m) return cerrarSug();
+    const lista = candidatos(m[2]);
+    if (!lista.length) return cerrarSug();
+    sug = { en: donde, desde: antes.length - m[2].length - 1, lista, i: sug && sug.en === donde ? Math.min(sug.i, lista.length - 1) : 0 };
+    pintarSug();
+  }
+  function pintarSug() {
+    ['canal', 'hilo'].forEach((d) => {
+      const caja = $('eq-auto-' + d);
+      if (!caja) return;
+      if (!sug || sug.en !== d) { caja.hidden = true; caja.innerHTML = ''; return; }
+      caja.hidden = false;
+      caja.innerHTML = sug.lista.map((x, i) => `<button type="button" role="option" aria-selected="${i === sug.i}" data-sug="${i}"><span class="eq-av">${x.nombre === 'todos' ? '@' : esc(iniciales(x.nombre))}</span>${esc(x.nombre)}<small>${esc(x.sub)}</small></button>`).join('');
+    });
+  }
+  function cerrarSug() { if (sug) { sug = null; pintarSug(); } }
+  function elegirSug(i) {
+    if (!sug) return;
+    const t = R().querySelector(`form[data-donde="${sug.en}"] textarea`);
+    const x = sug.lista[i];
+    if (!t || !x) return cerrarSug();
+    const fin = t.selectionStart;
+    t.value = t.value.slice(0, sug.desde) + '@' + x.nombre + ' ' + t.value.slice(fin);
+    const pos = sug.desde + x.nombre.length + 2;
+    t.focus({ preventScroll: true }); t.setSelectionRange(pos, pos);
+    borradores.set(t.dataset.clave, t.value);
+    cerrarSug();
+  }
+
+  // ---------- navegación ----------
+  const rutaTxt = () => (ruta.canal ? '/' + ruta.canal + (ruta.hilo ? '/h/' + ruta.hilo : '') : '');
+  function setRuta(t) {
+    const m = String(t || '').match(/^(\d+)(?:\/h\/(\d+))?/);
+    ruta = m ? { canal: Number(m[1]), hilo: m[2] ? Number(m[2]) : null } : { canal: null, hilo: null };
+  }
+  function ir(canal, hiloNuevo, reemplazar) {
+    const h = '#/equipo' + (canal ? '/' + canal + (hiloNuevo ? '/h/' + hiloNuevo : '') : '');
+    if (location.hash.split('?')[0] === h) return;
+    if (reemplazar) { history.replaceState(null, '', h); setRuta(h.slice(9)); seguirRuta(); } else location.hash = h;
+  }
+  // Lleva la pantalla a lo que dice la URL.
+  function seguirRuta() {
+    if (!activo || elegir || !yo) return;
+    let c = ruta.canal;
+    if (!c && !angosto()) {
+      // En la compu siempre hay un canal abierto: el último usado o el primero.
+      let ultimo = 0; try { ultimo = Number(localStorage.getItem('eq_canal')) || 0; } catch {}
+      const d = canales.find((x) => x.id === ultimo) || canales[0];
+      if (d) { ir(d.id, null, true); return; }
+    }
+    if (c && !canales.some((x) => x.id === c)) { ir(null, null, true); return; }
+    if (!c) { sel = null; hiloId = null; hilo = null; msjs = []; pintarTodo(); return; }
+    abrirCanal(c, ruta.hilo);
+  }
+
+  async function mostrar() {
+    if (!R()) return;
+    visible = true;
+    if (!$('eq')) esqueleto();
+    if (!arrancado) {
+      $('eq-conv').innerHTML = `<div class="eq-esq" aria-label="Cargando">${'<i></i>'.repeat(9)}</div>`;
+      await arrancarFondo();
+    }
+    if (!activo) { if (location.hash.startsWith('#/equipo')) location.hash = window.crmRol === 'operativo' ? '#/op/hoy' : window.crmRol === 'cotizador' ? '#/cotizaciones/pedidos' : '#/leads/pipeline'; return; }
+    huboMovimiento();
+    pintarTodo();
+    seguirRuta();
+    sincronizar().then(programar);
+  }
+  function ocultar() { if (!visible) return; visible = false; cerrarSug(); programar(); }
+
+  // La llama el panel al iniciar sesión: decide si la sección existe y arranca el contador del menú.
+  let pArranque = null;
+  function arrancarFondo() {
+    if (pArranque) return pArranque;
+    pArranque = (async () => {
+      if (!token()) { pArranque = null; return; }
+      try { await cargarInicio(); } catch { activo = false; }
+      arrancado = true;
+      const b = document.querySelector('.nav [data-seccion="equipo"]');
+      if (b) b.hidden = !activo;
+      if (window.appOrdenarBarra) window.appOrdenarBarra();
+      if (activo) { pintarContador(); programar(); }
+    })();
+    return pArranque;
+  }
+
+  // ---------- eventos ----------
+  function alTocar(e) {
+    const t = e.target.closest('button,[data-soy]');
+    if (!t || !R().contains(t)) { if (menuDe) { menuDe = null; pintarConv(); pintarHilo(); } return; }
+    if (t.dataset.sug !== undefined) return elegirSug(Number(t.dataset.sug));
+    if (t.dataset.soy) return decirSoy(t.dataset.soy);
+    if (t.dataset.canal) return ir(Number(t.dataset.canal), null);
+    if (t.dataset.directo) return abrirDirecto(Number(t.dataset.directo));
+    if (t.dataset.hilo) return ir(sel, Number(t.dataset.hilo));
+    const a = t.dataset.a, id = Number(t.dataset.id);
+    if (!a) return;
+    if (a === 'volver') return ir(null, null);
+    if (a === 'cerrar-hilo') return ir(sel, null);
+    if (a === 'bajar') { bajar('canal'); t.hidden = true; return marcarLeido(); }
+    if (a === 'anteriores') return anteriores();
+    if (a === 'menu') { menuDe = menuDe === id ? null : id; borrarDe = null; pintarConv(); return pintarHilo(); }
+    if (a === 'editar') { editando = id; menuDe = borrarDe = null; pintarConv(); pintarHilo(); const x = R().querySelector('[data-f="editar"] textarea'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } return; }
+    if (a === 'no-editar') { editando = null; pintarConv(); return pintarHilo(); }
+    if (a === 'borrar') { borrarDe = id; pintarConv(); return pintarHilo(); }
+    if (a === 'borrar-no') { borrarDe = menuDe = null; pintarConv(); return pintarHilo(); }
+    if (a === 'borrar-si') return borrarMensaje(id);
+    if (a === 'reintentar') { const q = cola.find((x) => x.tmp === Number(t.dataset.tmp)); if (q) mandar(q); return; }
+    if (a === 'descartar') { cola = cola.filter((x) => x.tmp !== Number(t.dataset.tmp)); pintarConv(); return pintarHilo(); }
+    if (a === 'arroba') { const x = t.closest('form').querySelector('textarea'); const p = x.selectionStart; const sep = p && !/\s/.test(x.value[p - 1]) ? ' ' : ''; x.value = x.value.slice(0, p) + sep + '@' + x.value.slice(x.selectionEnd); x.focus(); x.setSelectionRange(p + sep.length + 1, p + sep.length + 1); return mirarSug(x); }
+    if (a === 'cambiar-soy') return cambiarSoy();
+    if (a === 'personas') return abrirPersonas();
+  }
+
+  function alTeclear(e) {
+    const t = e.target;
+    if (t.matches && t.matches('.eq-esc textarea')) {
+      if (sug) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sug.i = (sug.i + (e.key === 'ArrowDown' ? 1 : -1) + sug.lista.length) % sug.lista.length; return pintarSug(); }
+        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return elegirSug(sug.i); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return cerrarSug(); }
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !tactil()) { e.preventDefault(); return enviarDe(t.closest('form')); }
+    }
+    if (t.matches && t.matches('[data-f="editar"] textarea')) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editando = null; pintarConv(); return pintarHilo(); }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !tactil()) { e.preventDefault(); return guardarEdicion(t.closest('form')); }
+    }
+    if (e.key === 'Escape' && hiloId && !document.querySelector('dialog[open]')) { e.preventDefault(); ir(sel, null); }
+  }
+  function alEscribir(e) {
+    const t = e.target;
+    if (!t.matches || !t.matches('.eq-esc textarea')) return;
+    crecer(t);
+    borradores.set(t.dataset.clave, t.value);
+    if (Date.now() - movimiento > 60e3) { huboMovimiento(); programar(); } else huboMovimiento();
+    mirarSug(t);
+  }
+  function alEnviarForm(e) {
+    const f = e.target;
+    if (!f.dataset || !f.dataset.f) return;
+    e.preventDefault();
+    if (f.dataset.f === 'enviar') return enviarDe(f);
+    if (f.dataset.f === 'editar') return guardarEdicion(f);
+    if (f.dataset.f === 'sumarme') return sumarme(f);
+  }
+
+  async function guardarEdicion(f) {
+    const id = Number(f.dataset.id), texto = f.querySelector('textarea').value.trim();
+    if (!texto) return aviso('El mensaje no puede quedar vacío', true);
+    const b = f.querySelector('.eq-btn.p'); if (b) b.disabled = true;
+    try { const d = await api('mensajes/' + id, { method: 'PATCH', body: { texto } }); tomarCambio(d.mensaje); editando = null; }
+    catch (er) { aviso(er.message, true); if (b) b.disabled = false; return; }
+    pintarConv(); pintarHilo();
+  }
+  async function borrarMensaje(id) {
+    try { const d = await api('mensajes/' + id, { method: 'DELETE' }); tomarCambio(d.mensaje); }
+    catch (er) { aviso(er.message, true); }
+    borrarDe = menuDe = null; pintarConv(); pintarHilo();
+  }
+  function tomarCambio(m) {
+    const i = msjs.findIndex((x) => x.id === m.id); if (i >= 0) msjs[i] = m;
+    if (hilo) { if (hilo.raiz.id === m.id) hilo.raiz = m; const j = hilo.respuestas.findIndex((x) => x.id === m.id); if (j >= 0) hilo.respuestas[j] = m; }
+  }
+  async function anteriores() {
+    if (!msjs.length) return;
+    const caja = $('eq-msjs'), alto = caja.scrollHeight;
+    try {
+      const d = await api(`mensajes?canal=${sel}&antes=${msjs[0].id}`);
+      msjs = d.mensajes.concat(msjs); hayMas = d.hay_mas;
+      pintarConv();
+      const c2 = $('eq-msjs'); c2.scrollTop = c2.scrollHeight - alto;
+    } catch (er) { aviso(er.message, true); }
+  }
+  async function abrirDirecto(pid) {
+    try {
+      const d = await api('directos', { body: { persona_id: pid } });
+      if (!canales.some((c) => c.id === d.canal.id)) canales.push(d.canal);
+      ir(d.canal.id, null);
+    } catch (er) { aviso(er.message, true); }
+  }
+
+  // ---------- quién soy ----------
+  async function decirSoy(nombre) {
+    soy.poner(nombre);
+    try { await cargarInicio(); } catch (er) { aviso(er.message, true); }
+    if (window.ct && window.ct.pintarSoy) window.ct.pintarSoy();
+    pintarTodo(); seguirRuta(); sincronizar().then(programar);
+  }
+  async function sumarme(f) {
+    const nombre = f.nombre.value.trim();
+    if (!nombre) return;
+    try { await api('personas', { body: { nombre, grupo: 'equipo' } }); await decirSoy(nombre); }
+    catch (er) { aviso(er.message, true); }
+  }
+  function cambiarSoy() {
+    const mios = personas.filter((p) => yo && p.grupo === yo.grupo);
+    const d = document.createElement('dialog'); d.className = 'eq-dlg';
+    d.innerHTML = `<h3>¿Quién usa este dispositivo?</h3><p>Vale para todo el CRM: chat, cotizaciones y operación.</p>
+      <div class="eq-nombres" style="display:grid;gap:8px">${mios.map((p) => `<button type="button" class="eq-btn" style="min-height:44px;text-align:left" data-n="${esc(p.nombre)}"${yo && p.id === yo.id ? ' aria-current="true"' : ''}>${esc(p.nombre)}${yo && p.id === yo.id ? ' · ahora' : ''}</button>`).join('')}</div>
+      <div class="eq-pie"><button type="button" class="eq-btn" data-x>Cerrar</button></div>`;
+    document.body.appendChild(d);
+    const cerrar = () => { d.close(); d.remove(); };
+    d.addEventListener('close', () => d.remove());
+    d.querySelector('[data-x]').onclick = cerrar;
+    d.querySelectorAll('[data-n]').forEach((b) => (b.onclick = async () => { cerrar(); sel = null; hiloId = null; hilo = null; msjs = []; rev = null; await decirSoy(b.dataset.n); }));
+    d.showModal();
+  }
+  // Para Cotizaciones y Operación: el mismo "¿quién sos?" con la lista cerrada. Devuelve el nombre elegido o ''.
+  async function elegirSoy() {
+    if (!activo) return '';
+    let lista = [];
+    try { const d = await api('inicio'); lista = d.elegir ? d.personas : d.personas.filter((p) => d.yo && p.grupo === d.yo.grupo); } catch { return ''; }
+    return new Promise((ok) => {
+      const d = document.createElement('dialog'); d.className = 'eq-dlg';
+      d.innerHTML = `<style>${CSS}</style><h3>¿Quién usa este dispositivo?</h3><p>Queda registrado en lo que hagas. Vale para todo el CRM.</p>
+        <div style="display:grid;gap:8px">${lista.map((p) => `<button type="button" class="eq-btn" style="min-height:44px;text-align:left" data-n="${esc(p.nombre)}">${esc(p.nombre)}</button>`).join('') || '<p>Todavía no hay nadie cargado con tu acceso. Pedile al equipo que te sume en Equipo › Personas.</p>'}</div>
+        <div class="eq-pie"><button type="button" class="eq-btn" data-x>Cancelar</button></div>`;
+      document.body.appendChild(d);
+      let elegido = '';
+      d.addEventListener('close', () => { d.remove(); ok(elegido); });
+      d.querySelector('[data-x]').onclick = () => d.close();
+      d.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => { elegido = b.dataset.n; soy.poner(elegido); d.close(); cargarInicio().then(() => { if (visible) { pintarTodo(); seguirRuta(); } }).catch(() => {}); }));
+      d.showModal();
+    });
+  }
+
+  // ---------- personas (solo el equipo) ----------
+  async function abrirPersonas() {
+    let lista;
+    try { lista = (await api('personas')).personas; } catch (er) { return aviso(er.message, true); }
+    const d = document.createElement('dialog'); d.className = 'eq-dlg';
+    document.body.appendChild(d);
+    const opciones = (g) => Object.entries({ equipo: 'Equipo', cotizador: 'Cotizador', operativo: 'Guía o chofer' }).map(([k, n]) => `<option value="${k}"${k === g ? ' selected' : ''}>${n}</option>`).join('');
+    const pintar = (error) => {
+      d.innerHTML = `<h3>Personas</h3><p>Quiénes pueden escribir en el chat. El acceso tiene que coincidir con el link con el que entra cada uno: así un guía no puede escribir con el nombre de alguien del equipo.</p>
+        ${lista.map((p) => `<div class="eq-fila${p.activo ? '' : ' baja'}" data-p="${p.id}"><input value="${esc(p.nombre)}" maxlength="40" aria-label="Nombre" data-c="nombre"><select aria-label="Acceso de ${esc(p.nombre)}" data-c="grupo">${opciones(p.grupo)}</select>
+          <button type="button" class="eq-btn" data-c="activo">${p.activo ? 'Dar de baja' : 'Reactivar'}</button></div>`).join('')}
+        <form class="eq-fila" style="margin-top:16px"><input name="nombre" maxlength="40" placeholder="Nombre nuevo" aria-label="Nombre nuevo" required><select name="grupo" aria-label="Acceso">${opciones('equipo')}</select><button class="eq-btn p">Sumar</button></form>
+        <div class="eq-err" role="alert">${esc(error || '')}</div>
+        <div class="eq-pie"><button type="button" class="eq-btn" data-x>Listo</button></div>`;
+    };
+    const guardar = async (id, cuerpo) => {
+      try { lista = (await api(id ? 'personas/' + id : 'personas', { method: id ? 'PATCH' : 'POST', body: cuerpo })).personas; pintar(); }
+      catch (er) { pintar(er.message); }
+    };
+    d.addEventListener('click', (e) => {
+      if (e.target.closest('[data-x]')) return d.close();
+      const b = e.target.closest('[data-c="activo"]');
+      if (b) { const id = Number(b.closest('[data-p]').dataset.p); const p = lista.find((x) => x.id === id); guardar(id, { activo: !p.activo }); }
+    });
+    d.addEventListener('change', (e) => {
+      const f = e.target.closest('[data-p]'); if (!f) return;
+      const c = e.target.dataset.c;
+      if (c === 'nombre' || c === 'grupo') guardar(Number(f.dataset.p), { [c]: e.target.value });
+    });
+    d.addEventListener('submit', (e) => { e.preventDefault(); guardar(null, { nombre: e.target.nombre.value, grupo: e.target.grupo.value }); });
+    d.addEventListener('close', () => { d.remove(); cargarInicio().then(() => { if (visible) pintarTodo(); }).catch(() => {}); });
+    pintar();
+    d.showModal();
+  }
+
+  document.addEventListener('visibilitychange', () => { if (activo && document.visibilityState === 'visible') { sincronizar().then(programar); if (visible) marcarLeido(); } else programar(); });
+
+  window.equipo = { mostrar, ocultar, arrancarFondo, ruta: rutaTxt, setRuta, elegirSoy, get activo() { return activo; } };
+})();

@@ -1,0 +1,53 @@
+// API del chat interno del equipo (sección "Equipo"). Detrás del token del CRM; entran los cuatro roles.
+//   GET    inicio                         quién soy, personas, canales con no leídos, rev
+//   GET    sync?rev=N                     lo que cambió desde la rev N (sin cambios: solo { rev })
+//   GET    mensajes?canal=ID[&antes=ID]   50 mensajes del canal, del más viejo al más nuevo
+//   GET    hilo?id=ID                     un mensaje y sus respuestas
+//   POST   mensajes { canal_id, hilo_id?, texto }
+//   PATCH  mensajes/:id { texto }         DELETE mensajes/:id        (solo los propios)
+//   POST   leer { canal_id, hasta }       POST directos { persona_id }
+//   GET|POST personas · PATCH personas/:id   (solo admin y equipo)
+// Apagado si falta el secret CHAT_ACTIVO = 1 o las tablas (migración 075): inicio responde { activo: false }.
+import { rolDeOperacion, json } from '../../_lib/auth.js';
+import { chatActivo, personaDe, inicio, sync, mensajes, hilo, enviar, editar, borrar, leer, directo, listarPersonas, guardarPersona } from '../../_lib/chat.js';
+
+const leerJson = async (request) => { try { return (await request.json()) || {}; } catch { return {}; } };
+const entero = (v) => (/^\d+$/.test(String(v ?? '')) ? Number(v) : NaN);
+
+export async function onRequest(context) {
+  const { request, env, params } = context;
+  const partes = [].concat(params.ruta || []);
+  const ruta = partes.join('/');
+  const m = request.method;
+  const url = new URL(request.url);
+  const rol = rolDeOperacion(request, env);
+  if (!rol) return json({ error: 'unauthorized' }, 401);
+  if (!chatActivo(env)) return ruta === 'inicio' && m === 'GET' ? json({ activo: false }) : json({ error: 'El chat no está activado en este CRM' }, 404);
+  const esperar = context.waitUntil ? (p) => context.waitUntil(p) : null;
+
+  try {
+    if (ruta === 'inicio' && m === 'GET') return await inicio(env, request, rol);
+    if (ruta === 'sync' && m === 'GET') return await sync(env, request, rol, entero(url.searchParams.get('rev')));
+    if (partes[0] === 'personas') {
+      if (!partes[1] && m === 'GET') return await listarPersonas(env, rol);
+      if (!partes[1] && m === 'POST') return await guardarPersona(env, rol, null, await leerJson(request));
+      if (partes[1] && m === 'PATCH') return await guardarPersona(env, rol, entero(partes[1]), await leerJson(request));
+    }
+
+    const persona = await personaDe(env, request, rol);
+    if (!persona) return json({ error: 'Elegí quién sos', elegir: true }, 403);
+
+    if (ruta === 'mensajes' && m === 'GET') return await mensajes(env, rol, persona, { canal: entero(url.searchParams.get('canal')), antes: entero(url.searchParams.get('antes')) });
+    if (ruta === 'hilo' && m === 'GET') return await hilo(env, rol, persona, entero(url.searchParams.get('id')));
+    if (ruta === 'mensajes' && m === 'POST') return await enviar(env, rol, persona, await leerJson(request), esperar);
+    if (partes[0] === 'mensajes' && partes[1] && m === 'PATCH') return await editar(env, rol, persona, entero(partes[1]), await leerJson(request), esperar);
+    if (partes[0] === 'mensajes' && partes[1] && m === 'DELETE') return await borrar(env, rol, persona, entero(partes[1]));
+    if (ruta === 'leer' && m === 'POST') return await leer(env, rol, persona, await leerJson(request));
+    if (ruta === 'directos' && m === 'POST') return await directo(env, rol, persona, await leerJson(request));
+    return json({ error: 'Ruta desconocida' }, 404);
+  } catch (e) {
+    const txt = String((e && e.message) || e);
+    if (/no such table/i.test(txt)) return ruta === 'inicio' ? json({ activo: false }) : json({ error: 'Falta aplicar la migración del chat' }, 503);
+    return json({ error: txt }, 500);
+  }
+}

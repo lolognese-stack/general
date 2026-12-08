@@ -3181,6 +3181,10 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>
         <span>Operación</span>
       </button>
+      <button data-seccion="equipo" id="nav-equipo" title="Chat interno del equipo" hidden>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>
+        <span>Equipo</span><span class="tally" id="nav-equipo-tally" style="color:var(--danger)" title="Directos y menciones sin leer"></span>
+      </button>
       <button data-seccion="cotizador" id="nav-cotizador" hidden>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h4M16 14.5v3.5"/></svg>
         <span>Cotizador</span>
@@ -3265,6 +3269,7 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
 
     <section class="view" id="view-ventas" hidden></section>
     <section class="view" id="view-op" hidden></section>
+    <section class="view" id="view-equipo" hidden></section>
 
     <section class="view" id="view-web" hidden></section>
     <section class="view" id="view-cotizador" hidden></section>
@@ -3825,6 +3830,7 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
 <script src="app-4c1f6a.js"></script>
 <script src="op-4c1f6a.js"></script>
 <script src="wa-4c1f6a.js"></script>
+<script src="equipo-4c1f6a.js"></script>
 <script>
 'use strict';
 
@@ -4486,8 +4492,8 @@ function irA(nuevaSeccion){
   // Estadísticas es solo el botón del menú: abre Performance.
   if(nuevaSeccion === 'estadisticas') nuevaSeccion = 'performance';
   // El rol cotizador (Álvaro) ve Cotizaciones y el Inbox: el resto de la API no le responde.
-  if(window.crmRol === 'cotizador' && nuevaSeccion !== 'inbox' && nuevaSeccion !== 'whatsapp' && nuevaSeccion !== 'op') nuevaSeccion = 'cotizaciones';
-  if(window.crmRol === 'operativo') nuevaSeccion = 'op';
+  if(window.crmRol === 'cotizador' && nuevaSeccion !== 'inbox' && nuevaSeccion !== 'whatsapp' && nuevaSeccion !== 'op' && nuevaSeccion !== 'equipo') nuevaSeccion = 'cotizaciones';
+  if(window.crmRol === 'operativo' && nuevaSeccion !== 'equipo') nuevaSeccion = 'op';
   // App del celular: las secciones de marketing no se abren (app-4c1f6a.js).
   if(window.esApp && (window.APP_OCULTAS || []).includes(nuevaSeccion)) nuevaSeccion = window.crmRol === 'cotizador' ? 'cotizaciones' : 'leads';
   seccion = nuevaSeccion;
@@ -4528,6 +4534,7 @@ function irA(nuevaSeccion){
   el('view-cotizaciones').hidden  = seccion !== 'cotizaciones';
   el('view-propuestas').hidden    = seccion !== 'propuestas';
   el('view-op').hidden            = seccion !== 'op';
+  el('view-equipo').hidden        = seccion !== 'equipo';
   if(seccion !== 'objetivos') document.body.classList.remove('ob-weekly');
   el('kpis').hidden               = seccion !== 'leads' && seccion !== 'ventas';
   el('subtabs').hidden            = seccion !== 'leads' && seccion !== 'agendas';
@@ -4538,7 +4545,9 @@ function irA(nuevaSeccion){
   el('search-wrap').hidden        = seccion === 'conversacion' || seccion === 'performance' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
   el('new-btn').hidden            = seccion === 'conversacion' || seccion === 'performance' || seccion === 'planificador' || seccion === 'historias' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
 
-  if(seccion === 'anuncios' || seccion === 'whatsapp'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
+  if(seccion === 'anuncios' || seccion === 'whatsapp' || seccion === 'equipo'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
+  // Equipo (chat interno): equipo-4c1f6a.js pinta y maneja su propia ruta.
+  if(window.equipo){ if(seccion === 'equipo'){ el('view-title').textContent = 'Equipo'; window.equipo.mostrar(); } else window.equipo.ocultar(); }
   if(seccion === 'whatsapp' && window.wa) window.wa.mostrar();
   el('new-btn-txt').textContent   = seccion === 'ventas' ? 'Nueva venta' : 'Nuevo lead';
 
@@ -4596,6 +4605,7 @@ function rutaBase(){
   if(seccion === 'anuncios') return '#/anuncios/' + anTipo;
   if(seccion === 'cotizaciones') return '#/cotizaciones/' + (window.ct ? window.ct.tab() : 'pedidos');
   if(seccion === 'op') return '#/op/' + (window.op ? window.op.ruta() : 'hoy');
+  if(seccion === 'equipo') return '#/equipo' + (window.equipo ? window.equipo.ruta() : '');
   return '#/' + seccion + (seccion === 'leads' ? '/' + vista
     : seccion === 'ventas' ? '/' + vtVista
     : seccion === 'performance' ? '/' + pfVista
@@ -4615,6 +4625,7 @@ function hashQuery(){
 function sincronizarHash(empujar){
   if(seccion === 'ventas' && vtDrawerAbierto) return;   // la URL apunta a la venta abierta
   if(seccion === 'whatsapp') return;   // wa-4c1f6a.js maneja su ?c=<chat>
+  if(seccion === 'equipo') return;     // equipo-4c1f6a.js maneja #/equipo/<canal>/h/<hilo>
   const q = new URLSearchParams();
   if(busqueda) q.set('q', busqueda);
   if(seccion === 'leads' && ldSemana) q.set('semana', ldSemana);
@@ -4643,6 +4654,13 @@ function sincronizarHash(empujar){
 }
 
 function parseHash(){
+  // Equipo (chat interno): #/equipo, #/equipo/<canal> o #/equipo/<canal>/h/<mensaje>.
+  const me = location.hash.match(/^#\/equipo(?:\/([^?]*))?/);
+  if(me){
+    seccion = 'equipo';
+    if(window.equipo) window.equipo.setRuta(me[1] || '');
+    return;
+  }
   // Operación: #/op/<pestaña> o #/op/venta/<id>[/<pestaña>].
   const mo = location.hash.match(/^#\/op(?:\/([^?]*))?/);
   if(mo){
@@ -18825,7 +18843,8 @@ const RAIZ = () => document.getElementById('view-cotizaciones');
 const $ = (s, el = RAIZ()) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const token = () => localStorage.getItem('crm_token');
-const usuario = () => { try { return localStorage.getItem('ct_usuario') || ''; } catch { return ''; } };
+const usuario = () => { try { return (window.crmSoy && window.crmSoy.nombre()) || localStorage.getItem('ct_usuario') || ''; } catch { return ''; } };
+const ponerUsuario = (n) => { if (window.crmSoy) window.crmSoy.poner(n); else localStorage.setItem('ct_usuario', n); };
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
 const TIPOS = { tour: 'Tour', traslado: 'Traslado', tren: 'Tren', entrada: 'Entrada', paquete: 'Paquete' };
 const CATS = { economico: 'Económico', confort: 'Confort', premium: 'Premium' };
@@ -18859,13 +18878,15 @@ async function api(ruta, opt = {}) {
 // ---------- quién soy ----------
 function pintarSoy() { $('#ct-soy').textContent = usuario() ? `Soy ${usuario()}` : 'Elegí quién sos'; }
 function elegirSoy() {
+  // Con el chat del equipo activado el nombre sale de la lista cerrada de personas.
+  if (window.equipo && window.equipo.activo) { window.equipo.elegirSoy().then(pintarSoy); return; }
   abrirDialogo(`<h3>¿Quién usa este dispositivo?</h3>
     <p class="nota" style="margin:0">Queda registrado en cada cambio de precio. Se recuerda en este navegador.</p>
     <div class="barra"><button type="button" data-n="Lorenzo">Lorenzo</button><button type="button" data-n="Álvaro">Álvaro</button></div>
     <label>Otro nombre<input name="otro" maxlength="40" value=""></label>
     <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
-    (f) => { const n = f.otro.value.trim(); if (!n) return 'Escribí un nombre o tocá uno de los botones'; localStorage.setItem('ct_usuario', n.slice(0, 40)); pintarSoy(); });
-  RAIZ().querySelectorAll('#ct-dlg [data-n]').forEach((b) => b.addEventListener('click', () => { localStorage.setItem('ct_usuario', b.dataset.n); pintarSoy(); $('#ct-dlg').close(); }));
+    (f) => { const n = f.otro.value.trim(); if (!n) return 'Escribí un nombre o tocá uno de los botones'; ponerUsuario(n.slice(0, 40)); pintarSoy(); });
+  RAIZ().querySelectorAll('#ct-dlg [data-n]').forEach((b) => b.addEventListener('click', () => { ponerUsuario(b.dataset.n); pintarSoy(); $('#ct-dlg').close(); }));
 }
 
 // ---------- diálogo genérico ----------
@@ -21009,7 +21030,7 @@ async function abrirProp(id) {
 // Entrada desde el panel (irA('cotizaciones')): pinta la pestaña de la URL.
 async function mostrar() {
   if (!token()) return;
-  if (window.crmRol === 'cotizador' && !usuario()) { try { localStorage.setItem('ct_usuario', 'Álvaro'); } catch {} }
+  if (window.crmRol === 'cotizador' && !usuario()) { try { ponerUsuario('Álvaro'); } catch {} }
   if (!mostrar.listo) {
     mostrar.listo = true;
     $('#ct-soy').addEventListener('click', elegirSoy);
@@ -21119,8 +21140,8 @@ window.pp = { mostrar };
 /* ---- Rol de la sesión: 'cotizador' (Álvaro) solo entra a Cotizaciones ---- */
 window.crmRol = null;
 function modoCotizador(){
-  const destino = seccion === 'inbox' ? 'inbox' : 'cotizaciones';
-  document.querySelectorAll('.nav button').forEach(b => { b.hidden = b.dataset.seccion !== 'cotizaciones' && b.dataset.seccion !== 'op'; });
+  const destino = seccion === 'inbox' || seccion === 'equipo' ? seccion : 'cotizaciones';
+  document.querySelectorAll('.nav button').forEach(b => { if(b.dataset.seccion === 'equipo') return; b.hidden = b.dataset.seccion !== 'cotizaciones' && b.dataset.seccion !== 'op'; });
   const st = document.querySelector('#ib-tabs [data-ib="setter"]'); if(st) st.hidden = true;   // Setter IA: solo el equipo
   if(pollHandle){ clearInterval(pollHandle); pollHandle = null; }
   irA(destino);
@@ -21133,12 +21154,13 @@ async function arrancarSesion(){
     if(r.ok) window.crmRol = (await r.json()).rol;
   }catch(e){}
   if(window.ct) window.ct.contar();
+  if(window.equipo) window.equipo.arrancarFondo();   // chat interno: aparece solo si este CRM lo tiene activado
   if(window.crmRol === 'cotizador'){ modoCotizador(); return; }
   if(window.crmRol === 'operativo'){
     // Guías y choferes: solo Operación (sin montos; el servidor los saca).
-    document.querySelectorAll('.nav button').forEach(b => { b.hidden = b.dataset.seccion !== 'op'; });
+    document.querySelectorAll('.nav button').forEach(b => { if(b.dataset.seccion === 'equipo') return; b.hidden = b.dataset.seccion !== 'op'; });
     if(pollHandle){ clearInterval(pollHandle); pollHandle = null; }
-    irA('op');
+    irA(seccion === 'equipo' ? 'equipo' : 'op');
     return;
   }
   const p = load();
@@ -21152,6 +21174,7 @@ async function arrancarSesion(){
   cotizadorInit();
   if(seccion === 'cotizaciones') irA('cotizaciones');
   if(seccion === 'op') irA('op');
+  if(seccion === 'equipo') irA('equipo');
   return p;
 }
 

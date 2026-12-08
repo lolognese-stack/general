@@ -115,11 +115,11 @@
 .app-dlg .acc{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}`;
   document.head.appendChild(css);
 
-  const TIPOS = [['inbox', 'Mensajes nuevos de WhatsApp'], ['propuesta', 'Propuestas: la abrió, reservó o aceptó'], ['cobros', 'Cobros vencidos (cada mañana)'], ['servicios', 'Servicios del día (cada mañana)']];
+  const TIPOS = [['chat', 'Chat del equipo: cuando te nombran o te escriben'], ['inbox', 'Mensajes nuevos de WhatsApp'], ['propuesta', 'Propuestas: la abrió, reservó o aceptó'], ['cobros', 'Cobros vencidos (cada mañana)'], ['servicios', 'Servicios del día (cada mañana)']];
   const rol = () => window.crmRol || 'cliente';
-  const tiposDeRol = () => (rol() === 'operativo' ? ['servicios'] : rol() === 'cotizador' ? ['inbox', 'propuesta', 'servicios'] : TIPOS.map((t) => t[0]));
+  const tiposDeRol = () => (rol() === 'operativo' ? ['servicios', 'chat'] : rol() === 'cotizador' ? ['inbox', 'propuesta', 'servicios', 'chat'] : TIPOS.map((t) => t[0]));
   const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const usuario = () => localStorage.getItem('op_usuario') || localStorage.getItem('ct_usuario') || '';
+  const usuario = () => (window.crmSoy && window.crmSoy.nombre()) || localStorage.getItem('op_usuario') || localStorage.getItem('ct_usuario') || '';
   const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
   const api = (ruta, body) => fetch('/api/app/' + ruta, { method: 'POST', headers: { 'content-type': 'application/json', 'x-crm-token': localStorage.getItem('crm_token') || '', 'x-crm-usuario': encodeURIComponent(usuario()) }, body: JSON.stringify(body || {}) })
     .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'No se pudo'); return d; });
@@ -146,6 +146,8 @@
     }
     const actual = await suscripcion().catch(() => null);
     let guardados = []; try { guardados = JSON.parse(localStorage.getItem('app_tipos') || 'null') || tiposDeRol(); } catch (e) { guardados = tiposDeRol(); }
+    // El chat del equipo llegó después: quien ya tenía sus avisos elegidos lo recibe marcado la primera vez.
+    try { if (!localStorage.getItem('app_tipos_chat')) { if (!guardados.includes('chat')) guardados.push('chat'); localStorage.setItem('app_tipos_chat', '1'); } } catch (e) {}
     const d = document.createElement('dialog'); d.className = 'app-dlg';
     d.innerHTML = `<form method="dialog"><h3>Notificaciones</h3><p>${escritorio ? 'Te aviso en esta compu aunque la ventana esté cerrada, mientras el navegador siga abierto de fondo.' : 'Te aviso en este celular aunque la app esté cerrada.'}</p>
       <label style="display:block">Tu nombre<input type="text" name="usuario" value="${(usuario() || '').replace(/"/g, '&quot;')}" placeholder="Lorenzo, Álvaro…" required></label>
@@ -169,7 +171,7 @@
         const r = await fetch('/api/app/vapid'); const v = await r.json(); if (!v.clave) throw new Error(v.error || 'Falta configurar las notificaciones');
         const reg = await navigator.serviceWorker.ready;
         const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(v.clave) }));
-        if (nombre) { localStorage.setItem('op_usuario', nombre); if (!localStorage.getItem('ct_usuario')) localStorage.setItem('ct_usuario', nombre); }
+        if (nombre) { if (window.crmSoy) window.crmSoy.poner(nombre); else { localStorage.setItem('op_usuario', nombre); if (!localStorage.getItem('ct_usuario')) localStorage.setItem('ct_usuario', nombre); } }
         localStorage.setItem('app_tipos', JSON.stringify(tipos));
         await api('suscribir', { subscription: sub.toJSON(), usuario: nombre, tipos, dispositivo: navigator.userAgent.slice(0, 120), probar: !actual });
         cerrar(); pintarBoton();
@@ -179,7 +181,7 @@
   }
 
   // ---------- barra de abajo: 4 secciones + "⋯ Más" ----------
-  const PRIORIDAD = ['inbox', 'leads', 'op', 'cotizaciones', 'ventas', 'propuestas', 'conversacion', 'cotizador'];
+  const PRIORIDAD = ['inbox', 'leads', 'op', 'equipo', 'cotizaciones', 'ventas', 'propuestas', 'conversacion', 'cotizador'];
   const EN_BARRA = 4;
   const ICO = {
     recargar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/></svg>',

@@ -15,7 +15,7 @@
   // ---------- utilidades ----------
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const token = () => localStorage.getItem('crm_token') || '';
-  const usuario = () => localStorage.getItem('op_usuario') || localStorage.getItem('ct_usuario') || '';
+  const usuario = () => (window.crmSoy && window.crmSoy.nombre()) || localStorage.getItem('op_usuario') || localStorage.getItem('ct_usuario') || '';
   async function api(r, opt = {}) {
     const res = await fetch('/api/op/' + r, {
       method: opt.method || (opt.body ? 'POST' : 'GET'),
@@ -152,7 +152,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const q = document.getElementById('op-quien');
     q.innerHTML = usuario() ? '' : `<div class="op-aviso">¿Quién eres en este dispositivo? <select id="op-soy"><option value="">Elegir…</option>${((cfg && cfg.equipo) || []).concat((cfg && cfg.guias) || [], (cfg && cfg.choferes) || []).map((n) => `<option>${esc(n)}</option>`).join('')}<option value="__otro">Otro…</option></select> <small>Queda en el historial de cada cambio.</small></div>`;
     const s = document.getElementById('op-soy');
-    if (s) s.onchange = () => { let v = s.value; if (v === '__otro') v = prompt('Tu nombre') || ''; if (v) { localStorage.setItem('op_usuario', v.trim()); pintarTabs(); } };
+    if (s) s.onchange = () => { let v = s.value; if (v === '__otro') v = prompt('Tu nombre') || ''; if (v) { if (window.crmSoy) window.crmSoy.poner(v.trim()); else localStorage.setItem('op_usuario', v.trim()); pintarTabs(); } };
   }
   async function mostrar() {
     if (!R()) return;

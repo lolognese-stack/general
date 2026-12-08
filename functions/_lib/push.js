@@ -9,7 +9,7 @@ import { json } from './auth.js';
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const deB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 const txt = (v, max = 300) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s ? s.slice(0, max) : null; };
-export const TIPOS = ['inbox', 'propuesta', 'cobros', 'servicios'];
+export const TIPOS = ['inbox', 'propuesta', 'cobros', 'servicios', 'chat'];
 
 function jwk(env) {
   try { const k = JSON.parse(env.VAPID_PRIVATE_JWK || ''); return k && k.d && k.x && k.y ? k : null; } catch { return null; }
@@ -47,7 +47,7 @@ export async function tocar(env, sub, fetchImpl = fetch) {
 }
 
 // Quién recibe cada tipo. Guías y choferes (operativo) solo "servicios", y solo los suyos.
-const PUEDE = { inbox: ['admin', 'cliente', 'cotizador'], propuesta: ['admin', 'cliente', 'cotizador'], cobros: ['admin', 'cliente'], servicios: ['admin', 'cliente', 'cotizador', 'operativo'], prueba: ['admin', 'cliente', 'cotizador', 'operativo'] };
+const PUEDE = { inbox: ['admin', 'cliente', 'cotizador'], propuesta: ['admin', 'cliente', 'cotizador'], cobros: ['admin', 'cliente'], servicios: ['admin', 'cliente', 'cotizador', 'operativo'], chat: ['admin', 'cliente', 'cotizador', 'operativo'], prueba: ['admin', 'cliente', 'cotizador', 'operativo'] };
 export async function destinatarios(env, tipo, { usuario = null, soloId = null, roles = null } = {}) {
   const { results } = await env.DB.prepare('SELECT * FROM app_suscripciones').all();
   return results.filter((s) => {
