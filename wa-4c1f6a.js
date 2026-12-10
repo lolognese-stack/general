@@ -163,6 +163,10 @@
 .wa-archivo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wa-head-acc{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .wa-busca{display:flex;gap:8px}
+.wa-busca #wa-nuevo{flex:none;white-space:nowrap}
+.wa-nuevo{margin:8px 12px}
+.wa-nuevo .wa-nuevo-lead{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2)}
+.wa-nuevo .wa-nuevo-lead input{width:auto;margin:0}
 .wa-busca input{flex:1;min-width:0}
 .wa-busca select{flex:none;max-width:44%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:12.5px;padding:7px 8px}
 .wa-busca select.on{color:var(--ink);border-color:var(--ink-3);font-weight:600}
@@ -192,7 +196,15 @@
       <div class="ib wa" id="wa-root" data-abierto="0">
         <div class="ib-col ib-col-lista">
           <div class="wa-busca"><input type="search" id="wa-q" placeholder="Buscar chat o número" autocomplete="off" aria-label="Buscar chats">
-            <select id="wa-estado" aria-label="Filtrar por estado del lead"><option value="">Estado: todos</option>${ESTADOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+            <select id="wa-estado" aria-label="Filtrar por estado del lead"><option value="">Estado: todos</option>${ESTADOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+            <button type="button" class="btn btn-ghost btn-sm" id="wa-nuevo" aria-expanded="false" aria-controls="wa-nuevo-form" title="Agregar un contacto nuevo y abrir su chat">+ Contacto</button></div>
+          <form class="ib-nuevo wa-nuevo" id="wa-nuevo-form" hidden>
+            <input type="text" id="wa-nuevo-nombre" placeholder="Nombre" maxlength="80" autocomplete="off">
+            <input type="tel" id="wa-nuevo-num" placeholder="WhatsApp, con código de país: +51 982 360 927" required autocomplete="off">
+            ${window.crmRol !== 'cotizador' ? '<label class="wa-nuevo-lead"><input type="checkbox" id="wa-nuevo-lead" checked> Crear también el lead en el CRM</label>' : ''}
+            <div class="hint" id="wa-nuevo-res" aria-live="polite">Se abre el chat para escribirle desde acá. No se manda nada solo.</div>
+            <div class="ib-nuevo-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-nuevo-no">Cancelar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-nuevo-ok">Agregar</button></div>
+          </form>
           <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar chats">
             <button type="button" data-f="todos" aria-pressed="true">Todos</button>
             <button type="button" data-f="no_leidos" aria-pressed="false">No leídos<i id="wa-n-nl"></i></button>
@@ -218,6 +230,33 @@
     $('wa-lista').addEventListener('click', (e) => {
       const pc = e.target.closest('[data-pc]'); if (pc) return abrirNumero(pc.dataset.pc);
       const b = e.target.closest('[data-jid]'); if (b) abrir(b.dataset.jid, true);
+    });
+    const nf = $('wa-nuevo-form');
+    const verNuevo = (abrirlo) => { nf.hidden = !abrirlo; $('wa-nuevo').setAttribute('aria-expanded', String(abrirlo)); if (abrirlo) $('wa-nuevo-nombre').focus(); };
+    $('wa-nuevo').onclick = () => verNuevo(nf.hidden);
+    $('wa-nuevo-no').onclick = () => verNuevo(false);
+    nf.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ok = $('wa-nuevo-ok'), res = $('wa-nuevo-res');
+      const num = $('wa-nuevo-num').value.replace(/\D/g, '').replace(/^00/, '');
+      if (num.length < 8 || num.length > 15) { res.textContent = 'Revisá el número: va con código de país, por ejemplo +51 982 360 927.'; $('wa-nuevo-num').focus(); return; }
+      if (!puedeEscribir()) { res.textContent = 'WhatsApp por QR está desconectado: no se puede verificar el número ahora.'; return; }
+      ok.disabled = true; res.textContent = 'Buscando el número en WhatsApp…';
+      try {
+        const lead = $('wa-nuevo-lead');
+        const r = await api('chat', { body: { numero: num, nombre: $('wa-nuevo-nombre').value.trim(), crear_lead: !!(lead && lead.checked) } });
+        chats.set(r.chat.jid, r.chat);
+        $('wa-nuevo-nombre').value = ''; $('wa-nuevo-num').value = '';
+        res.textContent = 'Se abre el chat para escribirle desde acá. No se manda nada solo.';
+        verNuevo(false);
+        aviso(!r.nuevo ? 'Ese número ya tenía chat: te lo abro' : r.lead && r.lead.creado ? 'Contacto y lead agregados' : r.lead ? 'Contacto agregado y unido a su lead' : 'Contacto agregado');
+        if (r.lead && typeof load === 'function') load();   // que Leads y la ficha ya lo tengan
+        pintarLista();
+        await abrir(r.chat.jid, true);
+        const t = $('wa-txt'); if (t) t.focus();
+      } catch (err) {
+        res.textContent = err.status === 404 || err.sin_whatsapp ? `+${num} no tiene WhatsApp.` : 'No se pudo agregar: ' + err.message;
+      } finally { ok.disabled = false; }
     });
     $('wa-hilo').addEventListener('click', clicHilo);
     $('wa-hilo').addEventListener('scroll', () => { if ($('wa-hilo').scrollTop < 60) masViejos(); });

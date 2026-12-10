@@ -221,14 +221,19 @@ export async function jidDeNumero(env, numero) {
 
 // El chat de un número (el botón "Abrir WhatsApp" de un lead). Si ese número nunca escribió, se
 // crea el chat vacío: no se le manda nada, queda listo para escribirle.
-export async function chatDeNumero(env, numero) {
+// nombre (opcional, "+ Contacto"): queda como nombre del chat si WhatsApp todavía no le puso uno.
+export async function chatDeNumero(env, numero, nombre) {
   const d = String(numero || '').replace(/\D/g, '').replace(/^00/, '');
+  const nom = String(nombre || '').trim().slice(0, 120) || null;
   if (d.length < 8 || d.length > 15) throw Object.assign(new Error('número inválido'), { status: 400 });
   const ya = await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.es_grupo = 0 AND c.numero IS NOT NULL AND substr(c.numero, -9) = ?
     ORDER BY c.ultimo_ts DESC LIMIT 1`).bind(d.slice(-9)).first();
-  if (ya) return { chat: ya, nuevo: false };
+  if (ya) {
+    if (nom && !ya.nombre) { await env.DB.prepare(`UPDATE waweb_chats SET nombre = ?, actualizado_en = ? WHERE jid = ?`).bind(nom, ahoraMs(), ya.jid).run(); ya.nombre = nom; }
+    return { chat: ya, nuevo: false };
+  }
   const jid = await jidDeNumero(env, d);
-  await env.DB.prepare(`INSERT OR IGNORE INTO waweb_chats (jid, numero, es_grupo, actualizado_en) VALUES (?, ?, 0, ?)`).bind(jid, numeroDe(jid) || d, ahoraMs()).run();
+  await env.DB.prepare(`INSERT OR IGNORE INTO waweb_chats (jid, nombre, numero, es_grupo, actualizado_en) VALUES (?, ?, ?, 0, ?)`).bind(jid, nom, numeroDe(jid) || d, ahoraMs()).run();
   await vincularLeads(env, jid).catch(() => {});
   const chat = await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.jid = ?`).bind(jid).first();
   return { chat, nuevo: true };
@@ -254,7 +259,7 @@ export async function calificarLeadDeChat(env, jid, valor, por) {
 }
 
 // Lead nuevo desde un chat que no tiene (botón "Crear lead"). Antes busca uno con ese número, para no duplicar.
-export async function crearLeadDeChat(env, jid) {
+export async function crearLeadDeChat(env, jid, nombre) {
   const c = await env.DB.prepare(`SELECT jid, nombre, numero, es_grupo FROM waweb_chats WHERE jid = ?`).bind(String(jid || '')).first();
   if (!c) throw Object.assign(new Error('no existe el chat'), { status: 404 });
   if (c.es_grupo) throw Object.assign(new Error('un grupo no puede ser un lead'), { status: 400 });
@@ -263,7 +268,7 @@ export async function crearLeadDeChat(env, jid) {
   if (ya) return { lead_id: ya, creado: false };
   const ahora = new Date().toISOString();
   const r = await env.DB.prepare(`INSERT INTO leads (nombre, whatsapp, fuente, etapa, fecha_alta, creado_en, actualizado_en) VALUES (?, ?, 'WhatsApp', 'lead_nuevo', ?, ?, ?)`)
-    .bind(c.nombre || '+' + c.numero, '+' + c.numero, ahora, ahora, ahora).run();
+    .bind(String(nombre || '').trim().slice(0, 120) || c.nombre || '+' + c.numero, '+' + c.numero, ahora, ahora, ahora).run();
   const id = r.meta.last_row_id;
   await env.DB.prepare(`INSERT INTO eventos (lead_id, etapa_desde, etapa_hasta, quien, creado_en) VALUES (?, NULL, 'lead_nuevo', 'whatsapp', ?)`).bind(id, ahora).run().catch(() => {});
   await env.DB.prepare(`UPDATE waweb_chats SET lead_id = ?, actualizado_en = ? WHERE jid = ?`).bind(id, ahoraMs(), c.jid).run();
