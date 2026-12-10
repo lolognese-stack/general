@@ -106,7 +106,8 @@
 .wa-qr ol{margin:0 0 10px;padding-left:18px;font-size:13px;line-height:1.6;color:var(--ink-2)}
 .wa-qr .hint{font-size:12px;color:var(--ink-3)}
 @media (max-width:760px){.wa-qr{grid-template-columns:1fr;justify-items:center;text-align:left}}
-.ib.wa{height:calc(100vh - 84px);min-height:420px;grid-template-columns:360px minmax(0,1fr)}
+.ib.wa{height:calc(100vh - 84px);min-height:420px;grid-template-columns:340px minmax(0,1fr) 290px}
+#wa-pedido{max-height:62%;overflow-y:auto}
 @media (max-width:1180px){.ib.wa{grid-template-columns:300px minmax(0,1fr)}}
 @media (max-width:760px){.ib.wa{grid-template-columns:1fr;height:calc(100dvh - 200px)}}
 .wa-busca{padding:8px 12px;border-bottom:1px solid var(--line)}
@@ -170,6 +171,7 @@
 .wa-busca input{flex:1;min-width:0}
 .wa-busca select{flex:none;max-width:44%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:12.5px;padding:7px 8px}
 .wa-busca select.on{color:var(--ink);border-color:var(--ink-3);font-weight:600}
+.wa-busca select{flex:0 1 120px;max-width:120px}
 .wa-item .wa-meta{display:block}
 .wa-sec{display:flex;align-items:center;gap:6px;padding:10px 14px 4px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
 .wa-sec i{font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -216,9 +218,18 @@
         <div class="ib-col ib-col-hilo">
           <div class="ib-head" id="wa-head"></div>
           <div class="ib-hilo" id="wa-hilo"><div class="ib-vacio">Elegí un chat de la lista.</div></div>
+          <form class="ib-leccion" id="wa-pedido" hidden>
+            <h4>Nuevo pedido de cotización</h4>
+            <div id="wa-np-cuerpo"></div>
+            <div class="hint" id="wa-np-res" aria-live="polite"></div>
+            <div class="ib-leccion-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-np-no">Cerrar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-np-ok">Crear pedido</button></div>
+          </form>
           <div id="wa-pie"></div>
         </div>
+        <div class="ib-col ib-col-ficha"><div class="ib-ficha" id="wa-ficha"></div></div>
       </div>`;
+    $('wa-np-no').onclick = () => { $('wa-pedido').hidden = true; };
+    $('wa-pedido').addEventListener('submit', crearPedido);
     $('wa-q').addEventListener('input', (e) => { busca = e.target.value.trim().toLowerCase(); pintarLista(); });
     $('wa-estado').addEventListener('change', (e) => { estadoF = e.target.value; e.target.classList.toggle('on', !!estadoF); pintarLista(); });
     $('wa-filtros').addEventListener('click', (e) => {
@@ -514,7 +525,7 @@
   function pintarCabeza() {
     const h = $('wa-head'); if (!h) return;
     const c = sel && chats.get(sel);
-    if (!c) { h.innerHTML = ''; return; }
+    if (!c) { h.innerHTML = ''; fichaSiCambio(); return; }
     const col = estadoDe(c);
     const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : '') + (col ? ' · ' + col.lbl : '');
     const equipo = window.crmRol !== 'cotizador';
@@ -575,6 +586,7 @@
       });
     }
     cargarFotos(h);
+    fichaSiCambio();
   }
 
   function burbuja(m, prev) {
@@ -669,6 +681,163 @@
     d.onclick = () => d.remove();
     document.addEventListener('keydown', function f(ev) { if (ev.key === 'Escape') { d.remove(); document.removeEventListener('keydown', f); } });
     document.body.appendChild(d);
+  }
+
+
+  // ---------- barra lateral: ficha del lead, pedidos y "Analizar chat" (la misma del Inbox) ----------
+  // Usa las piezas del Inbox del panel (ibColorDe, ibDatosViaje, wrBloque, ibPintarPedidoForm…); el análisis
+  // va a /api/waweb/radar porque lee los mensajes del QR. Al chat se lo nombra 'qr:<jid>'.
+  let fichaClave = null, fichaLead = null, fichaJid = null, fichaPedidos = [], ctActivo = true;
+  const panelApi = (ruta, opt) => window.api(ruta, opt);
+  const radarUrl = (jid, accion) => '/api/waweb/radar?jid=' + encodeURIComponent(jid) + (accion ? '&accion=' + accion : '');
+  function fichaSiCambio() {
+    const c = sel && chats.get(sel);
+    const clave = c && !c.es_grupo ? c.jid + ':' + (c.lead_id > 0 ? c.lead_id : 0) : '';
+    if (clave === fichaClave) return;
+    fichaClave = clave;
+    cargarFicha();
+  }
+  async function cargarFicha() {
+    const box = $('wa-ficha'); if (!box) return;
+    const f = $('wa-pedido'); if (f && f.dataset.jid !== sel) f.hidden = true;
+    const c = sel && chats.get(sel);
+    fichaLead = null; fichaJid = c ? c.jid : null; fichaPedidos = [];
+    if (!c) { box.innerHTML = ''; return; }
+    if (c.es_grupo) { box.innerHTML = '<h3>Grupo</h3><p>Los grupos no tienen lead.</p>'; return; }
+    if (!(c.lead_id > 0)) { box.innerHTML = `<h3>Lead</h3><p>Este chat todavía no tiene lead.${window.crmRol !== 'cotizador' && c.numero ? ' Crealo con «Crear lead» arriba para darle estado, pedir cotización y analizar el chat.' : ''}</p>`; return; }
+    box.innerHTML = '<div class="hint">Cargando…</div>';
+    const jid = c.jid;
+    try {
+      const r = await panelApi(radarUrl(jid, 'ficha'), { method: 'POST', body: '{}' });
+      if (fichaJid !== jid) return;
+      fichaLead = r.lead;
+    } catch (e) { if (fichaJid === jid) box.innerHTML = `<div class="hint">No se pudo cargar la ficha: ${esc(e.message)}</div>`; return; }
+    pintarFicha();
+    cargarPedidos();
+  }
+  function pintarFicha() {
+    const box = $('wa-ficha'), l = fichaLead, c = fichaJid && chats.get(fichaJid);
+    if (!box || !c) return;
+    if (!l) { box.innerHTML = '<h3>Lead</h3><p>No se encontró el lead de este chat.</p>'; return; }
+    const etapa = typeof ETAPAS !== 'undefined' ? (ETAPAS.find((e) => e.key === l.etapa) || { label: l.etapa || '—' }).label : l.etapa;
+    const { itTxt, fecha, diasTot } = ibDatosViaje(l);
+    let col = { color: '', lbl: '' };
+    try { col = ibColorDe({ ...(leads.find((x) => x.id === l.id) || {}), ...l }); } catch {}
+    const grande = (k, v, cls = '') => `<div class="${cls}"><span>${k}</span>${v || v === 0 ? `<b${cls.includes('ib-ancho') && itTxt ? ' class="ib-itin"' : ''}>${esc(String(v))}</b>` : '<b class="ib-vacio-dato">—</b>'}</div>`;
+    const chico = (k, v) => v || v === 0 ? `<dt>${k}</dt><dd>${esc(String(v))}</dd>` : '';
+    const orig = typeof IB_ORIGEN_LBL !== 'undefined' ? IB_ORIGEN_LBL[l.ia_origen] || l.ia_origen : l.ia_origen;
+    const flecha = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    box.innerHTML = `
+      <div class="ib-ficha-cab" data-color="${esc(col.color)}"><h3>Lead</h3>${col.lbl ? `<span class="ib-estado">${esc(col.lbl)}</span>` : ''}${l.score ? `<span class="ib-score" title="Calificación del lead">${esc(String(l.score))}<small>/10</small></span>` : ''}</div>
+      <div class="ib-clave">
+        ${grande(itTxt ? 'Itinerario' : 'Destinos', itTxt || l.destinos, 'ib-ancho')}
+        ${grande('Fecha', fecha)}${grande('Días', diasTot)}
+        ${grande('Personas', l.personas)}${grande('País', l.pais)}
+        ${grande('Pasajes', l.pasajes, 'ib-ancho')}
+      </div>
+      <dl class="ib-chicos">
+        ${chico('Etapa', etapa)}${chico('Origen', orig)}${chico('WhatsApp', l.whatsapp)}
+        ${chico('Código web', l.codigo_web)}${chico('Mail', l.email)}${chico('Presupuesto', l.presupuesto_pp)}
+        ${chico('Residencia', l.residencia)}${chico('Ocasión', l.ocasion)}
+      </dl>
+      <div id="wa-pedidos"></div>
+      <div class="ib-ficha-acc"><button type="button" class="btn btn-primary btn-sm" id="wa-nuevo-pedido" title="Arma la cotización en Cotizaciones con lo que dice el chat"${ctActivo ? '' : ' hidden'}>Nuevo pedido</button><button type="button" class="btn btn-ghost btn-sm" id="wa-abrir-lead">Abrir panel lateral</button>${l.manychat_id && typeof MANYCHAT_CHAT === 'function' ? `<a class="btn btn-ghost btn-sm" href="${esc(MANYCHAT_CHAT(l.manychat_id))}" target="_blank" rel="noopener">Abrir chat en ManyChat</a>` : ''}</div>
+      <div id="wa-wr" style="margin-top:8px"></div>
+      ${l.ia_resumen ? `<details class="ib-desp"><summary>${flecha}Resumen de la IA</summary><p>${esc(l.ia_resumen)}</p></details>` : ''}`;
+    $('wa-nuevo-pedido').onclick = nuevoPedido;
+    $('wa-abrir-lead').onclick = () => {
+      if (window.crmRol === 'cotizador') return alert('La ficha completa del lead la ve el equipo. Los datos del viaje están en el pedido.');
+      if (typeof window.abrirDrawer === 'function') window.abrirDrawer(l.id); else location.hash = '#/leads/tabla';
+    };
+    pintarPedidos();
+    wrBloque('qr:' + c.jid, l.id, null, $('wa-wr'), String(c.ultimo_ts || ''));
+  }
+  async function cargarPedidos() {
+    const l = fichaLead, jid = fichaJid; if (!l) return;
+    try { const r = await panelApi('/api/ct/pedidos?lead=' + l.id); if (fichaJid !== jid) return; fichaPedidos = r.pedidos || []; ctActivo = true; }
+    catch (e) { if (e.message === 'unauthorized') return; fichaPedidos = []; ctActivo = false; }
+    pintarPedidos();
+  }
+  function pintarPedidos() {
+    const box = $('wa-pedidos'), b = $('wa-nuevo-pedido');
+    if (b) b.hidden = !ctActivo;
+    if (!box) return;
+    const est = typeof IB_PEDIDO_ESTADO !== 'undefined' ? IB_PEDIDO_ESTADO : {};
+    box.innerHTML = fichaPedidos.map((p) => `<a class="ib-ped-chip" data-estado="${esc(p.estado)}" href="#/cotizaciones/pedido/${p.id}" title="Abrir el pedido en Cotizaciones">
+      <b>Pedido #${p.id}</b> · ${esc(est[p.estado] || p.estado)}${p.fecha_tentativa ? ' · fecha tentativa' : ''}
+      <small>hace ${esc(ibHace(p.estado_desde))}${p.total_venta_cent ? ' · US$ ' + (p.total_venta_cent / 100).toLocaleString('es-PE', { maximumFractionDigits: 0 }) : ''}</small></a>`).join('');
+  }
+  // Lo mismo que hace el Inbox antes del pedido: si hay mensajes nuevos se analiza el chat y los cambios pasan al lead.
+  async function analisisParaPedido(jid) {
+    const id = 'qr:' + jid, c = chats.get(jid) || {}, clave = String(c.ultimo_ts || '');
+    let d = await panelApi(radarUrl(jid));
+    const habla = msjs.some((m) => m.jid === jid && !m.de_mi) || (!!c.ultimo_ts && !c.ultimo_de_mi);
+    let aviso = '';
+    if (habla && (!d.reporte || d.viejo)) {
+      try { d = await panelApi(radarUrl(jid), { method: 'POST', body: '{}' }); }
+      catch (e) { if (e.message === 'unauthorized' || !d.reporte) throw e; aviso = 'No se pudo analizar los mensajes nuevos (' + e.message + '): sale con el análisis anterior.'; }
+    }
+    let dt = d.reporte && d.reporte.datos;
+    const aplicables = dt ? (dt.cambios || []).filter((x) => WR_APLICABLES.includes(x.dato)) : [];
+    if (aplicables.length && !d.reporte.aplicado_en && fichaLead) {
+      const r = await panelApi(radarUrl(jid, 'aplicar'), { method: 'POST', body: '{}' });
+      Object.assign(fichaLead, r.campos || {});
+      try { const enLista = leads.find((x) => x.id === fichaLead.id); if (enLista) Object.assign(enLista, r.campos || {}); } catch {}
+      d = await panelApi(radarUrl(jid));
+      dt = d.reporte && d.reporte.datos;
+      aviso += (aviso ? ' ' : '') + 'Ficha ajustada con el chat: ' + aplicables.map((x) => `${(WR_DATO[x.dato] || x.dato).toLowerCase()} ${x.antes} → ${x.ahora}`).join(', ') + '.';
+    }
+    wrCache[id] = { clave, d };
+    if ($('wa-wr') && fichaJid === jid) wrPintar(id, fichaLead && fichaLead.id, $('wa-wr'), d, clave);
+    if (!dt) return { an: null, aviso: habla ? '' : 'La persona todavía no escribió: se precarga con lo que tiene la ficha.' };
+    return { an: dt, aviso };
+  }
+  async function nuevoPedido() {
+    const jid = fichaJid, f = $('wa-pedido'), res = $('wa-np-res'), ok = $('wa-np-ok');
+    if (!jid || !fichaLead) return;
+    ibNpRaiz = f;
+    f.hidden = false; f.dataset.jid = jid; ok.disabled = true; $('wa-np-cuerpo').innerHTML = ''; res.dataset.base = '';
+    res.textContent = 'Leyendo el chat…';
+    let an = null, aviso = '';
+    try { ({ an, aviso } = await analisisParaPedido(jid)); }
+    catch (e) { if (e.message === 'unauthorized') return; aviso = 'No se pudo leer el chat (' + e.message + '): se precarga con lo que tiene la ficha.'; }
+    if (fichaJid !== jid) return;
+    await cargarPedidos();
+    const ya = fichaPedidos.find((p) => !['cerrada', 'perdida'].includes(p.estado));
+    ibNpRaiz = f;
+    ibPintarPedidoForm(ibPrecargaPedido(fichaLead, an));
+    res.dataset.base = [aviso, ya ? `Ya hay un pedido abierto (#${ya.id}). Si creás otro, queda aparte.` : ''].filter(Boolean).join(' ');
+    ibNpRaiz = f; ibNpValidar();
+    pintarFicha();
+  }
+  async function crearPedido(e) {
+    e.preventDefault();
+    const f = $('wa-pedido'), ok = $('wa-np-ok'), res = $('wa-np-res'), lead = fichaLead;
+    ibNpRaiz = f;
+    if (!lead || f.dataset.jid !== fichaJid || !ibNpValidar()) return;
+    const v = ibNpLeer();
+    ok.disabled = true; res.textContent = 'Creando y armando el borrador…';
+    let usuario = ''; try { usuario = localStorage.getItem('ct_usuario') || ''; } catch {}
+    try {
+      const r = await panelApi('/api/ct/pedidos', { method: 'POST', headers: { 'x-crm-usuario': encodeURIComponent(usuario) },
+        body: JSON.stringify({ ...v, servicios: [], origen: 'inbox', lead_id: lead.id, conversacion_id: null }) });
+      f.hidden = true;
+      if (typeof toast === 'function') toast('Pedido creado: borrador armado', { tipo: 'ok', ms: 5000 });
+      await cargarPedidos();
+      if (r && r.id) location.hash = '#/cotizaciones/pedido/' + r.id;
+    } catch (err) {
+      if (err.message === 'unauthorized') return;
+      res.textContent = 'No se pudo crear: ' + err.message;
+      ok.disabled = false;
+    }
+  }
+  // Lo llama el panel después de "Analizar chat" / "Actualizar el lead": la ficha muestra lo nuevo.
+  async function trasAnalisis(jid, d, campos) {
+    if (jid !== fichaJid || !fichaLead) return;
+    try { const r = await panelApi(radarUrl(jid, 'ficha'), { method: 'POST', body: '{}' }); if (fichaJid === jid && r.lead) fichaLead = r.lead; } catch {}
+    pintarFicha();
+    const f = $('wa-pedido');
+    if (f && !f.hidden && f.dataset.jid === jid && campos) { ibNpRaiz = f; ibPintarPedidoForm(ibPrecargaPedido(fichaLead, d.reporte && d.reporte.datos)); ibNpRaiz = f; ibNpValidar(); }
   }
 
   // ---------- escribir ----------
@@ -818,5 +987,5 @@
     if (document.querySelector('#lead-body table') && typeof window.render === 'function') window.render();
     if (!tPoll && !visible) tPoll = setTimeout(poll, 1000);
   }
-  window.wa = { mostrar, ocultar, arrancarFondo };
+  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis };
 })();

@@ -2074,7 +2074,7 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #ct-dlg-f .tr-que:has([name=t-hasta][hidden]) [name=t-desde]{grid-column:2/-1}
 .tr-fila input,.tr-fila select{min-width:0}
 .tr-fila button{justify-self:start}
-#ib-pedido .tr-fila input,#ib-pedido .tr-fila select{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;min-height:36px}
+:is(#ib-pedido,#wa-pedido) .tr-fila input,:is(#ib-pedido,#wa-pedido) .tr-fila select{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;min-height:36px}
 
 /* ---------------- Inbox (setter de WhatsApp) ---------------- */
 /* La página del Inbox no scrollea: queda fija y solo scrollean sus columnas. */
@@ -3116,24 +3116,24 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 .ib-ped-chip[data-estado="aprobada"],.ib-ped-chip[data-estado="enviada"]{border-left-color:var(--si)}
 .ib-ped-chip[data-estado="perdida"],.ib-ped-chip[data-estado="cerrada"]{border-left-color:var(--line);opacity:.7}
 .ib-ped-prueba{display:inline-block;padding:0 5px;border-radius:3px;background:var(--danger);color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.04em}
-#ib-pedido .ib-np-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:var(--s2)}
-#ib-pedido .ib-np-check{display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--ink-2);margin:0 0 var(--s3)}
+:is(#ib-pedido,#wa-pedido) .ib-np-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:var(--s2)}
+:is(#ib-pedido,#wa-pedido) .ib-np-check{display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--ink-2);margin:0 0 var(--s3)}
 /* Destinos como bloques que se arrastran para cambiar el orden del recorrido. */
 #ib-np-dests{display:flex;flex-direction:column;gap:6px;margin-bottom:var(--s2)}
-#ib-pedido .ib-np-dest{display:grid;grid-template-columns:auto 22px minmax(0,1fr) 56px auto auto;gap:6px;align-items:center;
+:is(#ib-pedido,#wa-pedido) .ib-np-dest{display:grid;grid-template-columns:auto 22px minmax(0,1fr) 56px auto auto;gap:6px;align-items:center;
   padding:6px 6px 6px 2px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);
   transition:box-shadow .15s ease,border-color .15s ease}
-#ib-pedido .ib-np-dest input{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font-size:13px;min-height:36px;min-width:0}
-#ib-pedido .ib-np-dest .hint{font-size:11.5px}
+:is(#ib-pedido,#wa-pedido) .ib-np-dest input{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font-size:13px;min-height:36px;min-width:0}
+:is(#ib-pedido,#wa-pedido) .ib-np-dest .hint{font-size:11.5px}
 .ib-np-asa{display:grid;place-items:center;width:28px;height:36px;border:none;background:none;color:var(--ink-3);border-radius:6px;cursor:grab;touch-action:none;padding:0}
 .ib-np-asa:hover{color:var(--ink);background:var(--surface-sunk)}
 .ib-np-asa:focus-visible{outline:2px solid var(--glacier);outline-offset:1px}
 .ib-np-num{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--surface-sunk);color:var(--ink-2);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
-#ib-pedido .ib-np-dest.arrastrando{position:relative;z-index:2;border-color:var(--brand);box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:grabbing}
-#ib-pedido .ib-np-dest.arrastrando .ib-np-asa{cursor:grabbing;color:var(--ink)}
+:is(#ib-pedido,#wa-pedido) .ib-np-dest.arrastrando{position:relative;z-index:2;border-color:var(--brand);box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:grabbing}
+:is(#ib-pedido,#wa-pedido) .ib-np-dest.arrastrando .ib-np-asa{cursor:grabbing;color:var(--ink)}
 body.ib-np-moviendo{user-select:none;cursor:grabbing}
-#ib-pedido .ib-falta-campo input,#ib-pedido .ib-falta-campo select{border-color:var(--danger);background:var(--danger-bg)}
-#ib-pedido .ib-falta-campo>label{color:var(--danger)}
+:is(#ib-pedido,#wa-pedido) .ib-falta-campo input,:is(#ib-pedido,#wa-pedido) .ib-falta-campo select{border-color:var(--danger);background:var(--danger-bg)}
+:is(#ib-pedido,#wa-pedido) .ib-falta-campo>label{color:var(--danger)}
 </style>
 </head>
 <body>
@@ -17573,6 +17573,16 @@ function ibPrecargaPedido(l, an){
 }
 
 let ibNpTras = null;   // lee las filas de traslados del formulario de pedido
+// El formulario del pedido existe en el Inbox (ids ib-*) y en la pestaña WhatsApp (los mismos con wa-*).
+// ibNpRaiz = el formulario que se está usando; null = el del Inbox.
+let ibNpRaiz = null;
+// Lo de adentro (destinos, traslados…) lleva los mismos ids en los dos: se busca dentro del formulario.
+function npEl(id){
+  const raiz = ibNpRaiz || el('ib-pedido');
+  if(!raiz) return el(id);
+  if(id === 'ib-pedido') return raiz;
+  return raiz.querySelector('#' + id.replace(/^ib-/, 'wa-')) || raiz.querySelector('#' + id);
+}
 // Paquetes publicados en la web (para "Nuevo pedido" a partir de uno): se piden una vez por carga del panel.
 let ibPaquetes = null;
 function ibPaquetesWeb(){
@@ -17581,8 +17591,10 @@ function ibPaquetesWeb(){
 }
 const ibUsd = cent => 'US$ ' + (cent / 100).toLocaleString('es-PE', { maximumFractionDigits: 0 });
 function ibPintarPedidoForm(v){
+  const raizNp = ibNpRaiz, raiz = npEl('ib-pedido');
+  const validar = () => { ibNpRaiz = raizNp; ibNpValidar(); };   // cada formulario valida el suyo
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
-  el('ib-np-cuerpo').innerHTML = `
+  npEl('ib-np-cuerpo').innerHTML = `
     <div class="field" id="ib-np-paq" hidden><label>Paquete de la web <span class="hint" style="font-weight:400">· al elegirlo se cargan sus días y destinos; ajustá el resto</span></label>
       <select name="paquete_web_id"><option value="">A medida (sin paquete)</option></select></div>
     <div class="field" data-np="nombre"><label>Cliente</label><input name="nombre" maxlength="120" value="${esc(v.nombre)}"></div>
@@ -17601,8 +17613,8 @@ function ibPintarPedidoForm(v){
       <div class="field"><label>Hotel</label><select name="categoria_hotel">${[['economico','Económico'],['confort','Confort'],['premium','Premium'],['sin_hotel','Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>Pedidos especiales</label><textarea name="pedidos_especiales" rows="2" maxlength="2000">${esc(v.pedidos_especiales)}</textarea></div>`;
-  ibNpTras = trasladosMontar(el('ib-np-tras'), v.traslados || [], { lugares: () => [...document.querySelectorAll('#ib-pedido [name=d-ciudad]')].map(x => x.value.trim()) });
-  const filas = el('ib-np-dests');
+  ibNpTras = trasladosMontar(npEl('ib-np-tras'), v.traslados || [], { lugares: () => [...raiz.querySelectorAll('[name=d-ciudad]')].map(x => x.value.trim()) });
+  const filas = npEl('ib-np-dests');
   const numerar = () => [...filas.children].forEach((x, i) => { x.querySelector('.ib-np-num').textContent = i + 1; });
   // Mueve el bloque y anima a los demás desde donde estaban (FLIP), así se ve qué se corrió.
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17623,7 +17635,7 @@ function ibPintarPedidoForm(v){
         <svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>
       <span class="ib-np-num" aria-hidden="true"></span>
       <input name="d-ciudad" placeholder="Ciudad" aria-label="Ciudad" value="${esc(d.ciudad)}"><input name="d-noches" type="number" min="0" max="60" value="${esc(d.noches)}" title="Noches" aria-label="Noches"><span class="hint">noches</span><button type="button" class="btn btn-ghost btn-sm" data-quitar>Quitar</button>`;
-    r.querySelector('[data-quitar]').addEventListener('click', () => { r.remove(); numerar(); ibNpValidar(); });
+    r.querySelector('[data-quitar]').addEventListener('click', () => { r.remove(); numerar(); validar(); });
     const asa = r.querySelector('.ib-np-asa');
     asa.addEventListener('pointerdown', e => {
       if(e.button !== 0) return;
@@ -17642,7 +17654,7 @@ function ibPintarPedidoForm(v){
         if(ev.pointerId !== e.pointerId) return;
         removeEventListener('pointermove', mover); removeEventListener('pointerup', fin); removeEventListener('pointercancel', fin);
         r.classList.remove('arrastrando'); document.body.classList.remove('ib-np-moviendo');
-        numerar(); ibNpValidar();
+        numerar(); validar();
       };
       addEventListener('pointermove', mover);
       addEventListener('pointerup', fin);
@@ -17652,20 +17664,20 @@ function ibPintarPedidoForm(v){
       if(e.key === 'ArrowUp' && r.previousElementSibling){ e.preventDefault(); reubicar(r, r.previousElementSibling); }
       else if(e.key === 'ArrowDown' && r.nextElementSibling){ e.preventDefault(); reubicar(r, r.nextElementSibling.nextElementSibling); }
       else return;
-      asa.focus(); numerar(); ibNpValidar();
+      asa.focus(); numerar(); validar();
     });
     filas.appendChild(r);
     numerar();
   };
   (v.destinos.length ? v.destinos : []).forEach(fila);
-  el('ib-np-mas').addEventListener('click', () => { fila(); ibNpValidar(); });
-  const f = el('ib-pedido');
+  npEl('ib-np-mas').addEventListener('click', () => { fila(); validar(); });
+  const f = npEl('ib-pedido');
   // Elegir un paquete pisa días y destinos (con sus noches); cliente, personas, fecha y hotel quedan como están.
   const selPaq = f.querySelector('[name=paquete_web_id]');
   ibPaquetesWeb().then(ps => {
     if(!ps.length || !document.body.contains(selPaq)) return;
     selPaq.insertAdjacentHTML('beforeend', ps.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)} · ${p.dias} días${p.precio_web_cent ? ' · ' + ibUsd(p.precio_web_cent) : ''}</option>`).join(''));
-    el('ib-np-paq').hidden = false;
+    npEl('ib-np-paq').hidden = false;
   });
   selPaq.addEventListener('change', async () => {
     const p = (await ibPaquetesWeb()).find(x => x.id === selPaq.value);
@@ -17674,7 +17686,7 @@ function ibPintarPedidoForm(v){
       filas.innerHTML = '';
       p.destinos.forEach(d => fila({ ciudad: d.ciudad, noches: d.noches }));
     }
-    ibNpValidar();
+    validar();
   });
   f.querySelector('[name=fecha_tentativa]').addEventListener('change', e => {
     const d = f.querySelector('[name=fecha_inicio]');
@@ -17682,14 +17694,14 @@ function ibPintarPedidoForm(v){
       const x = new Date(Date.parse(hoy + 'T12:00:00Z') + 45 * 86400e3); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() + 1);
       d.value = x.toISOString().slice(0, 10);
     }
-    ibNpValidar();
+    validar();
   });
-  el('ib-np-cuerpo').addEventListener('input', ibNpValidar);
+  npEl('ib-np-cuerpo').addEventListener('input', validar);
 }
 
 // Lee el formulario del pedido y marca lo que falta de los cuatro obligatorios.
 function ibNpLeer(){
-  const f = el('ib-pedido');
+  const f = npEl('ib-pedido');
   const g = n => f.querySelector(`[name=${n}]`);
   const destinos = [...f.querySelectorAll('.ib-np-dest')].map(r => ({ ciudad: r.querySelector('[name=d-ciudad]').value.trim(), noches: Number(r.querySelector('[name=d-noches]').value || 0) })).filter(d => d.ciudad);
   return {
@@ -17701,8 +17713,8 @@ function ibNpLeer(){
   };
 }
 function ibNpValidar(){
-  const f = el('ib-pedido');
-  if(!f || f.hidden || !el('ib-np-cuerpo').children.length) return false;
+  const f = npEl('ib-pedido');
+  if(!f || f.hidden || !npEl('ib-np-cuerpo').children.length) return false;
   const v = ibNpLeer();
   const faltan = [];
   if(!v.destinos.length) faltan.push(['destinos', 'destinos']);
@@ -17711,15 +17723,16 @@ function ibNpValidar(){
   if(!v.fecha_inicio) faltan.push(['fecha', 'fecha (o una fecha tentativa)']);
   f.querySelectorAll('[data-np]').forEach(x => x.classList.toggle('ib-falta-campo', faltan.some(([k]) => k === x.dataset.np)));
   const noches = v.destinos.reduce((n, d) => n + d.noches, 0);
-  el('ib-np-noches').textContent = v.destinos.length && v.dias && noches + 1 !== v.dias ? `${noches} noches = ${noches + 1} días, el cliente pidió ${v.dias}: se avisa en el pedido.` : '';
-  el('ib-np-ok').disabled = faltan.length > 0 || !v.nombre;
-  const base = el('ib-np-res').dataset.base || '';
-  el('ib-np-res').textContent = [base, faltan.length ? 'Falta: ' + faltan.map(x => x[1]).join(', ') + '.' : '', !v.nombre ? 'Falta el nombre.' : ''].filter(Boolean).join(' ');
+  npEl('ib-np-noches').textContent = v.destinos.length && v.dias && noches + 1 !== v.dias ? `${noches} noches = ${noches + 1} días, el cliente pidió ${v.dias}: se avisa en el pedido.` : '';
+  npEl('ib-np-ok').disabled = faltan.length > 0 || !v.nombre;
+  const base = npEl('ib-np-res').dataset.base || '';
+  npEl('ib-np-res').textContent = [base, faltan.length ? 'Falta: ' + faltan.map(x => x[1]).join(', ') + '.' : '', !v.nombre ? 'Falta el nombre.' : ''].filter(Boolean).join(' ');
   return !faltan.length && !!v.nombre;
 }
 
 async function ibNuevoPedido(){
   if(!ibHilo || !ibHilo.lead) return;
+  ibNpRaiz = null;
   const f = el('ib-pedido'), res = el('ib-np-res'), ok = el('ib-np-ok');
   f.hidden = false; ok.disabled = true; el('ib-np-cuerpo').innerHTML = ''; res.dataset.base = '';
   f.dataset.conv = ibHilo.conversacion.id;
@@ -17731,6 +17744,7 @@ async function ibNuevoPedido(){
   if(!ibHilo || ibHilo.conversacion.id !== convId) return;   // se cambió de chat mientras tanto
   await ibCargarPedidos(true);
   const ya = ibPedidoAbierto();
+  ibNpRaiz = null;
   ibPintarPedidoForm(ibPrecargaPedido(ibHilo.lead, an));
   res.dataset.base = [aviso, ya ? `Ya hay un pedido abierto (#${ya.id}). Si creás otro, queda aparte.` : ''].filter(Boolean).join(' ');
   ibNpValidar();
@@ -17744,6 +17758,7 @@ function ibEnlazarPedido(){
   el('ib-np-no').addEventListener('click', () => { f.hidden = true; });
   f.addEventListener('submit', async e => {
     e.preventDefault();
+    ibNpRaiz = null;
     if(!ibNpValidar() || !ibHilo || !ibHilo.lead) return;
     const v = ibNpLeer(), ok = el('ib-np-ok'), res = el('ib-np-res');
     const lead = ibHilo.lead, conv = ibHilo.conversacion;
@@ -17864,6 +17879,12 @@ function ibPintarFicha(){
 const WR_DATO = { destinos:'Destinos', dias:'Días', fecha:'Fecha', personas:'Personas', presupuesto:'Presupuesto', desde_donde:'Desde dónde viaja', pasajes:'Vuelos', otro:'Otro' };
 const WR_APLICABLES = ['destinos','dias','fecha','personas'];
 const wrCache = {};
+// Un chat del WhatsApp por QR viene como 'qr:<jid>' y va a /api/waweb/radar (mismo análisis, otros mensajes).
+function wrUrl(convId, sufijo = ''){
+  const s = String(convId);
+  if(s.startsWith('qr:')) return '/api/waweb/radar?jid=' + encodeURIComponent(s.slice(3)) + (sufijo === '/aplicar' ? '&accion=aplicar' : '');
+  return '/api/wa-radar/' + convId + sufijo;
+}
 
 async function wrBloque(convId, leadId, box, body, clave){
   if(!body) return;
@@ -17872,7 +17893,7 @@ async function wrBloque(convId, leadId, box, body, clave){
   if(c && c.clave === clave){ wrPintar(convId, leadId, body, c.d, clave); return; }
   body.innerHTML = `<div class="hint">Cargando…</div>`;
   let d;
-  try{ d = await api('/api/wa-radar/' + convId); }
+  try{ d = await api(wrUrl(convId)); }
   catch(e){ body.innerHTML = `<div class="hint">No se pudo cargar.</div>`; return; }
   wrCache[convId] = { clave, d };
   wrPintar(convId, leadId, body, d, clave);
@@ -17918,9 +17939,9 @@ async function wrAccion(convId, leadId, body, clave, btn, sufijo, textoEspera){
   const original = btn.textContent;
   btn.disabled = true; btn.textContent = textoEspera;
   try{
-    const r = await api('/api/wa-radar/' + convId + sufijo, { method:'POST', body:'{}' });
+    const r = await api(wrUrl(convId, sufijo), { method:'POST', body:'{}' });
     // El análisis devuelve el reporte; "aplicar", los campos cambiados: ahí se pide el reporte de nuevo para ver el aplicado_en.
-    const d = sufijo ? await api('/api/wa-radar/' + convId) : r;
+    const d = sufijo ? await api(wrUrl(convId)) : r;
     wrCache[convId] = { clave, d };
     wrPintar(convId, leadId, body, d, clave);
     await load();
@@ -17928,9 +17949,10 @@ async function wrAccion(convId, leadId, body, clave, btn, sufijo, textoEspera){
     if(ibHilo && ibHilo.conversacion.id === convId && el('ib-ficha')){
       await ibCargarHilo(convId, { silencioso:true });
       const np = el('ib-pedido');
-      if(np && !np.hidden && ibHilo.lead){ ibPintarPedidoForm(ibPrecargaPedido(ibHilo.lead, d.reporte && d.reporte.datos)); ibNpValidar(); }
+      if(np && !np.hidden && ibHilo.lead){ ibNpRaiz = null; ibPintarPedidoForm(ibPrecargaPedido(ibHilo.lead, d.reporte && d.reporte.datos)); ibNpValidar(); }
     }
     if(sufijo) toast('Lead actualizado con lo que dijo por WhatsApp', { tipo:'ok', ms:4000 });
+    if(String(convId).startsWith('qr:') && window.wa && window.wa.trasAnalisis) window.wa.trasAnalisis(convId.slice(3), d, sufijo ? (r.campos || {}) : null);
   }catch(e){
     btn.disabled = false; btn.textContent = original;
     if(e.message !== 'unauthorized') toast('WhatsApp: ' + e.message, { tipo:'error', ms:9000 });
