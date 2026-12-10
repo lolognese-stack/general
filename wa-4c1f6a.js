@@ -282,7 +282,7 @@
       if (!confirm('¿Desvincular el CRM del WhatsApp de Luna Llena? Para volver a usar esta pestaña hay que escanear el QR de nuevo. El Inbox de Kapso sigue andando.')) return;
       try { await api('estado', { body: { accion: 'salir' } }); aviso('Desvinculado'); setTimeout(cargarEstado, 2500); } catch (e) { aviso(e.message, true); }
     };
-    pintarPie();
+    if (puedeEscribir() !== pieEscribible) pintarPie();
   }
   const puedeEscribir = () => !!(est && est.puente && est.conectado);
 
@@ -634,14 +634,20 @@
 
   // ---------- escribir ----------
   let archivo = null;   // { nombre, mime, base64, tam }
+  let pieEscribible = null;   // lo que mostraba el pie la última vez: así el chequeo de estado (cada 15 s) no lo repinta si no cambió
   function pintarPie() {
     const p = $('wa-pie'); if (!p) return;
+    pieEscribible = sel ? puedeEscribir() : null;
     if (!sel) { p.innerHTML = ''; return; }
     if (!puedeEscribir()) {
       p.innerHTML = `<div class="wa-off">WhatsApp por QR desconectado: no se puede escribir desde acá. ${chats.get(sel) && chats.get(sel).numero ? `<a href="#/inbox?numero=${esc(chats.get(sel).numero)}">Escribile desde el Inbox (respaldo)</a>.` : ''}</div>`;
       return;
     }
-    const borrador = $('wa-txt') ? $('wa-txt').value : '';
+    const viejo = $('wa-txt');
+    const borrador = viejo ? viejo.value : '';
+    // Si estaba escribiendo, el foco y el cursor vuelven a la caja nueva (antes se perdían cada vez que se repintaba).
+    const foco = !!(viejo && document.activeElement === viejo);
+    const ini = viejo ? viejo.selectionStart : 0, fin = viejo ? viejo.selectionEnd : 0;
     p.innerHTML = `
       <div class="wa-citando" ${cita ? '' : 'hidden'}>${cita ? `<div class="wa-cita"><b>${cita.de_mi ? 'Tú' : esc(cita.autor_nombre || nombreChat(chats.get(sel) || {}))}</b><span>${esc(cita.texto || '(' + cita.tipo + ')')}</span></div><button type="button" class="wa-x" id="wa-sin-cita" aria-label="No responder a ese mensaje">×</button>` : ''}</div>
       <div class="wa-archivo" ${archivo ? '' : 'hidden'}>${archivo ? `📎 <span>${esc(archivo.nombre)} · ${(archivo.tam / 1048576).toFixed(1)} MB</span><button type="button" class="wa-x" id="wa-sin-archivo" aria-label="Sacar el archivo">×</button>` : ''}</div>
@@ -653,6 +659,7 @@
       </form>`;
     const t = $('wa-txt');
     t.value = borrador;
+    if (foco) { t.focus(); try { t.setSelectionRange(ini, fin); } catch {} }
     const crecer = () => { t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; };
     crecer();
     t.addEventListener('input', crecer);
@@ -683,6 +690,7 @@
     const tmp = { jid, id: 'tmp-' + Date.now(), de_mi: 1, ts: Math.floor(Date.now() / 1000), tipo: arch ? (/^image\//.test(arch.mime) ? 'imagen' : 'documento') : 'texto', texto: texto || null, media_nombre: arch ? arch.nombre : null, estado: 1, enviado_por: usuario() || null, cita_id: citaId, cita_texto: cita ? cita.texto : null, cita_autor: cita ? (cita.de_mi ? 'Tú' : cita.autor_nombre) : null };
     juntar([tmp]); pintarHilo();
     t.value = ''; cita = null; archivo = null; pintarPie();
+    { const t2 = $('wa-txt'); if (t2) t2.focus(); }
     try {
       const r = await api('enviar', { body: { jid, texto, cita_id: citaId, archivo: arch ? { nombre: arch.nombre, mime: arch.mime, base64: arch.base64 } : null } });
       msjs = msjs.filter((m) => m.id !== tmp.id);
