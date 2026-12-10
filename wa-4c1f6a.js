@@ -707,16 +707,22 @@
     return q.get('c') || null;
   }
   // #/whatsapp?numero=<n>: lo usa el botón "Abrir WhatsApp" de un lead.
+  // &texto=<mensaje>: lo deja escrito en la caja sin mandarlo (lo usa "Mandar por WhatsApp" de la propuesta).
+  function textoDelHash() {
+    const i = location.hash.indexOf('?');
+    const q = new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1));
+    return String(q.get('texto') || '').slice(0, 4000) || null;
+  }
   function numeroDelHash() {
     const i = location.hash.indexOf('?');
     const q = new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1));
     const d = String(q.get('numero') || '').replace(/\D/g, '').slice(0, 15);
     return d.length >= 8 ? d : null;
   }
-  async function abrirNumero(num) {
+  async function abrirNumero(num, texto) {
     history.replaceState(history.state, '', '#/whatsapp');   // el número se resuelve una sola vez
     await pContactar;
-    const pend = contactarDe(num);
+    const pend = texto ? { mensaje: texto } : contactarDe(num);
     // El mensaje sugerido queda en la caja, sin mandar: se puede cambiar antes de tocar Enviar.
     const precargar = () => { const t = $('wa-txt'); if (pend && t) { t.value = pend.mensaje; t.dispatchEvent(new Event('input')); t.focus(); t.setSelectionRange(t.value.length, t.value.length); } };
     const ya = [...chats.values()].find((c) => !c.es_grupo && c.numero && sufijo(c.numero) === sufijo(num));
@@ -742,7 +748,7 @@
     // Los chats ya pueden estar cargados (el contador de la pestaña los trae de fondo): se pintan al armar.
     if (recien && chats.size) { pintarLista(); contarNoLeidos(); }
     const jid = leerHash(), num = jid ? null : numeroDelHash();
-    if (num) abrirNumero(num);
+    if (num) abrirNumero(num, textoDelHash());
     else if (jid && jid !== sel) abrir(jid, false);
     else if (!jid && sel) cerrar();
     cargarEstado();
