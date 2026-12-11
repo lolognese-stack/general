@@ -16914,9 +16914,11 @@ function ibEquipoDe(c){
   return '';
 }
 // Sin respuesta de una persona: el último mensaje es del cliente (o de la IA). Solo se sabe en los chats (WhatsApp e Inbox).
+// Excepción: si lo único que mandó el cliente es el mensaje de la web (ref LL-######) y la IA le contestó, ya está respondido.
 function ibSinRespuesta(c){
   if(c.ultimo_de_mi != null && c.ultimo_texto != null) return !Number(c.ultimo_de_mi);
-  if(c.ultimo_autor) return c.ultimo_autor === 'lead' || c.ultimo_autor === 'ia';
+  const a = c.ultimo_autor_msj || c.ultimo_autor;
+  if(a) return a === 'lead' || (a === 'ia' && !Number(c.solo_ref_web));
   return false;
 }
 // En qué punto está el lead: define la línea de color del chat. Lo que se marca a mano (caliente, curioso) gana sobre lo automático; compró/reservó gana sobre todo.

@@ -64,7 +64,11 @@ export async function onRequestGet({ request, env }) {
             -- Para la línea de color del Inbox: el último pedido del chat o del lead, y si ya compró o reservó.
             (SELECT p.estado FROM ct_pedidos p WHERE p.conversacion_id = c.id OR p.lead_id = c.lead_id ORDER BY p.id DESC LIMIT 1) AS pedido_estado,
             (SELECT p.creado_en FROM ct_pedidos p WHERE p.conversacion_id = c.id OR p.lead_id = c.lead_id ORDER BY p.id DESC LIMIT 1) AS pedido_en,
-            EXISTS (SELECT 1 FROM ventas v WHERE v.lead_id = c.lead_id AND v.estado NOT IN ('cancelada', 'anulada')) AS compro
+            EXISTS (SELECT 1 FROM ventas v WHERE v.lead_id = c.lead_id AND v.estado NOT IN ('cancelada', 'anulada')) AS compro,
+            -- Para el rojo de "Sin responder": quién mandó de verdad el último mensaje (c.ultimo_autor puede quedar viejo)
+            -- y si lo único que escribió el cliente es el mensaje de la web ("... (ref LL-######)"): ahí la respuesta de la IA alcanza.
+            (SELECT m.autor FROM wa_mensajes m WHERE m.conversacion_id = c.id AND m.autor <> 'sistema' ORDER BY m.creado_en DESC, m.id DESC LIMIT 1) AS ultimo_autor_msj,
+            (SELECT CASE WHEN COUNT(*) = 1 AND MAX(m.texto LIKE '%(ref LL-%') THEN 1 ELSE 0 END FROM wa_mensajes m WHERE m.conversacion_id = c.id AND m.autor = 'lead') AS solo_ref_web
        FROM wa_conversaciones c LEFT JOIN leads l ON l.id = c.lead_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY c.anclada DESC, c.espera_persona DESC, c.ultimo_en DESC
