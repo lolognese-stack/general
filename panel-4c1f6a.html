@@ -2576,6 +2576,9 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #view-cotizaciones #ct-pp-f input,#view-cotizaciones #ct-pp-f textarea{font:inherit;font-size:13px;font-weight:400;color:var(--ink);padding:7px 9px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper);width:100%;box-sizing:border-box}
 #view-cotizaciones #ct-pp-f textarea{resize:vertical}
 #view-cotizaciones .ct-pp-cab{display:flex;align-items:center;gap:10px}
+#view-cotizaciones .ct-pp-link{display:flex;gap:6px;align-items:center}
+#view-cotizaciones #ct-pp-f .ct-pp-link input{flex:1;min-width:0;width:auto;background:var(--surface-2)}
+#view-cotizaciones .ct-pp-link button{white-space:nowrap}
 #view-cotizaciones .ct-pp-pie{position:sticky;bottom:-14px;background:var(--paper);padding:10px 0;margin-top:auto;border-top:1px solid var(--line)}
 #view-cotizaciones #ct-pp-if{width:100%;height:100%;border:0;background:#fff}
 @media(max-width:900px){#view-cotizaciones .ct-pp-g{grid-template-columns:1fr;grid-template-rows:42% 58%}#view-cotizaciones #ct-pp-f{border-right:0;border-bottom:1px solid var(--line)}}
@@ -21094,6 +21097,7 @@ async function abrirProp(id) {
     ? `<textarea rows="4" maxlength="700" data-ruta="${c.ruta}" data-orig="${esc(c.valor)}" ${equipo ? '' : 'readonly'}>${esc(c.valor)}</textarea>`
     : `<input type="${c.tipo}" data-ruta="${c.ruta}" data-orig="${esc(c.valor)}" value="${esc(c.valor)}" ${equipo ? '' : 'readonly'}>`;
   f.innerHTML = `<div class="ct-pp-cab"><b>Propuesta de ${esc(dat.cliente)}</b><span class="chip ${d.propuesta.estado === 'publicada' ? 'ok' : ''}">${ESTADO_PROP[d.propuesta.estado]}</span></div>
+    ${d.propuesta.link ? `<div class="ct-pp-link"><input readonly id="ct-pp-link" value="${esc(d.propuesta.link)}" onclick="this.select()" aria-label="Link de la propuesta"><button type="button" class="prim chico" id="ct-pp-copiar">Copiar link</button><button type="button" class="chico" id="ct-pp-abrir">Abrir</button></div>` : '<p class="nota" style="margin:0">El link aparece cuando la publicás.</p>'}
     ${d.bloqueos.length ? `<div class="ct-bloq-caja"><b>No se puede publicar</b><ul class="ct-bloq">${d.bloqueos.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div>` : ''}
     <p class="nota" style="margin:0">Los precios y el itinerario salen de la cotización: para cambiarlos, edita la cotización y vuelve a armar la propuesta.</p>
     ${d.hay_cambios_sin_publicar ? '<p class="nota" style="margin:0;color:var(--danger)">Hay cambios sin publicar: el cliente todavía ve la versión anterior.</p>' : ''}
@@ -21101,6 +21105,12 @@ async function abrirProp(id) {
     <div class="pie ct-pp-pie"><button type="button" id="ct-pp-cerrar">Cerrar</button>${equipo ? '<button type="button" class="prim" id="ct-pp-guardar">Guardar y actualizar vista</button>' : ''}</div>`;
   ifr.srcdoc = v.html;
   $('#ct-pp-cerrar').addEventListener('click', () => dlg.close());
+  const cp = $('#ct-pp-copiar');
+  if (cp) cp.addEventListener('click', async () => {
+    if (await copiarTexto(d.propuesta.link)) toast('Link copiado');
+    else { const i = $('#ct-pp-link'); i.focus(); i.select(); toast('Link seleccionado: Ctrl+C para copiarlo'); }
+  });
+  const ab = $('#ct-pp-abrir'); if (ab) ab.addEventListener('click', () => window.open(d.propuesta.link, '_blank', 'noopener'));
   const g = $('#ct-pp-guardar');
   if (g) g.addEventListener('click', async () => {
     const entradas = [...f.querySelectorAll('[data-ruta]')];
