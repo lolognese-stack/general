@@ -216,11 +216,14 @@ function armarPaquete({ pedido, p, catalogo, reglas }) {
   }));
   const tras = lineasTraslados({ pedido: { ...pedido, destinos }, catalogo, orden: orden + hoteles.length });
   const lineas = [...dias, ...hoteles.map((l) => ({ ...l, orden: orden++, origen_precio: 'tarifario' })), ...tras.lineas];
+  const vuelta = regresoALima({ pedido: { ...pedido, dias: p.dias }, destinos, catalogo, lineas, orden: orden + tras.lineas.length, conTraslado: false });
+  lineas.push(...vuelta.lineas);
   const { tramos } = tramosDe(destinos);
   const av = [
     `Paquete publicado en la web: ${p.nombre} (${p.dias} días). Los días vienen de la ficha; el precio por componentes solo suma los hoteles con tarifa cargada.`,
     ...avisos.filter((a) => !/fechas dan/.test(a)),
-    ...tras.avisos,
+    ...tras.avisos, ...vuelta.avisos,
+    ...(vuelta.lineas.length ? ['Con el precio del paquete el vuelo a Lima no se suma: sumalo aparte o cobrá por componentes.'] : []),
     ...validarItinerario({ tramos, lineas: dias.map((l) => ({ ...l, origen_precio: 'paquete' })), reglas, diasPedidos: pedido.dias || null, esPaquete: true }),
   ];
   return { variante: null, titulo: p.nombre, lineas, avisos: av, precio_modo: 'paquete_web', paquete_web_id: p.id, paquete_web_cent: p.precio_web_cent == null ? null : p.precio_web_cent * pax, tramos };
@@ -254,13 +257,16 @@ async function armarMedida({ pedido, destinos, catalogo, web, reglas, elegir, ti
   const tras = lineasTraslados({ pedido: { ...pedido, destinos }, catalogo, orden });
   orden += tras.lineas.length;
   lineas.push(...tras.lineas);
+  const vuelta = regresoALima({ pedido, destinos, catalogo, lineas, orden });
+  orden += vuelta.lineas.length;
+  lineas.push(...vuelta.lineas);
   const avNoches = descontarNochesIncluidas(lineas, catalogo, reales);
   lineas.sort((a, b) => (a.dia - b.dia) || (a.orden - b.orden));
   const av = [
     ...avisosExtra,
     ...avNoches,
     ...(avisoIA ? [avisoIA] : []),
-    ...exc.avisos, ...avisosForzadas, ...tras.avisos,
+    ...exc.avisos, ...avisosForzadas, ...tras.avisos, ...vuelta.avisos,
     ...ilustrativas.map((t) => `${t.ciudad} no está en la web ni en el tarifario: quedó como ilustración, sin precio.`),
     ...avisos.filter((a) => !/fechas dan/.test(a)),
     ...validarItinerario({ tramos, lineas, reglas, diasPedidos: pedido.dias || null }),
@@ -327,6 +333,32 @@ export function lineasTraslados({ pedido, catalogo, orden = 0 }) {
     if (!seguro) avisos.push(`"${t.que}" quedó en el día ${dia}: no se pudo saber qué día va. Revisalo.`);
   }
   return { lineas, avisos };
+}
+
+// ---------- regla: el último día se vuelve a Lima ----------
+// Regla general de las propuestas (Lorenzo, 10/12/2026): si el viaje no termina en Lima, el último día lleva el vuelo
+// <última ciudad> → Lima (sin precio: lo pone Álvaro) y, a medida, el traslado al aeropuerto de esa ciudad si está en el tarifario.
+const esLima = (c) => /^(lima|callao)$/.test(normCiudad(c));
+export function regresoALima({ pedido, destinos, catalogo, lineas, orden = 0, conTraslado = true }) {
+  const ult = destinos[destinos.length - 1];
+  if (!ult || esLima(ult.ciudad)) return { lineas: [], avisos: [] };
+  const yaVuelve = lineas.some((l) => /(?:→|->)\s*(lima|callao)\b/i.test(String(l.descripcion || '')));
+  if (yaVuelve) return { lineas: [], avisos: [] };
+  const desde = destinoMP(ult.ciudad) ? 'Cusco' : ult.ciudad;
+  const dia = Math.max(1, Number(pedido.dias) || tramosDe(destinos).totalDias);
+  const fecha = pedido.fecha_inicio ? sumarDias(pedido.fecha_inicio, dia - 1) : null;
+  const pax = Math.max(1, Number(pedido.pasajeros) || 1);
+  const out = [];
+  const servs = (catalogo.servicios || []).filter((s) => s.activo && s.tipo === 'traslado');
+  const aero = conTraslado ? servs.find((s) => normCiudad(s.nombre) === normCiudad(`Traslado aeropuerto de ${desde}`)) : null;
+  const yaTraslado = lineas.some((l) => l.dia === dia && /aeropuerto/i.test(String(l.descripcion || '')));
+  if (aero && !yaTraslado) out.push({ dia, orden: orden++, fecha, tipo: 'traslado', servicio_id: aero.id, descripcion: aero.nombre, pasajeros: pax, cantidad: 1, modalidad: 'PRI', origen_precio: 'tarifario' });
+  out.push({
+    dia, orden: orden++, fecha, tipo: 'manual', descripcion: `Vuelo ${desde} → Lima`, pasajeros: pax, cantidad: 1,
+    origen_precio: 'pedido', sin_confirmar: 1, precio_es_venta: 0, neto_cent: 0, venta_cent: 0,
+    nota: 'Regla general: el último día siempre se vuelve a Lima. Poné el precio del vuelo (Editar) para que se pueda aprobar.',
+  });
+  return { lineas: out, avisos: [`Día ${dia}: se sumó el vuelo ${desde} → Lima (regla: el último día se vuelve a Lima). Falta su precio.`] };
 }
 
 // ---------- entrada ----------
