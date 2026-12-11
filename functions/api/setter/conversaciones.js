@@ -25,6 +25,10 @@ function inicioPeru(tipo, ahora = Date.now()) {
 const finDiaPeru = (ymd) => new Date(Date.parse(ymd + 'T00:00:00Z') + PERU_MS + 86400000).toISOString();
 const inicioDiaPeru = (ymd) => new Date(Date.parse(ymd + 'T00:00:00Z') + PERU_MS).toISOString();
 
+// "Espera a una persona" vence a las 48 h del último mensaje: deja de ir arriba y de marcarse como urgente.
+// (Sigue en rojo como "Sin responder" por la línea de color.)
+const ESPERA_VIGENTE = `(c.espera_persona = 1 AND c.ultimo_en >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-48 hours'))`;
+
 export async function onRequestGet({ request, env }) {
   if (!checkInbox(request, env)) return json({ error: 'unauthorized' }, 401);
   if (!setterActivo(env)) return json({ error: 'el setter no está activo en este CRM' }, 404);
@@ -47,7 +51,7 @@ export async function onRequestGet({ request, env }) {
     if (RE_FECHA.test(p.get('desde') || '')) y('c.ultimo_en >= ?', inicioDiaPeru(p.get('desde')));
     if (RE_FECHA.test(p.get('hasta') || '')) y('c.ultimo_en < ?', finDiaPeru(p.get('hasta')));
   }
-  if (p.get('urgentes') === '1') y('c.espera_persona = 1');
+  if (p.get('urgentes') === '1') y(ESPERA_VIGENTE);
   if (p.get('rol') === 'cotizador') y(`c.rol = 'cotizador'`);
   if (/^\d+$/.test(p.get('lead_id') || '')) y('c.lead_id = ?', Number(p.get('lead_id')));
   const q = (p.get('q') || '').trim().toLowerCase().slice(0, 80);
@@ -58,7 +62,7 @@ export async function onRequestGet({ request, env }) {
 
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.lead_id, c.wa_id, c.nombre_perfil, c.agente_activo, c.ia_activa, c.ia_pausa_motivo,
-            c.abierta_por, c.asignada_a, c.espera_persona, c.no_leidos, c.visto_por_lead, c.ventana_hasta,
+            c.abierta_por, c.asignada_a, ${ESPERA_VIGENTE} AS espera_persona, c.no_leidos, c.visto_por_lead, c.ventana_hasta,
             c.ultimo_texto, c.ultimo_autor, c.ultimo_en, c.anclada, c.rol, c.alias,
             l.nombre, l.etapa, l.calificado, l.score, l.ia_estado, l.ia_origen, l.ia_calificacion,
             -- Para la línea de color del Inbox: el último pedido del chat o del lead, y si ya compró o reservó.
@@ -71,7 +75,7 @@ export async function onRequestGet({ request, env }) {
             (SELECT CASE WHEN COUNT(*) = 1 AND MAX(m.texto LIKE '%(ref LL-%') THEN 1 ELSE 0 END FROM wa_mensajes m WHERE m.conversacion_id = c.id AND m.autor = 'lead') AS solo_ref_web
        FROM wa_conversaciones c LEFT JOIN leads l ON l.id = c.lead_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-      ORDER BY c.anclada DESC, c.espera_persona DESC, c.ultimo_en DESC
+      ORDER BY c.anclada DESC, ${ESPERA_VIGENTE} DESC, c.ultimo_en DESC
       LIMIT 300`
   ).bind(...binds).all();
   return json(results);
