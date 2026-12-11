@@ -2927,6 +2927,16 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd-card h3.pd-rot{font-size:11px;color:var(--ink-3)}
 #view-cotizaciones .pd-card-cab{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
 #view-cotizaciones .pd-card-acc{display:flex;gap:6px;flex-wrap:wrap}
+#view-cotizaciones .pd-ficha-cab{display:flex;align-items:center;gap:10px;margin-bottom:var(--s3)}
+#view-cotizaciones .pd-ficha-cab h3{font-size:16px}
+#view-cotizaciones .pd-ficha-cab .ib-score{margin-left:auto}
+#view-cotizaciones .pd-ficha-dl{display:grid;grid-template-columns:max-content 1fr;gap:7px 16px;margin:0;font-size:13px}
+#view-cotizaciones .pd-ficha-dl dt{color:var(--ink-3)}
+#view-cotizaciones .pd-ficha-dl dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
+#view-cotizaciones .pd-ficha-falta{color:var(--danger);font-weight:600}
+#view-cotizaciones .pd-ficha-faltan{margin:0 0 var(--s3);padding:8px 10px;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--danger) 8%,transparent);font-size:12.5px;color:var(--ink-2)}
+#view-cotizaciones .pd-ficha-faltan b{color:var(--danger);margin-right:6px}
+#view-cotizaciones .pd-ficha-txt{margin:0;font-size:13px;line-height:1.55;color:var(--ink-2)}
 /* Resumen: precio */
 #view-cotizaciones .pd-precio .pd-card-cab{margin-bottom:6px}
 #view-cotizaciones .pd-precio-n{margin:0 0 var(--s3);font-size:32px;line-height:1.05;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -19293,6 +19303,66 @@ async function pintarPedido(id) {
 }
 
 // Pestaña "Datos del pedido": el formulario con los datos ya cargados y, aparte, eliminar el pedido.
+// Ficha del lead dentro del pedido: los mismos datos del panel lateral del Inbox
+// (ibPintarFicha), en tarjetas del pedido. El lead sale de la lista del panel y,
+// si hay chat de WhatsApp (Kapso), de la conversación, que trae también el análisis.
+async function montarFichaLead() {
+  const box = $('#ct-ficha-lead'); if (!box) return;
+  const p = ped.pedido, idPed = p.id;
+  let conv = null;
+  try {
+    let cid = p.conversacion_id;
+    if (!cid) { const lista = await window.api('/api/setter/conversaciones?lead_id=' + p.lead_id); cid = lista && lista[0] && lista[0].id; }
+    if (cid) conv = await window.api('/api/setter/conversaciones/' + cid);
+  } catch (e) { conv = null; }
+  if (!ped || ped.pedido.id !== idPed || $('#ct-ficha-lead') !== box) return;
+  const l = { ...((conv && conv.lead) || {}), ...((typeof leads !== 'undefined' && leads.find((x) => x.id === p.lead_id)) || {}) };
+  if (!l.id) { box.innerHTML = '<section class="pd-card"><p class="nota" style="margin:0">No encontré el lead de este pedido (puede que lo hayan borrado).</p></section>'; return; }
+  const c = conv && conv.conversacion, a = conv && conv.analisis;
+  const etapa = (ETAPAS.find((e) => e.key === l.etapa) || { label: l.etapa || '—' }).label;
+  const { itTxt, fecha, diasTot } = ibDatosViaje(l);
+  const col = ibColorDe({ ...l, ...(c ? (ibLista.find((x) => x.id === c.id) || {}) : {}), pedido_estado: p.estado, pedido_en: p.estado_desde });
+  const lista = (j) => { try { const x = JSON.parse(j || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
+  const dato = (k, v) => `<li><span class="pd-rot">${k}</span><b>${v || v === 0 ? esc(String(v)) : '<i>—</i>'}</b></li>`;
+  const fila = (k, v) => v || v === 0 ? `<dt>${k}</dt><dd>${esc(String(v))}</dd>` : '';
+  const faltan = [['Personas', l.personas], ['Mail', l.email], ['País', l.pais], ['Fecha', fecha], ['Días', diasTot], ['Destinos', l.destinos || itTxt], ['Pasajes', l.pasajes], ['Presupuesto por persona', l.presupuesto_pp]]
+    .filter(([, v]) => !(v || v === 0)).map(([k]) => k);
+  box.innerHTML = `
+    <section class="pd-card">
+      <div class="pd-ficha-cab ib-ficha-cab" data-color="${col.color}"><h3>${esc(l.nombre || 'Lead')}</h3><span class="ib-estado">${esc(col.lbl)}</span>${l.score ? `<span class="ib-score" title="Calificación del lead">${esc(String(l.score))}<small>/10</small></span>` : ''}</div>
+      ${faltan.length ? `<p class="pd-ficha-faltan"><b>Faltan para cotizar</b>${faltan.map(esc).join(' · ')}</p>` : ''}
+      <ul class="pd-datos">
+        ${dato(itTxt ? 'Itinerario' : 'Destinos', itTxt || l.destinos)}${dato('Fecha', fecha)}${dato('Días', diasTot)}
+        ${dato('Personas', l.personas)}${dato('País', l.pais)}${dato('Pasajes', l.pasajes)}
+      </ul>
+    </section>
+    <section class="pd-card">
+      <div class="pd-card-cab"><h3>Contacto y origen</h3>
+        <div class="pd-card-acc">${window.crmRol === 'cotizador' ? '' : '<button type="button" class="chico" id="ct-ficha-abrir">Abrir panel lateral</button>'}</div></div>
+      <dl class="pd-ficha-dl">
+        ${fila('Etapa', etapa)}${fila('Origen', IB_ORIGEN_LBL[l.ia_origen] || l.ia_origen)}${fila('WhatsApp', l.whatsapp)}
+        ${fila('Mail', l.email)}${fila('Presupuesto', l.presupuesto_pp)}${fila('Código web', l.codigo_web)}
+        ${c ? fila('Abrió', c.abierta_por === 'nosotros' ? 'Nosotros' : 'El lead') : ''}${fila('Estado IA', IB_ESTADO_LBL[l.ia_estado] || l.ia_estado)}
+        ${fila('Residencia', l.residencia)}${fila('Ocasión', l.ocasion)}${fila('Instagram', l.ig_username ? '@' + l.ig_username : '')}
+      </dl>
+    </section>
+    ${l.ia_resumen ? `<section class="pd-card"><div class="pd-card-cab"><h3>Resumen de la IA</h3></div><p class="pd-ficha-txt">${esc(l.ia_resumen)}</p></section>` : ''}
+    <section class="pd-card"><div class="pd-card-cab"><h3>Análisis del chat</h3></div>
+      ${a ? `<dl class="pd-ficha-dl">
+        ${fila('Intención', a.intencion_inicial)}${fila('Tipo', a.tipo_lead)}${fila('Próxima acción', a.proxima_accion)}${fila('Prioridad', a.prioridad)}
+        ${fila('Objeciones', lista(a.objeciones_json).map((o) => o.objecion || o).join(' · '))}
+        ${fila('Sin responder', lista(a.preguntas_sin_respuesta_json).join(' · '))}
+      </dl>` : `<p class="pd-ficha-txt">${c ? 'Todavía no hay análisis de este chat.' : 'Este lead no tiene chat en el Inbox.'}</p>`}
+    </section>
+    ${c ? '<section class="pd-card"><div class="pd-card-cab"><h3>Lo que dijo por WhatsApp</h3></div><div id="ct-ficha-wr"></div></section>' : ''}`;
+  const ab = $('#ct-ficha-abrir');
+  if (ab) ab.addEventListener('click', () => {
+    if (!leads.find((x) => x.id === l.id)) { toast('El lead todavía no está cargado en el panel. Prueba en unos segundos.'); return; }
+    abrirDrawer(l.id);
+  });
+  if (c && $('#ct-ficha-wr')) wrBloque(c.id, l.id, null, $('#ct-ficha-wr'), c.ultimo_en || '');
+}
+
 function cabPedidoHtml() {
   return `<div id="ct-form-ped"></div>
     ${esCotizador() ? '' : `<section class="pd-card pd-riesgo"><div><h3>Eliminar pedido</h3>
@@ -20019,7 +20089,9 @@ function dibujarCotizacion() {
   // Pestañas del pedido: las tres vistas de la cotización y, aparte, los datos del pedido y el historial.
   const TABS_COT = [['itinerario', 'Itinerario'], ['precios', 'Precios'], ['excel', 'Excel', 'Formato de presupuesto en planilla: se edita acá y se baja a Excel o Google Sheets']];
   const conChat = !!(window.equipo && window.equipo.activo);
-  const TABS_PED = [...(conChat ? [['conversacion', 'Conversación', 'Lo que el equipo habló de este pedido. Es el mismo hilo que se ve en Equipo › #cotizaciones']] : []), ['datos', 'Datos del pedido'], ['historial', 'Versiones e historial']];
+  const TABS_PED = [...(conChat ? [['conversacion', 'Conversación', 'Lo que el equipo habló de este pedido. Es el mismo hilo que se ve en Equipo › #cotizaciones']] : []), ['datos', 'Datos del pedido'], ['historial', 'Versiones e historial'], ...(ped.pedido.lead_id ? [['ficha', 'Ficha del lead', 'Los datos del lead: los mismos del panel lateral del Inbox']] : [])];
+  if (vistaCot === 'ficha' && !ped.pedido.lead_id) vistaCot = 'itinerario';
+  const fichaHtml = '<div id="ct-ficha-lead" class="pd-main"><section class="pd-card"><p class="nota" style="margin:0">Cargando la ficha del lead…</p></section></div>';
   if (vistaCot === 'conversacion' && !conChat) vistaCot = 'itinerario';
   const convHtml = '<div id="ct-conv"></div>';
   const montarConv = () => { if (vistaCot === 'conversacion' && $('#ct-conv')) window.equipo.montar($('#ct-conv'), 'pedido', ped.pedido.id); };
@@ -20029,16 +20101,17 @@ function dibujarCotizacion() {
   const estadosHtml = `<section class="pd-card"><div class="pd-card-cab"><h3>Estados del pedido</h3></div>
       <ol class="pd-hist">${ped.estados.slice().reverse().map((s) => `<li><b>${esc(NOMBRE_ESTADO[s.estado] || s.estado)}</b><span>${peru(s.creado_en)}${s.por ? ' · ' + esc(s.por) : ''}</span>${s.nota ? `<p>${esc(s.nota)}</p>` : ''}</li>`).join('')}</ol></section>`;
   if (!cot) {
-    if (!['datos', 'historial', 'conversacion'].includes(vistaCot)) vistaCot = 'itinerario';
+    if (!['datos', 'historial', 'conversacion', 'ficha'].includes(vistaCot)) vistaCot = 'itinerario';
     el.innerHTML = `${tabsHtml([['itinerario', 'Cotización']])}
       <div class="pd-lay" data-vista="sin"><div class="pd-main">
-        ${vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'historial' ? estadosHtml : vistaCot === 'conversacion' ? convHtml
+        ${vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'historial' ? estadosHtml : vistaCot === 'conversacion' ? convHtml : vistaCot === 'ficha' ? fichaHtml
           : '<div class="vacio pd-vacio"><p>Este pedido todavía no tiene cotización.</p><button type="button" class="prim grande" id="ct-armar">Armar borrador</button></div>'}
       </div></div>`;
     enlazarTabs();
     if ($('#ct-armar')) $('#ct-armar').addEventListener('click', rearmarCot);
     if (vistaCot === 'datos') enlazarCabPedido();
     montarConv();
+    if (vistaCot === 'ficha') montarFichaLead();
     return;
   }
   const c = cot.cotizacion, p = cot.pedido, t = cot.totales, ed = c.editable;
@@ -20160,13 +20233,14 @@ function dibujarCotizacion() {
     <div class="pd-lay" data-vista="${vistaCot}">
       <div class="pd-main">
         ${enCot ? avisosHtml : ''}
-        ${vistaCot === 'itinerario' ? itinerarioHtml(nDias, porDia, ed) : vistaCot === 'excel' ? excelHtml(nDias, porDia, ed) : vistaCot === 'precios' ? preciosHtml : vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'conversacion' ? convHtml : historialHtml}
+        ${vistaCot === 'itinerario' ? itinerarioHtml(nDias, porDia, ed) : vistaCot === 'excel' ? excelHtml(nDias, porDia, ed) : vistaCot === 'precios' ? preciosHtml : vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'conversacion' ? convHtml : vistaCot === 'ficha' ? fichaHtml : historialHtml}
       </div>
       ${railHtml}
     </div>`;
   enlazarTabs();
   montarConv();
   if (vistaCot === 'datos') enlazarCabPedido();
+  if (vistaCot === 'ficha') montarFichaLead();
   if ($('#ct-pasar')) $('#ct-pasar').addEventListener('click', pasarDlg);
   if ($('#ct-falta-lista')) $('#ct-falta-lista').addEventListener('toggle', (e) => { faltaAbierta = e.currentTarget.open; });
   RAIZ().querySelectorAll('[data-ver-cot]').forEach((b) => b.addEventListener('click', () => { cotElegida = Number(b.dataset.verCot); pintarPedido(ped.pedido.id); }));
