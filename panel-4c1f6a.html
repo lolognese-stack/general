@@ -2970,6 +2970,11 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones #ct-raiz .pd .pd-prop .ct-envio-acc button,#view-cotizaciones #ct-raiz .pd .pd-prop>button.grande{width:100%;white-space:normal}
 #view-cotizaciones .pd-prop>button.grande{margin-top:var(--s3)}
 #view-cotizaciones .pd-prop-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--s3)}
+#view-cotizaciones .pd-prop-link{margin-top:var(--s2)}
+#view-cotizaciones .pd-prop-link label{display:block;font-size:12px;color:var(--ink-3);margin-bottom:4px}
+#view-cotizaciones .pd-prop-link-fila{display:flex;gap:6px}
+#view-cotizaciones .pd-prop-link input{flex:1;min-width:0;font-size:13px;padding:8px 10px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-family:inherit}
+#view-cotizaciones #ct-raiz .pd .pd-prop-link button{min-height:40px;white-space:nowrap}
 /* Avisos arriba del contenido */
 #view-cotizaciones .pd-nota{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);font-size:13px;line-height:1.5;color:var(--ink-2)}
 #view-cotizaciones .pd-nota>.pd-ico{margin-top:2px}
@@ -20899,16 +20904,24 @@ async function pintarPropuesta() {
       <span class="pd-tag" data-tono="${pub ? 'ok' : ''}">${ESTADO_PROP[p.estado] || p.estado}${pub ? ' · v' + p.version : ''}</span></div>
     ${p.textos === 'base' ? '<p class="meta"><span class="pd-tag" data-tono="ojo" title="La IA no redactó: quedaron los textos de la ficha de la web">textos de la ficha</span></p>' : ''}
     <div class="meta">Vence el ${fecha(p.valid_until)}${pub ? ` · publicada ${peru(p.publicada_en)} por ${esc(p.publicada_por || '')}` : ''}</div>
-    ${pub ? `<div class="meta"><a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.link)}</a> <button type="button" class="link" id="ct-prop-copiar">Copiar link</button></div>` : ''}
+    ${pub ? `<div class="pd-prop-link"><label for="ct-prop-link">Link de la propuesta</label>
+      <div class="pd-prop-link-fila"><input readonly id="ct-prop-link" value="${esc(p.link)}" onclick="this.select()"><button type="button" class="prim chico" id="ct-prop-copiar">Copiar link</button><button type="button" class="chico" id="ct-prop-abrir">Abrir</button></div></div>`
+      : `<p class="meta">El link aparece cuando la publicás.</p>`}
     ${bloq}
     ${envio}
     <div class="pd-prop-acc">
       <button type="button" class="chico" id="ct-prop-ver">${equipo ? 'Ver y editar' : 'Ver'}</button>
-      ${equipo ? `${pub ? `<button type="button" class="chico" id="ct-prop-pub" ${bl.length ? 'disabled title="Resuelve lo de arriba para publicar"' : ''}>Publicar nueva versión</button>` : ''}
+      ${equipo ? `<button type="button" class="chico" id="ct-prop-pub" ${bl.length ? 'disabled title="Resuelve lo de arriba para publicar"' : ''}>${pub ? 'Publicar nueva versión' : 'Publicar y ver el link'}</button>
         <button type="button" class="chico" id="ct-prop-regen">Volver a armar</button>${pub ? '<button type="button" class="chico" id="ct-prop-retirar">Retirar</button>' : ''}` : ''}
     </div></section>`;
   caja.querySelector('#ct-prop-ver').addEventListener('click', () => abrirProp(p.id));
-  const c = caja.querySelector('#ct-prop-copiar'); if (c) c.addEventListener('click', () => { navigator.clipboard.writeText(p.link).then(() => toast('Link copiado')); });
+  const c = caja.querySelector('#ct-prop-copiar');
+  if (c) c.addEventListener('click', async () => {
+    const inp = caja.querySelector('#ct-prop-link');
+    if (await copiarTexto(p.link)) toast('Link copiado');
+    else { inp.focus(); inp.select(); toast('Link seleccionado: Ctrl+C para copiarlo'); }
+  });
+  const ab = caja.querySelector('#ct-prop-abrir'); if (ab) ab.addEventListener('click', () => window.open(p.link, '_blank', 'noopener'));
   const pb = caja.querySelector('#ct-prop-pub'); if (pb) pb.addEventListener('click', () => publicarProp(p));
   const wa = caja.querySelector('#ct-prop-wa'); if (wa) wa.addEventListener('click', () => mandarPropWa(p, wa, chat));
   const mj = caja.querySelector('#ct-prop-msj'); if (mj) mj.addEventListener('click', () => copiarMensajeProp(p, mj));
@@ -20953,16 +20966,34 @@ async function copiarMensajeProp(p, btn) {
   if (!usuario()) { elegirSoy(); return; }
   const nueva = p.estado !== 'publicada';
   if (nueva && !confirm(`${AVISO_PUBLICAR} y te copio el mensaje para pegarlo en WhatsApp Business. ¿Seguir?`)) return;
+  // Ya publicada: se copia en el mismo clic (sin esperar al servidor, así el navegador deja usar el portapapeles).
+  if (!nueva) {
+    const texto = mensajeProp(p.link);
+    if (await copiarTexto(texto)) toast('Mensaje copiado: pegalo en WhatsApp Business');
+    else dialogoCopiarMensaje(texto, p.link);
+    return;
+  }
   btn.disabled = true;
   try {
     const link = await linkParaEnviar(p);
-    const texto = mensajeProp(link);
-    const ok = await copiarTexto(texto);
-    if (nueva) await pintarPropuesta();
-    if (ok) toast('Mensaje copiado: pegalo en WhatsApp Business');
-    else abrirDialogo(`<h3>Copiá este mensaje</h3><textarea readonly rows="6" onclick="this.select()">${esc(texto)}</textarea><div class="pie"><button value="cancel" formnovalidate>Cerrar</button></div>`, () => {});
+    await pintarPropuesta();
+    // Después de publicar ya pasó el clic: el portapapeles hay que pedirlo con otro clic, en el cuadro.
+    dialogoCopiarMensaje(mensajeProp(link), link);
   } catch (x) { alert(x.message); }
   finally { btn.disabled = false; }
+}
+function dialogoCopiarMensaje(texto, link) {
+  abrirDialogo(`<h3>Mensaje para el cliente</h3>
+    <textarea name="texto" readonly rows="7" onclick="this.select()">${esc(texto)}</textarea>
+    <p class="nota" style="margin:0">Link de la propuesta:</p><input readonly value="${esc(link)}" onclick="this.select()">
+    <div class="pie"><button value="cancel" formnovalidate>Cerrar</button><button class="prim" value="ok">Copiar mensaje</button></div>`, async (f) => {
+    const ta = f.querySelector('textarea');
+    let ok = false;
+    try { await navigator.clipboard.writeText(texto); ok = true; }
+    catch { ta.focus(); ta.select(); try { ok = document.execCommand('copy'); } catch { /* sin portapapeles */ } }
+    if (!ok) return 'No pude copiar solo: el mensaje quedó seleccionado, copialo con Ctrl+C.';
+    toast('Mensaje copiado: pegalo en WhatsApp Business');
+  });
 }
 
 // El mensaje para el cliente con el link de la propuesta (el mismo que arma el servidor en enviarPropuesta).
