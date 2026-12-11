@@ -2258,10 +2258,12 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 .ib-head-acc{padding-right:14px}
 
 /* Línea de color de cada chat (como la del pedido en la ficha): en qué punto está el lead. */
-:root{--ib-c-nuevo:#38BDF8;--ib-c-pedido:#FF7A00;--ib-c-curioso:#8B5A2B;--ib-c-cotizado:#EAB308;--ib-c-caliente:#166534;--ib-c-compro:#39FF14;--ib-c-frio:#9CA3AF}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ib-c-curioso:#B98555;--ib-c-caliente:#22A55A}}
-:root[data-theme="dark"]{--ib-c-curioso:#B98555;--ib-c-caliente:#22A55A}
+:root{--ib-c-nuevo:#38BDF8;--ib-c-sinresp:#DC2626;--ib-c-equipo:#111111;--ib-c-pedido:#FF7A00;--ib-c-curioso:#8B5A2B;--ib-c-cotizado:#EAB308;--ib-c-caliente:#166534;--ib-c-compro:#39FF14;--ib-c-frio:#9CA3AF}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ib-c-curioso:#B98555;--ib-c-caliente:#22A55A;--ib-c-equipo:#E5E7EB}}
+:root[data-theme="dark"]{--ib-c-curioso:#B98555;--ib-c-caliente:#22A55A;--ib-c-equipo:#E5E7EB}
 [data-color="nuevo"]{--ib-c:var(--ib-c-nuevo)}
+[data-color="sinresp"]{--ib-c:var(--ib-c-sinresp)}
+[data-color="equipo"]{--ib-c:var(--ib-c-equipo)}
 [data-color="pedido"]{--ib-c:var(--ib-c-pedido)}
 [data-color="curioso"]{--ib-c:var(--ib-c-curioso)}
 [data-color="cotizado"]{--ib-c:var(--ib-c-cotizado)}
@@ -16899,8 +16901,28 @@ function ibPedirNombre(){
   return true;
 }
 
+// Números del equipo: su chat va en negro, no como lead. Clave = número sin + ni espacios (Argentina con el 9).
+const IB_EQUIPO = { '5491125755180': 'Lorenzo', '51996989580': 'Joseph', '51930299443': 'Álvaro' };
+function ibNumeroNorm(v){
+  let n = String(v || '').split('@')[0].replace(/\D/g, '');
+  if(n.startsWith('54') && !n.startsWith('549') && n.length === 12) n = '549' + n.slice(2);
+  return n;
+}
+function ibEquipoDe(c){
+  if(!c) return '';
+  for(const v of [c.numero, c.wa_id, c.whatsapp, c.jid]){ const q = IB_EQUIPO[ibNumeroNorm(v)]; if(q) return q; }
+  return '';
+}
+// Sin respuesta de una persona: el último mensaje es del cliente (o de la IA). Solo se sabe en los chats (WhatsApp e Inbox).
+function ibSinRespuesta(c){
+  if(c.ultimo_de_mi != null && c.ultimo_texto != null) return !Number(c.ultimo_de_mi);
+  if(c.ultimo_autor) return c.ultimo_autor === 'lead' || c.ultimo_autor === 'ia';
+  return false;
+}
 // En qué punto está el lead: define la línea de color del chat. Lo que se marca a mano (caliente, curioso) gana sobre lo automático; compró/reservó gana sobre todo.
 function ibColorDe(c){
+  const eq = ibEquipoDe(c);
+  if(eq) return { color:'equipo', lbl:'Equipo · ' + eq };
   const cal = c.ia_calificacion;
   if(c.compro || c.etapa === 'ganado' || c.pedido_estado === 'cerrada') return { color:'compro', lbl:'Compró / reservó' };
   if(cal === 'caliente') return { color:'caliente', lbl:'Lead caliente' };
@@ -16917,6 +16939,8 @@ function ibColorDe(c){
     // Escalones: ámbar desde las 23 h, rojo desde las 48 h.
     return { color:'pedido', lbl:'Pedido derivado', horas, alerta: horas >= 48 ? 'rojo' : horas >= 23 ? 'ambar' : '' };
   }
+  // Sin pedido: rojo si nadie le contestó todavía; celeste si ya hablamos.
+  if(ibSinRespuesta(c)) return { color:'sinresp', lbl:'Sin responder' };
   return { color:'nuevo', lbl:'Nuevo · sin pedido' };
 }
 const IB_RELOJ = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5V9l1.8 1.2M6 2h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';

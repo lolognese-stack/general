@@ -62,8 +62,9 @@
   }
   const seg = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
   // Estado del lead del chat: el mismo color y rótulo del Inbox (ibColorDe, en el panel). Sin lead, no hay.
-  const ESTADOS = [['nuevo', 'Nuevo · sin pedido'], ['pedido', 'Pedido derivado'], ['cotizado', 'Cotizado'], ['caliente', 'Lead caliente'], ['curioso', 'Curioso'], ['compro', 'Compró / reservó'], ['frio', 'No califica / perdido'], ['sin_lead', 'Sin lead']];
-  const estadoDe = (c) => (c && c.lead_id > 0 && !c.es_grupo && typeof ibColorDe === 'function' ? ibColorDe(c) : null);
+  const ESTADOS = [['sinresp', 'Sin responder'], ['nuevo', 'Nuevo · sin pedido'], ['pedido', 'Pedido derivado'], ['cotizado', 'Cotizado'], ['caliente', 'Lead caliente'], ['curioso', 'Curioso'], ['compro', 'Compró / reservó'], ['frio', 'No califica / perdido'], ['equipo', 'Equipo'], ['sin_lead', 'Sin lead']];
+  // Los números del equipo van en negro aunque no tengan lead.
+  const estadoDe = (c) => (c && !c.es_grupo && typeof ibColorDe === 'function' && (c.lead_id > 0 || (typeof ibEquipoDe === 'function' && ibEquipoDe(c))) ? ibColorDe(c) : null);
   const califLbl = (k) => (typeof ibCalifLbl === 'function' ? ibCalifLbl(k || '') : k || 'Sin calificar');
   const nombreChat = (c) => c.nombre || c.lead_nombre || (c.numero ? '+' + c.numero : c.es_grupo ? 'Grupo' : c.jid.split('@')[0]);
   const iniciales = (n) => (String(n || '?').replace(/^\+/, '').match(/\p{L}|\d/gu) || ['?']).slice(0, 2).join('').toUpperCase();
