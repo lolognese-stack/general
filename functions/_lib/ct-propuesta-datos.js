@@ -174,7 +174,15 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     return e;
   });
   const hotelDeEstadia = (e) => hoteles.find((h) => h.dia === e.primerDia && normalizar(h.descripcion).includes(normalizar(e.ciudad)))
-    || hoteles.find((h) => h.dia >= e.primerDia && h.dia <= e.ultimoDia) || null;
+    || hoteles.find((h) => h.dia >= e.primerDia && h.dia < e.ultimoDia) || null;
+  // Sin hotel propio: la noche va dentro de un tour de varios días (2D/1N) o en un bus nocturno.
+  const alojamientoSinHotel = (e) => {
+    const enRango = resto.filter((l) => (l.dia || 1) >= e.primerDia && (l.dia || 1) < e.ultimoDia);
+    const tour = enRango.find((l) => !esTraslado(l) && !esVuelo(l) && diasDeLinea(l) > 1);
+    if (tour) return `Incluido en ${String(tour.descripcion).split(' · ')[0].replace(/\s*\(.*\)\s*$/, '')}`;
+    if (enRango.some((l) => esTraslado(l) && /nocturno|bus cama|de noche/i.test(l.descripcion || ''))) return 'Noche en bus cama';
+    return 'Hotel a confirmar';
+  };
   const nombreHotel = (l) => (l ? String(l.descripcion).split(' · ')[0] : 'Hotel a confirmar');
   const ciudadesTxt = new Map((textos.ciudades || []).map((x) => [normalizar(x.nombre), x]));
 
@@ -183,7 +191,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     const tx = ciudadesTxt.get(normalizar(e.ciudad)) || {};
     return {
       nombre: e.ciudad, rango: inicio ? rango(fechaDia(e.primerDia), fechaDia(Math.min(nDias, e.ultimoDia))) : '',
-      titulo: tx.titulo || e.ciudad, noches: e.noches, hotel: nombreHotel(h), linea: tx.linea || '', tags: lista4(tx.tags),
+      titulo: tx.titulo || e.ciudad, noches: e.noches, hotel: h ? nombreHotel(h) : alojamientoSinHotel(e), linea: tx.linea || '', tags: lista4(tx.tags),
       foto: fotoCiudad(e.ciudad, 1),
     };
   });
