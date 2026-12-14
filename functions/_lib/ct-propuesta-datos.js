@@ -341,7 +341,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     recorrido: { copy: textos.recorrido || '' },
     ciudades,
     flujo,
-    final: { stats: `${nDias} días · ${dest.length} ${dest.length === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
+    final: { stats: `${nDias} ${nDias === 1 ? 'día' : 'días'} · ${dest.length} ${dest.length === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
     incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length), no_incluye: noIncluyeDe(resto, servicioDe) },
     precio: { totalPP, copy: '', filas, nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
   };
@@ -394,6 +394,7 @@ const ESQUEMA = {
 };
 const SISTEMA = `Redactas los textos de una propuesta de viaje de Luna Llena Travel (agencia de Cusco, Perú). Tono cálido y concreto, en español neutro, tuteando ("tú"/"ustedes"). Frases cortas, sin exagerar ni usar signos de admiración.
 REGLAS: usa SOLO los servicios, lugares y datos que te paso. No inventes horarios, hoteles, comidas ni experiencias que no estén en los datos. No menciones precios, dinero, descuentos ni proveedores. Cada relato de día: 2 a 4 oraciones, máximo 600 caracteres. "titulo" de día: máximo 70 caracteres. "kicker": máximo 40 caracteres. "linea" de ciudad: una frase de máximo 140 caracteres. "copy" de ciudad: máximo 220. "recorrido": máximo 250 caracteres, resume el viaje de principio a fin. final.titulo máximo 70; final.nota déjala vacía.
+Si el viaje tiene una sola ciudad, no la presentes como "puerta de entrada" ni como punto de partida hacia otros destinos.
 Devuelve un texto para CADA día y CADA ciudad que te paso.`;
 
 export function datosParaIA(datos) {
