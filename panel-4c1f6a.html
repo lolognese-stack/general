@@ -17639,8 +17639,8 @@ function ibPintarPedidoForm(v){
   const validar = () => { ibNpRaiz = raizNp; ibNpValidar(); };   // cada formulario valida el suyo
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
   npEl('ib-np-cuerpo').innerHTML = `
-    <div class="field" id="ib-np-paq" hidden><label>Paquete de la web <span class="hint" style="font-weight:400">· al elegirlo se cargan sus días y destinos; ajustá el resto</span></label>
-      <select name="paquete_web_id"><option value="">A medida (sin paquete)</option></select></div>
+    <div class="field" id="ib-np-paq" hidden><label>Paquete o tour de la web <span class="hint" style="font-weight:400">· al elegirlo se cargan sus días y destinos; ajustá el resto</span></label>
+      <select name="paquete_web_id"><option value="">A medida (sin paquete ni tour)</option></select></div>
     <div class="field" data-np="nombre"><label>Cliente</label><input name="nombre" maxlength="120" value="${esc(v.nombre)}"></div>
     <div class="ib-np-fila">
       <div class="field" data-np="pasajeros"><label>Personas *</label><input name="pasajeros" type="number" min="1" max="60" value="${esc(v.pasajeros)}"></div>
@@ -17720,7 +17720,9 @@ function ibPintarPedidoForm(v){
   const selPaq = f.querySelector('[name=paquete_web_id]');
   ibPaquetesWeb().then(ps => {
     if(!ps.length || !document.body.contains(selPaq)) return;
-    selPaq.insertAdjacentHTML('beforeend', ps.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)} · ${p.dias} días${p.precio_web_cent ? ' · ' + ibUsd(p.precio_web_cent) : ''}</option>`).join(''));
+    const opc = p => `<option value="${esc(p.id)}">${esc(p.nombre)} · ${p.dias === 1 ? '1 día' : p.dias + ' días'}${p.precio_web_cent ? ' · ' + ibUsd(p.precio_web_cent) : ''}</option>`;
+    const grupo = (tit, xs) => xs.length ? `<optgroup label="${tit}">${xs.map(opc).join('')}</optgroup>` : '';
+    selPaq.insertAdjacentHTML('beforeend', grupo('Paquetes', ps.filter(p => p.tipo !== 'tour')) + grupo('Tours', ps.filter(p => p.tipo === 'tour')));
     npEl('ib-np-paq').hidden = false;
   });
   selPaq.addEventListener('change', async () => {

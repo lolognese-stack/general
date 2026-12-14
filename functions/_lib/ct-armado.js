@@ -194,7 +194,10 @@ export function paqueteExacto({ destinos, dias, web }) {
 }
 
 // Noches por ciudad de un paquete según sus días (el último día es de salida).
+// Si un tour tiene menos días leídos que los que dura (como "Experiencia Total": un solo
+// "Programa del día" para 2D/1N), se usan la ciudad base y las noches publicadas.
 export function destinosDePaquete(p) {
+  if (p.tipo === 'tour' && (p.dias_detalle || []).length < (Number(p.dias) || 0)) return [{ ciudad: p.ciudad_base, noches: Math.max(0, Number(p.noches) || 0) }];
   const out = [];
   (p.dias_detalle || []).forEach((d, i, todos) => {
     const noche = i < todos.length - 1 ? 1 : 0;
@@ -204,27 +207,38 @@ export function destinosDePaquete(p) {
   return out.length ? out : [{ ciudad: p.ciudad_base, noches: Math.max(0, p.noches) }];
 }
 
+// Un tour con noches que ya trae el alojamiento (Machu Picchu 2D/1N: hotel en Aguas Calientes) no suma hoteles del tarifario.
+export const tourConHotel = (p) => p.tipo === 'tour' && Number(p.noches) > 0 && /hotel|alojamiento|hospedaje|hostal/i.test(String(p.incluye || ''));
+
 function armarPaquete({ pedido, p, catalogo, reglas }) {
   const pax = Math.max(1, Number(pedido.pasajeros) || 1);
   const destinos = destinosDePaquete(p);
-  const { lineas: hoteles, avisos } = armarBorrador({ ...pedido, destinos, servicios: [] }, catalogo);
+  const conHotel = tourConHotel(p);
+  const { lineas: hoteles, avisos } = conHotel ? { lineas: [], avisos: [] } : armarBorrador({ ...pedido, destinos, servicios: [] }, catalogo);
   const fechaDia = (d) => (pedido.fecha_inicio ? sumarDias(pedido.fecha_inicio, d - 1) : null);
   let orden = 0;
-  const dias = (p.dias_detalle || []).map((d) => ({
-    dia: d.dia, orden: orden++, fecha: fechaDia(d.dia), tipo: 'manual', descripcion: `${p.nombre} · día ${d.dia}: ${d.titulo}`.slice(0, 200), pasajeros: pax, cantidad: 1,
+  // Días que la ficha no trae (el tour dura más que lo leído): una línea con el nombre, para que el itinerario tenga todos.
+  const detalle = [...(p.dias_detalle || [])];
+  if (p.tipo === 'tour') for (let n = 1; n <= (Number(p.dias) || 0); n++) if (!detalle.some((d) => d.dia === n)) detalle.push({ dia: n, titulo: '', relato: null });
+  detalle.sort((a, b) => a.dia - b.dia);
+  const dias = detalle.map((d) => ({
+    dia: d.dia, orden: orden++, fecha: fechaDia(d.dia), tipo: 'manual', descripcion: `${p.nombre} · día ${d.dia}${d.titulo ? ': ' + d.titulo : ''}`.slice(0, 200), pasajeros: pax, cantidad: 1,
     origen_precio: 'web', web_producto_id: p.id, web_dia: d.dia, precio_es_venta: 1, neto_cent: 0, venta_cent: 0, nota: d.relato || null,
   }));
   const tras = lineasTraslados({ pedido: { ...pedido, destinos }, catalogo, orden: orden + hoteles.length });
   const lineas = [...dias, ...hoteles.map((l) => ({ ...l, orden: orden++, origen_precio: 'tarifario' })), ...tras.lineas];
-  const vuelta = regresoALima({ pedido: { ...pedido, dias: p.dias }, destinos, catalogo, lineas, orden: orden + tras.lineas.length, conTraslado: false });
+  // Un tour suelto se hace estando ya en su ciudad: ni vuelo de vuelta a Lima ni reglas de llegada (altura del primer día).
+  const esTour = p.tipo === 'tour';
+  const vuelta = esTour ? { lineas: [], avisos: [] } : regresoALima({ pedido: { ...pedido, dias: p.dias }, destinos, catalogo, lineas, orden: orden + tras.lineas.length, conTraslado: false });
   lineas.push(...vuelta.lineas);
   const { tramos } = tramosDe(destinos);
   const av = [
-    `Paquete publicado en la web: ${p.nombre} (${p.dias} días). Los días vienen de la ficha; el precio por componentes solo suma los hoteles con tarifa cargada.`,
+    `${esTour ? 'Tour' : 'Paquete'} publicado en la web: ${p.nombre} (${p.dias === 1 ? '1 día' : p.dias + ' días'}). Los días vienen de la ficha; el precio por componentes solo suma los hoteles con tarifa cargada.`,
+    ...(conHotel ? ['El tour ya incluye el alojamiento: no se suman hoteles del tarifario.'] : []),
     ...avisos.filter((a) => !/fechas dan/.test(a)),
     ...tras.avisos, ...vuelta.avisos,
     ...(vuelta.lineas.length ? ['Con el precio del paquete el vuelo a Lima no se suma: sumalo aparte o cobrá por componentes.'] : []),
-    ...validarItinerario({ tramos, lineas: dias.map((l) => ({ ...l, origen_precio: 'paquete' })), reglas, diasPedidos: pedido.dias || null, esPaquete: true }),
+    ...(esTour ? [] : validarItinerario({ tramos, lineas: dias.map((l) => ({ ...l, origen_precio: 'paquete' })), reglas, diasPedidos: pedido.dias || null, esPaquete: true })),
   ];
   return { variante: null, titulo: p.nombre, lineas, avisos: av, precio_modo: 'paquete_web', paquete_web_id: p.id, paquete_web_cent: p.precio_web_cent == null ? null : p.precio_web_cent * pax, tramos };
 }
@@ -371,9 +385,9 @@ export async function armarItinerario({ pedido, catalogo, web, reglas, elegir = 
   const R = reglas.alturas ? reglas : indexarReglas(reglas);
   if (!destinos.length) return { variantes: [] };
 
-  // Paquete elegido a mano en el pedido: manda mientras ciudades y días sigan siendo los suyos (si se editaron, se arma como siempre).
+  // Paquete o tour elegido a mano en el pedido: manda mientras ciudades y días sigan siendo los suyos (si se editaron, se arma como siempre).
   const pedidas = new Set(destinos.map((d) => normCiudad(d.ciudad)));
-  const elegido = pedido.paquete_web_id ? web.find((p) => p.id === pedido.paquete_web_id && p.tipo === 'paquete') : null;
+  const elegido = pedido.paquete_web_id ? web.find((p) => p.id === pedido.paquete_web_id && (p.tipo === 'paquete' || p.tipo === 'tour')) : null;
   const ciudadesElegido = elegido ? destinosDePaquete(elegido).map((d) => normCiudad(d.ciudad)) : [];
   const vale = elegido && elegido.dias === dias && new Set(ciudadesElegido).size === pedidas.size && ciudadesElegido.every((c) => pedidas.has(c));
   const pq = (vale ? elegido : null) || paqueteExacto({ destinos, dias, web });
