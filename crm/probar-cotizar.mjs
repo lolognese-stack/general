@@ -277,4 +277,29 @@ t('servicio de venta con ganancia: costo = precio - ganancia, venta = precio, si
   assert.equal(pis.neto_cent, 50000); assert.equal(pis.venta_cent, 50000);
 });
 
+t('Luz Garden: todas las noches en Aguas Calientes, sea cual sea la categoría, con ganancia S/ 35 por habitación y noche', () => {
+  const VIGLG = { vigente_desde: '2026-12-01', vigente_hasta: '2027-12-31' };
+  const luz = { id: 70, nombre: 'Luz Garden', ciudad: 'Aguas Calientes', categoria: 'confort', precio_es_venta: 1, es_ilustrativo: 0, activo: 1, todas_las_noches: 1, tarifas: [
+    { id: 71, habitacion: 'SGL', neto_cent: 23500, ganancia_cent: 3500, moneda: 'PEN', temporada: 'todas', es_ilustrativa: 0, ...VIGLG },
+    { id: 72, habitacion: 'DBL', neto_cent: 27500, ganancia_cent: 3500, moneda: 'PEN', temporada: 'todas', es_ilustrativa: 0, ...VIGLG },
+    { id: 73, habitacion: 'TPL', neto_cent: 33500, ganancia_cent: 3500, moneda: 'PEN', temporada: 'todas', es_ilustrativa: 0, ...VIGLG }] };
+  const otroAC = { id: 80, nombre: 'Hotel Premium AC', ciudad: 'Aguas Calientes', categoria: 'premium', precio_es_venta: 0, es_ilustrativo: 0, activo: 1, tarifas: [
+    { id: 81, habitacion: 'DBL', neto_cent: 30000, moneda: 'USD', temporada: 'todas', es_ilustrativa: 0, ...VIGLG }] };
+  const cat = { servicios: [], hoteles: [otroAC, luz, hotelCusco] };
+  for (const categoria_hotel of ['economico', 'confort', 'premium']) {
+    const { lineas } = armarBorrador({ fecha_inicio: '2027-03-10', fecha_fin: '2027-03-13', pasajeros: 2, destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Aguas Calientes', noches: 1 }], categoria_hotel, servicios: [] }, cat);
+    const ac = lineas.filter((l) => l.tipo === 'hotel' && l.hotel_id === 70);
+    assert.equal(ac.length, 1, categoria_hotel);
+    assert.ok(!lineas.some((l) => l.hotel_id === 80));
+  }
+  const l = precioLinea({ tipo: 'hotel', hotel_id: 70, habitacion: 'DBL', unidades: 1, cantidad: 2, fecha: '2027-03-10' }, { catalogo: cat, config: CONFIG, pax: 2 });
+  assert.equal(l.problema, null);
+  // 2 noches × S/ 275 = S/ 550 de venta (USD 146.67 a 3,75); costo 2 × S/ 240 = S/ 480 (USD 128). Sin el 25% encima.
+  assert.equal(l.venta_cent, 2 * aUsd(27500, 'PEN', 3.75));
+  assert.equal(l.neto_cent, 2 * aUsd(27500, 'PEN', 3.75) - 2 * aUsd(3500, 'PEN', 3.75));
+  assert.equal(l.margen_pct, 0);
+  // Diciembre 2026 también tiene tarifa.
+  assert.equal(precioLinea({ tipo: 'hotel', hotel_id: 70, habitacion: 'SGL', unidades: 1, cantidad: 1, fecha: '2026-12-20' }, { catalogo: cat, config: CONFIG, pax: 1 }).problema, null);
+});
+
 console.log(`${ok} tests ok`);

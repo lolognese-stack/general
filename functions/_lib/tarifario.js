@@ -179,7 +179,8 @@ export function leerFila(cruda) {
     if (ventaH === undefined) errores.push(`precio_es_venta "${f.precio_es_venta}" no se entiende (si o no)`);
     d.precio_es_venta = ventaH === null || ventaH === undefined ? null : (ventaH ? 1 : 0);
     if (f.pax_desde || f.pax_hasta || f.tramo_pax) avisos.push('los hoteles no usan tramo de pasajeros: se ignora');
-    if (gan !== null) avisos.push('los hoteles todavía no guardan ganancia: se ignora');
+    d.ganancia_cent = gan;   // por habitación y noche
+    if (gan !== null && ventaH === false) avisos.push('la ganancia solo se usa si el precio es de venta: se ignora');
     if (d.categoria && nombre && ciudad) d.clave = claveHotel(ciudad, d.categoria, nombre);
   } else {
     d.clase = 'servicio';

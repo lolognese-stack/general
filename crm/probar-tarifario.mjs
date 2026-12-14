@@ -118,7 +118,7 @@ t('revisar archivo: duplicados, existentes, de prueba y filas vacías', () => {
   assert.match(revisarArchivo(new Array(2001).fill(base)).error, /máximo/);
 });
 
-t('ganancia: se lee en centavos, no puede superar el precio y los hoteles la ignoran', () => {
+t('ganancia: se lee en centavos y no puede superar el precio', () => {
   const v = { ...base, pax_desde: 1, pax_hasta: '', precio_neto: '365', precio_es_venta: 'si', ganancia: 'US$ 60' };
   const r = leerFila(v);
   assert.deepEqual(r.errores, []);
@@ -128,6 +128,14 @@ t('ganancia: se lee en centavos, no puede superar el precio y los hoteles la ign
   assert.match(leerFila({ ...v, ganancia: 'mucha' }).errores.join(), /no es un número/);
   assert.match(leerFila({ ...v, precio_es_venta: 'no' }).avisos.join(), /solo se usa si el precio es de venta/);
   assert.equal(leerFila({ ...v, 'Ganancia neta': '60', ganancia: undefined }).d.ganancia_cent, 6000);
+});
+
+t('hotel: guarda la ganancia por habitación y noche (Luz Garden S/ 35)', () => {
+  const h = { tipo: 'hotel', nombre: 'Luz Garden', ciudad: 'Aguas Calientes', categoria_hotel: 'confort', habitacion: 'matrimonial', precio_neto: 'S/ 275', moneda: 'PEN', precio_es_venta: 'si', ganancia: '35', vigente_desde: '2026-12-01', vigente_hasta: '2027-12-31' };
+  const r = leerFila(h);
+  assert.deepEqual(r.errores, []);
+  assert.equal(r.d.habitacion, 'DBL');
+  assert.equal(r.d.ganancia_cent, 3500);
 });
 
 console.log(`${ok} tests ok`);
