@@ -179,6 +179,12 @@
 .wa-sec + .wa-sec,.wa-pc + .wa-sec{margin-top:4px;border-top:1px solid var(--line-soft)}
 .wa-pc .wa-av{background:var(--surface-sunk);color:var(--ink-2);border:1px dashed var(--ink-3)}
 .wa-off{padding:10px 16px;background:var(--surface-2);border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-2)}
+.wa-nl{display:grid;gap:10px;margin-top:10px}
+.wa-nl label{display:grid;gap:4px;font-size:11.5px;font-weight:600;color:var(--ink-3)}
+.wa-nl input{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;font-weight:400;min-height:36px}
+.wa-nl input[readonly]{color:var(--ink-2);background:transparent}
+.wa-nl .hint{margin:0;font-size:12px}
+.wa-nl button{justify-self:start}
 .wa-visor{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.86);display:grid;place-items:center;cursor:zoom-out}
 .wa-visor img,.wa-visor video{max-width:94vw;max-height:90vh;border-radius:4px}
 `;
@@ -528,7 +534,7 @@
     const c = sel && chats.get(sel);
     if (!c) { h.innerHTML = ''; fichaSiCambio(); return; }
     const col = estadoDe(c);
-    const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : '') + (col ? ' · ' + col.lbl : '');
+    const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : 'Número oculto por WhatsApp') + (col ? ' · ' + col.lbl : '');
     const equipo = window.crmRol !== 'cotizador';
     // Etiqueta del lead, tocable: el mismo control del Inbox.
     const cal = c.ia_calificacion || '';
@@ -538,7 +544,7 @@
         <span class="ib-calif-pop" id="wa-calif-pop" role="radiogroup" aria-label="Calificación" hidden>${califs.filter(([k]) => k !== cal).map(([k, lbl]) => `<button type="button" class="ib-chip-c" role="radio" aria-checked="false" data-c="${k}" data-calif="${k}">${lbl}</button>`).join('')}</span>
       </span>` : '';
     const lead = c.lead_id > 0 ? (window.crmRol === 'cotizador' ? `<span class="wa-tag">Lead: ${esc(c.lead_nombre || '#' + c.lead_id)}</span>` : `<button type="button" class="btn btn-ghost btn-sm" id="wa-lead">Ver lead${c.lead_nombre ? ': ' + esc(c.lead_nombre) : ''}</button>`)
-      : c.es_grupo ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="wa-buscar-lead" title="Busca en el CRM un lead con este número">Buscar lead</button>${equipo && c.numero ? '<button type="button" class="btn btn-ghost btn-sm" id="wa-crear-lead" title="Crea un lead con el nombre y el número de este chat, para poder darle estado">Crear lead</button>' : ''}`;
+      : c.es_grupo ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="wa-buscar-lead" title="Busca en el CRM un lead con este número">Buscar lead</button>${equipo ? '<button type="button" class="btn btn-ghost btn-sm" id="wa-crear-lead" title="Crea un lead con el nombre y el número de este chat, para poder darle estado">+ Crear lead</button>' : ''}`;
     h.innerHTML = `<button type="button" class="btn btn-ghost btn-sm ib-volver" id="wa-volver">Chats</button>
       ${avatar(c, true)}
       <div class="ib-head-quien"><b>${esc(nombreChat(c))}${calif}</b><small>${esc(sub)}</small></div>
@@ -549,15 +555,15 @@
       try { const r = await api('lead', { body: { jid: c.jid } }); if (r.lead_id) { aviso('Lead encontrado'); cursor = Math.max(0, cursor - 60000); poll(); } else aviso('No hay ningún lead con este número en el CRM'); }
       catch (e) { aviso(e.message, true); }
     };
-    const bc = $('wa-crear-lead'); if (bc) bc.onclick = async () => {
-      if (!confirm(`¿Crear un lead con ${nombreChat(c)} (+${c.numero})?`)) return;
-      bc.disabled = true;
-      try {
-        const r = await api('lead', { body: { jid: c.jid, accion: 'crear' } });
-        aviso(r.creado ? 'Lead creado' : 'Ya había un lead con este número: quedó unido al chat');
-        if (typeof load === 'function') load();   // que Leads y la ficha ya lo tengan
-        cursor = Math.max(0, cursor - 60000); poll();
-      } catch (e) { aviso(e.message, true); bc.disabled = false; }
+    const bc = $('wa-crear-lead'); if (bc) bc.onclick = () => {
+      // El formulario está en la ficha de la derecha; si la ficha no se ve (celular), se pregunta acá mismo.
+      const n = $('wa-nl-nombre');
+      if (n && n.offsetParent) { n.focus(); n.select(); return; }
+      const nombre = prompt('Nombre del lead:', nombreSugerido(c));
+      if (nombre === null) return;
+      let wa = c.numero ? '+' + c.numero : '';
+      if (!c.numero) { wa = prompt('WhatsApp con código de país (WhatsApp no muestra el número de este contacto; si no lo sabés, dejalo vacío):', ''); if (wa === null) return; }
+      crearLead(c, nombre, wa, bc);
     };
     const cf = $('wa-calif'), pop = $('wa-calif-pop');
     if (cf && pop) {
@@ -588,6 +594,29 @@
     }
     cargarFotos(h);
     fichaSiCambio();
+  }
+
+  // Nombre para el lead nuevo: el del chat, o el que puso la persona en su WhatsApp (último mensaje suyo).
+  function nombreSugerido(c) {
+    if (c.nombre || c.lead_nombre) return c.nombre || c.lead_nombre;
+    for (let i = msjs.length - 1; i >= 0; i--) if (msjs[i].jid === c.jid && !msjs[i].de_mi && msjs[i].autor_nombre) return msjs[i].autor_nombre;
+    return '';
+  }
+  async function crearLead(c, nombre, whatsapp, boton) {
+    if (boton) boton.disabled = true;
+    try {
+      const r = await api('lead', { body: { jid: c.jid, accion: 'crear', nombre: String(nombre || '').trim(), whatsapp: String(whatsapp || '').trim() } });
+      aviso(r.creado ? 'Lead creado' : 'Ya había un lead con este número: quedó unido al chat');
+      for (const x of new Set([c, chats.get(c.jid) || c])) { x.lead_id = r.lead_id; if (nombre && !x.lead_nombre) x.lead_nombre = String(nombre).trim(); }
+      if (typeof load === 'function') load();   // que Leads y la ficha ya lo tengan
+      pintarCabeza(); pintarLista();
+      cursor = Math.max(0, cursor - 60000); poll();
+    } catch (e) { aviso(e.message, true); if (boton) boton.disabled = false; }
+  }
+  // Cuando llegan los mensajes, el nombre sugerido puede aparecer recién ahí.
+  function rellenarNombreLead() {
+    const n = $('wa-nl-nombre'), c = sel && chats.get(sel);
+    if (n && c && !n.value && !n.dataset.tocado) n.value = nombreSugerido(c);
   }
 
   function burbuja(m, prev) {
@@ -632,6 +661,7 @@
       prev = m;
     }
     h.innerHTML = html;
+    rellenarNombreLead();
     h.querySelectorAll('[data-auto]').forEach((n) => cargarMedia(n.dataset.media, n));
     if (!o.mantener || abajo) h.scrollTop = h.scrollHeight;
   }
@@ -705,7 +735,19 @@
     fichaLead = null; fichaJid = c ? c.jid : null; fichaPedidos = [];
     if (!c) { box.innerHTML = ''; return; }
     if (c.es_grupo) { box.innerHTML = '<h3>Grupo</h3><p>Los grupos no tienen lead.</p>'; return; }
-    if (!(c.lead_id > 0)) { box.innerHTML = `<h3>Lead</h3><p>Este chat todavía no tiene lead.${window.crmRol !== 'cotizador' && c.numero ? ' Crealo con «Crear lead» arriba para darle estado, pedir cotización y analizar el chat.' : ''}</p>`; return; }
+    if (!(c.lead_id > 0)) {
+      if (window.crmRol === 'cotizador') { box.innerHTML = '<h3>Lead</h3><p>Este chat todavía no tiene lead.</p>'; return; }
+      box.innerHTML = `<h3>Lead</h3><p>Este chat todavía no tiene lead. Crealo para darle estado, pedir cotización y analizar el chat.</p>
+        <form class="wa-nl" id="wa-nl">
+          <label>Nombre<input id="wa-nl-nombre" autocomplete="off" maxlength="120" value="${esc(nombreSugerido(c))}" placeholder="Nombre del cliente"></label>
+          <label>WhatsApp<input id="wa-nl-wa" type="tel" inputmode="tel" autocomplete="off" value="${c.numero ? '+' + esc(c.numero) : ''}" placeholder="+51 984 000 000"${c.numero ? ' readonly' : ''}></label>
+          ${c.numero ? '' : '<p class="hint">WhatsApp no muestra el número de este contacto (escribió desde su usuario). Si te lo pasó, ponelo; si no, el lead se crea igual sin número.</p>'}
+          <button type="submit" class="btn btn-primary btn-sm" id="wa-nl-ok">+ Crear lead</button>
+        </form>`;
+      $('wa-nl-nombre').addEventListener('input', (e) => { e.target.dataset.tocado = '1'; });
+      $('wa-nl').addEventListener('submit', (e) => { e.preventDefault(); crearLead(c, $('wa-nl-nombre').value, $('wa-nl-wa').value, $('wa-nl-ok')); });
+      return;
+    }
     box.innerHTML = '<div class="hint">Cargando…</div>';
     const jid = c.jid;
     try {
