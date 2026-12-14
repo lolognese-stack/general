@@ -16,6 +16,24 @@ const WEB = process.argv[2] || join(AQUI, '../../../lunallenatravel-web');
 const URL_WEB = 'https://lunallenatravel.vercel.app';
 const SALIDA = join(AQUI, '../../crm/seed-setter-catalogo.sql');
 
+// Precios: la fuente es data/catalogo.json de la web (no el HTML de cada ficha, que
+// deja sin precio las fichas con variantes, p. ej. cuatrimoto simple y doble).
+const CATALOGO = (() => {
+  const f = join(WEB, 'data/catalogo.json');
+  if (!existsSync(f)) return new Map();
+  return new Map(JSON.parse(readFileSync(f, 'utf8')).productos.map((p) => [p.url.replace(/\/$/, ''), p]));
+})();
+const UNIDAD = { persona: 'por persona', cuatrimoto: 'por cuatrimoto' };
+function precioDe(prod) {
+  if (!prod) return null;
+  if (prod.gratis) return 'gratis';
+  const t = (prod.tarifas || []).filter((x) => x.usd);
+  if (prod.consultar || !t.length) return 'precio a consultar';
+  const u = UNIDAD[prod.unidad] || `por ${prod.unidad}`;
+  if (t.length === 1) return `desde USD ${t[0].usd} ${u}`;
+  return `desde USD ${Math.min(...t.map((x) => x.usd))} ${u} (${t.map((x) => `${x.nombre}: USD ${x.usd}`).join('; ')})`;
+}
+
 const recortar = (t, n) => (t.length <= n ? t : t.slice(0, t.lastIndexOf(' ', n)) + '…');
 const limpiar = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -44,7 +62,8 @@ function ficha(carpeta, ruta) {
     .find((t) => t.length > 60 && !/^(Reservas|Cancelaciones|Cambios|No incluye|Incluye)/i.test(t)) || '';
   const util = /[a-záéíóúñ]{4}/.test(desc) && desc.length > 40 ? desc : parrafo;
   const corta = recortar(util.split(/(?<=\.)\s/)[0], 150);
-  return { titulo, dias, precio: precio ? `desde USD ${Number(precio)} por persona` : 'precio a consultar', corta, categoria, url: `${URL_WEB}/${ruta}/` };
+  const delCatalogo = precioDe(CATALOGO.get(`/${ruta}`));
+  return { titulo, dias, precio: delCatalogo || (precio ? `desde USD ${Number(precio)} por persona` : 'precio a consultar'), corta, categoria, url: `${URL_WEB}/${ruta}/` };
 }
 
 function leer(sub) {
