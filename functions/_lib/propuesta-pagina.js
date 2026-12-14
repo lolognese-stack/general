@@ -168,16 +168,19 @@ export function renderPagina(d, opciones = {}) {
 
   // ----- recorrido: ciudades -----
   const ciudades = Array.isArray(d.ciudades) ? d.ciudades : [];
+  // Viaje de un solo lugar (p. ej. solo Cusco): sin "Capítulo 01" ni títulos de "puerta de entrada", porque no hay nada más después.
+  const unSoloLugar = ciudades.length <= 1 && (Array.isArray(d.flujo) ? d.flujo : []).filter((x) => x && x.t === 'cap').length <= 1;
   const ciudadesHtml = ciudades.map((c, i) => {
     const t = lista(c.tags, 4);
-    return `<article class="city rv" style="--photo:url('${esc(c.foto)}')"><span class="city__n">${pad2(i + 1)}</span><div class="city__in"><p class="city__date">${esc([c.rango, c.nombre].filter(Boolean).join(' · '))}</p><h3>${escBr(txt(c.titulo, 80) || c.nombre)}</h3><p class="city__hotel">${c.noches} ${c.noches === 1 ? 'noche' : 'noches'} en <b>${esc(c.hotel)}</b></p>${txt(c.linea, 200) ? `<p class="city__line">${esc(txt(c.linea, 200))}</p>` : ''}${t.length ? `<div class="tags">${t.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div></article>`;
+    const titulo = unSoloLugar ? c.nombre : txt(c.titulo, 80) || c.nombre;
+    return `<article class="city rv" style="--photo:url('${esc(c.foto)}')"><span class="city__n">${pad2(i + 1)}</span><div class="city__in"><p class="city__date">${esc([c.rango, c.nombre].filter(Boolean).join(' · '))}</p><h3>${escBr(titulo)}</h3>${c.noches > 0 ? `<p class="city__hotel">${c.noches} ${c.noches === 1 ? 'noche' : 'noches'} en <b>${esc(c.hotel)}</b></p>` : ''}${txt(c.linea, 200) ? `<p class="city__line">${esc(txt(c.linea, 200))}</p>` : ''}${t.length ? `<div class="tags">${t.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div></article>`;
   }).join('\n');
 
   // ----- día por día -----
   const flujo = (Array.isArray(d.flujo) ? d.flujo : []).map((it) => {
     if (it.t === 'cap') {
       const pills = [it.noches ? `${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}` : 'De paso', ...lista(it.pills, 3).filter((x) => !/^\d+ noches?$/.test(x))].slice(0, 4);
-      return `<section class="chapter" data-city-start="${esc(it.ciudad)}" style="--chapter-image:url('${esc(it.foto)}')"><div class="chapter__in rv"><span class="chapter__step">${esc(`Capítulo ${pad2(it.n)}${it.fecha ? ' · ' + it.fecha : ''}`)}</span><h3>${escBr(txt(it.titulo, 80) || it.ciudad)}</h3>${txt(it.copy, 300) ? `<p>${esc(txt(it.copy, 300))}</p>` : ''}<div class="pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div></section>`;
+      return `<section class="chapter" data-city-start="${esc(it.ciudad)}" style="--chapter-image:url('${esc(it.foto)}')"><div class="chapter__in rv">${unSoloLugar ? (it.fecha ? `<span class="chapter__step">${esc(it.fecha)}</span>` : '') : `<span class="chapter__step">${esc(`Capítulo ${pad2(it.n)}${it.fecha ? ' · ' + it.fecha : ''}`)}</span>`}<h3>${escBr(unSoloLugar ? it.ciudad : txt(it.titulo, 80) || it.ciudad)}</h3>${txt(it.copy, 300) ? `<p>${esc(txt(it.copy, 300))}</p>` : ''}<div class="pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div></section>`;
     }
     if (it.t === 'dia') {
       const momentos = Array.isArray(it.momentos) ? it.momentos : [];
@@ -198,6 +201,12 @@ export function renderPagina(d, opciones = {}) {
   }).filter(Boolean);
   const fin = d.final || {};
   const nDias = Number(viaje.dias) || 0, nDest = Number(viaje.destinos) || ciudades.length;
+  // "Un viaje que se va revelando" solo tiene sentido en viajes largos; en 1 a 3 días, un título directo.
+  const cabezaItinerario = nDias === 1
+    ? `<span class="eyebrow rv">Tu día</span><h2 class="h2 rv">Todo el día,<br>paso a paso.</h2><p class="lead rv">Lo que vas a vivir, en el orden en que lo vas a vivir.</p>`
+    : nDias > 1 && nDias <= 3
+      ? `<span class="eyebrow rv">Día por día</span><h2 class="h2 rv">Tu viaje,<br>paso a paso.</h2><p class="lead rv">Cada día, uno debajo del otro, tal como lo vas a vivir.</p>`
+      : `<span class="eyebrow rv">Día por día</span><h2 class="h2 rv">Un viaje que se<br>va revelando.</h2><p class="lead rv">Cada día, uno debajo del otro, tal como lo vas a vivir. A medida que avanzas, la barra de arriba marca en qué parte del viaje estás.</p>`;
 
   // ----- incluye -----
   const inc = d.incluye || {};
@@ -331,12 +340,12 @@ export function renderPagina(d, opciones = {}) {
   <main>
     <section class="sec" id="recorrido"><div class="shell">
       <div class="head"><span class="eyebrow rv">El recorrido</span><h2 class="h2 rv">${nDest} ${nDest === 1 ? 'destino' : 'destinos'}.<br>Una sola historia.</h2>${txt(d.recorrido && d.recorrido.copy, 300) ? `<p class="lead rv">${esc(txt(d.recorrido.copy, 300))}</p>` : ''}</div>
-      <div class="stats rv"><div><b>${nDias}</b><span>días</span></div><div><b>${Math.max(0, nDias - 1)}</b><span>noches</span></div><div><b>${nDest}</b><span>${nDest === 1 ? 'destino' : 'destinos'}</span></div><div><b>${personas}</b><span>${personas === 1 ? 'viajero' : 'viajeros'}</span></div></div>
+      <div class="stats rv"><div><b>${nDias}</b><span>${nDias === 1 ? 'día' : 'días'}</span></div><div><b>${Math.max(0, nDias - 1)}</b><span>noches</span></div><div><b>${nDest}</b><span>${nDest === 1 ? 'destino' : 'destinos'}</span></div><div><b>${personas}</b><span>${personas === 1 ? 'viajero' : 'viajeros'}</span></div></div>
       <div class="cities">${ciudadesHtml}</div>
     </div></section>
 
     <section class="sec sec--paper" id="itinerario"><div class="shell">
-      <div class="head"><span class="eyebrow rv">Día por día</span><h2 class="h2 rv">Un viaje que se<br>va revelando.</h2><p class="lead rv">Cada día, uno debajo del otro, tal como lo vas a vivir. A medida que avanzas, la barra de arriba marca en qué parte del viaje estás.</p></div>
+      <div class="head">${cabezaItinerario}</div>
     </div>
     <div class="narrow flow">
       ${flujo.join('\n      ')}
