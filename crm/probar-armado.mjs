@@ -116,8 +116,11 @@ await test('recortar: mínimo 1 noche por destino y saca destinos del final si h
 });
 await test('días de más: se suman al último destino y se avisa', async () => {
   const v = (await armar(pedido({ dias: 7 }))).variantes[0];
-  assert.equal(nochesHotel(v), 6);
+  // 7 días = 6 noches: 5 de hotel + la del día 6, que va incluida en el Machu Picchu 2D/1N.
+  assert.equal(nochesHotel(v), 5);
+  assert.equal(v.lineas.find((l) => /2D\/1N/.test(l.descripcion)).dia, 6);
   assert.ok(v.avisos.some((a) => /se sumaron 2 noches en Cusco/.test(a)));
+  assert.ok(v.avisos.some((a) => /Machu Picchu 2D\/1N incluye 1 noche .* \(noche del día 6\)/.test(a)), v.avisos.join('|'));
 });
 await test('destino que la web no tiene: ilustración sin precio, marcada, sin hotel', async () => {
   const r = await armar(pedido({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 3 }, { ciudad: 'Chiclayo', noches: 2 }] }));
@@ -172,15 +175,20 @@ await test('noches_incluidas: Colca 2D/1N descuenta 1 noche del hotel de Arequip
   assert.equal(noches(sin), 3);
   const con = armarBorrador({ ...ped, servicios: [20] }, cat);
   assert.equal(noches(con), 2);
-  assert.ok(con.lineas.filter((l) => l.tipo === 'hotel').every((l) => /× 2 noches/.test(l.descripcion)), JSON.stringify(con.lineas.map((l) => l.descripcion)));
-  assert.ok(con.avisos.some((a) => /se descontó del hotel de Arequipa/.test(a)), con.avisos.join('|'));
+  // El Colca va el día 2: se saca justo esa noche y el hotel queda en dos partes (día 1 y día 3).
+  assert.deepEqual(con.lineas.filter((l) => l.tipo === 'hotel').map((l) => [l.dia, l.cantidad, /× 1 noche$/.test(l.descripcion)]), [[1, 1, true], [3, 1, true]]);
+  assert.ok(con.avisos.some((a) => /Colca 2D\/1N incluye 1 noche .*se sacó del hotel \(noche del día 2\)/.test(a)), con.avisos.join('|'));
   assert.ok(!con.avisos.some((a) => /revisá que no se cobre doble/.test(a)));
 });
 await test('noches_incluidas: no baja de 0 y quita las líneas de hotel vacías', () => {
   const cat = { servicios: [servicio(20, 'Colca', 'Arequipa', { noches_incluidas: 3 })] };
-  const lineas = [{ tipo: 'hotel', dia: 1, cantidad: 1, descripcion: 'H · 1 hab. × 1 noche' }, { tipo: 'tour', dia: 2, servicio_id: 20 }];
-  descontarNochesIncluidas(lineas, cat, [{ ciudad: 'Arequipa', noches: 1, desde: 1, hasta: 2 }]);
-  assert.equal(lineas.filter((l) => l.tipo === 'hotel').length, 0);
+  const con = (diaTour) => {
+    const lineas = [{ tipo: 'hotel', dia: 1, cantidad: 1, descripcion: 'H · 1 hab. × 1 noche' }, { tipo: 'tour', dia: diaTour, servicio_id: 20 }];
+    descontarNochesIncluidas(lineas, cat, [{ ciudad: 'Arequipa', noches: 1, desde: 1, hasta: 2 }]);
+    return lineas.filter((l) => l.tipo === 'hotel').map((l) => l.cantidad);
+  };
+  assert.deepEqual(con(1), []);    // la única noche de hotel cae dentro de la actividad
+  assert.deepEqual(con(2), [1]);   // la actividad arranca al día siguiente: esa noche sí se duerme en el hotel
 });
 await test('excursiones: Colca va en un día libre de Arequipa aunque no sea destino con noches; la que no existe avisa', async () => {
   const cat = { hoteles: [hotel(9, 'Arequipa'), hotel(1, 'Cusco')], servicios: [] };

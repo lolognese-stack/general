@@ -1,6 +1,6 @@
 // Pruebas del armado de la propuesta desde la cotización (ct-propuesta-datos.js). Uso: node crm/probar-propuesta-datos.mjs
 import assert from 'node:assert/strict';
-import { armarDatos, bloqueosDe, bandaDe, validarTextos, aplicarCambios, slugDe, datosParaIA, FOTO_RESPALDO } from '../functions/_lib/ct-propuesta-datos.js';
+import { armarDatos, bloqueosDe, avisosDe, bandaDe, validarTextos, aplicarCambios, slugDe, datosParaIA, FOTO_RESPALDO, FOTO_HOTEL } from '../functions/_lib/ct-propuesta-datos.js';
 import { renderPagina } from '../functions/_lib/propuesta-pagina.js';
 
 let n = 0;
@@ -73,7 +73,9 @@ await test('fotos: de la ficha del tour; si no hay, las de la ciudad; nunca vac�
   assert.equal(dias[4].foto, 'https://x.test/uros.jpg');
   for (const x of d.flujo) if (x.foto !== undefined) assert.ok(/^https:\/\//.test(x.foto), x.foto);
   const sinWeb = armarDatos({ vista: vistaBase(), catalogo, web: [], hoy: '2026-11-13' });
-  assert.ok(sinWeb.flujo.filter((x) => x.foto !== undefined).every((x) => x.foto === FOTO_RESPALDO));
+  // Sin web: los hoteles con su foto genérica y todo lo demás con la de respaldo.
+  assert.ok(sinWeb.flujo.some((x) => x.t === 'hotel'));
+  for (const x of sinWeb.flujo) if (x.foto !== undefined) assert.equal(x.foto, x.t === 'hotel' ? FOTO_HOTEL : FOTO_RESPALDO, x.t);
 });
 
 await test('el texto base del día sale de la ficha de la web', () => {
@@ -94,19 +96,27 @@ await test('lo interno no llega a datos_json ni a la página: netos, notas, már
 await test('la página armada con datos reales se dibuja completa', () => {
   const h = renderPagina(armar(), { slug: 'ana-abc123', hoy: '2026-11-13' });
   for (const id of ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'reserva', 'confianza', 'preguntas']) assert.ok(h.includes(`id="${id}"`), id);
-  assert.ok(h.includes('Ana, Perú te está esperando.'));
+  assert.ok(h.includes('Ana, Perú los está esperando.'));          // son 2: en plural
+  const sola = vistaBase(); sola.pedido.pasajeros = 1;
+  assert.ok(renderPagina(armarDatos({ vista: sola, catalogo, web, hoy: '2026-11-13' }), { slug: 'ana-abc123', hoy: '2026-11-13' }).includes('Ana, Perú te está esperando.'));
   assert.ok(h.includes('Hotel Plaza Cusco'));
   assert.equal((h.match(/class="day day--/g) || []).length, 6);
 });
 
-await test('bloqueos: sin aprobar, de prueba, precios web sin confirmar, ilustraciones, paquete, versión vieja', () => {
+await test('bloqueos: versión vieja, sin precio e ilustrativas; sin aprobar, de prueba y sin confirmar solo avisan', () => {
   assert.deepEqual(bloqueosDe(vistaBase()), []);
   const v = vistaBase();
   v.cotizacion.estado = 'borrador'; v.cotizacion.usa_prueba = 1; v.totales.problemas = 1;
   v.pendientes = { ilustrativas: 1, sin_confirmar: 2, paquete_web: 1, total: 4 };
   const b = bloqueosDe(v, { vigente: false });
-  assert.equal(b.length, 7);
-  assert.ok(/PRECIOS DE PRUEBA/.test(bandaDe(b)));
+  assert.equal(b.length, 3);
+  for (const re of [/versión más nueva/, /líneas sin precio/, /ilustrativa/]) assert.ok(b.some((x) => re.test(x)), String(re));
+  assert.ok(/^BORRADOR/.test(bandaDe(b)));
+  const a = avisosDe(v);
+  assert.equal(a.length, 4);
+  for (const re of [/no está aprobada/, /precios de prueba/, /sin confirmar/, /paquete no está confirmado/]) assert.ok(a.some((x) => re.test(x)), String(re));
+  assert.deepEqual(avisosDe(vistaBase()), []);
+  assert.ok(/^Se puede publicar/.test(bandaDe([], a)));
   assert.equal(bandaDe([]), null);
   assert.ok(/^BORRADOR/.test(bandaDe(['La cotización no está aprobada'])));
 });
