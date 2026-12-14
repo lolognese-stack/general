@@ -5,6 +5,9 @@ const COLUMNAS = [
   ['ct_tarifas', 'edad_desde', 'INTEGER'], ['ct_tarifas', 'edad_hasta', 'INTEGER'], ['ct_tarifas', 'pct_adulto', 'REAL'],
   ['ct_servicios', 'web_dia', 'INTEGER'],   // migración 080: el servicio es un solo día de su ficha
   ['ct_lineas', 'desglose', 'TEXT'], ['ct_lineas', 'aviso_edad', 'TEXT'],
+  // migración 081: hotel fijo de su ciudad (todas las noches ahí), fotos y servicios para la propuesta, ganancia por habitación y noche
+  ['ct_hoteles', 'todas_las_noches', 'INTEGER'], ['ct_hoteles', 'fotos', 'TEXT'], ['ct_hoteles', 'servicios', 'TEXT'],
+  ['ct_hotel_tarifas', 'ganancia_cent', 'INTEGER'],
 ];
 let listo = null;
 export function asegurarEsquemaEdad(env) {

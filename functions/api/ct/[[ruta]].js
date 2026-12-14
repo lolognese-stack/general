@@ -20,6 +20,7 @@
 //   GET    /api/ct/cotizaciones/:id/propuesta  { slug, propuesta_json, texto_armador } para la propuesta web (solo aprobadas)
 //   GET|POST /api/ct/pedidos/:id/propuesta     ver / generar la propuesta del cliente (IA)   GET /api/ct/propuestas[/:id[/vista]]   PUT|POST …/publicar|retirar
 // Quién: header x-crm-usuario (lo elige cada dispositivo en la página: "Soy Lorenzo / Soy Álvaro").
+import { asegurarEsquemaEdad } from '../../_lib/ct-esquema-edad.js';
 import { rolDeCotizaciones, json } from '../../_lib/auth.js';
 import {
   leerFila, revisarArchivo, claveServicio, claveHotel, solapan, describirTramo,
@@ -199,6 +200,7 @@ async function putConfig(env, body, por) {
 
 // ---------- importador ----------
 async function importar(env, body, por) {
+  await asegurarEsquemaEdad(env);   // ganancia_cent de hoteles (migración 081)
   const reemplazar = !!body.reemplazar_ilustrativas;
   const rev = revisarArchivo(body.filas, await existentes(env), { reemplazarIlustrativas: reemplazar });
   if (rev.error) return json({ error: rev.error }, 400);
@@ -248,9 +250,9 @@ async function importar(env, body, por) {
         VALUES ((SELECT id FROM ct_servicios WHERE clave = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .bind(d.clave, d.neto_cent, d.moneda, d.pax_desde, d.pax_hasta, d.temporada, d.vigente_desde, d.vigente_hasta, d.es_ilustrativa, fuente, d.ganancia_cent ?? null));
     } else {
-      stmts.push(env.DB.prepare(`INSERT INTO ct_hotel_tarifas (hotel_id, habitacion, neto_cent, moneda, temporada, vigente_desde, vigente_hasta, es_ilustrativa, fuente)
-        VALUES ((SELECT id FROM ct_hoteles WHERE clave = ?), ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(d.clave, d.habitacion, d.neto_cent, d.moneda, d.temporada, d.vigente_desde, d.vigente_hasta, d.es_ilustrativa, fuente));
+      stmts.push(env.DB.prepare(`INSERT INTO ct_hotel_tarifas (hotel_id, habitacion, neto_cent, moneda, temporada, vigente_desde, vigente_hasta, es_ilustrativa, fuente, ganancia_cent)
+        VALUES ((SELECT id FROM ct_hoteles WHERE clave = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(d.clave, d.habitacion, d.neto_cent, d.moneda, d.temporada, d.vigente_desde, d.vigente_hasta, d.es_ilustrativa, fuente, d.ganancia_cent ?? null));
     }
   }
   // Reemplazando: los servicios que quedan sin ninguna tarifa (los del seed de prueba) pasan a inactivos.

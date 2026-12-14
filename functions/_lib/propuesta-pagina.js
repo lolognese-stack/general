@@ -205,7 +205,11 @@ export function renderPagina(d, opciones = {}) {
     }
     if (it.t === 'hotel') {
       const filas = (it.filas || []).filter((f) => f && f[1]);
-      return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3><dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div></article>`;
+      const serv = lista(it.servicios, 12);
+      const servHotel = serv.length ? `<p class="hotel__sub">Servicios del hotel</p><ul class="hotel__serv">${serv.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+      const gh = (Array.isArray(it.galeria) ? it.galeria : []).filter((g) => g && /^https:\/\//.test(g.src || '')).slice(1, 4);
+      const galHotel = gh.length ? `<div class="gal gal--${gh.length}">${gh.map((g) => `<img src="${esc(g.src)}" alt="${esc(g.alt || it.nombre)}" loading="lazy">`).join('')}</div>` : '';
+      return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3><dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${servHotel}${galHotel}</div></article>`;
     }
     if (it.t === 'vuelo') {
       if (it.foto) return `<div class="flight flight--foto rv" style="--photo:url('${esc(it.foto)}')">${AVION}<p>${esc(it.texto)}${it.detalle ? `<small>${esc(it.detalle)}</small>` : ''}</p>${it.precio ? `<div class="px">${esc(it.precio)}<small>Tarifa estimativa</small></div>` : ''}</div>`;

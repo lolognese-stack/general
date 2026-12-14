@@ -15,6 +15,15 @@ export const FOTO_RESPALDO = 'https://lunallenatravel.vercel.app/assets/wp/2023/
 // Bloque de vuelo: ala de avión sobre las nubes (Unsplash, licencia libre).
 // Hoteles: el catálogo no tiene fotos propias; una habitación genérica antes que un paisaje de otro lugar.
 export const FOTO_HOTEL = 'https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=1600&q=80&auto=format&fit=crop';
+// Un hotel con fotos propias (ct_hoteles.fotos, JSON de URLs https) muestra la primera de portada y hasta 4 en la galería.
+export function fotosHotel(h) {
+  let fotos = [];
+  try { fotos = h && h.fotos ? JSON.parse(h.fotos) : []; } catch { fotos = []; }
+  fotos = (Array.isArray(fotos) ? fotos : []).filter((u) => typeof u === 'string' && /^https:\/\//.test(u));
+  return { foto: fotos[0] || FOTO_HOTEL, galeria: fotos.slice(0, 4).map((src) => ({ src, alt: h.nombre })) };
+}
+// Servicios del hotel (ct_hoteles.servicios, uno por línea) para la ficha de la propuesta.
+export const serviciosHotel = (h) => String((h && h.servicios) || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
 export const FOTO_AVION = 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=1600&q=80&auto=format&fit=crop';
 const MODELO_TEXTOS = 'claude-sonnet-5-5';
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -372,7 +381,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
       const unit = h.cantidad * (h.unidades || 1) ? Math.round(h.venta_cent / (h.cantidad * (h.unidades || 1))) / 100 : 0;
       const salida = inicio ? corta(fechaDia(d + h.cantidad)) : '';
       flujo.push({
-        t: 'hotel', dia: d, ciudad: e.ciudad, nombre: nombreHotel(h), noches: h.cantidad, foto: FOTO_HOTEL,
+        t: 'hotel', dia: d, ciudad: e.ciudad, nombre: nombreHotel(h), noches: h.cantidad, ...fotosHotel(ha), servicios: serviciosHotel(ha),
         filas: [
           ['Estadía', `${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`],
           inicio ? ['Entrada · salida', `${corta(fechaDia(d))} → ${salida}`] : null,

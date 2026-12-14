@@ -140,7 +140,7 @@ export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
     else if (!x.fecha) x.problema = 'Falta la fecha de llegada';
     else {
       esVenta = h.precio_es_venta ? 1 : 0;
-      let total = 0, primera = null, faltan = 0;
+      let total = 0, primera = null, faltan = 0, sinGanancia = false;
       for (let i = 0; i < (x.cantidad || 1); i++) {
         const f = sumarDias(x.fecha, i);
         const t = elegirTarifa(h.tarifas, { fecha: f, temporada: temporadaDe(f, temps), habitacion: x.habitacion });
@@ -149,7 +149,11 @@ export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
         if (t.temporada !== 'todas') x.temporada_usada = t.temporada;
         if (t.es_ilustrativa || h.es_ilustrativo) ilus = 1;
         total += aUsd(t.neto_cent, t.moneda, tc) * (x.unidades || 1);
+        // Hotel con precio de venta y ganancia conocida (por habitación y noche): el costo es precio menos ganancia.
+        if (esVenta && t.ganancia_cent != null) gananciaCalc = (gananciaCalc ?? 0) + aUsd(t.ganancia_cent, t.moneda, tc) * (x.unidades || 1);
+        else if (esVenta) sinGanancia = true;
       }
+      if (sinGanancia) gananciaCalc = null;   // si una noche no la trae, no se inventa
       if (faltan) x.problema = `Sin tarifa ${x.habitacion} para ${faltan} de ${x.cantidad} noches`;
       if (viajeros && viajeros.edades.length) x.aviso_edad = `Hay ${viajeros.edades.length === 1 ? '1 menor' : viajeros.edades.length + ' menores'}: el hotel se cobra por habitación como si fueran adultos. Falta cargar la política de menores de los hoteles (cama compartida, cama extra).`;
       if (primera) { x.tarifa_id = primera.id; x.neto_unit_cent = primera.neto_cent; x.moneda = primera.moneda; }
@@ -346,7 +350,10 @@ export function armarBorrador(pedido, catalogo) {
   if (cat && cat !== 'sin_hotel') {
     for (const t of tramos) {
       if (!t.noches) continue;
-      const enCiudad = (catalogo.hoteles || []).filter((h) => h.activo && normalizar(h.ciudad) === normalizar(t.ciudad) && h.categoria === cat);
+      // Un hotel marcado "todas las noches" (Luz Garden en Aguas Calientes) se usa siempre en su ciudad, sea cual sea la categoría pedida.
+      const activosCiudad = (catalogo.hoteles || []).filter((h) => h.activo && normalizar(h.ciudad) === normalizar(t.ciudad));
+      const fijos = activosCiudad.filter((h) => h.todas_las_noches);
+      const enCiudad = fijos.length ? fijos : activosCiudad.filter((h) => h.categoria === cat);
       const llegada = fechaDia(t.desde);
       const rooms = habitaciones(pax);
       // Primero un hotel real con tarifa para todas las habitaciones; si no, uno de prueba.
