@@ -31,7 +31,7 @@ const parse = (s, def) => { try { return s ? JSON.parse(s) : def; } catch { retu
 export async function cargarCatalogo(env) {
   await asegurarEsquemaEdad(env);
   const [s, t, h, ht] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id FROM ct_servicios`),
+    env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id, web_dia FROM ct_servicios`),
     env.DB.prepare(`SELECT * FROM ct_tarifas`),
     env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo FROM ct_hoteles`),
     env.DB.prepare(`SELECT * FROM ct_hotel_tarifas`),
@@ -221,7 +221,7 @@ async function conFotos(env, lineas) {
   const sIds = [...new Set(otras.map((l) => l.servicio_id).filter(Boolean))];
   const webDe = new Map(), datosServ = new Map();
   if (sIds.length) {
-    const r = await env.DB.prepare(`SELECT id, web_id, duracion FROM ct_servicios WHERE id IN (${sIds.map(() => '?').join(',')})`).bind(...sIds).all();
+    const r = await env.DB.prepare(`SELECT id, web_id, web_dia, duracion FROM ct_servicios WHERE id IN (${sIds.map(() => '?').join(',')})`).bind(...sIds).all();
     for (const x of r.results) { datosServ.set(x.id, x); if (x.web_id) webDe.set(x.id, x.web_id); }
   }
   // Sin ficha unida (servicio sin web_id o línea a mano): se busca la ficha de la web por el nombre.
@@ -255,10 +255,10 @@ async function conFotos(env, lineas) {
     if (f) return { ...l, foto: f };
     const w = wId(l);
     // fotos_dias: la foto de cada día de la ficha desde este (una actividad de 2D/1N muestra la del día 2 en el día siguiente).
-    const d0 = l.web_dia || 1, fotosDias = [];
+    const serv = datosServ.get(l.servicio_id), d0 = l.web_dia || (serv && serv.web_dia && serv.web_id === w ? serv.web_dia : 1), fotosDias = [];
     if (w) for (let k = 0; k < 8; k++) { const key = `${w}|${d0 + k}`; if (!dias.has(key) && !ciudades.has(key)) break; fotosDias.push(dias.get(key) || null); }
     // ciudad_web: la ciudad de ese día en la ficha de la web (paquetes): dice dónde está el viaje cada día.
-    return { ...l, foto: (w && ((l.web_dia && dias.get(`${w}|${l.web_dia}`)) || dias.get(`${w}|1`) || fichas.get(w))) || null, fotos_dias: fotosDias,
+    return { ...l, foto: (w && (dias.get(`${w}|${d0}`) || dias.get(`${w}|1`) || fichas.get(w))) || null, fotos_dias: fotosDias,
       ciudad_web: (w && l.web_dia && ciudades.get(`${w}|${l.web_dia}`)) || null };
   });
 }

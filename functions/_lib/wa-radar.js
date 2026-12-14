@@ -10,6 +10,7 @@
 import {
   DESTINOS, SITUACIONES, FRENOS, calcularScore, canonDestino, tramoDias, entero, enPeru,
 } from './radar.js';
+import { rutaDeItinerario, proximaFecha, vueltaDespues } from './ct-lugares.js';
 
 const PRECISIONES = ['exacta', 'mes', 'rango', 'temporada', 'año', 'sin fecha'];
 const TIPOS = ['Paquete', 'Tour', 'Personalizada', 'No se sabe'];
@@ -29,6 +30,8 @@ export const ESQUEMA = obj({
   nombre: SN,
   situacion: obj({ nivel: { type: 'string', enum: SITUACIONES }, contexto: S }),
   destinos: arr(S),
+  itinerario: arr(obj({ dia: { type: 'integer' }, actividad: S, duerme_en: SN })),
+  alojamiento_propio: B,
   dias: obj({ min: N, max: N }),
   fecha: obj({ precision: { type: 'string', enum: PRECISIONES }, desde: SN, hasta: SN, texto_original: SN, anio_inferido: B }),
   personas: N,
@@ -66,6 +69,8 @@ CÓMO LEER
 
 CAMPOS (mismo criterio que el reporte de Instagram)
 - destinos: solo lo que la PERSONA quiere hacer en ESTE viaje. Usa exactamente estos nombres cuando correspondan: ${DESTINOS.join(', ')}. Sinónimos: Mapi / Machupicchu = Machu Picchu; Vinicunca / Rainbow Mountain = Montaña de Colores; Humantay = Laguna Humantay; Inca Trail / Camino Inca = Camino Inka; Titicaca / Uros / Taquile = Puno y Titicaca; Huacachina = Ica y Huacachina; Colca = Cañón del Colca; Puerto Maldonado / selva = Tambopata; ayahuasca, San Pedro, kambo = Retiros y ceremonias. Lo que no esté en la lista va como "Otro: <nombre>".
+- itinerario: SOLO si la persona contó qué quiere hacer cada día ("1 city tour, 2 Maras, 3 Valle Sagrado con fin en Aguas Calientes, 4 Machu Picchu") o en qué orden. Una fila por actividad, con SU número de día y en SU orden: no lo reordenes ni completes los días que no dijo. Si numeró los puntos y la cantidad coincide con los días del viaje (o con los días menos el de regreso), cada punto es un día. actividad = corta, con el nombre del lugar y lo que la distingue ("Valle Sagrado con Maras y Moray", "Montaña de Colores en cuatrimotos"), sin horarios, precios ni entradas. duerme_en = la ciudad donde termina ese día si lo dijo ("con fin en aguas calientes" = Aguas Calientes; "y regreso a Cusco" = Cusco); si no, null. Si un cambio posterior toca un día, va como quedó. Si no contó días, lista vacía.
+- alojamiento_propio: true si dijo que ya tiene dónde dormir o que no quiere hotel ("ya tenemos los Airbnb", "sin hotel"). Si no, false.
 - dias: un número → min = max. Rango → min y max. "Una semana" = 7. Si no dice, los dos null.
 - fecha.precision: "exacta" = días concretos (desde/hasta YYYY-MM-DD); "mes" = un mes (desde = hasta = YYYY-MM); "rango" = varios meses; "temporada" = Semana Santa, fiestas patrias, fin de año; "año" = solo el año; "sin fecha" = no dice. texto_original = cómo lo dijo. Si no aclara el año, usa el año de la fecha que ya figura en LO QUE SABÍAMOS (CRM, itinerario o Instagram) cuando sea la misma fecha; si no hay ninguna, toma la próxima vez que ocurra desde hoy. En los dos casos pon anio_inferido true.
 - personas: cuántos viajan (adultos y niños juntos) si lo dice; si no, null. desde_donde: país o ciudad desde donde viaja.
@@ -128,7 +133,7 @@ const ETIQUETA_DATO = {
   desde_donde: 'Desde dónde viaja', pasajes: 'Vuelos', otro: 'Otro',
 };
 
-export function armarReporteWa({ d, lead, conv, mensajesN, modelo }) {
+export function armarReporteWa({ d, lead, conv, mensajesN, modelo, hoy = undefined }) {
   const destinos = [...new Set((Array.isArray(d.destinos) ? d.destinos : []).map(canonDestino).filter(Boolean))];
   let diasMin = entero(d.dias?.min), diasMax = entero(d.dias?.max);
   if (diasMin && !diasMax) diasMax = diasMin;
@@ -137,6 +142,9 @@ export function armarReporteWa({ d, lead, conv, mensajesN, modelo }) {
   const f = d.fecha || {};
   const fecha = { precision: PRECISIONES.includes(f.precision) ? f.precision : 'sin fecha', desde: f.desde || null, hasta: f.hasta || null, texto_original: f.texto_original || null, anio_inferido: !!f.anio_inferido };
   if (fecha.precision === 'sin fecha') { fecha.desde = null; fecha.hasta = null; }
+  // "13 de enero" dicho en diciembre es el enero que viene. El modelo a veces deja el año en curso y con esa fecha no hay tarifas.
+  const prox = proximaFecha(fecha.desde, hoy);
+  if (prox.anios) { fecha.desde = prox.fecha; fecha.hasta = vueltaDespues(prox.fecha, fecha.hasta); fecha.anio_inferido = true; }
   const situacion = SITUACIONES.includes(d.situacion?.nivel) ? d.situacion.nivel : 'Investigando';
   const pasajes = ['Sí', 'No', 'No dice'].includes(d.pasajes) ? d.pasajes : 'No dice';
   const freno = FRENOS.includes(d.freno?.categoria) ? d.freno.categoria : 'Otro';
@@ -144,6 +152,9 @@ export function armarReporteWa({ d, lead, conv, mensajesN, modelo }) {
   const personas = entero(d.personas);
   const cotizo = !!(lead && (lead.codigo_web || lead.fuente === 'Página web'));
   const tramo = tramoDias(diasMin, diasMax);
+
+  const itinerario = (Array.isArray(d.itinerario) ? d.itinerario : []).filter((x) => x && Number.isInteger(Number(x.dia)) && x.actividad).map((x) => ({ dia: Number(x.dia), actividad: String(x.actividad), duerme_en: x.duerme_en || null })).sort((a, b) => a.dia - b.dia);
+  const ruta = rutaDeItinerario({ itinerario, destinos, dias: diasMax });
 
   const { score, desglose } = calcularScore({
     pidioAyuda: !!senales.pidio_ayuda, aceptoPitch: !!senales.acepto_pitch || cotizo,
@@ -169,6 +180,8 @@ export function armarReporteWa({ d, lead, conv, mensajesN, modelo }) {
   L.push('', `Situación: ${situacion}${d.situacion?.contexto ? ` — ${d.situacion.contexto}` : ''}`, '');
   L.push('Viaje (según el chat):');
   L.push(`  Destinos: ${destinos.join(', ') || 'No dice'}`);
+  itinerario.forEach((x) => L.push(`    Día ${x.dia}: ${x.actividad}${x.duerme_en ? ` (duerme en ${x.duerme_en})` : ''}`));
+  if (d.alojamiento_propio) L.push('  Alojamiento: ya lo tiene');
   L.push(`  Días: ${diasMin ? (diasMin === diasMax ? diasMin : `${diasMin}-${diasMax}`) : 'No dice'}${tramo ? ` (${tramo})` : ''}`);
   L.push(`  Fechas: ${fmtFecha(fecha)}`);
   L.push(`  Personas: ${personas || 'No dice'}${d.desde_donde ? ` · desde ${d.desde_donde}` : ''}`);
@@ -194,7 +207,7 @@ export function armarReporteWa({ d, lead, conv, mensajesN, modelo }) {
     score, desglose, situacion, freno, pasajes, presupuesto: d.presupuesto || null,
     tipo_cotizacion: TIPOS.includes(d.tipo_cotizacion) ? d.tipo_cotizacion : 'No se sabe',
     cambios, novedades, paraLead,
-    viaje: { destinos, dias_min: diasMin, dias_max: diasMax, fecha, personas, desde_donde: d.desde_donde || null },
+    viaje: { destinos, dias_min: diasMin, dias_max: diasMax, fecha, personas, desde_donde: d.desde_donde || null, itinerario, ruta, alojamiento_propio: !!d.alojamiento_propio },
     que_busca: d.que_busca || '',
     sintesis: d.sintesis || '', proxima_accion: d.proxima_accion || '', mensajes: mensajesN, modelo,
   };

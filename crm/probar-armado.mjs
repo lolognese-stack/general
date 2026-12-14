@@ -245,7 +245,8 @@ await test('buscarTour: "Valle Sagrado" es el tradicional, y lo pedido por nombr
 });
 await test('tours escritos como destino: pasan a excursiones de Cusco, con sus noches y con precio', async () => {
   const r = await armarCusco({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Machu Picchu', noches: 1 }, { ciudad: 'Valle Sagrado', noches: 1 }, { ciudad: 'Montaña de Colores', noches: 1 }] });
-  assert.deepEqual(r.corregido.destinos, [{ ciudad: 'Cusco', noches: 5 }]);
+  // El 2D/1N a Machu Picchu duerme en Aguas Calientes: el recorrido lo dice (y las noches siguen siendo 5).
+  assert.deepEqual(r.corregido.destinos, [{ ciudad: 'Cusco', noches: 1 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 3 }]);
   const v = r.variantes[0];
   assert.equal(v.precio_modo, 'componentes', 'un paquete de 6 días en Cusco no reemplaza lo que pidió');
   assert.ok(!v.lineas.some((l) => l.es_ilustrativa));
@@ -269,5 +270,39 @@ await test('lo que no es un atractivo, o no entra en las noches, no se convierte
   assert.equal(r.corregido, null);
   assert.equal(r.variantes[0].lineas.filter((l) => l.es_ilustrativa).length, 2);
   assert.ok(r.variantes[0].avisos.some((a) => /Ausangate.*dura 3 días/.test(a)), r.variantes[0].avisos.join('|'));
+});
+// ---------- el día por día que pidió el cliente (Saul, 14/12/2026) ----------
+const SAUL = { dias: 6, fecha_inicio: '2027-01-13', destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 2 }],
+  excursiones: ['City Tour Cusco (día 1)', 'Mountain View con picnic en Maras (día 2)', 'Valle Sagrado Maras Moray (día 3)', 'Machu Picchu (día 4)', 'Montaña de Colores (día 5)'] };
+const porDia = (v) => v.lineas.filter((l) => l.tipo !== 'hotel' && !/Vuelo/.test(l.descripcion)).map((l) => `${l.dia} ${l.descripcion}`);
+await test('con alojamiento propio: cada cosa en el día que pidió, Valle Sagrado antes que Machu Picchu, y el tren de ida no se pierde', async () => {
+  const v = (await armarCusco({ ...SAUL, categoria_hotel: 'sin_hotel' })).variantes[0];
+  assert.deepEqual(porDia(v), ['1 City Tour Cusco', '2 Mountain View con picnic en Maras', '3 Valle Sagrado VIP + Maras Moray', '3 Tren Ollantaytambo → Aguas Calientes (compartido)', '4 Machu Picchu desde Aguas Calientes + regreso a Cusco', '5 Montaña de 7 Colores']);
+  for (const re of [/Mountain View/, /Tren Ollan/]) { const l = v.lineas.find((x) => re.test(x.descripcion)); assert.equal(l.sin_confirmar, 1); assert.equal(l.venta_cent, 0); }
+  assert.ok(!v.lineas.some((l) => l.tipo === 'hotel'));
+});
+await test('con hotel: el 2D/1N del tarifario ocupa los días 3 y 4, sin cobrar otra noche de hotel ni sumar otro tren', async () => {
+  const r = await armarCusco({ ...SAUL }), v = r.variantes[0];
+  assert.deepEqual(porDia(v), ['1 City Tour Cusco', '2 Mountain View con picnic en Maras', '3 Valle Sagrado VIP + Machu Picchu 2D/1N', '5 Montaña de 7 Colores']);
+  assert.equal(nochesHotel(v), 4); assert.ok(!v.lineas.some((l) => l.tipo === 'hotel' && l.dia <= 3 && l.dia + l.cantidad > 3), 'la noche 3 va en el 2D/1N');
+  assert.equal(r.corregido, null, 'el recorrido ya estaba bien');
+});
+await test('sin días: nombrar Machu Picchu antes que el Valle Sagrado no da vuelta el viaje', async () => {
+  for (const categoria_hotel of ['confort', 'sin_hotel']) {
+    const r = await armarCusco({ dias: 6, categoria_hotel, destinos: [{ ciudad: 'Cusco', noches: 5 }], excursiones: ['Machu Picchu', 'Valle Sagrado', 'City Tour Cusco'] });
+    const ls = porDia(r.variantes[0]), dia = (re) => Number((ls.find((x) => re.test(x)) || '0').split(' ')[0]);
+    assert.equal(dia(/City Tour/), 2); assert.equal(dia(/Valle Sagrado/), 3);
+    if (categoria_hotel === 'sin_hotel') assert.equal(dia(/Machu Picchu desde/), 4);
+    assert.deepEqual(r.corregido.destinos.map((d) => d.noches), [2, 1, 2]);
+    assert.deepEqual(porDia((await armarCusco({ dias: 6, categoria_hotel, ...r.corregido })).variantes[0]), ls, 'rearmar da lo mismo');
+  }
+});
+await test('Machu Picchu full day, sin Valle Sagrado, sigue siendo un día desde Cusco', async () => {
+  const r = await armarCusco({ dias: 4, destinos: [{ ciudad: 'Cusco', noches: 3 }], excursiones: ['Machu Picchu'] });
+  assert.ok(servs(r.variantes[0]).includes(68)); assert.equal(r.corregido, null);
+});
+await test('si los pidió en días separados, se respeta', async () => {
+  const v = (await armarCusco({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 5 }], excursiones: ['Valle Sagrado (día 2)', 'Machu Picchu (día 5)'] })).variantes[0];
+  assert.equal(v.lineas.find((l) => l.servicio_id === 34).dia, 2); assert.equal(v.lineas.find((l) => l.servicio_id === 68).dia, 5);
 });
 console.log(`${n} tests ok`);

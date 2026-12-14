@@ -17614,7 +17614,11 @@ function ibPrecargaPedido(l, an){
   const f = v && v.fecha;
   const fechaChat = f && f.precision === 'exacta' ? ibFechaISO(f.desde) : '';
   // Si el chat cambió la fecha y no dio un día exacto, la fecha vieja de la ficha ya no sirve.
-  const fecha = fechaChat || (cambio('fecha') ? '' : ibFechaISO(l.llegada) || ibFechaISO(l.fecha_viaje));
+  let fecha = fechaChat || (cambio('fecha') ? '' : ibFechaISO(l.llegada) || ibFechaISO(l.fecha_viaje));
+  // "13 de enero" guardado con el año en curso: un viaje nuevo es el próximo 13 de enero.
+  if(fecha && fecha < hoyPeru()){ const a = Number(hoyPeru().slice(0, 4)); fecha = a + fecha.slice(4) < hoyPeru() ? (a + 1) + fecha.slice(4) : a + fecha.slice(4); }
+  // Si contó qué quiere cada día, manda eso: ciudades donde duerme y excursiones con su día, ya ordenadas por el servidor.
+  const ruta = v && v.ruta && v.ruta.destinos && v.ruta.destinos.length ? v.ruta : null;
   // El itinerario de la web (ciudades y noches) vale mientras el chat no cambie destinos ni días.
   const delChat = v && v.destinos && v.destinos.length && (!l.itinerario || cambio('destinos') || cambio('dias'));
   const web = itArmadorWeb(l) || {};
@@ -17622,9 +17626,9 @@ function ibPrecargaPedido(l, an){
     nombre: l.nombre || '', pais: l.pais || (v && v.desde_donde) || '',
     pasajeros: (v && v.personas) || ibEntero(l.personas) || '', menores: l.edades_menores || '',
     fecha_inicio: fecha, fecha_tentativa: false,
-    dias: dias || '', categoria_hotel: ibCategoriaHotel(l.categoria_hotel),
-    destinos: ibDestinosPedido(delChat ? { destinos: v.destinos.map(d => d.replace(/^Otro:\s*/, '')).join(', ') } : l, dias),
-    excursiones: delChat && cambio('destinos') ? [] : web.excursiones || [],
+    dias: dias || '', categoria_hotel: v && v.alojamiento_propio ? 'sin_hotel' : ibCategoriaHotel(l.categoria_hotel),
+    destinos: ruta ? ruta.destinos : ibDestinosPedido(delChat ? { destinos: v.destinos.map(d => d.replace(/^Otro:\s*/, '')).join(', ') } : l, dias),
+    excursiones: ruta ? ruta.excursiones : delChat && cambio('destinos') ? [] : web.excursiones || [],
     pedidos_especiales: [l.ocasion ? 'Ocasión: ' + l.ocasion : '', an && an.que_busca ? an.que_busca : '',
       an && an.presupuesto ? 'Presupuesto: ' + an.presupuesto : '', ...((an && an.novedades) || []),
       web.itinerario_url ? 'Armó su itinerario en la web: ' + web.itinerario_url : ''].filter(Boolean).join('. ').slice(0, 2000),
@@ -17667,7 +17671,7 @@ function ibPintarPedidoForm(v){
     <label class="ib-np-check"><input type="checkbox" name="fecha_tentativa" ${v.fecha_tentativa ? 'checked' : ''}> Fecha tentativa: el cliente no dio una y se elige un día para poder cotizar</label>
     <div class="field" data-np="destinos"><label>Destinos, en orden * <span class="hint" style="font-weight:400">· arrastrá desde la manija para cambiar el orden</span></label><div id="ib-np-dests"></div>
       <div><button type="button" class="btn btn-ghost btn-sm" id="ib-np-mas">+ Destino</button> <span class="hint" id="ib-np-noches"></span></div></div>
-    <div class="field"><label>Excursiones que pidió (no suman noches; van en un día libre de su ciudad)</label><input name="excursiones" maxlength="400" placeholder="Cañón del Colca, Lago Titicaca" value="${esc((v.excursiones || []).join(', '))}"></div>
+    <div class="field"><label>Excursiones que pidió <span class="hint" style="font-weight:400">· con "(día 3)" van ese día; sin día, en uno libre de su ciudad</span></label><input name="excursiones" maxlength="900" placeholder="City Tour Cusco (día 1), Laguna Humantay" value="${esc((v.excursiones || []).join(', '))}"></div>
     <div class="field"><label>Traslados y trenes que pidió (sin día, se ubica solo)</label><div id="ib-np-tras"></div></div>
     <div class="ib-np-fila">
       <div class="field"><label>País</label><input name="pais" maxlength="60" value="${esc(v.pais)}"></div>
@@ -19267,7 +19271,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
       <div class="barra"><button type="button" class="chico" id="ct-mas-dest">+ Destino</button><span class="nota" id="ct-cuenta-noches" style="margin:0"></span></div>
       <datalist id="ct-ciudades-ped">${ciudades.map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
       <h2>Excursiones que pidió</h2><p class="nota">Cañón del Colca, Lago Titicaca… No suman noches: se ubican en un día libre de su ciudad (Arequipa, Puno…). Separadas por coma.</p>
-      <input name="excursiones" maxlength="400" placeholder="Cañón del Colca, Lago Titicaca" value="${esc((v.excursiones || []).join(', '))}">
+      <input name="excursiones" maxlength="900" placeholder="Cañón del Colca (día 3), Lago Titicaca" value="${esc((v.excursiones || []).join(', '))}">
       <h2>Traslados y trenes</h2><p class="nota">Lo que pidió aparte: traslado privado a la estación de tren, al aeropuerto, etc. Sin día, se ubica solo (el tren, el día que viaja a Aguas Calientes). Si no está en el tarifario, entra sin precio y hay que ponérselo antes de aprobar.</p>
       <div id="ct-tras"></div>
       <h2>Qué quiere hacer</h2><p class="nota">El borrador ubica cada servicio en un día libre de su ciudad.</p>
@@ -19658,7 +19662,7 @@ function itinerarioHtml(nDias, porDia, ed) {
     const duermeAct = !duerme && lineas.find((l) => l.dia && d >= l.dia && d < l.dia + nochesLinea(l));
     html += `<section class="it-dia" id="ct-dia-${d}"><div class="it-cab"><span class="it-n">Día ${d}</span><span class="it-fecha">${diaTxt(fechaDe(d))}</span>
         ${dd ? `<span class="chip it-dest">${esc(dd.txt)}</span>` : ''}
-        <span class="it-duerme">${duerme || duermeAct ? ICO.cama : ''}${duerme ? 'Duerme en ' + esc(duerme.descripcion) : duermeAct ? 'Duerme incluido en ' + esc(duermeAct.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? '<span class="err">Sin hotel cargado para esta noche</span>' : ''}</span>
+        <span class="it-duerme">${duerme || duermeAct ? ICO.cama : ''}${duerme ? 'Duerme en ' + esc(duerme.descripcion) : duermeAct ? 'Duerme incluido en ' + esc(duermeAct.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? (p.categoria_hotel === 'sin_hotel' ? 'Aloja por su cuenta' : '<span class="err">Sin hotel cargado para esta noche</span>') : ''}</span>
         ${ed ? `<button type="button" class="chico it-mas" data-mas="${d}">${ICO.mas}Agregar</button>` : ''}</div>
       ${(sigue.get(d) || []).length ? `<div class="it-sigue">${sigue.get(d).map(itemSigue).join('')}</div>` : ''}
       ${ls.length ? `<div class="it-lista" data-dia="${d}">${ls.map((l) => item(l, d)).join('')}</div>` : (sigue.get(d) || []).length ? '' : '<div class="it-libre">Día libre</div>'}</section>`;

@@ -183,7 +183,7 @@ export function renderPagina(d, opciones = {}) {
   const ciudadesHtml = ciudades.map((c, i) => {
     const t = lista(c.tags, 4);
     const titulo = unSoloLugar ? c.nombre : txt(c.titulo, 80) || c.nombre;
-    return `<article class="city rv" style="--photo:url('${esc(c.foto)}')"><span class="city__n">${pad2(i + 1)}</span><div class="city__in"><p class="city__date">${esc([c.rango, c.nombre].filter(Boolean).join(' · '))}</p><h3>${escBr(titulo)}</h3>${c.noches > 0 ? `<p class="city__hotel">${c.noches} ${c.noches === 1 ? 'noche' : 'noches'} en <b>${esc(c.hotel)}</b></p>` : ''}${txt(c.linea, 200) ? `<p class="city__line">${esc(txt(c.linea, 200))}</p>` : ''}${t.length ? `<div class="tags">${t.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div></article>`;
+    return `<article class="city rv" style="--photo:url('${esc(c.foto)}')"><span class="city__n">${pad2(i + 1)}</span><div class="city__in"><p class="city__date">${esc([c.rango, c.nombre].filter(Boolean).join(' · '))}</p><h3>${escBr(titulo)}</h3>${c.noches > 0 ? `<p class="city__hotel">${c.noches} ${c.noches === 1 ? 'noche' : 'noches'}${c.propio ? ' · alojamiento por tu cuenta' : ` en <b>${esc(c.hotel)}</b>`}</p>` : ''}${txt(c.linea, 200) ? `<p class="city__line">${esc(txt(c.linea, 200))}</p>` : ''}${t.length ? `<div class="tags">${t.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div></article>`;
   }).join('\n');
 
   // ----- día por día -----
@@ -229,9 +229,9 @@ export function renderPagina(d, opciones = {}) {
     if (!xs.length) return '';
     if (xs.every((x) => typeof x === 'string')) return `<ul>${xs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
     return `<details class="det"><summary>Ver el precio de cada cosa</summary><ol>${xs.map((x) => typeof x === 'string' ? `<li><span>${esc(x)}</span></li>`
-      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : 'Incluido'}</b></li>`).join('')}</ol></details>`;
+      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : x.falta ? 'A confirmar' : 'Incluido'}</b></li>`).join('')}</ol></details>`;
   };
-  const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${esc(usdR(f.montoPP))} <small>p/p</small></div>${itemsPrecio(f.items || [])}</div>`).join('\n');
+  const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${!(Number(f.montoPP) > 0) && (f.items || []).some((x) => x && x.falta) ? 'A confirmar' : `${esc(usdR(f.montoPP))} <small>p/p</small>`}</div>${itemsPrecio(f.items || [])}</div>`).join('\n');
   const notaExtra = txt(d.precio && d.precio.nota, 400);
   const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaExtra ? ' ' + esc(notaExtra) : ''}`;
   const conf = cfg.agencia.confianza || [];

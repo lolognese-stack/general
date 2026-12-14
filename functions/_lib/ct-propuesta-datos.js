@@ -58,6 +58,8 @@ export function avisosDe(vista) {
   if (p.ejemplo) out.push(`${p.ejemplo} hotel(es)/tarifa(s) de ejemplo (salen como tarifa estimativa)`);
   if (p.sin_confirmar) out.push(`${p.sin_confirmar} precio(s) de la web sin confirmar (salen como tarifa estimativa)`);
   if (p.paquete_web) out.push('el precio del paquete no está confirmado');
+  const faltan = (vista.lineas || []).filter((l) => l.sin_confirmar && !(Number(l.venta_cent) > 0)).map((l) => l.descripcion);
+  if (faltan.length) out.push(`sin precio y fuera del total: ${faltan.join(', ')} (al cliente le sale "A confirmar")`);
   return out;
 }
 
@@ -105,6 +107,27 @@ const FLECHA = /(→|->)/;
 const esVuelo = (l) => /^(avi[oó]n|vuelo)\b/i.test(String(l.descripcion || '').trim()) || /\bavi[oó]n\s*$/i.test(String(l.descripcion || '').replace(/\s*\([^)]*\)\s*$/, ''));
 const esTraslado = (l) => !esVuelo(l) && (l.tipo === 'traslado' || (l.tipo === 'manual' && !l.web_producto_id && FLECHA.test(l.descripcion || '')));
 
+// Alojado por su cuenta (Airbnb, familia…): no hay hotel que confirmar.
+const sinHotel = (p) => p.categoria_hotel === 'sin_hotel';
+const esAguas = (c) => normalizar(c || '') === 'aguas-calientes';
+// Las fichas leídas de la web traen a veces "&amp;" en la dirección de la foto: así Unsplash ignora el tamaño y baja el original.
+const urlFoto = (u) => { const x = String(u || '').replace(/&amp;/g, '&'); return /^https:\/\//.test(x) ? x : ''; };
+// Pasos que cuentan la vuelta a la ciudad de salida: no van si esa noche duerme en otro lado.
+const VUELVE = /\b(regres\w*|retorn\w*|volve\w*|lleg\w+|hasta)\b[^.]{0,40}\bcusco\b/i;
+// Tours con dos turnos ("turno tarde: 13:30" en la ficha): el día de llegada, o si la línea tiene ese horario, se muestra el de la tarde.
+const aMin = (h) => { const m = String(h || '').match(/(\d{1,2})[:.](\d{2})\s*(pm|p\.m)?/i); return m ? (Number(m[1]) % 24 + (m[3] && Number(m[1]) < 12 ? 12 : 0)) * 60 + Number(m[2]) : null; };
+const aHora = (n) => `${pad2(Math.floor(n / 60) % 24)}:${pad2(n % 60)}`;
+const TURNO = /\s*\(?\s*turno (?:de la )?tarde:?\s*(\d{1,2}[:.]\d{2})(?:\s*(?:pm|hrs?|h))?\s*\)?/i;
+export function turnoTarde(pasos, { llegada = false, horario = '' } = {}) {
+  const tx = pasos.map((m) => `${m.titulo || ''} ${m.texto || ''}`).join(' ').match(TURNO);
+  if (!tx) return pasos;
+  const tarde = aMin(tx[1]), ini = aMin((pasos.find((m) => aMin(m.hora) !== null) || {}).hora);
+  if (tarde === null || ini === null || !(llegada || aMin(horario) === tarde)) return pasos;
+  return pasos.map((m) => ({ ...m, hora: aMin(m.hora) === null ? m.hora : aHora(aMin(m.hora) + tarde - ini), texto: String(m.texto || '').replace(TURNO, '') }));
+}
+// Un recojo del aeropuerto o del hotel abre el día; los demás traslados van donde los pone el orden del itinerario.
+const ABRE_DIA = /^(recojo|recogida)\b|aeropuerto[^→>]*(→|->)|^\s*(\w+\s+){0,3}hotel\s*(→|->)/i;
+
 // ficha = { id, nombre, fotos[], incluye[], dias_detalle[] } de la web, o null
 const fichaDe = (web, id) => (id ? web.find((w) => w.id === id) || null : null);
 
@@ -132,27 +155,36 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     fichas.set(l, f || null);
     return f || null;
   };
-  const fotosFicha = (f) => (f ? parse(f.fotos, Array.isArray(f.fotos) ? f.fotos : []) : []).filter((u) => /^https:\/\//.test(u));
+  const fotosFicha = (f) => (f ? parse(f.fotos, Array.isArray(f.fotos) ? f.fotos : []) : []).map(urlFoto).filter(Boolean);
   const diaFicha = (f, n) => (f && (f.dias_detalle || []).find((x) => Number(x.dia) === Number(n))) || null;
   const pasosDe = (dd) => (dd ? parse(dd.pasos, Array.isArray(dd.pasos) ? dd.pasos : []) : []).filter((x) => x && (x.titulo || x.texto));
-  // Foto de una ciudad: la de un tour de esa ciudad o la de un día de la web que pasa ahí. Nunca la de otra ciudad.
-  const fotoCiudad = (ciudad, k = 0) => {
-    const n = normalizar(ciudad || '');
+  // Foto de una ciudad: la de un tour de esa ciudad, la de un día de la web que pasa ahí o la de una ficha que la nombra.
+  // Nunca la de otra ciudad: si nada coincide, la de lo que se hace durante esa estadía (deEstadia).
+  const fotoCiudad = (ciudad, k = 0, deEstadia = []) => {
+    const n = esAguas(ciudad) ? 'machu-picchu' : normalizar(ciudad || '');   // a Aguas Calientes se va por Machu Picchu
     // Primero los tours que nombran la ciudad (City tour Cusco), después el resto de esa ciudad.
     const deTours = web.filter((w) => w.tipo === 'tour' && normalizar(w.ciudad_base || '') === n)
       .sort((a, b) => normalizar(b.nombre || '').includes(n) - normalizar(a.nombre || '').includes(n)).flatMap(fotosFicha);
-    const deDias = web.flatMap((w) => (w.dias_detalle || []).filter((d) => normalizar(d.ciudad || '') === n && /^https:\/\//.test(d.foto || '')).map((d) => d.foto));
-    const fs = [...new Set([...deTours, ...deDias])];
+    const deDias = web.flatMap((w) => (w.dias_detalle || []).filter((d) => normalizar(d.ciudad || '') === n).map((d) => urlFoto(d.foto)).filter(Boolean));
+    let fs = [...new Set([...deTours, ...deDias])];
+    if (!fs.length && n) {
+      const nombran = prodsWeb.filter((w) => normalizar(w.nombre || '').includes(n));
+      // De un 2D/1N a Machu Picchu, el día que se sube es el 2: su foto primero.
+      fs = [...new Set([...nombran.flatMap((w) => (w.dias_detalle || []).filter((d) => !esAguas(ciudad) || Number(d.dia) === 2).map((d) => urlFoto(d.foto)).filter(Boolean)), ...nombran.flatMap(fotosFicha)])];
+    }
+    if (!fs.length) fs = deEstadia;
     return fs.length ? fs[k % fs.length] : FOTO_RESPALDO;
   };
 
   const hoteles = lineas.filter((l) => l.tipo === 'hotel');
   const resto = lineas.filter((l) => l.tipo !== 'hotel');
   const orden = (a, b) => (a.l.orden ?? 0) - (b.l.orden ?? 0) || (a.l.id ?? 0) - (b.l.id ?? 0);
+  // Día de la ficha que muestra la línea: el suyo, o el de su servicio ("Machu Picchu desde Aguas Calientes" es el día 2 de un 2D/1N).
+  const diaPropio = (l) => { if (l.web_dia) return l.web_dia; const s = servicioDe(l); return s && s.web_dia && (!l.web_producto_id || l.web_producto_id === s.web_id) ? s.web_dia : null; };
   // Actividades de varios días (2D/1N): la línea está en su primer día y sigue en los siguientes con su día de la ficha.
   const diasDeLinea = (l) => {
-    if (l.web_dia || esTraslado(l) || esVuelo(l)) return 1;
     const s = servicioDe(l);
+    if (diaPropio(l) || esTraslado(l) || esVuelo(l)) return 1;
     const m = String((s && s.duracion) || '').match(/(\d+)\s*D/i) || String(l.descripcion || '').match(/\b(\d+)\s*D\s*\/\s*\d+\s*N\b/i);
     if (m) return Math.max(1, Number(m[1]));
     const f = fichaLinea(l);
@@ -164,7 +196,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     const d0 = l.dia || 1;
     if (esVuelo(l)) { poner(vuelos, d0, { l }); continue; }
     const n = diasDeLinea(l);
-    for (let k = 1; k <= n && d0 + k - 1 <= nDias; k++) poner(porDia, d0 + k - 1, { l, parte: l.web_dia || k, de: l.web_dia ? 1 : n });
+    for (let k = 1; k <= n && d0 + k - 1 <= nDias; k++) poner(porDia, d0 + k - 1, { l, parte: diaPropio(l) || k, de: diaPropio(l) ? 1 : n });
   }
 
   // ----- ciudades (estadías) -----
@@ -182,18 +214,22 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     const tour = enRango.find((l) => !esTraslado(l) && !esVuelo(l) && diasDeLinea(l) > 1);
     if (tour) return `Incluido en ${String(tour.descripcion).split(' · ')[0].replace(/\s*\(.*\)\s*$/, '')}`;
     if (enRango.some((l) => esTraslado(l) && /nocturno|bus cama|de noche/i.test(l.descripcion || ''))) return 'Noche en bus cama';
-    return 'Hotel a confirmar';
+    return sinHotel(p) ? 'Alojamiento por tu cuenta' : 'Hotel a confirmar';
   };
   const nombreHotel = (l) => (l ? String(l.descripcion).split(' · ')[0] : 'Hotel a confirmar');
-  const ciudadesTxt = new Map((textos.ciudades || []).map((x) => [normalizar(x.nombre), x]));
+  // Textos de cada estadía: por número de tramo (puede haber dos en Cusco); los guardados de antes, por nombre.
+  const textoDe = (ciudad, i = null) => (textos.ciudades || []).find((x) => x.tramo != null && x.tramo === (i == null ? -1 : i + 1))
+    || (textos.ciudades || []).find((x) => x.tramo == null && normalizar(x.nombre) === normalizar(ciudad)) || {};
+  // Fotos de lo que se hace durante la estadía (respaldo de una ciudad sin fotos propias).
+  const fotosEstadia = (e) => [...new Set(resto.filter((l) => !esTraslado(l) && !esVuelo(l) && (l.dia || 1) >= e.primerDia && (l.dia || 1) <= Math.max(e.primerDia, e.ultimoDia - 1)).flatMap((l) => fotosFicha(fichaLinea(l))))];
 
   const ciudades = estadias.map((e) => {
     const h = hotelDeEstadia(e);
-    const tx = ciudadesTxt.get(normalizar(e.ciudad)) || {};
+    const tx = textoDe(e.ciudad, e.i);
     return {
       nombre: e.ciudad, rango: inicio ? rango(fechaDia(e.primerDia), fechaDia(Math.min(nDias, e.ultimoDia))) : '',
-      titulo: tx.titulo || e.ciudad, noches: e.noches, hotel: h ? nombreHotel(h) : alojamientoSinHotel(e), linea: tx.linea || '', tags: lista4(tx.tags),
-      foto: fotoCiudad(e.ciudad, 1),
+      titulo: tx.titulo || e.ciudad, noches: e.noches, hotel: h ? nombreHotel(h) : alojamientoSinHotel(e), propio: !h && alojamientoSinHotel(e) === 'Alojamiento por tu cuenta', linea: tx.linea || '', tags: lista4(tx.tags),
+      foto: fotoCiudad(e.ciudad, e.i + 1, fotosEstadia(e)),
     };
   });
 
@@ -201,11 +237,11 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
   const diasTx = new Map((textos.dias || []).map((x) => [Number(x.dia), x]));
   const flujo = [];
   let estadiaPrev = -1, capN = 0;
-  const capitulos = new Set();
-  const capitulo = (ciudad, noches, fechaTxt, k) => {
-    const tx = ciudadesTxt.get(normalizar(ciudad)) || {};
+  const capitulos = new Set(), chipsUsados = new Set();
+  const capitulo = (ciudad, noches, fechaTxt, k, e = null) => {
+    const tx = textoDe(ciudad, e ? e.i : null);
     capitulos.add(normalizar(ciudad));
-    return { t: 'cap', n: ++capN, fecha: fechaTxt, ciudad, foto: fotoCiudad(ciudad, k), titulo: tx.titulo || ciudad, copy: tx.copy || '', noches, pills: [] };
+    return { t: 'cap', n: ++capN, fecha: fechaTxt, ciudad, foto: fotoCiudad(ciudad, k, e ? fotosEstadia(e) : []), titulo: tx.titulo || ciudad, copy: tx.copy || '', noches, pills: [] };
   };
   const limpiaDesc = (t) => String(t || '').replace(/\s*\((privado|compartido)\)\s*$/i, '').trim();
   const bloqueVuelo = (l) => {
@@ -231,39 +267,64 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
       if (a && !esEstadia(a) && !capitulos.has(normalizar(a)) && e.i !== estadiaPrev) flujo.push(capitulo(a, 0, inicio ? corta(fechaDia(d)) : '', 0));
       flujo.push(bloqueVuelo(v));
     }
-    if (e.i !== estadiaPrev && kind !== 'regreso') {
-      flujo.push(capitulo(e.ciudad, e.noches, inicio ? rango(fechaDia(e.primerDia), fechaDia(Math.min(nDias, e.ultimoDia))) : '', 2));
-      estadiaPrev = e.i;
-    }
+    // El capítulo de la ciudad nueva va antes del día si el día ya transcurre ahí, y después si primero se hace algo en la ciudad
+    // anterior: Valle Sagrado -> (Aguas Calientes) -> Machu Picchu -> (Cusco). Al revés, el cliente lee el viaje desordenado.
+    const desdeE = d > 1 && e.i !== estadiaPrev && estadiaPrev >= 0 ? estadias[estadiaPrev] : null;
+    const enAnterior = (x) => x.parte > 1 && x.de > 1 || normalizar((servicioDe(x.l) || {}).ciudad || (fichaLinea(x.l) || {}).ciudad_base || '') === normalizar(desdeE.ciudad);
+    const capDespues = !!desdeE && !llega.length && acts.length > 0 && acts.every(enAnterior);
+    const abrirCapitulo = () => { flujo.push(capitulo(e.ciudad, e.noches, inicio ? rango(fechaDia(e.primerDia), fechaDia(Math.min(nDias, e.ultimoDia))) : '', e.i ? e.i + 1 : 2, e)); estadiaPrev = e.i; };
+    if (e.i !== estadiaPrev && kind !== 'regreso' && !capDespues) abrirCapitulo();
+    const cambia = desdeE && normalizar(desdeE.ciudad) !== normalizar(e.ciudad);
     // Título y relato de cada actividad: del día de su ficha (en un 2D/1N, el día 2 es el día 2 de la ficha).
     const partes = acts.map((x) => {
       const f = fichaLinea(x.l), dd = diaFicha(f, x.parte), nombre = String(x.l.descripcion).split(' · ')[0];
       const titulo = f && f.tipo === 'paquete' && dd && dd.titulo ? dd.titulo : x.de > 1 ? `${nombre} · día ${x.parte} de ${x.de}` : nombre;
-      const pasos = pasosDe(dd);
+      let pasos = turnoTarde(pasosDe(dd), { llegada: d === 1, horario: x.l.horario });
+      // El tren a Aguas Calientes sale de Ollantaytambo: el Valle Sagrado de ese día termina ahí (sin Pisac después ni regreso).
+      if (cambia && esAguas(e.ciudad) && x.parte === 1 && x.de === 1) { const k = pasos.findIndex((m) => /ollanta/i.test(m.titulo || (m.texto || ''))); if (k > 0) pasos = pasos.slice(0, k + 1); }
+      // Si esa noche no vuelve a la ciudad de salida, el tour se corta antes del regreso.
+      if (cambia && d < nDias && x.parte === 1 && x.de === 1 && normalizar(desdeE.ciudad) === 'cusco') { const k = pasos.findIndex((m, i) => i > 0 && VUELVE.test(`${m.titulo || ''}. ${m.texto || ''}`)); if (k > 0) pasos = pasos.slice(0, k); }
       const relato = pasos.length ? (x.parte === 1 && f && f.resumen ? f.resumen : '') : (dd && dd.relato) || (x.parte === 1 && f && f.resumen) || '';
       return { x, f, dd, titulo, pasos, relato };
     });
     const nombres = [...new Set(partes.map((p) => p.titulo))];
     if (!acts.length && kind === 'principal') nombres.push(...new Set(tras.map(({ l }) => limpiaDesc(l.descripcion))));
     const relatoFicha = recorta(partes.map((p) => p.relato).filter(Boolean).join(' '), 700);
-    const base = textosBase(kind, e.ciudad, nombres, relatoFicha, d, tras.length > 0);
+    const lugarDia = cambia ? `${desdeE.ciudad} → ${e.ciudad}` : e.ciudad;
+    const base = textosBase(kind, kind === 'llegada' ? e.ciudad : lugarDia, nombres, relatoFicha, d, tras.length > 0);
     const tx = diasTx.get(d) || {};
-    // Hora por hora: los pasos de la ficha (con su hora); los traslados del día van como un paso más.
+    // Hora por hora, en el orden del itinerario: los pasos de cada ficha (con su hora) y los traslados como un paso más.
+    const pasoTraslado = ({ l }) => ({ time: l.horario || '', title: limpiaDesc(l.descripcion), text: '', image: '' });
+    const abren = tras.filter((x) => ABRE_DIA.test(limpiaDesc(x.l.descripcion)));
     const momentos = [
-      ...tras.map(({ l }) => ({ time: l.horario || '', title: limpiaDesc(l.descripcion), text: '', image: '' })),
-      ...partes.flatMap((p) => p.pasos.map((m) => ({ time: m.hora || '', title: m.titulo || '', text: recorta(m.texto, 300), image: /^https:\/\//.test(m.foto || '') ? m.foto : '' }))),
+      ...abren.map(pasoTraslado),
+      ...items.filter((x) => !abren.includes(x)).flatMap((x) => {
+        const p = partes.find((y) => y.x === x);
+        return p ? p.pasos.map((m) => ({ time: m.hora || '', title: m.titulo || '', text: recorta(m.texto, 300), image: urlFoto(m.foto) })) : [pasoTraslado(x)];
+      }),
     ].slice(0, 14);
     const conHora = momentos.filter((m) => m.time || m.text).length;
-    const fotoDia = partes.flatMap((p) => [p.dd && p.dd.foto, ...p.pasos.map((m) => m.foto), ...fotosFicha(p.f).slice(p.x.parte > 1 ? 1 : 0)])
-      .find((u) => u && /^https:\/\//.test(u)) || fotoCiudad(e.ciudad, d);
-    const chips = [...new Set(partes.flatMap((p) => parse(p.f && p.f.incluye, Array.isArray(p.f && p.f.incluye) ? p.f.incluye : [])).map((x) => recorta(typeof x === 'string' ? x : '', 60)).filter(Boolean))].slice(0, 4);
+    const fotoDia = partes.flatMap((p) => [urlFoto(p.dd && p.dd.foto), ...p.pasos.map((m) => urlFoto(m.foto)), ...fotosFicha(p.f).slice(p.x.parte > 1 ? 1 : 0)])
+      .find(Boolean) || fotoCiudad(cambia && acts.length ? desdeE.ciudad : e.ciudad, d);
+    // Lo que incluye: lo de la ficha; si el servicio es solo un día de esa ficha, lo que dice el tarifario (es lo que se vende).
+    // Los enteros antes que los que habría que cortar, y en el día 2 de un 2D/1N sin repetir los del día 1.
+    const incluyeParte = (p) => {
+      const s = servicioDe(p.x.l);
+      if (s && diaPropio(p.x.l)) return String(s.incluye || '').split(/\s*[;,]\s*(?![^(]*\))/);
+      return parse(p.f && p.f.incluye, Array.isArray(p.f && p.f.incluye) ? p.f.incluye : []);
+    };
+    const todosChips = [...new Set(partes.flatMap(incluyeParte).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))];
+    const enteros = todosChips.filter((x) => x.length <= 60 && !chipsUsados.has(x));
+    const chips = (enteros.length ? enteros : todosChips.filter((x) => !chipsUsados.has(x)).map((x) => recorta(x, 60))).slice(0, 4);
+    if (partes.some((p) => p.x.de > 1)) chips.forEach((x) => chipsUsados.add(x));
     flujo.push({
-      t: 'dia', dia: d, kind, lugar: kind === 'llegada' ? `${e.ciudad} · llegada` : kind === 'regreso' ? 'regreso' : nombres[0] || e.ciudad,
+      t: 'dia', dia: d, kind, ciudad: e.ciudad, empieza_en: desdeE ? desdeE.ciudad : e.ciudad, duerme_en: d < nDias ? e.ciudad : '', lugar: kind === 'llegada' ? `${e.ciudad} · llegada` : kind === 'regreso' ? 'regreso' : nombres[0] || e.ciudad,
       label: labelDia(d, fechaDia(d)), foto: fotoDia,
       // Día libre: dice "Día libre" y nada más (ni la IA le inventa un relato).
       kicker: tx.kicker || base.kicker, titulo: kind === 'libre' ? base.titulo : tx.titulo || base.titulo, relato: kind === 'libre' ? '' : tx.relato || base.relato,
       chips, momentos: conHora ? momentos : [],
     });
+    if (capDespues && kind !== 'regreso') abrirCapitulo();
     // el hotel aparece el día que llegas a cada ciudad
     for (const h of hoteles.filter((x) => (x.dia || 1) === d)) {
       const ha = hotelDe(h);
@@ -297,7 +358,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
   const otros = resto.filter((l) => !esVuelo(l));
   const vuelosPP = porPaquete ? 0 : Math.round(vuelosL.reduce((s, l) => s + ppDe(l), 0) * 100) / 100;
   const detalle = (ls, nombre, est) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0)))
-    .map((l) => ({ t: nombre(l), pp: ppDe(l), nota: est || deEstimativo(l, c.config) ? 'Tarifa estimativa' : '' }));
+    .map((l) => (l.sin_confirmar && !(Number(l.venta_cent) > 0) ? { t: nombre(l), pp: 0, nota: '', falta: true } : { t: nombre(l), pp: ppDe(l), nota: est || deEstimativo(l, c.config) ? 'Tarifa estimativa' : '' }));
   const hayEstimativos = lineas.some((l) => deEstimativo(l, c.config));
   const filas = porPaquete
     ? [{ titulo: 'Paquete completo', detalle: 'Alojamiento, tours, entradas y traslados incluidos', montoPP: totalPP, items: tours }]
@@ -322,6 +383,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     if (d < nDias || !recorrido.length) sumar(estadias[ciudadIdx(d)].ciudad);
   }
   const ciudadesNombre = recorrido.length ? recorrido : dest.map((d) => d.ciudad);
+  const nDestinos = new Set(dest.map((d) => normalizar(d.ciudad))).size;   // Cusco dos veces es un solo destino
   const datos = {
     v: 1,
     numero: numero || `CT-${p.id}-v${c.version}`,
@@ -338,14 +400,14 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
       // Con menores el precio no es parejo por persona: la propuesta muestra el total del grupo y el reparto adultos / menores.
       adultos: Number.isInteger(p.adultos) ? p.adultos : pax, menores: Array.isArray(p.menores) ? p.menores.filter((e) => Number.isInteger(e)) : [],
       fechas: inicio ? `${rango(inicio, fin || inicio)}${tentativa ? ' (tentativas)' : ''}` : 'Fechas a confirmar',
-      dias: nDias, destinos: dest.length, tentativa,
+      dias: nDias, destinos: nDestinos, tentativa,
     },
     portada: { foto: (ciudades[0] && ciudades[0].foto) || FOTO_RESPALDO, lugar: (dest[0] && dest[0].ciudad) || 'Perú' },
     recorrido: { copy: textos.recorrido || '' },
     ciudades,
     flujo,
-    final: { stats: `${nDias} ${nDias === 1 ? 'día' : 'días'} · ${dest.length} ${dest.length === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
-    incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length), no_incluye: noIncluyeDe(resto, servicioDe) },
+    final: { stats: `${nDias} ${nDias === 1 ? 'día' : 'días'} · ${nDestinos} ${nDestinos === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
+    incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length), no_incluye: recorta([sinHotel(p) && !hoteles.length ? 'Alojamiento' : '', noIncluyeDe(resto, servicioDe)].filter(Boolean).join(' · '), 300) },
     precio: { totalPP, totalGrupo: Math.round(t.venta_cent) / 100, ventaAdultos: t.venta_adultos_cent == null ? null : Math.round(t.venta_adultos_cent) / 100, ventaMenores: t.venta_menores_cent == null ? null : Math.round(t.venta_menores_cent) / 100, copy: '', filas, nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
   };
   return datos;
@@ -388,8 +450,8 @@ const ESQUEMA = {
   type: 'object', additionalProperties: false, required: ['recorrido', 'ciudades', 'dias', 'final'],
   properties: {
     recorrido: { type: 'string' },
-    ciudades: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['nombre', 'titulo', 'linea', 'copy'], properties: {
-      nombre: { type: 'string' }, titulo: { type: 'string' }, linea: { type: 'string' }, copy: { type: 'string' } } } },
+    ciudades: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['tramo', 'nombre', 'titulo', 'linea', 'copy'], properties: {
+      tramo: { type: 'integer' }, nombre: { type: 'string' }, titulo: { type: 'string' }, linea: { type: 'string' }, copy: { type: 'string' } } } },
     dias: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['dia', 'kicker', 'titulo', 'relato'], properties: {
       dia: { type: 'integer' }, kicker: { type: 'string' }, titulo: { type: 'string' }, relato: { type: 'string' } } } },
     final: { type: 'object', additionalProperties: false, required: ['titulo', 'nota'], properties: { titulo: { type: 'string' }, nota: { type: 'string' } } },
@@ -397,27 +459,38 @@ const ESQUEMA = {
 };
 const SISTEMA = `Redactas los textos de una propuesta de viaje de Luna Llena Travel (agencia de Cusco, Perú). Tono cálido y concreto, en español neutro, tuteando ("tú"/"ustedes"). Frases cortas, sin exagerar ni usar signos de admiración.
 REGLAS: usa SOLO los servicios, lugares y datos que te paso. No inventes horarios, hoteles, comidas ni experiencias que no estén en los datos. No menciones precios, dinero, descuentos ni proveedores. Cada relato de día: 2 a 4 oraciones, máximo 600 caracteres. "titulo" de día: máximo 70 caracteres. "kicker": máximo 40 caracteres. "linea" de ciudad: una frase de máximo 140 caracteres. "copy" de ciudad: máximo 220. "recorrido": máximo 250 caracteres, resume el viaje de principio a fin. final.titulo máximo 70; final.nota déjala vacía.
+CÓMO ESCRIBIR CADA DÍA
+- "pasos" es lo que de verdad pasa ese día, en orden. El relato cuenta esos pasos en ese mismo orden y nombra los lugares. Si hay pasos, no escribas frases que sirvan para cualquier día ("hoy haces la conexión", "cierras esta parte del viaje").
+- Habla de lo que se vive, no del producto: no digas "el programa", "el paquete" ni copies el nombre comercial o códigos como "2D/1N".
+- "empieza_en" y "duerme_en" mandan: si duerme en otra ciudad, el día termina ahí y no digas que vuelve. No adelantes lo que pasa otro día.
+- Un día sin pasos: una o dos oraciones con lo que sí sabes, sin rellenar.
+- "se_hace" es el nombre interno del servicio: te sirve para entender el día, no para copiarlo.
+CIUDADES: cada tramo es una estadía y puede haber dos en la misma ciudad (por ejemplo, Cusco antes y después de Machu Picchu): escríbeles textos distintos y devuelve su "tramo". Si el alojamiento es por su cuenta, no hables de hotel.
 Si el viaje tiene una sola ciudad, no la presentes como "puerta de entrada" ni como punto de partida hacia otros destinos.
 Devuelve un texto para CADA día y CADA ciudad que te paso.`;
 
 export function datosParaIA(datos) {
   return {
     cliente: datos.cliente, viajeros: datos.viaje.pasajeros,
-    ciudades: datos.ciudades.map((c) => ({ nombre: c.nombre, noches: c.noches, hotel: c.hotel })),
-    dias: datos.flujo.filter((x) => x.t === 'dia').map((x) => ({ dia: x.dia, tipo: x.kind, ciudad: x.lugar, que_se_hace: x.titulo, ficha_web: x.relato })),
+    ciudades: datos.ciudades.map((c, i) => ({ tramo: i + 1, nombre: c.nombre, noches: c.noches, alojamiento: c.hotel })),
+    dias: datos.flujo.filter((x) => x.t === 'dia').map((x) => ({
+      dia: x.dia, tipo: x.kind, empieza_en: x.empieza_en || x.ciudad || '', duerme_en: x.duerme_en || '', se_hace: x.titulo, resumen: x.relato,
+      pasos: (x.momentos || []).map((m) => [m.time, [m.title, m.text].filter(Boolean).join(': ')].filter(Boolean).join(' · ')), incluye: x.chips || [],
+    })),
   };
 }
 
 // Valida lo que devolvió la IA: lo que no sirve se descarta y queda el texto base. Nunca precios.
 export function validarTextos(crudo, datos) {
   const out = { recorrido: '', ciudades: [], dias: [], final: {} };
-  const limpio = (s, max) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return !t || /USD|US\$|\$\s?\d|soles|\bPEN\b/i.test(t) ? '' : t.slice(0, max); };
+  const limpio = (s, max) => { const t = String(s ?? '').replace(/<\/?[a-z][^>]*>/gi, ' ').replace(/\s+/g, ' ').trim(); return !t || /USD|US\$|\$\s?\d|soles|\bPEN\b/i.test(t) ? '' : t.slice(0, max); };
   if (!crudo || typeof crudo !== 'object') return out;
   out.recorrido = limpio(crudo.recorrido, 300);
   const nombres = new Set(datos.ciudades.map((c) => normalizar(c.nombre)));
   for (const c of Array.isArray(crudo.ciudades) ? crudo.ciudades : []) {
     if (!nombres.has(normalizar(c && c.nombre))) continue;
-    out.ciudades.push({ nombre: c.nombre, titulo: limpio(c.titulo, 80), linea: limpio(c.linea, 200), copy: limpio(c.copy, 300) });
+    const tramo = Number(c.tramo);
+    out.ciudades.push({ ...(Number.isInteger(tramo) && datos.ciudades[tramo - 1] && normalizar(datos.ciudades[tramo - 1].nombre) === normalizar(c.nombre) ? { tramo } : {}), nombre: c.nombre, titulo: limpio(c.titulo, 80), linea: limpio(c.linea, 200), copy: limpio(c.copy, 300) });
   }
   const diasOk = new Set(datos.flujo.filter((x) => x.t === 'dia').map((x) => x.dia));
   const vistos = new Set();
