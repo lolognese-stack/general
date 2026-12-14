@@ -227,6 +227,31 @@ export function renderPagina(d, opciones = {}) {
   // ----- cómo reservar -----
   const seña = Math.round(total * personas * pago['señaPorcentaje']) / 100;
   const tieneMP = tags.has('machu-picchu');
+  // Entrada a Machu Picchu: es nominal y con cupo diario. Se emite con los datos exactos del pasaporte y el Estado no deja
+  // cambiar titular ni fecha, por eso pedimos foto del pasaporte de cada viajero y explicamos cómo la reservamos.
+  const deQuien = personas === 1 ? 'de tu pasaporte' : 'del pasaporte de cada viajero';
+  const bloqueMP = !tieneMP ? '' : `<style>.venta-mp{margin:8px 0 40px;padding:26px 24px;border:1px solid var(--line);border-left:3px solid var(--orange);background:var(--paper)}
+.venta-mp__t{margin:0 0 10px;font-size:1.25rem;font-weight:600;color:var(--ink)}
+.venta-mp__intro{margin:0 0 18px;color:var(--ink-2)}
+.venta-mp ol{margin:0;padding:0;list-style:none;counter-reset:mp;display:grid;gap:14px}
+.venta-mp li{counter-increment:mp;display:grid;grid-template-columns:28px 1fr;gap:12px;color:var(--ink-2)}
+.venta-mp li::before{content:counter(mp);width:28px;height:28px;border-radius:50%;background:var(--orange);color:#fff;font-weight:700;font-size:.85rem;display:grid;place-items:center}
+.venta-mp li b{display:block;color:var(--ink)}
+.venta-mp__nota{margin:18px 0 0;font-size:.9rem;color:var(--muted)}
+@media (max-width:600px){.venta-mp{padding:20px 16px}}</style>
+      <div class="venta-mp rv" id="machu-picchu">
+        <p class="eyebrow">Importante · Machu Picchu</p>
+        <h3 class="venta-mp__t">Para tu entrada a Machu Picchu necesitamos una foto ${deQuien}</h3>
+        <p class="venta-mp__intro">Las entradas son nominales y tienen cupos diarios limitados. Se emiten con el nombre y el número de pasaporte de cada viajero, y una vez emitidas no se puede cambiar ni el titular ni la fecha. Con la foto copiamos los datos tal cual figuran, sin errores de tipeo que puedan impedir el ingreso.</p>
+        <ol>
+          <li><div><b>Nos envías la foto del pasaporte por WhatsApp</b>La página de los datos, nítida, sin reflejos y con las cuatro esquinas visibles. Una por viajero. Si alguien viaja como estudiante, también la foto de su carnet universitario vigente.</div></li>
+          <li><div><b>Revisamos los datos contigo</b>Te confirmamos nombre completo, número de pasaporte, nacionalidad y fecha de nacimiento antes de comprar.</div></li>
+          <li><div><b>Compramos las entradas apenas confirmas la reserva</b>Las sacamos por el sistema oficial del Ministerio de Cultura del Perú, para el día y horario de tu itinerario. Como los cupos se agotan, lo hacemos en cuanto recibimos la seña.</div></li>
+          <li><div><b>Te enviamos las entradas</b>Te llegan en PDF junto con los boletos de tren, y también las lleva tu guía el día de la visita.</div></li>
+          <li><div><b>El día de la visita llevas el mismo pasaporte original</b>Es el que se controla en el ingreso. Si lo renuevas antes del viaje, avísanos enseguida para corregir el número.</div></li>
+        </ol>
+        <p class="venta-mp__nota">Usamos la foto solo para emitir tus entradas y boletos de tren. Las entradas a Machu Picchu no admiten cambio de fecha ni reembolso una vez emitidas.</p>
+      </div>`;
   const cal = cfg.calcomUrl
     ? `<a class="btn btn--lg venta-btn--linea" href="${esc(cfg.calcomUrl)}" target="_blank" rel="noopener" data-cta="llamada">Agendar llamada de 10 min</a>`
     : `<span class="venta-ph venta-ph--btn">Falta: link de Cal.com (config › calcomUrl)</span>`;
@@ -238,9 +263,10 @@ export function renderPagina(d, opciones = {}) {
         <li><span class="venta-pasos__n">02</span><div><h3>Coordinamos el medio de pago</h3><p>Elegimos juntos la forma más cómoda de pagar desde tu país. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
         <li><span class="venta-pasos__n">03</span><div><h3>Aceptas los términos y condiciones</h3><p>Están completos en <a href="${esc(terminos)}">nuestros términos</a>.</p></div></li>
         <li><span class="venta-pasos__n">04</span><div><h3>Abonas la seña del ${pago['señaPorcentaje']}%</h3><p>${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}.</p></div></li>
-        <li><span class="venta-pasos__n">05</span><div><h3>Nos envías los datos de cada pasajero</h3><p>Nombre completo como figura en el pasaporte, número de pasaporte, nacionalidad y fecha de nacimiento. ${tieneMP ? 'Con esos datos emitimos las entradas a Machu Picchu y los boletos de tren.' : 'Con esos datos emitimos las entradas y reservamos los servicios.'}</p></div></li>
+        <li><span class="venta-pasos__n">05</span><div><h3>Nos envías los datos de cada pasajero</h3><p>Nombre completo como figura en el pasaporte, número de pasaporte, nacionalidad y fecha de nacimiento. ${tieneMP ? 'Con esos datos y una foto del pasaporte emitimos las entradas a Machu Picchu y los boletos de tren (más abajo te contamos cómo).' : 'Con esos datos emitimos las entradas y reservamos los servicios.'}</p></div></li>
         <li><span class="venta-pasos__n">06</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>${tieneMP ? 'Emitimos las entradas y el tren, y te enviamos la confirmación del viaje.' : 'Reservamos todos los servicios y te enviamos la confirmación del viaje.'}</p></div></li>
       </ol>
+      ${bloqueMP}
       ${cancelaHtml}
       ${vence('venta-vence venta-vence--reserva rv')}
       <div class="venta-botones rv">
