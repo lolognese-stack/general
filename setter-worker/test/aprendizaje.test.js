@@ -46,13 +46,13 @@ async function chat(textoLead = 'Hola') {
 }
 
 describe('horario nocturno', () => {
-  it('la noche va de 21 a 9 y, con SETTER_SOLO_NOCHE, se suma al fin de semana', () => {
+  it('la noche va de 21 a 8 y, con SETTER_SOLO_NOCHE, se suma al fin de semana', () => {
     expect(noche(new Date('2026-11-03T23:59:00Z'))).toBeNull();                          // 20:59
     expect(noche(new Date('2026-11-04T00:00:00Z'))).toBe('2026-11-04T00:00:00.000Z');     // 21:00
-    expect(noche(new Date('2026-11-04T11:59:00Z'))).toBe('2026-11-04T00:00:00.000Z');     // 08:59 del día siguiente
-    expect(noche(new Date('2026-11-04T12:00:00Z'))).toBeNull();                          // 09:00
+    expect(noche(new Date('2026-11-04T10:59:00Z'))).toBe('2026-11-04T00:00:00.000Z');     // 07:59 del día siguiente
+    expect(noche(new Date('2026-11-04T11:00:00Z'))).toBeNull();                          // 08:00
     expect(fueraDeHorario({}, NOCHE)).toBeNull();
-    expect(fueraDeHorario({ SETTER_SOLO_NOCHE: '1' }, NOCHE)).toEqual({ desde: '2026-11-04T00:00:00.000Z', hasta: 'mañana', hora: 9, cuando: 'mañana' });
+    expect(fueraDeHorario({ SETTER_SOLO_NOCHE: '1' }, NOCHE)).toEqual({ desde: '2026-11-04T00:00:00.000Z', hasta: 'mañana', hora: 8, cuando: 'mañana' });
     expect(fueraDeHorario({ SETTER_SOLO_NOCHE: '1' }, '2026-11-01T15:00:00Z').hasta).toBe('lunes');   // domingo
   });
 

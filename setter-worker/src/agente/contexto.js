@@ -75,19 +75,20 @@ export function finDeSemana(ahora = new Date(), zona = ZONA_EQUIPO) {
   return restar(ahora, (dias * 24 + h - 20) * 3600 + seg);
 }
 
-// Noche: de 21:00 a 09:00 en `zona`. Devuelve el inicio (las 21 de esa noche) o null.
+// Noche: de 21:00 a 08:00 en `zona` (el equipo empieza a las 8 todos los días). Devuelve el inicio (las 21 de esa noche) o null.
 export function noche(ahora = new Date(), zona = ZONA_EQUIPO) {
   const { h, seg } = partesHora(ahora, zona);
-  if (h >= 9 && h < 21) return null;
-  return restar(ahora, ((h < 9 ? h + 24 : h) - 21) * 3600 + seg);
+  if (h >= 8 && h < 21) return null;
+  return restar(ahora, ((h < 8 ? h + 24 : h) - 21) * 3600 + seg);
 }
 
 // Cuándo atiende la IA sin el equipo: el fin de semana siempre y, con
 // SETTER_SOLO_NOCHE, también de noche. { desde, hasta: 'lunes' | 'mañana' } o null.
 // Cada uno trae también `cuando` ('hoy' | 'mañana' | 'el lunes') y `hora`,
 // para decirle al cliente cuándo vuelve el equipo según el día en que escribe:
-// el sábado "el lunes a las 8", el domingo "mañana a las 8" y, pasada la
-// medianoche, "hoy" en vez de "mañana".
+// el sábado a la noche "el lunes a las 8", el domingo "mañana a las 8" y,
+// pasada la medianoche, "hoy" en vez de "mañana". El equipo atiende de lunes a
+// sábado desde las 8.
 export function fueraDeHorario(env, ahora) {
   const d = new Date(ahora), zona = env.SETTER_FINDE_ZONA || undefined;
   const { dia, h } = partesHora(d, zona || ZONA_EQUIPO);
@@ -95,8 +96,7 @@ export function fueraDeHorario(env, ahora) {
   if (finde) return { desde: finde, hasta: 'lunes', hora: 8, cuando: { Sat: 'el lunes', Sun: 'mañana' }[dia] || 'hoy' };
   const n = env.SETTER_SOLO_NOCHE ? noche(d, zona) : null;
   if (!n) return null;
-  if (dia === 'Sat') return { desde: n, hasta: 'lunes', hora: 8, cuando: 'el lunes' };   // sábado de madrugada
-  return { desde: n, hasta: 'mañana', hora: 9, cuando: h < 9 ? 'hoy' : 'mañana' };
+  return { desde: n, hasta: 'mañana', hora: 8, cuando: h < 8 ? 'hoy' : 'mañana' };
 }
 
 // Con SETTER_SOLO_NOCHE, de día contesta el equipo y la IA no responde.
@@ -108,7 +108,7 @@ export const turnoDelEquipo = (env, ahora) => !!env.SETTER_SOLO_NOCHE && !fueraD
 export function modoFinde(env, ahora, mensajes = []) {
   if (!env.SETTER_FINDE_MARCA) return null;
   const v = fueraDeHorario(env, ahora);
-  if (!v) return null;
+  if (!v) return { deDia: true };   // horario del equipo
   return { marca: env.SETTER_FINDE_MARCA, nombre: env.SETTER_FINDE_NOMBRE || '', hasta: v.hasta, cuando: v.cuando, hora: v.hora, yaPresentada: mensajes.some((m) => m.autor === 'ia' && m.creado_en >= v.desde) };
 }
 
@@ -175,11 +175,13 @@ export function systemDinamico({ agente, conv, lead, finde = null, ahora = new D
   if (agente.aviso_ia_marca && !conv.ya_hablo_ia) {
     partes.push(`# Aviso obligatorio\nEs el primer mensaje de la IA en este chat: empieza diciendo, en el idioma de la persona, que eres el asistente virtual con IA de ${agente.aviso_ia_marca}.`);
   }
-  if (finde) {
+  if (finde?.deDia) {
+    partes.push(`# Horario del equipo\nAhora el equipo está trabajando.\n- No te presentes como Sofía ni con ningún nombre, ni como alguien del equipo: no hables en nombre de una persona.\n- Si te preguntan algo que no está confirmado en la base de conocimiento o el catálogo, di que eres una asistente virtual y que le avisas ahora al equipo para que tome su chat y pueda darle una respuesta acorde. Por ejemplo: "Soy una asistente virtual. Le aviso ahora al equipo para que tome su chat y pueda darle una respuesta acorde." Luego usa consultar_al_equipo.`);
+  } else if (finde) {
     const quien = `${finde.nombre ? finde.nombre + ', ' : ''}la asistente virtual de ${finde.marca}`;
     const lunes = finde.hasta !== 'mañana';
     const cuando = finde.cuando || (lunes ? 'el lunes' : 'mañana');
-    const hora = finde.hora || (lunes ? 8 : 9);
+    const hora = finde.hora || 8;
     partes.push(`# Fuera del horario del equipo\n${lunes ? 'Es fin de semana' : 'Es de noche'} y el equipo vuelve ${cuando} a las ${hora}. Cuando digas cuándo le contestan, di "${cuando}" (no otro día). Eres ${quien}: hablas en femenino cuando te refieres a ti misma (por ejemplo "encantada").\n` +
       (finde.yaPresentada
         ? `- Ya te presentaste ${lunes ? 'este fin de semana' : 'esta noche'}: no lo repitas.\n`

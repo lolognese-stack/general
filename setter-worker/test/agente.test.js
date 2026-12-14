@@ -388,15 +388,16 @@ describe('modo fin de semana', () => {
     expect(finDeSemana(new Date('2026-10-30T23:30:00Z'))).toBeNull();                         // viernes
   });
 
-  it('dice cuándo vuelve el equipo según el día: sábado el lunes, domingo mañana, de madrugada hoy', () => {
+  it('dice cuándo vuelve el equipo según el día: sábado a la noche el lunes, domingo mañana, de madrugada hoy', () => {
     const e = { SETTER_SOLO_NOCHE: '1' };
     const c = (iso) => { const v = fueraDeHorario(e, iso); return v && `${v.cuando} a las ${v.hora}`; };
-    expect(c('2026-10-31T05:00:00Z')).toBe('el lunes a las 8');   // sábado 02:00
+    expect(c('2026-10-31T05:00:00Z')).toBe('hoy a las 8');        // sábado 02:00: el equipo atiende el sábado
     expect(c('2026-11-01T00:00:00Z')).toBe('el lunes a las 8');   // sábado 21:00
     expect(c('2026-11-01T15:00:00Z')).toBe('mañana a las 8');     // domingo 12:00
     expect(c('2026-11-02T05:00:00Z')).toBe('hoy a las 8');        // lunes 02:00
-    expect(c('2026-11-04T02:00:00Z')).toBe('mañana a las 9');     // martes 23:00
-    expect(c('2026-11-04T05:00:00Z')).toBe('hoy a las 9');        // miércoles 02:00
+    expect(c('2026-11-04T02:00:00Z')).toBe('mañana a las 8');     // martes 23:00
+    expect(c('2026-11-04T05:00:00Z')).toBe('hoy a las 8');        // miércoles 02:00
+    expect(c('2026-11-04T11:00:00Z')).toBeNull();                 // miércoles 08:00
     expect(c('2026-11-03T15:00:00Z')).toBeNull();                 // martes 12:00
   });
 
@@ -423,6 +424,9 @@ describe('modo fin de semana', () => {
     expect(claude.pedidos[0].system[1].text).toContain('Ya te presentaste este fin de semana');
     await webhookFirmado(exports.default, payloadMensaje({ texto: 'Somos 2', id: 'wamid.L' + Math.random() }));
     await correrTurno(conFinde, canalDe(env), conv.id, { claude, dormir: async () => {}, ahora: () => '2026-10-23T15:00:00.000Z' });
-    expect(claude.pedidos[1].system[1].text).not.toContain('# Fuera del horario del equipo');
+    const deDia = claude.pedidos[1].system[1].text;
+    expect(deDia).not.toContain('# Fuera del horario del equipo');
+    expect(deDia).toContain('No te presentes como Sofía ni con ningún nombre');
+    expect(deDia).toContain('Le aviso ahora al equipo para que tome su chat');
   });
 });
