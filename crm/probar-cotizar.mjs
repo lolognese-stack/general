@@ -158,9 +158,10 @@ t('borrador automático: hoteles por destino, servicios por día', () => {
   assert.equal(dias, 5);
   assert.deepEqual(avisos.filter((a) => /Lima/.test(a) && /hotel/i.test(a)), []);
   const hotel = lineas.filter((l) => l.tipo === 'hotel');
-  assert.equal(hotel.length, 2);                                   // Lima (sin hotel cargado) + Cusco
-  const cusco = hotel.find((l) => l.hotel_id === 50);              // el real antes que el de prueba
-  assert.equal(cusco.dia, 2); assert.equal(cusco.cantidad, 3); assert.equal(cusco.habitacion, 'DBL'); assert.equal(cusco.fecha, '2027-03-02');
+  // Lima (sin hotel cargado) + Cusco cortado en dos: la noche del día 3 va incluida en el paquete 2D/1N.
+  assert.equal(hotel.length, 3);
+  const cusco = hotel.filter((l) => l.hotel_id === 50);            // el real antes que el de prueba
+  assert.deepEqual(cusco.map((l) => [l.dia, l.cantidad, l.habitacion, l.fecha]), [[2, 1, 'DBL', '2027-03-02'], [4, 1, 'DBL', '2027-03-04']]);
   assert.equal(hotel.find((l) => l.hotel_id === null).dia, 1);
   const dia = (id) => lineas.find((l) => l.servicio_id === id).dia;
   assert.equal(dia(3), 2);                                         // Lima: 1 noche, va el día siguiente (el de salida)
@@ -168,7 +169,8 @@ t('borrador automático: hoteles por destino, servicios por día', () => {
   assert.equal(lineas.find((l) => l.servicio_id === 2).fecha, sumarDias('2027-03-01', 2));
   assert.equal(dia(1), 4);                                         // no queda día libre: aviso
   assert.ok(avisos.some((x) => /City Tour Cusco no entra/.test(x)));
-  assert.ok(avisos.some((x) => /Valle VIP.*1 noche de alojamiento/.test(x)));
+  assert.ok(avisos.some((x) => /Valle VIP.*1 noche de alojamiento: se sacó del hotel \(noche del día 3\)/.test(x)));
+  assert.ok(!avisos.some((x) => /cobre doble hotel/.test(x)), 'ya se sacó la noche: no hay que pedir que la revisen');
   // Solo Cusco, 3 noches (días 1 a 4): paquete 2-3, Humantay no entra (aviso), el city tour de medio día va la tarde de llegada.
   const c = armarBorrador({ ...pedido, destinos: [{ ciudad: 'Cusco', noches: 3 }], servicios: [1, 2, 4] }, CAT);
   const dc = (id) => c.lineas.find((l) => l.servicio_id === id).dia;

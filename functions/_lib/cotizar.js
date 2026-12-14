@@ -389,7 +389,8 @@ export function armarBorrador(pedido, catalogo) {
     }
     for (let i = 0; i < largo; i++) ocupado.set(d + i, true);
     const noches = (String(s.duracion || '').match(/(\d+)\s*N/i) || [])[1];
-    if (noches && !s.noches_incluidas && cat && cat !== 'sin_hotel') avisos.push(`${s.nombre} incluye ${noches} noche${noches === '1' ? '' : 's'} de alojamiento: revisá que no se cobre doble hotel`);
+    // Solo si descontarNochesIncluidas (abajo) no las puede leer; si las lee, las saca del hotel y avisa ella.
+    if (noches && !nochesIncluidasDe(s, { descripcion: s.nombre }) && cat && cat !== 'sin_hotel') avisos.push(`${s.nombre} incluye ${noches} noche${noches === '1' ? '' : 's'} de alojamiento: revisá que no se cobre doble hotel`);
     lineas.push({ dia: d, orden: orden++, tipo: s.tipo, servicio_id: s.id, pasajeros: pax, cantidad: 1, unidades: 1, fecha: fechaDia(d), descripcion: s.nombre });
   }
   avisos.push(...descontarNochesIncluidas(lineas, catalogo, tramos));
