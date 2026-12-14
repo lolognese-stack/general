@@ -290,6 +290,9 @@ export function ciudadesConocidas({ catalogo, web, reglas }) {
   return (ciudad) => s.has(normCiudad(ciudad)) || reglas.alturas.has(normCiudad(ciudad));
 }
 
+const nombraMapi = (c) => /\bmachu ?picchu\b/.test(canon(c.nombre));
+const visitaMapi = (c) => nombraMapi(c) && c.servicio?.tipo !== 'entrada';
+
 // Elige qué va en cada hueco. `elegir` (opcional, puede ser async) = la IA: recibe los huecos y los candidatos por ciudad
 // y devuelve { "<ciudad>|<dia>": clave }. Lo que devuelva se valida acá: clave inexistente, repetida o que no entra se descarta.
 export async function llenarHuecos({ tramos, candidatos, ocupados, pedido, elegir = null, forzadas = [], dias: pedidos = new Map() }) {
@@ -318,19 +321,23 @@ export async function llenarHuecos({ tramos, candidatos, ocupados, pedido, elegi
       || (unDia && c.dias === 1 && mismaCiudad(unDia.ciudad, c.ciudad) && !ocup.has(1) ? { id: `${c.ciudad}|1`, ciudad: c.ciudad, dia: 1, hasta: 1 } : null);
     if (slot) poner(c, slot); else avisosForzadas.push(`${c.nombre} (lo pidió el cliente) no entra: ${c.ciudad} no tiene ${c.dias} día${c.dias > 1 ? 's' : ''} libre${c.dias > 1 ? 's' : ''} seguido${c.dias > 1 ? 's' : ''}. Sumá noches ahí o sacá otra actividad.`);
   }
+  // A Machu Picchu se va una sola vez: si ya está puesto, o si duerme 2 noches o más en Aguas Calientes (la visita va ahí), el relleno no lo suma desde Cusco
+  // (tampoco la entrada suelta, que ya viene en la visita).
+  const mapiEnAguas = tramos.some((t) => esAguasCalientes(t.ciudad) && t.noches >= 2);
+  const repiteMapi = (c) => nombraMapi(c) && (elegidas.some((e) => visitaMapi(e.c)) || (mapiEnAguas && !esAguasCalientes(c.ciudad)));
   if (elegir && slots.some((s) => !ocup.has(s.dia))) {
-    try { propuesta = (await elegir({ slots: slots.filter((s) => !ocup.has(s.dia)), candidatos: candidatos.filter((c) => !usadas.has(c.clave)).map((c) => ({ clave: c.clave, ciudad: c.ciudad, nombre: c.nombre, dias: c.dias, duracion: c.duracion, resumen: c.producto?.resumen || '' })), pedido })) || {}; }
+    try { propuesta = (await elegir({ slots: slots.filter((s) => !ocup.has(s.dia)), candidatos: candidatos.filter((c) => !usadas.has(c.clave) && !repiteMapi(c)).map((c) => ({ clave: c.clave, ciudad: c.ciudad, nombre: c.nombre, dias: c.dias, duracion: c.duracion, resumen: c.producto?.resumen || '' })), pedido })) || {}; }
     catch (e) { avisoIA = `La IA no pudo elegir (${String(e.message || e).slice(0, 80)}): se usó el armado automático.`; }
   }
   // 1) lo que propuso la IA, validado
   for (const slot of slots) {
     const c = porCiudad(slot.ciudad).find((x) => x.clave === propuesta[slot.id]);
-    if (c && !usadas.has(c.clave) && cabe(c, slot)) poner(c, slot);
+    if (c && !usadas.has(c.clave) && !repiteMapi(c) && cabe(c, slot)) poner(c, slot);
   }
   // 2) lo que falte, con el orden base
   for (const slot of slots) {
     if (ocup.has(slot.dia)) continue;
-    const c = ordenBase(porCiudad(slot.ciudad)).find((x) => !usadas.has(x.clave) && cabe(x, slot));
+    const c = ordenBase(porCiudad(slot.ciudad)).find((x) => !usadas.has(x.clave) && !repiteMapi(x) && cabe(x, slot));
     if (c) poner(c, slot);
   }
   return { elegidas, ocupados: ocup, avisoIA, avisosForzadas };

@@ -17462,14 +17462,14 @@ function ibArmarPase(an){
   if(an){
     lin('Qué busca', an.que_busca);
     if(an.freno && an.freno !== 'Ninguno') lin('Freno', an.freno);
-    if(an.novedades && an.novedades.length) L.push('*Dato nuevo del chat:*', ...an.novedades.map(n => '• ' + n));
+    if(an.novedades && an.novedades.length) L.push(an.origen === 'ficha' ? '*Para tener en cuenta:*' : '*Dato nuevo del chat:*', ...an.novedades.map(n => '• ' + n));
     const cam = (an.cambios || []).filter(x => x.antes && x.ahora);
     if(cam.length) L.push('*Cambió en el chat:*', ...cam.map(x => `• ${WR_DATO[x.dato] || x.dato}: ${x.antes} → ${x.ahora}`));
   }
   const faltan = [['Personas', l.personas], ['Mail', l.email], ['País', pais], ['Fecha', fecha], ['Días', diasTot], ['Destinos', l.destinos || itTxt], ['Pasajes', pasajes], ['Presupuesto por persona', presupuesto]]
     .filter(([, val]) => !(val || val === 0)).map(([k]) => k);
   if(faltan.length) L.push('', `*Faltan:* ${faltan.join(', ')}`);
-  if(an && an.sintesis) L.push('', '*Resumen del chat:*', an.sintesis);
+  if(an && an.sintesis) L.push('', an.origen === 'ficha' ? '*Resumen (formulario e Instagram):*' : '*Resumen del chat:*', an.sintesis);
   else if(l.ia_resumen) L.push('', '*Resumen:*', l.ia_resumen);
   if(l.notas) L.push('', '*Notas:*', l.notas);
   const quien = { lead:'Cliente', ia:'IA' };
@@ -17516,14 +17516,15 @@ async function ibPasarCotizador(){
 async function ibAnalisisParaPase(c){
   const clave = c.ultimo_en || '';
   const cache = wrCache[c.id];
-  let d = cache && cache.clave === clave ? cache.d : await api('/api/wa-radar/' + c.id);
   const habla = ibHilo.mensajes.some(m => m.autor === 'lead');
+  // Sin chat, el análisis sale del formulario y del reporte de Instagram, que se puede actualizar sin que el chat cambie.
+  let d = habla && cache && cache.clave === clave ? cache.d : await api('/api/wa-radar/' + c.id);
   let aviso = '';
-  if(habla && (!d.reporte || d.viejo)){
+  if((habla || window.crmRol !== 'cotizador') && (!d.reporte || d.viejo)){
     try{ d = await api('/api/wa-radar/' + c.id, { method:'POST', body:'{}' }); }
     catch(e){
-      if(e.message === 'unauthorized' || !d.reporte) throw e;
-      aviso = 'No se pudo analizar los mensajes nuevos (' + e.message + '): sale con el análisis anterior.';
+      if(e.message === 'unauthorized' || (habla && !d.reporte)) throw e;
+      aviso = !habla ? wrSinFicha(e) : 'No se pudo analizar los mensajes nuevos (' + e.message + '): sale con el análisis anterior.';
     }
   }
   let dt = d.reporte && d.reporte.datos;
@@ -17539,7 +17540,8 @@ async function ibAnalisisParaPase(c){
     wrSincronizarForm(ibHilo.lead.id, r.campos || {});
   }
   wrCache[c.id] = { clave, d };
-  if(!dt) return { an:null, aviso: habla ? '' : 'La persona todavía no escribió por WhatsApp: el mensaje sale con lo que tiene la ficha.' };
+  if(!dt) return { an:null, aviso: aviso || (habla ? '' : 'La persona todavía no escribió por WhatsApp: sale con lo que tiene la ficha.') };
+  if(dt.origen === 'ficha') aviso = [aviso, wrDeFicha(dt)].filter(Boolean).join(' ');
   const nuevo = ibHilo && ibHilo.conversacion.id === c.id;
   if(nuevo && document.getElementById('ib-wr')) wrPintar(c.id, ibHilo.lead && ibHilo.lead.id, el('ib-wr'), d, clave);
   return { an:dt, aviso };
@@ -17583,6 +17585,9 @@ function ibPintarPedidos(){
     <small>hace ${esc(ibHace(p.estado_desde))}${p.total_venta_cent ? ' · US$ ' + (p.total_venta_cent / 100).toLocaleString('es-PE', { maximumFractionDigits: 0 }) : ''}</small></a>`).join('');
 }
 
+// Viajeros del pedido: los usan el formulario del Inbox / WhatsApp y la sección Cotizaciones (por eso están acá, a la vista de los dos).
+const menoresDe = (p) => Array.isArray(p.menores) ? p.menores : String(p.menores || '').split(/[,;\s]+/).filter(Boolean).map(Number).filter(Number.isInteger);
+const adultosDe = (p) => p.adultos != null && p.adultos !== '' ? Number(p.adultos) : Math.max(1, (Number(p.pasajeros) || 2) - menoresDe(p).length);
 const ibEntero = v => { const m = String(v ?? '').match(/\d+/); return m ? Number(m[0]) : 0; };
 // Solo fechas que se leen sin dudar: AAAA-MM-DD o DD/MM/AAAA. "marzo 2027" no es una fecha.
 function ibFechaISO(v){
@@ -17624,6 +17629,9 @@ function ibPrecargaPedido(l, an){
   let fecha = fechaChat || (cambio('fecha') ? '' : ibFechaISO(l.llegada) || ibFechaISO(l.fecha_viaje));
   // "13 de enero" guardado con el año en curso: un viaje nuevo es el próximo 13 de enero.
   if(fecha && fecha < hoyPeru()){ const a = Number(hoyPeru().slice(0, 4)); fecha = a + fecha.slice(4) < hoyPeru() ? (a + 1) + fecha.slice(4) : a + fecha.slice(4); }
+  // Del formulario sin chat ("mayo 2027"): se propone el día 1 de ese mes, marcado como tentativo.
+  const soloMes = an && an.origen === 'ficha' && !fecha && f && f.precision === 'mes' && /^\d{4}-\d{2}$/.test(f.desde || '') && f.desde + '-01' >= hoyPeru();
+  if(soloMes) fecha = f.desde + '-01';
   // Si contó qué quiere cada día, manda eso: ciudades donde duerme y excursiones con su día, ya ordenadas por el servidor.
   const ruta = v && v.ruta && v.ruta.destinos && v.ruta.destinos.length ? v.ruta : null;
   // El itinerario de la web (ciudades y noches) vale mientras el chat no cambie destinos ni días.
@@ -17632,13 +17640,14 @@ function ibPrecargaPedido(l, an){
   return {
     nombre: l.nombre || '', pais: l.pais || (v && v.desde_donde) || '',
     pasajeros: (v && v.personas) || ibEntero(l.personas) || '', menores: l.edades_menores || '',
-    fecha_inicio: fecha, fecha_tentativa: false,
+    fecha_inicio: fecha, fecha_tentativa: !!soloMes,
     dias: dias || '', categoria_hotel: v && v.alojamiento_propio ? 'sin_hotel' : ibCategoriaHotel(l.categoria_hotel),
     destinos: ruta ? ruta.destinos : ibDestinosPedido(delChat ? { destinos: v.destinos.map(d => d.replace(/^Otro:\s*/, '')).join(', ') } : l, dias),
     excursiones: ruta ? ruta.excursiones : delChat && cambio('destinos') ? [] : web.excursiones || [],
+    traslados: (v && v.traslados) || [],
     pedidos_especiales: [l.ocasion ? 'Ocasión: ' + l.ocasion : '', an && an.que_busca ? an.que_busca : '',
       an && an.presupuesto ? 'Presupuesto: ' + an.presupuesto : '', ...((an && an.novedades) || []),
-      web.itinerario_url ? 'Armó su itinerario en la web: ' + web.itinerario_url : ''].filter(Boolean).join('. ').slice(0, 2000),
+      web.itinerario_url ? 'Armó su itinerario en la web: ' + web.itinerario_url : ''].filter(Boolean).map(x => String(x).trim().replace(/\.+$/, '')).join('. ').slice(0, 2000),
   };
 }
 
@@ -17957,6 +17966,9 @@ function ibPintarFicha(){
 const WR_DATO = { destinos:'Destinos', dias:'Días', fecha:'Fecha', personas:'Personas', presupuesto:'Presupuesto', desde_donde:'Desde dónde viaja', pasajes:'Vuelos', otro:'Otro' };
 const WR_APLICABLES = ['destinos','dias','fecha','personas'];
 const wrCache = {};
+// Análisis sin chat: la persona llenó el formulario y todavía no escribió (functions/_lib/ficha-radar.js).
+const wrDeFicha = dt => 'Todavía no escribió por WhatsApp: sale ' + ((dt.fuentes || []).map(f => f === 'instagram' ? 'del reporte de Instagram' : 'del formulario').join(' y ') || 'de la ficha') + '.';
+const wrSinFicha = e => 'No se pudo leer el formulario y el reporte de Instagram (' + e.message + '): sale con lo que tiene la ficha.';
 // Un chat del WhatsApp por QR viene como 'qr:<jid>' y va a /api/waweb/radar (mismo análisis, otros mensajes).
 function wrUrl(convId, sufijo = ''){
   const s = String(convId);
@@ -17982,11 +17994,11 @@ function wrPintar(convId, leadId, body, d, clave){
   const r = d.reporte, dt = r && r.datos;
   const cuando = s => s ? new Date(s).toLocaleString('es-AR', { timeZone:'America/Lima', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
   if(!r){
-    body.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-wr="analizar" style="width:100%;justify-content:center;min-height:40px" title="Lee el chat y marca qué cambió respecto de lo que ya sabíamos (fecha, personas, destinos)">Analizar chat</button>`;
+    body.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-wr="analizar" style="width:100%;justify-content:center;min-height:40px" title="${d.sin_chat ? 'Todavía no escribió por WhatsApp: lee lo que completó en el formulario y el reporte de Instagram' : 'Lee el chat y marca qué cambió respecto de lo que ya sabíamos (fecha, personas, destinos)'}">${d.sin_chat ? 'Analizar formulario e Instagram' : 'Analizar chat'}</button>`;
   }else if(!dt){
     body.innerHTML = `<div class="hint">El análisis guardado está dañado.</div><button type="button" class="btn btn-ghost btn-sm" data-wr="analizar">Volver a analizar</button>`;
   }else{
-    const cambios = dt.cambios || [];
+    const cambios = dt.cambios || [], deFicha = dt.origen === 'ficha';
     const aplicables = cambios.filter(x => WR_APLICABLES.includes(x.dato));
     body.innerHTML = `
       <span class="wr-score">Interés ${dt.score}/10</span>
@@ -17997,18 +18009,18 @@ function wrPintar(convId, leadId, body, d, clave){
         ${leadId && aplicables.length ? (r.aplicado_en
           ? `<span class="hint">Ya pasado al lead (${cuando(r.aplicado_en)}).</span>`
           : `<button type="button" class="btn btn-primary btn-sm" data-wr="aplicar">Actualizar el lead con esto</button><span class="hint"> · pasa ${aplicables.map(x => (WR_DATO[x.dato] || x.dato).toLowerCase()).join(', ')}</span>`) : ''}
-      </div>` : `<p class="wr-ok">No cambió nada: lo que dice por WhatsApp coincide con lo que ya sabíamos.</p>`}
-      ${dt.novedades && dt.novedades.length ? `<b style="font-size:12px">Dato nuevo</b><ul class="wr-nov">${dt.novedades.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+      </div>` : `<p class="wr-ok">${deFicha ? esc(wrDeFicha(dt)) : 'No cambió nada: lo que dice por WhatsApp coincide con lo que ya sabíamos.'}</p>`}
+      ${dt.novedades && dt.novedades.length ? `<b style="font-size:12px">${deFicha ? 'Para tener en cuenta' : 'Dato nuevo'}</b><ul class="wr-nov">${dt.novedades.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       <details class="rp-ig"><summary>Reporte completo</summary><pre>${esc(r.texto)}</pre></details>
       <div class="rp-pie">
-        <span class="hint">${r.mensajes || 0} mensajes · analizado ${cuando(r.actualizado_en)}${d.viejo ? ' · <span class="wr-viejo">hay mensajes nuevos</span>' : ''}</span>
+        <span class="hint">${deFicha ? '' : (r.mensajes || 0) + ' mensajes · '}analizado ${cuando(r.actualizado_en)}${d.viejo ? ` · <span class="wr-viejo">${deFicha && d.sin_chat ? 'hay un reporte de Instagram nuevo' : 'hay mensajes nuevos'}</span>` : ''}</span>
         <span><button type="button" class="btn btn-ghost btn-sm" data-wr="analizar">${d.viejo ? 'Analizar de nuevo' : 'Rehacer'}</button></span>
       </div>`;
   }
   body.onclick = ev => {
     const b = ev.target.closest('[data-wr]');
     if(!b || !body.contains(b)) return;
-    if(b.dataset.wr === 'analizar') wrAccion(convId, leadId, body, clave, b, '', 'Leyendo el chat…');
+    if(b.dataset.wr === 'analizar') wrAccion(convId, leadId, body, clave, b, '', d.sin_chat ? 'Leyendo el formulario…' : 'Leyendo el chat…');
     else if(b.dataset.wr === 'aplicar') wrAccion(convId, leadId, body, clave, b, '/aplicar', 'Actualizando…');
   };
 }
@@ -19097,8 +19109,6 @@ const NOMBRE_ESTADO = Object.fromEntries(ESTADOS);
 const COT_ESTADO = { borrador: 'Borrador', en_revision: 'En revisión', cambios_pedidos: 'Cambios pedidos', aprobada: 'Aprobada', reemplazada: 'Reemplazada' };
 const usd = (c) => c == null ? '—' : `US$ ${(c / 100).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // Viajeros del pedido: adultos + la edad de cada menor (un pedido anterior a las edades: todos adultos).
-const menoresDe = (p) => Array.isArray(p.menores) ? p.menores : String(p.menores || '').split(/[,;\s]+/).filter(Boolean).map(Number).filter(Number.isInteger);
-const adultosDe = (p) => p.adultos != null && p.adultos !== '' ? Number(p.adultos) : Math.max(1, (Number(p.pasajeros) || 2) - menoresDe(p).length);
 const viajanTxt = (p) => {
   const a = adultosDe(p), m = menoresDe(p);
   const base = `${a} ${a === 1 ? 'adulto' : 'adultos'}`;

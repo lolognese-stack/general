@@ -830,9 +830,10 @@
     let d = await panelApi(radarUrl(jid));
     const habla = msjs.some((m) => m.jid === jid && !m.de_mi) || (!!c.ultimo_ts && !c.ultimo_de_mi);
     let aviso = '';
-    if (habla && (!d.reporte || d.viejo)) {
+    // Sin chat, sale del formulario y del reporte de Instagram.
+    if ((habla || window.crmRol !== 'cotizador') && (!d.reporte || d.viejo)) {
       try { d = await panelApi(radarUrl(jid), { method: 'POST', body: '{}' }); }
-      catch (e) { if (e.message === 'unauthorized' || !d.reporte) throw e; aviso = 'No se pudo analizar los mensajes nuevos (' + e.message + '): sale con el análisis anterior.'; }
+      catch (e) { if (e.message === 'unauthorized' || (habla && !d.reporte)) throw e; aviso = !habla ? wrSinFicha(e) : 'No se pudo analizar los mensajes nuevos (' + e.message + '): sale con el análisis anterior.'; }
     }
     let dt = d.reporte && d.reporte.datos;
     const aplicables = dt ? (dt.cambios || []).filter((x) => WR_APLICABLES.includes(x.dato)) : [];
@@ -846,7 +847,8 @@
     }
     wrCache[id] = { clave, d };
     if ($('wa-wr') && fichaJid === jid) wrPintar(id, fichaLead && fichaLead.id, $('wa-wr'), d, clave);
-    if (!dt) return { an: null, aviso: habla ? '' : 'La persona todavía no escribió: se precarga con lo que tiene la ficha.' };
+    if (!dt) return { an: null, aviso: aviso || (habla ? '' : 'La persona todavía no escribió: se precarga con lo que tiene la ficha.') };
+    if (dt.origen === 'ficha') aviso = [aviso, wrDeFicha(dt)].filter(Boolean).join(' ');
     return { an: dt, aviso };
   }
   async function nuevoPedido() {
@@ -854,7 +856,8 @@
     if (!jid || !fichaLead) return;
     ibNpRaiz = f;
     f.hidden = false; f.dataset.jid = jid; ok.disabled = true; $('wa-np-cuerpo').innerHTML = ''; res.dataset.base = '';
-    res.textContent = 'Leyendo el chat…';
+    const c0 = chats.get(jid) || {};
+    res.textContent = c0.ultimo_ts ? 'Leyendo el chat…' : 'Leyendo el formulario y el reporte de Instagram…';
     let an = null, aviso = '';
     try { ({ an, aviso } = await analisisParaPedido(jid)); }
     catch (e) { if (e.message === 'unauthorized') return; aviso = 'No se pudo leer el chat (' + e.message + '): se precarga con lo que tiene la ficha.'; }

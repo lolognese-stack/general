@@ -272,6 +272,12 @@ await test('lo que no es un atractivo, o no entra en las noches, no se convierte
   assert.ok(r.variantes[0].avisos.some((a) => /Ausangate.*dura 3 días/.test(a)), r.variantes[0].avisos.join('|'));
 });
 // ---------- el día por día que pidió el cliente (Saul, 14/12/2026) ----------
+await test('a Machu Picchu se va una sola vez: con 2 noches en Aguas Calientes el relleno no lo repite desde Cusco', async () => {
+  const destinos = [{ ciudad: 'Cusco', noches: 5 }, { ciudad: 'Aguas Calientes', noches: 2 }, { ciudad: 'Cusco', noches: 1 }];
+  const visitas = (r) => r.variantes[0].lineas.filter((l) => /machu picchu/i.test(l.descripcion) && l.tipo !== 'hotel').map((l) => l.descripcion);
+  const conTicket = { ...cusco, servicios: [...cusco.servicios, servicio(95, 'Ticket de ingreso a Machu Picchu', 'Cusco', { tipo: 'entrada' })] };
+  for (const excursiones of [['Machu Picchu'], []]) assert.deepEqual(visitas(await armarItinerario({ pedido: pedido({ dias: 9, destinos, excursiones }), catalogo: conTicket, web: webCusco, reglas })), ['Machu Picchu desde Aguas Calientes + regreso a Cusco']);
+});
 const SAUL = { dias: 6, fecha_inicio: '2027-01-13', destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 2 }],
   excursiones: ['City Tour Cusco (día 1)', 'Mountain View con picnic en Maras (día 2)', 'Valle Sagrado Maras Moray (día 3)', 'Machu Picchu (día 4)', 'Montaña de Colores (día 5)'] };
 const porDia = (v) => v.lineas.filter((l) => l.tipo !== 'hotel' && !/Vuelo/.test(l.descripcion)).map((l) => `${l.dia} ${l.descripcion}`);
