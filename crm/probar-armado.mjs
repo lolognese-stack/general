@@ -55,7 +55,7 @@ await test('a medida que encaja: hoteles + tours en días libres; tarifario prim
   assert.equal(r.variantes.length, 1);
   const v = r.variantes[0];
   assert.equal(v.variante, null); assert.equal(v.precio_modo, 'componentes');
-  const tours = v.lineas.filter((l) => l.tipo !== 'hotel');
+  const tours = v.lineas.filter((l) => l.tipo !== 'hotel' && !/^Vuelo /.test(l.descripcion));
   assert.deepEqual(tours.map((l) => l.dia), [2, 3, 4]);             // días 2, 3 y 4 de 5
   assert.equal(tours[0].servicio_id, 1);                           // el City Tour tiene tarifa propia: va primero
   assert.ok(tours.slice(1).every((l) => l.origen_precio === 'web' && l.sin_confirmar === 1 && l.precio_es_venta === 1));
@@ -63,6 +63,25 @@ await test('a medida que encaja: hoteles + tours en días libres; tarifario prim
   assert.ok(!tours.some((l) => /ayahuasca/i.test(l.descripcion)), 'lo espiritual no se arma solo');
   assert.ok(tours.every((l) => !l.es_ilustrativa));
   assert.equal(v.lineas.find((l) => l.tipo === 'hotel').dia, 1);
+});
+await test('regla: el último día se vuelve a Lima (vuelo sin precio + traslado al aeropuerto si está en el tarifario)', async () => {
+  const cat = { ...catalogo, servicios: [...catalogo.servicios, { ...servicio(9, 'Traslado aeropuerto de Cusco', 'Cusco'), tipo: 'traslado' }] };
+  const v = (await armarItinerario({ pedido: pedido({ dias: 5 }), catalogo: cat, web, reglas })).variantes[0];
+  const ult = v.lineas.filter((l) => l.dia === 5 && l.tipo !== 'hotel');
+  assert.deepEqual(ult.map((l) => l.descripcion), ['Traslado aeropuerto de Cusco', 'Vuelo Cusco → Lima']);
+  const vuelo = ult[1];
+  assert.equal(vuelo.sin_confirmar, 1); assert.equal(vuelo.venta_cent, 0); assert.equal(vuelo.fecha, '2027-02-14');
+  assert.ok(v.avisos.some((a) => /se vuelve a Lima/.test(a)));
+  // termina en Lima: no se agrega nada
+  const enLima = (await armar(pedido({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 3 }, { ciudad: 'Lima', noches: 2 }] }))).variantes[0];
+  assert.ok(!enLima.lineas.some((l) => /^Vuelo /.test(l.descripcion)));
+  // el cliente ya pidió el vuelo: no se duplica
+  const pedido2 = pedido({ dias: 5, traslados: [{ que: 'Avión Cusco → Lima', dia: 5 }] });
+  assert.equal((await armar(pedido2)).variantes[0].lineas.filter((l) => /→ Lima/.test(l.descripcion)).length, 1);
+  // paquete: va el vuelo y avisa que el precio del paquete no lo suma
+  const pq = (await armar(pedido({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 3 }, { ciudad: 'Puno', noches: 2 }] }))).variantes[0];
+  assert.ok(pq.lineas.some((l) => l.dia === 6 && l.descripcion === 'Vuelo Puno → Lima'));
+  assert.ok(pq.avisos.some((a) => /no se suma/.test(a)));
 });
 await test('el primer día en altura no lleva tours y el aviso de aclimatación salta si se fuerza uno', async () => {
   const v = (await armar(pedido({ dias: 5 }))).variantes[0];
@@ -119,14 +138,14 @@ await test('un tour "a consultar" no se arma antes que uno con precio', async ()
 await test('IA: lo que propone se valida (clave inexistente, repetida o que no entra se descarta) y se completa con el armado base', async () => {
   const elegir = async ({ slots }) => ({ [slots[0].id]: 'w:laguna-humantay', [slots[1].id]: 'w:laguna-humantay', [slots[2].id]: 'w:no-existe' });
   const v = (await armar(pedido({ dias: 5 }), elegir)).variantes[0];
-  const tours = v.lineas.filter((l) => l.tipo !== 'hotel');
+  const tours = v.lineas.filter((l) => l.tipo !== 'hotel' && !/^Vuelo /.test(l.descripcion));
   assert.equal(tours[0].descripcion, 'Laguna Humantay');
   assert.equal(tours.filter((l) => l.descripcion === 'Laguna Humantay').length, 1);
   assert.equal(tours.length, 3);
 });
 await test('IA caída: se arma igual y queda el aviso', async () => {
   const v = (await armar(pedido({ dias: 5 }), async () => { throw new Error('sin cupo'); })).variantes[0];
-  assert.equal(v.lineas.filter((l) => l.tipo !== 'hotel').length, 3);
+  assert.equal(v.lineas.filter((l) => l.tipo !== 'hotel' && !/^Vuelo /.test(l.descripcion)).length, 3);
   assert.ok(v.avisos.some((a) => /La IA no pudo elegir/.test(a)));
 });
 await test('IA: nunca recibe precios', async () => {

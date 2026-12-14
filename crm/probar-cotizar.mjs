@@ -126,6 +126,9 @@ t('precios pisados a mano se respetan', () => {
   assert.equal(v.neto_cent, 5600); assert.equal(v.venta_cent, 9999);
   const sinTarifa = precioLinea({ tipo: 'paquete', servicio_id: 2, pasajeros: 1, fecha: '2027-03-10', pisado_neto: 1, neto_cent: 50000 }, ctx(1));
   assert.equal(sinTarifa.problema, null); assert.equal(sinTarifa.venta_cent, 62500);
+  // Solo el precio de venta puesto a mano (sin costo): tampoco queda como "sin tarifa" (caso Saul, 14/12/2026).
+  const soloVenta = precioLinea({ tipo: 'paquete', servicio_id: 2, pasajeros: 2, fecha: '2020-01-15', pisado_venta: 1, venta_cent: 82000 }, ctx(2));
+  assert.equal(soloVenta.problema, null); assert.equal(soloVenta.venta_cent, 82000);
   const margen = precioLinea({ tipo: 'tour', servicio_id: 1, pasajeros: 2, fecha: '2027-03-10', margen_fijo: 10 }, ctx(2));
   assert.equal(margen.venta_cent, 6160);
   const manual = precioLinea({ tipo: 'manual', neto_cent: 2000, descripcion: 'Cena show' }, ctx(2));

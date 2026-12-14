@@ -28,6 +28,9 @@ import { rolDe, json } from '../_lib/auth.js';
 import { texto, fechaOVacio, usuarioIg, evento as normEvento, calificado, marcas } from '../_lib/sheet-sync.js';
 
 const MAX_FILAS = 50;
+// Desde el 11/12 el Sheet de ManyChat NO crea leads: un lead entra cuando escribe por WhatsApp.
+// Acá solo se completan los que ya existen y se guardan los eventos para las métricas.
+const CREAR_LEADS = false;
 
 export async function onRequestPost({ request, env }) {
   if (!rolDe(request, env)) return json({ error: 'unauthorized' }, 401);
@@ -127,7 +130,7 @@ async function registro(env, body) {
            actualizado_en = ?
          WHERE id = ?`
       ).bind(p.id, p.ig, p.setter, p.fechaCall, ahora, leadId));
-    } else if (p.eventos.has('FORMULARIO') || p.eventos.has('CONSULTA')) {
+    } else if (CREAR_LEADS && (p.eventos.has('FORMULARIO') || p.eventos.has('CONSULTA'))) {
       creados++;
       stmts.push(db.prepare(
         `INSERT INTO leads (nombre, manychat_id, ig_username, setter, fuente, etapa, fecha_agenda, fecha_alta, creado_en, actualizado_en)

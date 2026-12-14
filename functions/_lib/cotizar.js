@@ -190,7 +190,7 @@ export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
   // Servicio de venta con ganancia conocida: la tarifa es el precio de venta y el costo (neto) es precio menos ganancia.
   const ventaTarifa = esVenta && gananciaCalc !== null && !x.pisado_neto ? (netoCalc ?? 0) : null;
   if (!x.pisado_neto) x.neto_cent = ventaTarifa !== null ? Math.max(0, ventaTarifa - gananciaCalc) : (netoCalc ?? 0);
-  if (x.pisado_neto && x.problema && x.tipo !== 'manual') x.problema = null;   // precio puesto a mano: ya no falta tarifa
+  if ((x.pisado_neto || x.pisado_venta) && x.problema && x.tipo !== 'manual') x.problema = null;   // precio puesto a mano (costo o venta): ya no falta tarifa
   x.margen_pct = esVenta ? 0 : (x.margen_fijo ?? margenDefecto);
   if (!x.pisado_venta) x.venta_cent = ventaTarifa !== null ? ventaTarifa : esVenta ? x.neto_cent : conMargen(x.neto_cent, x.margen_pct);
   return x;

@@ -620,6 +620,16 @@ export async function agregarLinea(env, cotId, body, por) {
     const venta = body.venta === undefined || body.venta === '' ? null : aCentavos(body.venta);
     if (body.venta !== undefined && body.venta !== '' && venta === null) return json({ error: 'la venta tiene que ser un número (USD)' }, 400);
     l = { ...base, tipo: 'manual', descripcion: desc, pasajeros: entero(body.pasajeros, 1, 60) || cot.pasajeros, neto_cent: neto, venta_cent: venta ?? 0, pisado_venta: venta === null ? 0 : 1 };
+    // Día de una ficha de la web: la línea muestra los pasos, textos y fotos de ese día (p. ej. la subida a Machu Picchu,
+    // que es igual venga el cliente de donde venga) sin traer el resto del tour ni su precio.
+    if (body.web_producto_id) {
+      const wid = String(body.web_producto_id);
+      const wd = entero(body.web_dia, 1, 60);
+      if (wd === null) return json({ error: 'falta el día de la ficha (web_dia)' }, 400);
+      if (!(await env.DB.prepare(`SELECT id FROM ct_web_productos WHERE id = ? AND activo = 1`).bind(wid).first())) return json({ error: 'Ese tour no está en la web leída' }, 400);
+      if (!(await env.DB.prepare(`SELECT dia FROM ct_web_dias WHERE producto_id = ? AND dia = ?`).bind(wid, wd).first())) return json({ error: `La ficha no tiene el día ${wd}` }, 400);
+      l.web_producto_id = wid; l.web_dia = wd;
+    }
   } else if (body.tipo === 'hotel') {
     const h = await env.DB.prepare(`SELECT id, nombre FROM ct_hoteles WHERE id = ?`).bind(Number(body.hotel_id)).first();
     if (!h) return json({ error: 'El hotel no existe' }, 400);
