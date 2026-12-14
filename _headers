@@ -53,3 +53,10 @@
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer
   Cache-Control: no-store
+
+# Fotos y mapas de la propuesta: no cambian seguido y la página los pide muchas veces.
+/p-assets/fotos/*
+  Cache-Control: public, max-age=2592000
+
+/p-assets/ll-relieve-*
+  Cache-Control: public, max-age=604800

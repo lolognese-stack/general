@@ -2,6 +2,7 @@
 // City tour -> Valle Sagrado terminando en Aguas Calientes -> Machu Picchu -> cuatrimotos, con alojamiento propio.
 import assert from 'node:assert/strict';
 import { armarDatos, datosParaIA, validarTextos, FOTO_RESPALDO } from '../functions/_lib/ct-propuesta-datos.js';
+import { fotosDe, paradasDe } from '../functions/_lib/ct-mapa.js';
 import { renderPagina } from '../functions/_lib/propuesta-pagina.js';
 
 let n = 0;
@@ -45,7 +46,8 @@ await test('el Valle Sagrado se lee antes de Aguas Calientes y Machu Picchu ante
 await test('el día de Machu Picchu trae el cronograma y la foto del día 2 de su ficha', () => {
   const d = D(armar(), 4);
   assert.deepEqual(d.momentos.map((m) => m.title), ['Bus a la ciudadela', 'Visita guiada']);
-  assert.equal(d.foto, 'https://x.test/mp2.jpg?a=1&b=2');      // y sin &amp; en la dirección
+  assert.ok(fotosDe('machu-picchu').includes(d.foto), d.foto);
+  assert.ok(d.momentos.every((m) => !m.image || /fotos\/(machu-picchu|tren)-/.test(m.image)));
   assert.ok(!d.chips.includes('Programa de 2 días y 1 noche'));
   assert.ok(d.chips.includes('entrada a Machu Picchu'));
 });
@@ -53,7 +55,7 @@ await test('si esa noche duerme en Aguas Calientes, el Valle Sagrado no vuelve a
   const m = D(armar(), 3).momentos.map((x) => x.title || x.text);
   assert.ok(!m.some((x) => /regresar a Cusco|Llegamos a Cusco/.test(x)), m.join(' | '));
   assert.equal(m[m.length - 1], 'Tren Ollantaytambo → Aguas Calientes');
-  assert.equal(D(armar(), 3).foto, 'https://x.test/valle.jpg');
+  assert.ok(fotosDe('valle-sagrado').includes(D(armar(), 3).foto));
 });
 await test('el Valle Sagrado que sigue en tren termina en Ollantaytambo, sin saltar a otro pueblo después', () => {
   const w = web.map((x) => (x.id !== 'valle-sagrado-tradicional' ? x : { ...x, dias_detalle: [dia(1, [paso('06:30 am', 'Recojo', ''), paso('', 'Moray', ''), paso('14:00', 'Ollantaytambo', ''), paso('15:45', 'Pisac', ''), paso('17:00', 'Regreso a Cusco', '')])] }));
@@ -83,11 +85,11 @@ await test('un recojo del aeropuerto o del hotel va antes del tour', () => {
 await test('ningún capítulo usa la foto de otro lugar: Aguas Calientes muestra Machu Picchu', () => {
   const d = armar();
   for (const x of [...d.ciudades, ...d.flujo.filter((y) => y.t === 'cap')]) assert.notEqual(x.foto, FOTO_RESPALDO, x.nombre || x.ciudad);
-  assert.match(d.flujo.find((x) => x.t === 'cap' && x.ciudad === 'Aguas Calientes').foto, /mp/);
+  assert.match(d.flujo.find((x) => x.t === 'cap' && x.ciudad === 'Aguas Calientes').foto, /fotos\/machu-picchu-/);
 });
 await test('con un destino desconocido se usa la foto de lo que se hace ahí', () => {
   const v = vista({ destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Pueblo Nuevo', noches: 1 }, { ciudad: 'Cusco', noches: 2 }] });
-  assert.equal(armar(v).ciudades[1].foto, 'https://x.test/valle.jpg');
+  assert.equal(armar(v).ciudades[1].foto, 'https://x.test/valle.jpg');   // no está en el banco: la de la ficha de esa estadía
 });
 await test('alojamiento propio: ni "Hotel a confirmar" ni alojamiento entre lo incluido', () => {
   const d = armar(); const html = renderPagina(d, { slug: 'x', hoy: '2026-12-14' });
@@ -98,7 +100,12 @@ await test('el último día no promete un traslado al aeropuerto que no está en
   const v = vista(); v.lineas.push(L(9, 6, { tipo: 'traslado', descripcion: 'Traslado aeropuerto de Cusco' }));
   assert.match(D(armar(v), 6).titulo, /aeropuerto/);
 });
-await test('dos estadías en Cusco cuentan como un solo destino', () => { assert.equal(armar().viaje.destinos, 2); assert.match(armar().final.stats, /2 destinos/); });
+await test('los destinos son lo que se conoce, en orden: Cusco dos veces es uno y Aguas Calientes va con Machu Picchu', () => {
+  const d = armar();
+  assert.deepEqual(paradasDe(d).map((p) => p.nombre), ['Cusco', 'Valle Sagrado', 'Machu Picchu', 'Montaña de Colores']);
+  assert.equal(d.viaje.destinos, 4); assert.match(d.final.stats, /4 destinos/);
+});
+await test('un lugar sin ficha de la web igual tiene su foto', () => { const v = vista(); v.lineas[1] = L(2, 3, { tipo: 'manual', descripcion: 'Laguna Humantay' }); assert.ok(fotosDe('humantay').includes(D(armar(v), 3).foto)); });
 await test('lo que no tiene precio dice "A confirmar", no "Incluido"', () => {
   const html = renderPagina(armar(), { slug: 'x', hoy: '2026-12-14' });
   const li = html.match(/<li><span>Tren Ollantaytambo[\s\S]*?<\/li>/)[0];

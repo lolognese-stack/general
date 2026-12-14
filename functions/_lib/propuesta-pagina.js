@@ -15,6 +15,7 @@ import { CONFIG_PROPUESTA } from './propuesta-config.js';
 import { EQUIPO, WEB, URL_TRIPADVISOR } from './propuesta-confianza.js';
 import { detectarMachuPicchu, queEmitimos, seccionPasajeros } from './propuesta-pasajeros.js';
 import { viajerosTxt } from './edades.js';
+import { recorridoHtml, paradasDe, fotoSegura } from './ct-mapa.js';
 
 export const ASSETS_VENTA = 'https://luna-llena-propuestas.vercel.app';
 export const CRM_PUBLICO = 'https://crm-plantilla.pages.dev';
@@ -153,7 +154,7 @@ export function renderPagina(d, opciones = {}) {
   const flag = bandera(viaje.paisOrigen);
   const espera = personas > 1 ? 'los está esperando' : 'te está esperando';
   const titulo = viaje.pais ? `${esc(d.cliente)}, ${esc(viaje.pais)} ${espera}.` : `${esc(d.cliente)}, ${escBr(txt(d.portada && d.portada.lugar, 80))} ${espera}.`;
-  const portada = `<header class="cover" id="inicio" style="--cover-image:url('${esc(d.portada && d.portada.foto)}')">
+  const portada = `<header class="cover" id="inicio" style="--cover-image:url('${esc(fotoSegura(d.portada && d.portada.foto, d.portada && d.portada.lugar, viaje.nombre))}')">
     <div class="cover__top"><div class="shell"><div class="cover__logo"><img src="${WEB}/assets/logo.svg" alt=""><span>Luna Llena Travel</span></div></div></div>
     <div class="shell cover__body">
       <h1>${titulo}</h1>
@@ -187,7 +188,8 @@ export function renderPagina(d, opciones = {}) {
   }).join('\n');
 
   // ----- día por día -----
-  const flujo = (Array.isArray(d.flujo) ? d.flujo : []).map((it) => {
+  const flujo = (Array.isArray(d.flujo) ? d.flujo : []).map((x) => {
+    const it = x && (x.t === 'cap' || x.t === 'dia') ? { ...x, foto: fotoSegura(x.foto, x.t === 'cap' ? x.ciudad : x.lugar, x.titulo, x.ciudad, (ciudades[0] || {}).nombre) } : x;
     if (it.t === 'cap') {
       const pills = [it.noches ? `${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}` : 'De paso', ...lista(it.pills, 3).filter((x) => !/^\d+ noches?$/.test(x))].slice(0, 4);
       return `<section class="chapter" data-city-start="${esc(it.ciudad)}" style="--chapter-image:url('${esc(it.foto)}')"><div class="chapter__in rv">${unSoloLugar ? (it.fecha ? `<span class="chapter__step">${esc(it.fecha)}</span>` : '') : `<span class="chapter__step">${esc(`Capítulo ${pad2(it.n)}${it.fecha ? ' · ' + it.fecha : ''}`)}</span>`}<h3>${escBr(unSoloLugar ? it.ciudad : txt(it.titulo, 80) || it.ciudad)}</h3>${txt(it.copy, 300) ? `<p>${esc(txt(it.copy, 300))}</p>` : ''}<div class="pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div></section>`;
@@ -196,8 +198,10 @@ export function renderPagina(d, opciones = {}) {
       const momentos = Array.isArray(it.momentos) ? it.momentos : [];
       const crono = momentos.length ? `<div class="tl"><p class="tl__t">Cronograma del día</p><ol>${momentos.map((m) => `<li class="tl__i"><time>${esc(m.time)}</time><div class="tl__c">${m.image ? `<img src="${esc(m.image)}" alt="${esc(m.title)}" loading="lazy">` : ''}${m.title ? `<h5>${esc(m.title)}</h5>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}</div></li>`).join('')}</ol></div>` : '';
       const chips = lista(it.chips, 5);
+      const gal = (Array.isArray(it.galeria) ? it.galeria : []).filter((g) => g && /^https:\/\//.test(g.src || '')).slice(0, 4);
+      const galeria = gal.length ? `<div class="gal gal--${gal.length}">${gal.map((g) => `<img src="${esc(g.src)}" alt="${esc(g.alt || it.titulo)}" loading="lazy">`).join('')}</div>` : '';
       const relato = it.sinRelato ? '' : txt(it.relato, 700);
-      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${crono}</div></article>`;
+      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}</div></article>`;
     }
     if (it.t === 'hotel') {
       const filas = (it.filas || []).filter((f) => f && f[1]);
@@ -210,7 +214,8 @@ export function renderPagina(d, opciones = {}) {
     return '';
   }).filter(Boolean);
   const fin = d.final || {};
-  const nDias = Number(viaje.dias) || 0, nDest = Number(viaje.destinos) || ciudades.length;
+  const mapa = recorridoHtml(d, { assets: crm });
+  const nDias = Number(viaje.dias) || 0, nDest = (mapa && paradasDe(d).length) || Number(viaje.destinos) || ciudades.length;
   // "Un viaje que se va revelando" solo tiene sentido en viajes largos; en 1 a 3 días, un título directo.
   const cabezaItinerario = nDias === 1
     ? `<span class="eyebrow rv">Tu día</span><h2 class="h2 rv">Todo el día,<br>paso a paso.</h2><p class="lead rv">Lo que vas a vivir, en el orden en que lo vas a vivir.</p>`
@@ -371,7 +376,7 @@ export function renderPagina(d, opciones = {}) {
     <section class="sec" id="recorrido"><div class="shell">
       <div class="head"><span class="eyebrow rv">El recorrido</span><h2 class="h2 rv">${nDest} ${nDest === 1 ? 'destino' : 'destinos'}.<br>Una sola historia.</h2>${txt(d.recorrido && d.recorrido.copy, 300) ? `<p class="lead rv">${esc(txt(d.recorrido.copy, 300))}</p>` : ''}</div>
       <div class="stats rv"><div><b>${nDias}</b><span>${nDias === 1 ? 'día' : 'días'}</span></div><div><b>${Math.max(0, nDias - 1)}</b><span>noches</span></div><div><b>${nDest}</b><span>${nDest === 1 ? 'destino' : 'destinos'}</span></div><div><b>${personas}</b><span>${personas === 1 ? 'viajero' : 'viajeros'}</span></div></div>
-      <div class="cities">${ciudadesHtml}</div>
+      ${mapa || `<div class="cities">${ciudadesHtml}</div>`}
     </div></section>
 
     <section class="sec sec--paper" id="itinerario"><div class="shell">

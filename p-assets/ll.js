@@ -58,6 +58,26 @@
   window.addEventListener('load', function () { medir(); pintar(); setTimeout(function () { medir(); pintar(); }, 1200); });
   medir(); pintar();
 
+  // Mapa del recorrido: el número del mapa y su fila de la lista van juntos; una sola fila abierta a la vez.
+  var filas = $$('.pa'), marcas = $$('.mp__p');
+  function marcar() {
+    var ab = filas.filter(function (f) { return f.open; })[0], id = ab && ab.getAttribute('data-parada');
+    marcas.forEach(function (m) { m.classList.toggle('on', m.getAttribute('data-parada') === id); });
+  }
+  filas.forEach(function (f) {
+    f.addEventListener('toggle', function () {
+      if (f.open) filas.forEach(function (o) { if (o !== f) o.open = false; });
+      marcar(); medir(); pintar();
+    });
+  });
+  marcas.forEach(function (m) {
+    m.addEventListener('click', function () {
+      var f = filas.filter(function (x) { return x.getAttribute('data-parada') === m.getAttribute('data-parada'); })[0];
+      if (f) f.open = true;
+    });
+  });
+  marcar();
+
   // Reseñas rotativas
   var rs = $$('.resena'), dots = $$('.dots button'), cur = 0, timer;
   function ver(i) {

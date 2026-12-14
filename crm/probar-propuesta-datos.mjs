@@ -66,16 +66,19 @@ await test('fecha tentativa: queda marcada en las fechas de la propuesta', () =>
   assert.ok(armar(v).viaje.tentativa);
 });
 
-await test('fotos: de la ficha del tour; si no hay, las de la ciudad; nunca vacías', () => {
+await test('fotos: las fijas del banco de cada lugar, con o sin ficha de la web; nunca la de otro lugar', () => {
   const d = armar();
   const dias = d.flujo.filter((x) => x.t === 'dia');
-  assert.equal(dias[2].foto, 'https://x.test/machu-dia.jpg');
-  assert.equal(dias[4].foto, 'https://x.test/uros.jpg');
+  assert.match(dias[2].foto, /fotos\/machu-picchu-\d+\.webp$/);
+  assert.match(dias[4].foto, /fotos\/(uros|taquile)-\d+\.webp$/);
   for (const x of d.flujo) if (x.foto !== undefined) assert.ok(/^https:\/\//.test(x.foto), x.foto);
   const sinWeb = armarDatos({ vista: vistaBase(), catalogo, web: [], hoy: '2026-11-13' });
-  // Sin web: los hoteles con su foto genérica y todo lo demás con la de respaldo.
+  // Sin web: los hoteles con su foto genérica y los lugares, igual, con la suya.
   assert.ok(sinWeb.flujo.some((x) => x.t === 'hotel'));
-  for (const x of sinWeb.flujo) if (x.foto !== undefined) assert.equal(x.foto, x.t === 'hotel' ? FOTO_HOTEL : FOTO_RESPALDO, x.t);
+  for (const x of sinWeb.flujo) if (x.foto !== undefined) assert.ok(x.t === 'hotel' ? x.foto === FOTO_HOTEL : /fotos\/(cusco|puno|machu-picchu|uros|taquile)-/.test(x.foto), x.foto);
+  // Un lugar que nadie conoce y sin ficha: la de respaldo.
+  const raro = vistaBase(); raro.pedido.destinos = [{ ciudad: 'Pueblo Nuevo', noches: 5 }]; raro.lineas = [];
+  assert.equal(armarDatos({ vista: raro, catalogo, web: [], hoy: '2026-11-13' }).portada.foto, FOTO_RESPALDO);
 });
 
 await test('el texto base del día sale de la ficha de la web', () => {
