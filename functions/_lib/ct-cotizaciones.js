@@ -7,6 +7,8 @@ import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
 import { puenteActivo } from './puente.js';
+import { leerEdades, viajerosDe } from './edades.js';
+import { asegurarEsquemaEdad } from './ct-esquema-edad.js';
 
 export const ESTADOS_PEDIDO = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada', 'perdida'];
 const EDITABLES = ['borrador', 'cambios_pedidos', 'en_revision'];
@@ -17,6 +19,7 @@ const parse = (s, def) => { try { return s ? JSON.parse(s) : def; } catch { retu
 
 // ---------- lectura ----------
 export async function cargarCatalogo(env) {
+  await asegurarEsquemaEdad(env);
   const [s, t, h, ht] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo FROM ct_servicios`),
     env.DB.prepare(`SELECT * FROM ct_tarifas`),
@@ -43,15 +46,26 @@ export async function configActual(env) {
   return cfg;
 }
 
-const pedidoDe = (p) => p && ({ ...p, destinos: parse(p.destinos, []), servicios: parse(p.servicios, []), excursiones: parse(p.excursiones, []), traslados: parse(p.traslados, []) });
+// adultos + menores (la edad de cada uno). Un pedido anterior a las edades no tiene `adultos`: todos son adultos.
+const pedidoDe = (p) => {
+  if (!p) return p;
+  const menores = parse(p.menores, []);
+  return { ...p, menores, adultos: p.adultos ?? Math.max(0, (p.pasajeros || 0) - menores.length), destinos: parse(p.destinos, []), servicios: parse(p.servicios, []), excursiones: parse(p.excursiones, []), traslados: parse(p.traslados, []) };
+};
 
 // ---------- validación del pedido ----------
 function leerPedido(b) {
   const errores = [];
   const nombre = texto(b.nombre, 120);
   if (!nombre) errores.push('falta el nombre');
-  const pasajeros = Number(b.pasajeros);
-  if (!Number.isInteger(pasajeros) || pasajeros < 1 || pasajeros > 60) errores.push('pasajeros: un número entero de 1 a 60');
+  // Viajeros: adultos + la edad de cada menor (0 a 17). Sin `adultos` (formularios viejos) los adultos son pasajeros - menores.
+  const { edades: menores, malas } = leerEdades(b.menores ?? []);
+  if (malas.length) errores.push(`edad de los menores no válida: ${malas.join(', ')} (de 0 a 17)`);
+  const adultosDado = b.adultos === undefined || b.adultos === null || b.adultos === '' ? null : Number(b.adultos);
+  const adultos = adultosDado !== null ? adultosDado : Number(b.pasajeros) - menores.length;
+  const pasajeros = adultos + menores.length;
+  if (!Number.isInteger(adultos) || !Number.isInteger(pasajeros) || pasajeros < 1 || pasajeros > 60) errores.push('pasajeros: un número entero de 1 a 60');
+  else if (adultos < 1) errores.push('tiene que viajar al menos un adulto con los menores');
   const fi = b.fecha_inicio ? aFecha(b.fecha_inicio) : null, ff = b.fecha_fin ? aFecha(b.fecha_fin) : null;
   if (b.fecha_inicio && !fi) errores.push('fecha de inicio no válida');
   if (b.fecha_fin && !ff) errores.push('fecha de fin no válida');
@@ -91,7 +105,7 @@ function leerPedido(b) {
   if (tentativa && !fi) errores.push('la fecha tentativa necesita un día elegido');
   // Sin fecha de fin, sale de la de inicio y los días.
   const fin = ff || (fi && dias ? new Date(Date.parse(fi + 'T12:00:00Z') + (dias - 1) * 86400e3).toISOString().slice(0, 10) : null);
-  return { errores, d: { nombre, pais: texto(b.pais, 60), fecha_inicio: fi, fecha_fin: fin, pasajeros, destinos, categoria_hotel: cat, servicios, excursiones, traslados, pedidos_especiales: texto(b.pedidos_especiales, 2000), lead_id: lead, dias, fecha_tentativa: tentativa, conversacion_id: conversacion, origen, paquete_web_id: texto(b.paquete_web_id, 80) || null } };
+  return { errores, d: { nombre, pais: texto(b.pais, 60), fecha_inicio: fi, fecha_fin: fin, pasajeros, adultos, menores, destinos, categoria_hotel: cat, servicios, excursiones, traslados, pedidos_especiales: texto(b.pedidos_especiales, 2000), lead_id: lead, dias, fecha_tentativa: tentativa, conversacion_id: conversacion, origen, paquete_web_id: texto(b.paquete_web_id, 80) || null } };
 }
 
 // Lo que impide aprobar ("Te falta"): líneas sin precio, ilustraciones (destino que la web no tiene), hoteles y servicios
@@ -108,6 +122,7 @@ export function pendientesDe(cot, lineas, tot) {
     else if (l.es_ilustrativa && !l.pisado_neto && !l.pisado_venta) it('ejemplo', l, `${nombre}: ${l.tipo === 'hotel' ? 'hotel' : 'tarifa'} de ejemplo. Elegí uno real o poné el precio.`);
     if (l.sin_confirmar) it('sin_confirmar', l, l.origen_precio === 'pedido' ? `${nombre}: lo pidió el cliente y no está en el tarifario. Poné el precio.` : `${nombre}: precio de la web sin confirmar.`);
   }
+  for (const l of lineas) if (l.aviso_edad) it('aviso', l, `${l.descripcion || 'Línea'}: ${l.aviso_edad}`, false);
   if (tot.modo === 'paquete_web' && !cot.paquete_web_confirmado) it('paquete_web', null, 'El precio del paquete de la web, sin confirmar.');
   for (const a of (Array.isArray(cot.avisos) ? cot.avisos : parse(cot.avisos, []))) it('aviso', null, String(a), false);
   const n = (t) => items.filter((x) => x.tipo === t).length;
@@ -131,10 +146,11 @@ export function cambioChico(lineas, pendientes, aprobadas) {
 }
 
 // ---------- cotización: recalcular y ver ----------
-const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent', 'venta_cent', 'margen_pct', 'precio_es_venta', 'es_ilustrativa', 'problema'];
+const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent', 'venta_cent', 'margen_pct', 'precio_es_venta', 'es_ilustrativa', 'problema', 'desglose', 'aviso_edad'];
 
 // Recalcula todas las líneas (menos lo pisado), guarda lo que cambió y devuelve la vista completa.
 export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
+  await asegurarEsquemaEdad(env);
   const cot = await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE id = ?`).bind(cotId).first();
   if (!cot) return null;
   const [p, ls] = await env.DB.batch([
@@ -142,6 +158,7 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
     env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ? ORDER BY dia, orden, id`).bind(cotId),
   ]);
   const pedido = pedidoDe(p.results[0]);
+  const viajeros = viajerosDe(pedido);
   const config = parse(cot.config_json, {});
   const editable = EDITABLES.includes(cot.estado);
   let lineas = ls.results;
@@ -149,14 +166,14 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
   if (editable) {
     catalogo = catalogo || await cargarCatalogo(env);
     lineas = lineas.map((l) => {
-      const n = precioLinea(l, { catalogo, config: { ...config, tipo_pax: pedido.tipo_pax || tipoPaxDe(pedido.pais) }, pax: pedido.pasajeros });
+      const n = precioLinea(l, { catalogo, config: { ...config, tipo_pax: pedido.tipo_pax || tipoPaxDe(pedido.pais) }, pax: pedido.pasajeros, viajeros });
       if (CAMPOS_CALCULADOS.some((k) => (n[k] ?? null) !== (l[k] ?? null))) {
         stmts.push(env.DB.prepare(`UPDATE ct_lineas SET ${CAMPOS_CALCULADOS.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...CAMPOS_CALCULADOS.map((k) => n[k] ?? null), l.id));
       }
       return n;
     });
   }
-  const tot = totales(lineas, { pax: pedido.pasajeros, config, modo: cot.precio_modo, paquete_web_cent: cot.paquete_web_cent });
+  const tot = totales(lineas, { pax: pedido.pasajeros, config, modo: cot.precio_modo, paquete_web_cent: cot.paquete_web_cent, viajeros });
   const prueba = editable ? (usaPrueba(lineas, config) ? 1 : 0) : cot.usa_prueba;
   if (editable && (cot.total_neto_cent !== tot.neto_cent || cot.total_venta_cent !== tot.venta_cent || cot.usa_prueba !== prueba || cot.problemas !== tot.problemas)) {
     stmts.push(env.DB.prepare(`UPDATE ct_cotizaciones SET total_neto_cent = ?, total_venta_cent = ?, usa_prueba = ?, problemas = ?, actualizado_en = ${ahora} WHERE id = ?`)
@@ -378,8 +395,9 @@ export async function pedidosDe(env, leadId, convId) {
 }
 
 async function insertarPedido(env, d, por) {
-  const r = await env.DB.prepare(`INSERT INTO ct_pedidos (lead_id, nombre, pais, fecha_inicio, fecha_fin, pasajeros, destinos, servicios, categoria_hotel, pedidos_especiales, creado_por, dias, fecha_tentativa, conversacion_id, origen, excursiones, traslados, paquete_web_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, por, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), d.paquete_web_id || null).run();
+  await asegurarEsquemaEdad(env);
+  const r = await env.DB.prepare(`INSERT INTO ct_pedidos (lead_id, nombre, pais, fecha_inicio, fecha_fin, pasajeros, adultos, menores, destinos, servicios, categoria_hotel, pedidos_especiales, creado_por, dias, fecha_tentativa, conversacion_id, origen, excursiones, traslados, paquete_web_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, d.adultos, JSON.stringify(d.menores), JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, por, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), d.paquete_web_id || null).run();
   const id = r.meta.last_row_id;
   await env.DB.prepare(`INSERT INTO ct_pedido_estados (pedido_id, estado, por) VALUES (?, 'nuevo', ?)`).bind(id, por).run();
   return id;
@@ -431,13 +449,14 @@ export async function verPedido(env, id) {
 }
 
 export async function editarPedido(env, id, body, por) {
+  await asegurarEsquemaEdad(env);
   const actual = await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first();
   if (!actual) return json({ error: 'No existe' }, 404);
   // Lo que el formulario no manda (conversación, origen, días, fecha tentativa) se conserva.
-  const { errores, d } = leerPedido({ conversacion_id: actual.conversacion_id, origen: actual.origen, dias: actual.dias, fecha_tentativa: actual.fecha_tentativa, traslados: parse(actual.traslados, []), ...body });
+  const { errores, d } = leerPedido({ menores: parse(actual.menores, []), conversacion_id: actual.conversacion_id, origen: actual.origen, dias: actual.dias, fecha_tentativa: actual.fecha_tentativa, traslados: parse(actual.traslados, []), ...body });
   if (errores.length) return json({ error: errores.join('; ') }, 400);
-  await env.DB.prepare(`UPDATE ct_pedidos SET lead_id = ?, nombre = ?, pais = ?, fecha_inicio = ?, fecha_fin = ?, pasajeros = ?, destinos = ?, servicios = ?, categoria_hotel = ?, pedidos_especiales = ?, dias = ?, fecha_tentativa = ?, conversacion_id = ?, origen = ?, excursiones = ?, traslados = ?, actualizado_en = ${ahora} WHERE id = ?`)
-    .bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), id).run();
+  await env.DB.prepare(`UPDATE ct_pedidos SET lead_id = ?, nombre = ?, pais = ?, fecha_inicio = ?, fecha_fin = ?, pasajeros = ?, adultos = ?, menores = ?, destinos = ?, servicios = ?, categoria_hotel = ?, pedidos_especiales = ?, dias = ?, fecha_tentativa = ?, conversacion_id = ?, origen = ?, excursiones = ?, traslados = ?, actualizado_en = ${ahora} WHERE id = ?`)
+    .bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, d.adultos, JSON.stringify(d.menores), JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), id).run();
   // Si cambió la fecha de inicio, las fechas de las líneas de la cotización editable se corren con ella.
   const cot = await ultimaCotizacion(env, id);
   if (cot && EDITABLES.includes(cot.estado) && d.fecha_inicio && d.fecha_inicio !== actual.fecha_inicio) {

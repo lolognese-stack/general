@@ -15,7 +15,9 @@ const esqPublicada = leer('ulises-esqueleto.json');
 let n = 0;
 const test = async (nombre, fn) => { try { await fn(); n++; } catch (e) { console.error(`FALLA: ${nombre}\n`, e); process.exit(1); } };
 const clonar = (o) => JSON.parse(JSON.stringify(o));
-const pagina = (d = ulises, o = {}) => renderPagina(d, { slug: 'ulises-b69ed5', hoy: '2026-11-13', ...o });
+// formularioMP:false = sin el formulario de pasajeros de Machu Picchu, para comparar con la página estática ya publicada
+// (el formulario nuevo se prueba en crm/probar-pasajeros-mp.mjs).
+const pagina = (d = ulises, o = {}) => renderPagina(d, { slug: 'ulises-b69ed5', hoy: '2026-11-13', formularioMP: false, ...o });
 
 await test('con los datos de Ulises da el mismo esqueleto que la página publicada', () => {
   const nuevo = esqueleto(pagina());
@@ -25,6 +27,19 @@ await test('con los datos de Ulises da el mismo esqueleto que la página publica
   assert.deepEqual(nuevo, esqPublicada);
 });
 
+await test('con menores: la propuesta muestra el total del grupo y el reparto, no un precio por pasajero', () => {
+  const d = clonar(ulises);
+  d.viaje.pasajeros = 3; d.viaje.adultos = 2; d.viaje.menores = [7];
+  d.precio.totalGrupo = 4000; d.precio.ventaAdultos = 3000; d.precio.ventaMenores = 1000;
+  const h = pagina(d);
+  assert.ok(h.includes('Inversión total del grupo'));
+  assert.ok(h.includes('2 adultos y 1 menor (7 años)'));
+  assert.ok(h.includes('adultos USD 3,000 · menores USD 1,000'));
+  assert.ok(h.includes('USD 4,000 total'));
+  assert.ok(!h.includes('Inversión total por pasajero'));
+  assert.ok(pagina().includes('Inversión total por pasajero'));   // sin menores, igual que siempre
+});
+
 await test('las secciones están en el orden de la propuesta de Ulises', () => {
   const ids = [...pagina().matchAll(/<section[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(ids, ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'reserva', 'confianza', 'preguntas']);
@@ -32,7 +47,7 @@ await test('las secciones están en el orden de la propuesta de Ulises', () => {
 
 await test('el texto de los días, el precio y la portada de Ulises se mantienen', () => {
   const h = pagina();
-  assert.ok(h.includes('<h1>Ulises, Perú te está esperando.</h1>'));
+  assert.ok(h.includes('<h1>Ulises, Perú los está esperando.</h1>'));   // 2 viajeros: plural (cambio del 3/12)
   assert.ok(h.includes('<b>USD 1,728.50</b>'));
   assert.ok(h.includes('USD 1,728.50 p/p'));
   assert.ok(h.includes('Del aeropuerto al Circuito del Agua'));

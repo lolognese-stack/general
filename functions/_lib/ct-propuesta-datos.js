@@ -323,6 +323,8 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     tags: [...tags],
     viaje: {
       nombre: `Perú: ${listaY(ciudadesNombre)}`, pais: 'Perú', paisOrigen: p.pais || '', inicio, fin, pasajeros: pax,
+      // Con menores el precio no es parejo por persona: la propuesta muestra el total del grupo y el reparto adultos / menores.
+      adultos: Number.isInteger(p.adultos) ? p.adultos : pax, menores: Array.isArray(p.menores) ? p.menores.filter((e) => Number.isInteger(e)) : [],
       fechas: inicio ? `${rango(inicio, fin || inicio)}${tentativa ? ' (tentativas)' : ''}` : 'Fechas a confirmar',
       dias: nDias, destinos: dest.length, tentativa,
     },
@@ -332,7 +334,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     flujo,
     final: { stats: `${nDias} días · ${dest.length} ${dest.length === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
     incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length), no_incluye: noIncluyeDe(resto, servicioDe) },
-    precio: { totalPP, copy: '', filas, nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
+    precio: { totalPP, totalGrupo: Math.round(t.venta_cent) / 100, ventaAdultos: t.venta_adultos_cent == null ? null : Math.round(t.venta_adultos_cent) / 100, ventaMenores: t.venta_menores_cent == null ? null : Math.round(t.venta_menores_cent) / 100, copy: '', filas, nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
   };
   return datos;
 }

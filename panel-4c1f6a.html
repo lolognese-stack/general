@@ -2601,6 +2601,21 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #view-propuestas .pp-discord form{display:flex;gap:10px;flex-wrap:wrap}
 #view-propuestas .pp-discord input{padding:9px 12px;border:1px solid var(--line);border-radius:4px;min-width:260px;font:inherit;background:var(--paper);color:var(--ink)}
 #view-propuestas .pp-estado{font-weight:600}#view-propuestas .pp-estado.on{color:var(--si)}#view-propuestas .pp-msg{margin-top:8px;font-size:.88rem;color:var(--ink-2)}
+/* Datos de pasajeros (Machu Picchu / tren) de una propuesta: diálogo con los visitantes y botones para copiar */
+dialog.pp-mp{width:min(780px,96vw);max-height:92vh;padding:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);overflow:hidden}
+dialog.pp-mp::backdrop{background:rgba(0,0,0,.45)}
+.pp-mp-in{display:flex;flex-direction:column;max-height:92vh}
+.pp-mp-cab{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.pp-mp-cab h3{margin:0;font-size:1.05rem;flex:1}
+.pp-mp-cuerpo{overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:12px}
+.pp-mp-nota{margin:0;color:var(--muted);font-size:.85rem}
+.pp-mp-pax{border:1px solid var(--line);border-left:4px solid var(--brand);background:var(--surface,#fff)}
+.pp-mp-pax header{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line)}
+.pp-mp-pax header b{flex:1}
+.pp-mp-pax dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:0;padding:10px 14px;font-size:.9rem}
+.pp-mp-pax dt{color:var(--muted)}.pp-mp-pax dd{margin:0;font-variant-numeric:tabular-nums;word-break:break-word}
+.pp-mp-aviso{margin:0;padding:8px 14px;background:#FDF1CC;color:#7A5200;font-size:.85rem;border-top:1px solid var(--line)}
+.pp-mp-pie{display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
 @media(max-width:760px){#view-propuestas thead{display:none}#view-propuestas table,#view-propuestas tbody,#view-propuestas tr,#view-propuestas td{display:block;width:100%}#view-propuestas tr{border-bottom:1px solid var(--line);padding:10px 0}#view-propuestas td{border:0;padding:4px 14px;display:flex;justify-content:space-between;gap:12px}#view-propuestas td:before{content:attr(data-t);color:var(--muted);font-size:.78rem;text-transform:uppercase}#view-propuestas td:first-child{display:block}#view-propuestas td:first-child:before{content:none}}
 .ct-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:10px 16px;border-radius:var(--radius-sm);font-size:13px;z-index:400}
 #view-cotizaciones #ct-raiz button.link, #view-cotizaciones dialog button.link{border:0;background:none;padding:2px 4px;color:var(--brand-ink);text-decoration:underline;font-size:.85rem}
@@ -12589,7 +12604,7 @@ function itPrecargaWeb(l, it, m){
   const faltan = [];
   if(!fecha) faltan.push(m.fecha_tipo === 'mes' ? 'fecha exacta (dijo ' + m.fecha + ')' : 'fecha (no la sabe)');
   return {
-    origen:'web', lead_id:l.id, nombre:l.nombre || '', pais:l.pais || '', pasajeros:Number(l.personas) || (Number(m.adultos || 1) + Number(m.ninos || 0)),
+    origen:'web', lead_id:l.id, nombre:l.nombre || '', pais:l.pais || '', pasajeros:Number(l.personas) || (Number(m.adultos || 1) + Number(m.ninos || 0)), menores:l.edades_menores || '',
     fecha_inicio:fecha, fecha_tentativa:false, dias:l.dias || '', categoria_hotel:cat, destinos, servicios:[],
     excursiones:Array.isArray(m.excursiones) ? m.excursiones : [],
     pedidos_especiales:[m.ritmo ? 'Ritmo: ' + ({ tranquilo:'tranquilo', equilibrado:'equilibrado', a_full:'a full' }[m.ritmo] || m.ritmo) : '', m.comentario || '', m.itinerario_url ? 'Itinerario web: ' + m.itinerario_url : ''].filter(Boolean).join('. '),
@@ -17561,7 +17576,7 @@ function ibPrecargaPedido(l, an){
   const web = itArmadorWeb(l) || {};
   return {
     nombre: l.nombre || '', pais: l.pais || (v && v.desde_donde) || '',
-    pasajeros: (v && v.personas) || ibEntero(l.personas) || '',
+    pasajeros: (v && v.personas) || ibEntero(l.personas) || '', menores: l.edades_menores || '',
     fecha_inicio: fecha, fecha_tentativa: false,
     dias: dias || '', categoria_hotel: ibCategoriaHotel(l.categoria_hotel),
     destinos: ibDestinosPedido(delChat ? { destinos: v.destinos.map(d => d.replace(/^Otro:\s*/, '')).join(', ') } : l, dias),
@@ -17587,7 +17602,8 @@ function ibPintarPedidoForm(v){
       <select name="paquete_web_id"><option value="">A medida (sin paquete)</option></select></div>
     <div class="field" data-np="nombre"><label>Cliente</label><input name="nombre" maxlength="120" value="${esc(v.nombre)}"></div>
     <div class="ib-np-fila">
-      <div class="field" data-np="pasajeros"><label>Personas *</label><input name="pasajeros" type="number" min="1" max="60" value="${esc(v.pasajeros)}"></div>
+      <div class="field" data-np="pasajeros"><label>Adultos *</label><input name="adultos" type="number" min="1" max="60" value="${esc(adultosDe(v))}"></div>
+      <div class="field"><label>Edades de los menores</label><input name="menores" maxlength="120" placeholder="ej. 7, 3" value="${esc(menoresDe(v).join(', '))}"></div>
       <div class="field" data-np="dias"><label>Días *</label><input name="dias" type="number" min="1" max="90" value="${esc(v.dias)}"></div>
       <div class="field" data-np="fecha"><label>Llega *</label><input name="fecha_inicio" type="date" value="${esc(v.fecha_inicio)}"></div>
     </div>
@@ -17693,7 +17709,7 @@ function ibNpLeer(){
   const g = n => f.querySelector(`[name=${n}]`);
   const destinos = [...f.querySelectorAll('.ib-np-dest')].map(r => ({ ciudad: r.querySelector('[name=d-ciudad]').value.trim(), noches: Number(r.querySelector('[name=d-noches]').value || 0) })).filter(d => d.ciudad);
   return {
-    nombre: g('nombre').value.trim(), pais: g('pais').value.trim(), pasajeros: Number(g('pasajeros').value) || 0, dias: Number(g('dias').value) || 0,
+    nombre: g('nombre').value.trim(), pais: g('pais').value.trim(), adultos: Number(g('adultos').value) || 0, menores: g('menores').value.trim(), pasajeros: (Number(g('adultos').value) || 0) + menoresDe({ menores: g('menores').value }).length, dias: Number(g('dias').value) || 0,
     fecha_inicio: g('fecha_inicio').value, fecha_tentativa: g('fecha_tentativa').checked, categoria_hotel: g('categoria_hotel').value,
     destinos, excursiones: g('excursiones').value.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), pedidos_especiales: g('pedidos_especiales').value.trim(),
     traslados: ibNpTras ? ibNpTras() : [],
@@ -18857,7 +18873,7 @@ const TIPO_PAX = { general: 'Todos', nacional: 'Peruanos', can: 'Comunidad Andin
 const dinero = (cent, mon) => `${mon === 'PEN' ? 'S/' : 'US$'} ${(cent / 100).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fecha = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
 const peru = (t) => { if (!t) return '—'; const d = new Date(Date.parse(t.replace(' ', 'T') + 'Z') - 5 * 3600e3); const s = d.toISOString(); return `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`; };
-const tramo = (t) => (t.pax_hasta == null ? `${t.pax_desde}+` : t.pax_desde === t.pax_hasta ? `${t.pax_desde}` : `${t.pax_desde}-${t.pax_hasta}`) + (t.tipo_pax && t.tipo_pax !== 'general' ? ` · ${{ nacional: 'peruanos', can: 'CAN', extranjero: 'extranjeros' }[t.tipo_pax]}` : '');
+const tramo = (t) => (t.pax_hasta == null ? `${t.pax_desde}+` : t.pax_desde === t.pax_hasta ? `${t.pax_desde}` : `${t.pax_desde}-${t.pax_hasta}`) + (t.tipo_pax && t.tipo_pax !== 'general' ? ` · ${{ nacional: 'peruanos', can: 'CAN', extranjero: 'extranjeros' }[t.tipo_pax]}` : '') + (t.edad_desde != null || t.edad_hasta != null ? ` · menores ${t.edad_desde ?? 0}${t.edad_hasta == null ? '+' : '-' + t.edad_hasta} años${t.pct_adulto != null ? ` (${t.pct_adulto}% del adulto)` : ''}` : '');
 const hoy = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
 
 let tab = 'pedidos';
@@ -18994,6 +19010,23 @@ const ESTADOS = [
 const NOMBRE_ESTADO = Object.fromEntries(ESTADOS);
 const COT_ESTADO = { borrador: 'Borrador', en_revision: 'En revisión', cambios_pedidos: 'Cambios pedidos', aprobada: 'Aprobada', reemplazada: 'Reemplazada' };
 const usd = (c) => c == null ? '—' : `US$ ${(c / 100).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Viajeros del pedido: adultos + la edad de cada menor (un pedido anterior a las edades: todos adultos).
+const menoresDe = (p) => Array.isArray(p.menores) ? p.menores : String(p.menores || '').split(/[,;\s]+/).filter(Boolean).map(Number).filter(Number.isInteger);
+const adultosDe = (p) => p.adultos != null && p.adultos !== '' ? Number(p.adultos) : Math.max(1, (Number(p.pasajeros) || 2) - menoresDe(p).length);
+const viajanTxt = (p) => {
+  const a = adultosDe(p), m = menoresDe(p);
+  const base = `${a} ${a === 1 ? 'adulto' : 'adultos'}`;
+  return m.length ? `${base} y ${m.length} ${m.length === 1 ? 'menor' : 'menores'} (${[...m].sort((x, y) => x - y).map((e) => e === 0 ? 'menos de 1' : e).join(', ')} años)` : `${p.pasajeros} ${p.pasajeros === 1 ? 'pasajero' : 'pasajeros'}`;
+};
+// Lo que paga cada categoría en una línea (viene de cotizar.js): "2 adultos · 1 menor US$ 75,00 · 1 menor gratis".
+const desgloseTxt = (l) => {
+  let d = null; try { d = l.desglose ? JSON.parse(l.desglose) : null; } catch { d = null; }
+  if (!d || !d.length) return '';
+  return d.map((g) => g.c === 'gratis' ? `${g.n} ${g.n === 1 ? 'menor' : 'menores'} gratis` : g.c === 'menor' ? `${g.n} ${g.n === 1 ? 'menor' : 'menores'} ${usd(g.unit_cent)} c/u` : `${g.n} ${g.n === 1 ? 'adulto' : 'adultos'}`).join(' · ');
+};
+// Campos de viajeros de los formularios de pedido: adultos + edades de los menores (la cantidad total sale de ahí).
+const camposViajeros = (v) => `<label>Adultos<input name="adultos" type="number" min="1" max="60" required value="${esc(adultosDe(v))}"></label>
+        <label>Edades de los menores<input name="menores" maxlength="120" placeholder="ej. 7, 3 (vacío = sin menores)" value="${esc(menoresDe(v).join(', '))}"></label>`;
 const DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const diaTxt = (iso) => iso ? `${DIAS_SEM[new Date(iso + 'T12:00:00Z').getUTCDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}` : 'sin fecha';
 function haceCuanto(t) {
@@ -19140,7 +19173,7 @@ function previaExcel(r) {
 // Formulario de alta / edición del pedido. p = pedido existente o null.
 async function pintarFormPedido(p, pre = null, destino = null) {
   if (!datos) await cargarTarifario();
-  const v = p || pre || { pasajeros: 2, categoria_hotel: 'confort', destinos: [{ ciudad: 'Cusco', noches: 4 }], servicios: [] };
+  const v = p || pre || { pasajeros: 2, adultos: 2, menores: [], categoria_hotel: 'confort', destinos: [{ ciudad: 'Cusco', noches: 4 }], servicios: [] };
   const ciudades = [...new Set([...datos.servicios.filter((s) => s.activo), ...datos.hoteles.filter((h) => h.activo)].map((x) => x.ciudad))].sort((a, b) => a.localeCompare(b, 'es'));
   const activos = datos.servicios.filter((s) => s.activo && s.tarifas.length);
   (destino || $('#ct-raiz')).innerHTML = `${destino ? '' : `<div class="pd pd-form"><header class="pd-cab"><a class="pd-volver" href="${p ? '#/cotizaciones/pedido/' + p.id : '#/cotizaciones/pedidos'}">${ICO.atras}${p ? 'Volver al pedido' : 'Pedidos'}</a>
@@ -19150,7 +19183,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
       <div class="grid">
         <label>Nombre del cliente<input name="nombre" required maxlength="120" value="${esc(v.nombre)}"></label>
         <label>País<input name="pais" maxlength="60" value="${esc(v.pais)}"></label>
-        <label>Pasajeros<input name="pasajeros" type="number" min="1" max="60" required value="${esc(v.pasajeros)}"></label>
+        ${camposViajeros(v)}
         <label>Llega<input name="fecha_inicio" type="date" value="${esc(v.fecha_inicio)}"></label>
         <label>Se va<input name="fecha_fin" type="date" value="${esc(v.fecha_fin)}"></label>
         <label>Días<input name="dias" type="number" min="1" max="90" value="${esc(v.dias)}"></label>
@@ -19208,7 +19241,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
     if (!usuario()) { elegirSoy(); return; }
     RAIZ().querySelectorAll('#ct-servs input:checked').forEach((c) => elegidos.add(Number(c.value)));
     RAIZ().querySelectorAll('#ct-servs input:not(:checked)').forEach((c) => elegidos.delete(Number(c.value)));
-    const body = { nombre: f.nombre.value, pais: f.pais.value, pasajeros: Number(f.pasajeros.value), fecha_inicio: f.fecha_inicio.value || null, fecha_fin: f.fecha_fin.value || null, dias: f.dias.value || null, fecha_tentativa: f.fecha_tentativa.checked,
+    const body = { nombre: f.nombre.value, pais: f.pais.value, adultos: Number(f.adultos.value), menores: f.menores.value, fecha_inicio: f.fecha_inicio.value || null, fecha_fin: f.fecha_fin.value || null, dias: f.dias.value || null, fecha_tentativa: f.fecha_tentativa.checked,
       categoria_hotel: f.categoria_hotel.value, destinos: destinos(), servicios: [...elegidos], excursiones: f.excursiones.value.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean), traslados: leerTras(), pedidos_especiales: f.pedidos_especiales.value, lead_id: v.lead_id ?? null, ...(pre ? { origen: pre.origen === 'web' ? 'web' : 'chat' } : {}) };
     const btn = f.querySelector('button.prim'); btn.disabled = true;
     try {
@@ -19283,7 +19316,7 @@ function dibujarPedido() {
         <button type="button" id="ct-ir-chat">${ICO.chat}Ir al chat del cliente</button>
       </div>
       <ul class="pd-datos">
-        ${dato('Viajan', `${p.pasajeros} ${p.pasajeros === 1 ? 'pasajero' : 'pasajeros'}${p.pais ? ' · ' + esc(p.pais) : ''}`)}
+        ${dato('Viajan', `${viajanTxt(p)}${p.pais ? ' · ' + esc(p.pais) : ''}`)}
         ${dato('Fechas', `${p.fecha_inicio ? `${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'Sin fechas'}${p.fecha_tentativa ? ' <span class="pd-tag" data-tono="ojo">tentativa</span>' : ''}`)}
         ${dato('Duración', `${noches + 1} días · ${noches} ${noches === 1 ? 'noche' : 'noches'}`)}
         ${p.destinos.length ? dato('Recorrido', p.destinos.map((d) => `<span>${esc(d.ciudad)}${d.noches ? ` <i>${d.noches} n</i>` : ''}</span>`).join('<span class="pd-flecha" aria-hidden="true">→</span>')) : ''}
@@ -19567,7 +19600,7 @@ function excelHtml(nDias, porDia, ed) {
   const extraHtml = extra.length ? `<tr class="xl-sec"><td></td><td colspan="9">PAGOS, INGRESOS Y HOTEL</td></tr>${extra.map((f) => filaHtml(f, '<td></td>')).join('')}` : '';
   const tot = (txt, cent, g, cls = '') => `<tr class="xl-tot ${cls}"><td></td><td colspan="5">${txt}</td><td class="xl-n">${xlMonto(Math.round(cent / m.pax))}</td><td class="xl-n">${g == null ? '' : xlMonto(Math.round(g / m.pax))}</td><td class="xl-n">${xlMonto(cent)}</td><td></td></tr>`;
   const totalCent = m.tours_cent + m.hotel_cent;
-  return `<div class="barra xl-barra"><b>Presupuesto</b><span class="nota" style="margin:0">${p.pasajeros} pasajeros · ${nDias} días / ${nDias - 1} noches${p.fecha_inicio ? ` · ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : ''}</span>
+  return `<div class="barra xl-barra"><b>Presupuesto</b><span class="nota" style="margin:0">${viajanTxt(p)} · ${nDias} días / ${nDias - 1} noches${p.fecha_inicio ? ` · ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : ''}</span>
       <span style="flex:1"></span>
       <button type="button" class="chico" id="ct-xl-bajar">Descargar Excel</button>
       <button type="button" class="chico" id="ct-xl-sheets" title="Copia la tabla y abre una hoja nueva de Google Sheets: pegás con Ctrl+V">Copiar para Google Sheets</button></div>
@@ -19992,8 +20025,8 @@ function dibujarCotizacion() {
       <td class="full">${fotoLinea(l)}<b>${esc(l.descripcion)}</b> <span class="chip">${esc(l.tipo === 'hotel' ? 'hotel' : TIPOS[l.tipo] || l.tipo)}</span>
         ${l.origen_precio === 'ilustrativa' ? '<span class="prueba" title="La web no publica este destino: hay que armarlo y ponerle precio">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado" title="Lo pidió el cliente y no está en el tarifario: poné el precio con Editar">falta el precio</span>' : ' <span class="chip pisado" title="Precio publicado en la web, sin tarifa propia: confirmalo o corregilo antes de aprobar">precio web sin confirmar</span>') : l.origen_precio === 'web' && l.web_dia ? ' <span class="chip">de la web</span>' : ''}${l.pisado_neto || l.pisado_venta ? ' <span class="chip pisado" title="Precio cambiado a mano">a mano</span>' : ''}${l.precio_es_venta ? ' <span class="chip" title="Tarifa ya es precio de venta">propio</span>' : ''}
         ${l.horario || l.modalidad ? `<div class="lin-sub">${[l.horario ? esc(l.horario) : '', l.modalidad ? (l.modalidad === 'PRI' ? 'Privado' : 'Grupal') : ''].filter(Boolean).join(' · ')}</div>` : ''}
-        ${l.problema ? `<div class="err">${esc(l.problema)}</div>` : ''}${l.nota ? `<div class="nota" style="margin:0">${esc(l.nota)}</div>` : ''}</td>
-      <td data-t="Pax">${l.tipo === 'hotel' ? `${l.unidades} ${l.habitacion} × ${l.cantidad} n` : l.pasajeros}</td>
+        ${l.problema ? `<div class="err">${esc(l.problema)}</div>` : ''}${l.aviso_edad ? `<div class="nota" style="margin:0;color:#b45309">⚠ ${esc(l.aviso_edad)}</div>` : ''}${l.nota ? `<div class="nota" style="margin:0">${esc(l.nota)}</div>` : ''}</td>
+      <td data-t="Pax">${l.tipo === 'hotel' ? `${l.unidades} ${l.habitacion} × ${l.cantidad} n` : l.pasajeros}${desgloseTxt(l) ? `<small class="nota" style="display:block;margin:0">${esc(desgloseTxt(l))}</small>` : ''}</td>
       <td data-t="Neto" class="num">${usd(l.neto_cent)}${l.tipo === 'hotel' && l.cantidad && l.unidades ? `<small class="nota" style="display:block;margin:0">${usd(Math.round(l.neto_cent / (l.cantidad * l.unidades)))} / hab. noche</small>` : ''}${l.moneda === 'PEN' && l.neto_unit_cent != null ? `<small class="nota" style="display:block;margin:0">S/ ${(l.neto_unit_cent / 100).toFixed(2)} c/u</small>` : ''}</td>
       <td data-t="Margen" class="num">${l.precio_es_venta ? '—' : l.margen_pct != null ? l.margen_pct + '%' : '—'}</td>
       <td data-t="Total" class="num"><b>${usd(l.venta_cent)}</b></td>
@@ -20050,7 +20083,7 @@ function dibujarCotizacion() {
         <div class="pd-card-cab"><h3 class="pd-rot">Precio por persona</h3><span class="pd-tag" data-tono="${c.estado === 'aprobada' ? 'ok' : c.estado === 'cambios_pedidos' ? 'ojo' : ''}">v${c.version}${c.variante ? ' · ' + esc(c.variante) : ''} · ${COT_ESTADO[c.estado] || c.estado}</span></div>
         <p class="pd-precio-n">${usd(t.venta_por_persona_cent)}</p>
         <dl class="pd-precio-d">
-          <div><dt>Total · ${p.pasajeros} ${p.pasajeros === 1 ? 'pasajero' : 'pasajeros'}</dt><dd>${usd(t.venta_cent)}</dd></div>
+          <div><dt>Total · ${viajanTxt(p)}</dt><dd>${usd(t.venta_cent)}</dd></div>
           <div><dt>Ganancia</dt><dd>${usd(t.ganancia_cent)}${t.margen_efectivo_pct != null ? ` <small>(${t.margen_efectivo_pct}%)</small>` : ''}</dd></div>
         </dl>
         ${modoPaq && t.modo === 'paquete_web' ? `<p class="pd-precio-pie">Vale el precio del paquete web${c.paquete_web_confirmado ? '' : ' (sin confirmar)'}, no la suma de las líneas.</p>` : ''}
@@ -20525,6 +20558,10 @@ function editarTarifa(clase, padre, t) {
       <label>Moneda<select name="moneda">${['USD', 'PEN'].map((m) => `<option ${m === v.moneda ? 'selected' : ''}>${m}</option>`).join('')}</select></label></div>
     ${clase !== 'hotel' && padre.precio_es_venta ? `<label>Ganancia neta por persona dentro de ese precio (opcional)<input name="ganancia" inputmode="decimal" value="${t && t.ganancia_cent != null ? (t.ganancia_cent / 100).toFixed(2) : ''}"></label>` : ''}
     <label>Temporada<select name="temporada">${Object.entries(TEMP).map(([k, n]) => `<option value="${k}" ${k === v.temporada ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    ${clase !== 'hotel' ? `<div class="fila"><label>Tarifa de menor: edad desde<input name="edad_desde" type="number" min="0" max="120" step="1" value="${esc(v.edad_desde ?? '')}" placeholder="vacío = adulto"></label>
+         <label>Edad hasta<input name="edad_hasta" type="number" min="0" max="120" step="1" value="${esc(v.edad_hasta ?? '')}" placeholder="vacío = sin límite"></label>
+         <label>% del adulto<input name="pct_adulto" type="number" min="0" max="300" step="any" value="${esc(v.pct_adulto ?? '')}" placeholder="vacío = usa el precio"></label></div>
+      <p class="nota" style="margin:0">Para una tarifa de niño poné la edad (ej. 3 a 11). Con "% del adulto" (ej. 75) el precio de arriba se ignora. Sin edad es la tarifa de adulto.</p>` : ''}
     ${clase !== 'hotel' ? `<label>Para qué pasajeros<select name="tipo_pax">${Object.entries(TIPO_PAX).map(([k, n]) => `<option value="${k}" ${k === (v.tipo_pax || 'general') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
     <div class="fila"><label>Vigente desde<input name="vigente_desde" type="date" required value="${esc(v.vigente_desde)}"></label>
       <label>Vigente hasta<input name="vigente_hasta" type="date" required value="${esc(v.vigente_hasta)}"></label></div>
@@ -20535,7 +20572,7 @@ function editarTarifa(clase, padre, t) {
     async (f) => {
       const body = { precio_neto: f.precio_neto.value, moneda: f.moneda.value, temporada: f.temporada.value, vigente_desde: f.vigente_desde.value, vigente_hasta: f.vigente_hasta.value, es_ilustrativa: f.es_ilustrativa.checked, motivo: f.motivo?.value, ganancia: f.ganancia ? f.ganancia.value : '' };
       if (clase === 'hotel') Object.assign(body, { hotel_id: padre.id, habitacion: f.habitacion.value });
-      else Object.assign(body, { servicio_id: padre.id, pax_desde: f.pax_desde.value, pax_hasta: f.pax_hasta.value, tipo_pax: f.tipo_pax.value });
+      else Object.assign(body, { servicio_id: padre.id, pax_desde: f.pax_desde.value, pax_hasta: f.pax_hasta.value, tipo_pax: f.tipo_pax.value, edad_desde: f.edad_desde.value, edad_hasta: f.edad_hasta.value, pct_adulto: f.pct_adulto.value });
       const ruta = clase === 'hotel' ? 'hotel-tarifas' : 'tarifas';
       await api(t ? `${ruta}/${t.id}` : ruta, { method: t ? 'PUT' : 'POST', body });
       await cargarTarifario(); pintar(); toast('Tarifa guardada');
@@ -20878,6 +20915,7 @@ async function pintarPropuesta() {
     ${p.textos === 'base' ? '<p class="meta"><span class="pd-tag" data-tono="ojo" title="La IA no redactó: quedaron los textos de la ficha de la web">textos de la ficha</span></p>' : ''}
     <div class="meta">Vence el ${fecha(p.valid_until)}${pub ? ` · publicada ${peru(p.publicada_en)} por ${esc(p.publicada_por || '')}` : ''}</div>
     ${pub ? `<div class="meta"><a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.link)}</a> <button type="button" class="link" id="ct-prop-copiar">Copiar link</button></div>` : ''}
+    ${pub && p.pasajeros_mp ? `<div class="meta"><span class="pd-tag" data-tono="ok">Pasajeros Machu Picchu: ${p.pasajeros_mp.n}${p.pasajeros_mp.cotizados && p.pasajeros_mp.cotizados !== p.pasajeros_mp.n ? ' de ' + p.pasajeros_mp.cotizados : ''}</span> <button type="button" class="link" id="ct-prop-pax">Ver datos</button></div>` : ''}
     ${bloq}
     ${envio}
     <div class="pd-prop-acc">
@@ -20887,6 +20925,7 @@ async function pintarPropuesta() {
     </div></section>`;
   caja.querySelector('#ct-prop-ver').addEventListener('click', () => abrirProp(p.id));
   const c = caja.querySelector('#ct-prop-copiar'); if (c) c.addEventListener('click', () => { navigator.clipboard.writeText(p.link).then(() => toast('Link copiado')); });
+  const px = caja.querySelector('#ct-prop-pax'); if (px) px.addEventListener('click', () => { if (window.pp) window.pp.verPasajeros(p.slug, (ped && ped.pedido && ped.pedido.nombre) || p.slug); });
   const pb = caja.querySelector('#ct-prop-pub'); if (pb) pb.addEventListener('click', () => publicarProp(p));
   const wa = caja.querySelector('#ct-prop-wa'); if (wa) wa.addEventListener('click', () => mandarPropWa(p, wa, chat));
   const mj = caja.querySelector('#ct-prop-msj'); if (mj) mj.addEventListener('click', () => copiarMensajeProp(p, mj));
@@ -21097,8 +21136,9 @@ async function cargar() {
   pintarAvisos(j); pintarDiscord(j);
   if (!propuestas.length) { $('#pp-raiz').innerHTML = '<div class="pp-vacio">Todavía no hay propuestas registradas.</div>'; return; }
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+  $('#pp-raiz').onclick = (e) => { const b = e.target.closest('button[data-mp]'); if (b) verPasajeros(b.dataset.mp, b.dataset.cliente); };
   $('#pp-raiz').innerHTML = `<div class="pp-tabla"><table><thead><tr>
-      <th>Propuesta</th><th>Última apertura</th><th class="num">Visitas</th><th>Vio la tarifa</th><th>Vio cómo reservar</th><th>Clic en reservar</th><th>Envió la reserva</th><th class="num">Clics en botones</th><th class="num">PDF</th><th class="num">Tiempo total</th><th>Dispositivo</th><th>Vence</th>
+      <th>Propuesta</th><th>Última apertura</th><th class="num">Visitas</th><th>Vio la tarifa</th><th>Vio cómo reservar</th><th>Clic en reservar</th><th>Envió la reserva</th><th>Pasajeros Machu Picchu</th><th class="num">Clics en botones</th><th class="num">PDF</th><th class="num">Tiempo total</th><th>Dispositivo</th><th>Vence</th>
     </tr></thead><tbody>${propuestas.map((p) => {
       const vencida = p.valid_until && p.valid_until < hoy;
       return `<tr>
@@ -21108,7 +21148,8 @@ async function cargar() {
         <td data-t="Vio la tarifa">${siNo(p.vio_tarifa)}</td>
         <td data-t="Vio cómo reservar">${siNo(p.vio_reserva)}</td>
         <td data-t="Clic en reservar">${siNo(p.clic_reservar)}</td>
-        <td data-t="Envió la reserva">${p.reservo ? '<span class="pp-si">Sí · ver en Ventas</span>' : '<span class="pp-no">No</span>'}</td>
+        <td data-t="Envió la reserva">${p.reservo ? `<span class="pp-si">Sí${p.pasajeros_mp ? '' : ' · ver en Ventas'}</span>` : '<span class="pp-no">No</span>'}</td>
+        <td data-t="Pasajeros Machu Picchu">${p.pasajeros_mp ? `<button type="button" class="btn btn-ghost btn-sm" data-mp="${esc(p.slug)}" data-cliente="${esc(p.cliente || p.slug)}">${p.pasajeros_mp}${p.pasajeros_mp_cotizados && p.pasajeros_mp_cotizados !== p.pasajeros_mp ? ' de ' + p.pasajeros_mp_cotizados : ''} · Ver datos</button>` : '<span class="pp-no">—</span>'}</td>
         <td data-t="Clics en botones" class="num">${p.clics_cta || 0}</td>
         <td data-t="PDF" class="num">${p.pdf || 0}</td>
         <td data-t="Tiempo total" class="num">${dur(p.segundos)}</td>
@@ -21117,6 +21158,47 @@ async function cargar() {
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }
+// Datos de pasajeros que el cliente completó al final de su propuesta (entradas a Machu Picchu / tren), para copiarlos al emitir.
+const MP_CAMPOS = [['Procedencia', 'procedencia'], ['País', 'pais'], ['Tarifa', 'tarifa'], ['Tipo de documento', 'doc_tipo'], ['Nro. de documento', 'doc_numero'],
+  ['Nombre', 'nombre'], ['Primer apellido', 'apellido1'], ['Segundo apellido', 'apellido2'], ['Fecha de nacimiento', 'nacimiento'], ['Sexo', 'sexo'], ['Correo electrónico', 'correo']];
+const mpValor = (p, k) => {
+  const v = p[k];
+  if (v === null || v === undefined || v === '') return k === 'doc_numero' || k === 'nacimiento' ? '(borrado: pasaron 30 días del viaje)' : '—';
+  return k === 'nacimiento' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : String(v);
+};
+const mpTexto = (p) => `Visitante ${p.orden}\n` + MP_CAMPOS.map(([r, k]) => `${r}: ${mpValor(p, k)}`).join('\n');
+async function verPasajeros(slug, cliente) {
+  let r;
+  try { r = await fetch('/api/propuesta-pasajeros?slug=' + encodeURIComponent(slug), { headers: { 'x-crm-token': tok() || '' } }); } catch { alert('No se pudo conectar.'); return; }
+  if (!r.ok) { alert('No se pudieron traer los datos (error ' + r.status + ').'); return; }
+  const j = await r.json();
+  const dlg = document.createElement('dialog');
+  dlg.className = 'pp-mp';
+  const lista = j.pasajeros || [];
+  const env = j.envio;
+  const fIso = (t) => fecha(String(t || '').replace('T', ' ').replace(/(\.\d+)?Z$/, ''));   // las horas de estas tablas son ISO con Z
+  dlg.innerHTML = `<div class="pp-mp-in"><div class="pp-mp-cab"><h3>Pasajeros · ${esc(cliente || slug)}</h3></div>
+    <div class="pp-mp-cuerpo">${!lista.length ? '<p class="pp-mp-nota">El cliente todavía no envió los datos.</p>' : `
+      <p class="pp-mp-nota">Los completó el cliente al final de su propuesta${env ? ` (${fIso(env.actualizado_en || env.enviado_en)}${env.envios > 1 ? `, ${env.envios} envíos: queda el último` : ''})` : ''}.
+        Aceptó los términos y condiciones (versión ${esc(env ? env.terminos_version : '')}${env ? ' el ' + esc(fIso(env.terminos_en)) : ''}). Son los campos del boleto oficial: nominal e intransferible, cópialos tal cual.</p>
+      ${env && env.cotizados && env.cotizados !== lista.length ? `<p class="pp-mp-aviso" style="border:1px solid var(--line)">La cotización es para ${env.cotizados} pasajeros y llegaron ${lista.length}: revisa con el cliente.</p>` : ''}
+      ${lista.map((p, i) => `<article class="pp-mp-pax"><header><b>Visitante ${p.orden} de ${lista.length} · ${esc(p.nombre)} ${esc(p.apellido1)}</b><button type="button" class="btn btn-ghost btn-sm" data-i="${i}">Copiar</button></header>
+        <dl>${MP_CAMPOS.map(([r2, k]) => `<dt>${r2}</dt><dd>${esc(mpValor(p, k))}</dd>`).join('')}</dl>
+        ${(p.avisos || []).map((a) => `<p class="pp-mp-aviso">Ojo: ${esc(a)}</p>`).join('')}</article>`).join('')}`}
+    </div>
+    <div class="pp-mp-pie">${lista.length ? '<button type="button" class="btn btn-ghost" id="pp-mp-todo">Copiar todo</button>' : ''}<button type="button" class="btn" id="pp-mp-cerrar">Cerrar</button></div></div>`;
+  document.body.appendChild(dlg);
+  const copiar = (t) => navigator.clipboard.writeText(t).then(() => { if (typeof toast === 'function') toast('Copiado'); }, () => alert('No se pudo copiar'));
+  dlg.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-i]');
+    if (b) copiar(mpTexto(lista[Number(b.dataset.i)]));
+  });
+  const todo = dlg.querySelector('#pp-mp-todo'); if (todo) todo.addEventListener('click', () => copiar(lista.map(mpTexto).join('\n\n')));
+  dlg.querySelector('#pp-mp-cerrar').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.showModal();
+}
+
 function pintarAvisos(j) {
   const b = $('#pp-badge'); b.hidden = !j.no_leidas; b.textContent = j.no_leidas;
   $('#pp-leidos').hidden = !j.no_leidas;
@@ -21147,7 +21229,7 @@ function mostrar() {
   if (!R().firstElementChild) esqueleto();
   cargar();
 }
-window.pp = { mostrar };
+window.pp = { mostrar, verPasajeros };
 })();
 
 /* ---- Rol de la sesión: 'cotizador' (Álvaro) solo entra a Cotizaciones ---- */

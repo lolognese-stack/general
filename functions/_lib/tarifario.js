@@ -1,5 +1,6 @@
 // Tarifario del cotizador interno: normalización, lectura de filas (importador y pantalla) y control de solapamientos.
 // Funciones puras (sin base): las usa /api/ct y las prueba crm/probar-tarifario.mjs.
+import { edadesSolapan } from './edades.js';
 
 export const TIPOS_SERVICIO = ['tour', 'traslado', 'tren', 'entrada', 'paquete'];
 export const CATEGORIAS = ['economico', 'confort', 'premium'];
@@ -226,7 +227,7 @@ export function solapan(a, b) {
   if (a.clase !== b.clase || a.clave !== b.clave) return false;
   if (a.clase === 'hotel' && a.habitacion !== b.habitacion) return false;
   if (!tempsSolapan(a.temporada, b.temporada) || !fechasSolapan(a, b)) return false;
-  return a.clase === 'hotel' ? true : paxSolapan(a, b);
+  return a.clase === 'hotel' ? true : paxSolapan(a, b) && edadesSolapan(a, b);
 }
 
 const tramo = (t) => t.clase === 'hotel' ? t.habitacion : (t.pax_hasta === null || t.pax_hasta === undefined ? `${t.pax_desde}+` : t.pax_desde === t.pax_hasta ? `${t.pax_desde}` : `${t.pax_desde}-${t.pax_hasta}`);

@@ -1,0 +1,22 @@
+// Agrega las columnas de edad del cotizador (migración 079) la primera vez que corre cada Function, si todavía no están.
+// Así se puede desplegar el código sin aplicar la migración antes. Una vez por instancia; si falla, se reintenta en la próxima.
+const COLUMNAS = [
+  ['ct_pedidos', 'adultos', 'INTEGER'], ['ct_pedidos', 'menores', 'TEXT'],
+  ['ct_tarifas', 'edad_desde', 'INTEGER'], ['ct_tarifas', 'edad_hasta', 'INTEGER'], ['ct_tarifas', 'pct_adulto', 'REAL'],
+  ['ct_lineas', 'desglose', 'TEXT'], ['ct_lineas', 'aviso_edad', 'TEXT'],
+];
+let listo = null;
+export function asegurarEsquemaEdad(env) {
+  if (!listo) {
+    listo = (async () => {
+      const tablas = [...new Set(COLUMNAS.map((c) => c[0]))];
+      const info = await env.DB.batch(tablas.map((t) => env.DB.prepare(`PRAGMA table_info(${t})`)));
+      const tiene = new Set();
+      tablas.forEach((t, i) => info[i].results.forEach((c) => tiene.add(`${t}.${c.name}`)));
+      for (const [t, c, tipo] of COLUMNAS) {
+        if (!tiene.has(`${t}.${c}`)) await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${tipo}`).run();
+      }
+    })().catch((e) => { listo = null; throw e; });
+  }
+  return listo;
+}

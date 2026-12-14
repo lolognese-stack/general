@@ -14,6 +14,7 @@ import { vistaCotizacion, cargarCatalogo, cargarWeb, esVigente, cambiarEstado } 
 import { armarDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
 import { renderPagina, configEfectivo, hoyLima, SLUG_OK } from './propuesta-pagina.js';
 import { PROPUESTAS_URL } from './propuestas.js';
+import { resumenPasajeros } from './propuesta-pasajeros.js';
 import { setterActivo, alWorker } from './setter.js';
 import { puenteActivo } from './puente.js';
 import { jidDeNumero, enviarWaweb } from './waweb.js';
@@ -65,7 +66,9 @@ export async function propuestaDePedido(env, pedidoId) {
     return json({ propuesta: null, bloqueos: vista ? bloqueosDe(vista) : ['Todavía no hay cotización'] });
   }
   const { bloqueos, prueba } = await bloqueosDeFila(env, r);
-  return json({ propuesta: { ...resumenFila(r), link: r.estado === 'publicada' ? `${PROPUESTAS_URL(env)}/${r.slug}/` : null }, bloqueos, prueba: !!prueba });
+  // Datos de pasajeros (Machu Picchu / tren) que el cliente completó en la propuesta publicada: solo cuántos y cuándo.
+  const mp = r.estado === 'publicada' ? ((await resumenPasajeros(env))[r.slug] || null) : null;
+  return json({ propuesta: { ...resumenFila(r), link: r.estado === 'publicada' ? `${PROPUESTAS_URL(env)}/${r.slug}/` : null, pasajeros_mp: mp ? { n: mp.pasajeros, cotizados: mp.cotizados, enviado_en: mp.actualizado_en || mp.enviado_en } : null }, bloqueos, prueba: !!prueba });
 }
 
 // Arma (o vuelve a armar) la propuesta del pedido. Los textos los escribe la IA una sola vez; quedan guardados y se editan en la vista previa.

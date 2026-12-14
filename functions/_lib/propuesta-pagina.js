@@ -13,6 +13,8 @@
 
 import { CONFIG_PROPUESTA } from './propuesta-config.js';
 import { EQUIPO, WEB, URL_TRIPADVISOR } from './propuesta-confianza.js';
+import { detectarMachuPicchu, queEmitimos, seccionPasajeros } from './propuesta-pasajeros.js';
+import { viajerosTxt } from './edades.js';
 
 export const ASSETS_VENTA = 'https://luna-llena-propuestas.vercel.app';
 export const CRM_PUBLICO = 'https://crm-plantilla.pages.dev';
@@ -110,6 +112,10 @@ export function renderPagina(d, opciones = {}) {
   const viaje = d.viaje || {};
   const personas = Number(viaje.pasajeros) || 2;
   const total = Number(d.precio && d.precio.totalPP) || 0;
+  // Con menores no hay un precio parejo por persona (los menores pagan menos): se muestra el total del grupo y el reparto.
+  const menoresViaje = Array.isArray(viaje.menores) ? viaje.menores.filter((e) => Number.isInteger(e)) : [];
+  const conMenores = menoresViaje.length > 0 && Number(d.precio && d.precio.totalGrupo) > 0;
+  const grupoTxt = conMenores ? viajerosTxt({ adultos: Number(viaje.adultos) || Math.max(0, personas - menoresViaje.length), edades: menoresViaje }) : '';
   const vencida = Boolean(d.validUntil && hoy > d.validUntil) && !vista;
   const tags = new Set(d.tags || []);
   const terminos = cfg.terminos.url;
@@ -121,8 +127,12 @@ export function renderPagina(d, opciones = {}) {
   const waReservar = wa(`Hola Luna Llena Travel, quiero reservar ${ref}.`);
   const waVencida = wa(`Hola Luna Llena Travel, ${ref} venció y quiero actualizarla.`);
   const online = pago.reservaOnline === true;   // apagada por defecto: "Quiero reservar" abre WhatsApp
-  const hrefReservar = vencida ? waVencida : online ? `/${slug}/reservar/` : waReservar;
-  const destinoReservar = online && !vencida ? '' : ' target="_blank" rel="noreferrer"';
+  // Con Machu Picchu o tren en la propuesta, reservar empieza por los datos de cada pasajero (formulario al final de la página).
+  // opciones.formularioMP === false lo apaga (pruebas); d.pasajerosMP = true/false lo fuerza para una propuesta.
+  const mp = opciones.formularioMP === false ? { aplica: false } : detectarMachuPicchu(d);
+  const aFormulario = mp.aplica && !vencida && !online;
+  const hrefReservar = vencida ? waVencida : online ? `/${slug}/reservar/` : aFormulario ? '#pasajeros' : waReservar;
+  const destinoReservar = (online || aFormulario) && !vencida ? '' : ' target="_blank" rel="noreferrer"';
 
   const vence = (clase) => d.validUntil
     ? `<p class="${clase}"><span class="venta-vigente">Propuesta válida hasta el <b>${ddmm(d.validUntil)}</b></span><span class="venta-vencio">Esta propuesta venció el <b>${ddmm(d.validUntil)}</b></span></p>`
@@ -230,16 +240,25 @@ export function renderPagina(d, opciones = {}) {
   const cal = cfg.calcomUrl
     ? `<a class="btn btn--lg venta-btn--linea" href="${esc(cfg.calcomUrl)}" target="_blank" rel="noopener" data-cta="llamada">Agendar llamada de 10 min</a>`
     : `<span class="venta-ph venta-ph--btn">Falta: link de Cal.com (config › calcomUrl)</span>`;
-  const reserva = `
-    <section class="sec" id="reserva"><div class="shell venta-reserva">
-      <div class="head"><span class="eyebrow rv">Cómo reservar</span><h2 class="h2 rv">Así reservas<br>tu viaje.</h2></div>
-      <ol class="venta-pasos rv">
+  // Con Machu Picchu / tren el orden es: datos de cada pasajero -> términos (dentro del mismo formulario) -> seña.
+  const emitimos = mp.aplica ? queEmitimos(mp) : '';
+  const pasosMP = `
+        <li><span class="venta-pasos__n">01</span><div><h3>Validamos el itinerario y la disponibilidad</h3><p>Revisamos contigo fechas, servicios y horarios, y ajustamos lo que haga falta antes de reservar.</p></div></li>
+        <li><span class="venta-pasos__n">02</span><div><h3>Nos envías los datos de cada pasajero</h3><p>Son los que pide el boleto oficial de Machu Picchu: procedencia, documento, nombre completo, fecha de nacimiento y sexo. Con ellos reservamos ${esc(emitimos)}, que tienen cupos limitados. <a href="#pasajeros" data-cta="ver-pasajeros">Completar el formulario ↓</a></p></div></li>
+        <li><span class="venta-pasos__n">03</span><div><h3>Aceptas los términos y condiciones</h3><p>Los aceptas dentro del mismo formulario. Están completos en <a href="${esc(terminos)}">nuestros términos</a>.</p></div></li>
+        <li><span class="venta-pasos__n">04</span><div><h3>Abonas la seña del ${pago['señaPorcentaje']}%</h3><p>${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}. Coordinamos contigo el medio de pago. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
+        <li><span class="venta-pasos__n">05</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>Emitimos ${esc(emitimos)} y te enviamos la confirmación del viaje.</p></div></li>`;
+  const pasosBase = `
         <li><span class="venta-pasos__n">01</span><div><h3>Validamos el itinerario y la disponibilidad</h3><p>Revisamos contigo fechas, servicios y horarios, y ajustamos lo que haga falta antes de reservar.</p></div></li>
         <li><span class="venta-pasos__n">02</span><div><h3>Coordinamos el medio de pago</h3><p>Elegimos juntos la forma más cómoda de pagar desde tu país. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
         <li><span class="venta-pasos__n">03</span><div><h3>Aceptas los términos y condiciones</h3><p>Están completos en <a href="${esc(terminos)}">nuestros términos</a>.</p></div></li>
         <li><span class="venta-pasos__n">04</span><div><h3>Abonas la seña del ${pago['señaPorcentaje']}%</h3><p>${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}.</p></div></li>
         <li><span class="venta-pasos__n">05</span><div><h3>Nos envías los datos de cada pasajero</h3><p>Nombre completo como figura en el pasaporte, número de pasaporte, nacionalidad y fecha de nacimiento. ${tieneMP ? 'Con esos datos emitimos las entradas a Machu Picchu y los boletos de tren.' : 'Con esos datos emitimos las entradas y reservamos los servicios.'}</p></div></li>
-        <li><span class="venta-pasos__n">06</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>${tieneMP ? 'Emitimos las entradas y el tren, y te enviamos la confirmación del viaje.' : 'Reservamos todos los servicios y te enviamos la confirmación del viaje.'}</p></div></li>
+        <li><span class="venta-pasos__n">06</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>${tieneMP ? 'Emitimos las entradas y el tren, y te enviamos la confirmación del viaje.' : 'Reservamos todos los servicios y te enviamos la confirmación del viaje.'}</p></div></li>`;
+  const reserva = `
+    <section class="sec" id="reserva"><div class="shell venta-reserva">
+      <div class="head"><span class="eyebrow rv">Cómo reservar</span><h2 class="h2 rv">Así reservas<br>tu viaje.</h2></div>
+      <ol class="venta-pasos rv">${mp.aplica ? pasosMP : pasosBase}
       </ol>
       ${cancelaHtml}
       ${vence('venta-vence venta-vence--reserva rv')}
@@ -276,6 +295,16 @@ export function renderPagina(d, opciones = {}) {
       <div class="venta-faq__lista rv">${faq}</div>
     </div></section>`;
 
+  // ----- datos de los pasajeros para Machu Picchu / tren (al final de la página) -----
+  const pasajerosHtml = mp.aplica
+    ? seccionPasajeros(d, {
+      slug, personas, sena: seña, pago, mp, vencida, vista, inicio: viaje.inicio || null,
+      terminos: { url: terminos, version: cfg.terminos.version },
+      logos: logosPago(pago.mediosDePago || []),
+      waPago: wa(`Hola Luna Llena Travel, ya envié los datos de los pasajeros de ${ref} y quiero abonar la seña.`),
+    })
+    : '';
+
   // ----- compartir -----
   const textoCompartir = `Mira nuestro viaje${viaje.pais ? ` a ${viaje.pais}` : ''} con ${cfg.agencia.nombre}: ${sitio}/${slug}/`;
 
@@ -287,6 +316,7 @@ export function renderPagina(d, opciones = {}) {
     precio: { totalPP: total },
     pago: { 'señaPorcentaje': pago['señaPorcentaje'], recargoTarjeta: pago.recargoTarjeta, saldoCuando: pago.saldoCuando },
     terminosVersion: cfg.terminos.version,
+    machuPicchu: mp.aplica,
   };
   const clases = [vencida && 'venta-vencida', vista && 'venta-preview'].filter(Boolean).join(' ');
   const lugares = [...new Set(ciudades.map((c) => c.nombre))];
@@ -354,7 +384,9 @@ export function renderPagina(d, opciones = {}) {
       <div class="head"><span class="eyebrow rv">La inversión del viaje</span><h2 class="h2 rv">Lo que incluye<br>cada parte.</h2><p class="lead rv">${esc(txt(d.precio && d.precio.copy, 240) || 'El detalle de cada parte del viaje, y abajo el total por persona.')}</p></div>
       <div class="rows">${filasPrecio}
 </div>
-      <div class="total rv"><div><span>Inversión total por pasajero</span><small>En habitación doble · ${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>${confianzaInv}
+      ${conMenores
+        ? `<div class="total rv"><div><span>Inversión total del grupo</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
+        : `<div class="total rv"><div><span>Inversión total por pasajero</span><small>En habitación doble · ${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
       ${vence('venta-vence venta-vence--precio rv')}
       ${riesgo}
       <p class="invest__note">${notaInv}</p>
@@ -363,12 +395,12 @@ export function renderPagina(d, opciones = {}) {
     ${reserva}
 
     ${confianza}
-    ${faqHtml}
+    ${faqHtml}${pasajerosHtml}
   </main>
 
   <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a></div></footer>
 
-  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${esc(usdD(total))} p/p</b></div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> <a class="btn" href="#reserva" data-cta="barra-reserva">Reservar</a></div></aside>
+  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b></div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> <a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a></div></aside>
   <script src="${crm}/p-assets/ll.js"></script>
 ${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>

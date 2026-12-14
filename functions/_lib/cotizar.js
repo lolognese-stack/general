@@ -6,6 +6,7 @@
 // config   = { margen_pct, tc_pen_por_usd, recargo_tarjeta_pct, igv_pct, temporadas: [{temporada, desde_md, hasta_md}] }
 
 import { normalizar } from './tarifario.js';
+import { reglaEdadDe, categoriaDe, tieneEdad } from './edades.js';
 
 export const sumarDias = (iso, n) => {
   const d = new Date(Date.parse(iso + 'T12:00:00Z') + n * 86400e3);
@@ -31,16 +32,20 @@ export function tipoPaxDe(pais) {
   if (p === 'peru') return 'nacional';
   return CAN.includes(p) ? 'can' : 'extranjero';
 }
-export function elegirTarifa(tarifas, { pax = null, fecha, temporada, habitacion = null, tipoPax = null }) {
+// edad: la del viajero (un adulto es 18). Una tarifa con edad_desde / edad_hasta solo vale para esas edades y gana sobre la general.
+// Sin edad (hoteles, llamadas viejas) las tarifas con límites de edad no se eligen nunca.
+export function elegirTarifa(tarifas, { pax = null, fecha, temporada, habitacion = null, tipoPax = null, edad = null }) {
   const ok = (tarifas || []).filter((t) =>
     (!t.tipo_pax || t.tipo_pax === 'general' || t.tipo_pax === tipoPax) &&
     t.vigente_desde <= fecha && fecha <= t.vigente_hasta &&
     (t.temporada === 'todas' || t.temporada === temporada) &&
     (habitacion ? t.habitacion === habitacion : true) &&
+    (edad === null ? !tieneEdad(t) : ((t.edad_desde ?? null) === null || edad >= t.edad_desde) && ((t.edad_hasta ?? null) === null || edad <= t.edad_hasta)) &&
     (pax === null || (t.pax_desde <= pax && (t.pax_hasta === null || t.pax_hasta === undefined || pax <= t.pax_hasta))));
   const ancho = (t) => (t.pax_hasta ?? 999) - (t.pax_desde ?? 1);
   const general = (t) => (!t.tipo_pax || t.tipo_pax === 'general' ? 1 : 0);
-  ok.sort((a, b) => (a.es_ilustrativa - b.es_ilustrativa) || (general(a) - general(b)) || ((a.temporada === 'todas') - (b.temporada === 'todas'))
+  const sinEdad = (t) => (tieneEdad(t) ? 0 : 1);
+  ok.sort((a, b) => (a.es_ilustrativa - b.es_ilustrativa) || (general(a) - general(b)) || (sinEdad(a) - sinEdad(b)) || ((a.temporada === 'todas') - (b.temporada === 'todas'))
     || (ancho(a) - ancho(b)) || (b.vigente_desde < a.vigente_desde ? -1 : b.vigente_desde > a.vigente_desde ? 1 : 0));
   return ok[0] || null;
 }
@@ -71,10 +76,55 @@ export function habitaciones(pax) {
 export const diasDe = (duracion) => { const m = String(duracion || '').match(/(\d+)\s*D/i); return m ? Math.max(1, +m[1]) : 1; };
 const etiquetaHab = { SGL: 'simple', DBL: 'doble', TPL: 'triple' };
 
+// Lo que paga cada viajero en un servicio, por edad. Devuelve { neto (centavos USD del grupo), desglose, aviso }.
+// Orden para cada menor: 1) tarifa cargada con edad_desde / edad_hasta (en monto, o en % del adulto con pct_adulto);
+// 2) regla pública de edad del servicio (gratis, o % del adulto si el operador lo publica: PeruRail 75%);
+// 3) sin información: se cobra como adulto (menores_pct, por defecto 100) y la línea avisa. Nunca se bloquea el total.
+export function precioPorEdad({ s, t, unitAd, viajeros, grupo, fecha, temporada, tipoPax, tc, menoresPct = null }) {
+  const regla = reglaEdadDe(s);
+  const factor = menoresPct === null || menoresPct === undefined || menoresPct === '' ? 100 : Number(menoresPct);
+  const porcentaje = (p) => Math.round((unitAd * p) / 100);
+  const grupos = new Map();
+  const suma = (c, unit, edad) => {
+    const k = `${c}|${unit}`;
+    const g = grupos.get(k) || grupos.set(k, { c, n: 0, unit_cent: unit, edades: [] }).get(k);
+    g.n++;
+    if (edad !== null) g.edades.push(edad);
+  };
+  for (let i = 0; i < viajeros.adultos; i++) suma('adulto', unitAd, null);
+  const sinDato = [];
+  for (const edad of viajeros.edades) {
+    const cat = categoriaDe(edad, regla);
+    const tk = elegirTarifa(s.tarifas, { pax: grupo, fecha, temporada, tipoPax, edad });
+    if (tk && tieneEdad(tk)) {
+      suma(cat === 'gratis' && !Number(tk.neto_cent) ? 'gratis' : cat, tk.pct_adulto != null ? porcentaje(Number(tk.pct_adulto)) : aUsd(tk.neto_cent, tk.moneda, tc), edad);
+    } else if (cat === 'gratis') {
+      suma('gratis', 0, edad);
+      if (regla && !regla.confirmado) sinDato.push({ edad, nota: 'confirmar' });
+    } else if (cat === 'menor' && regla && regla.pct_menor != null) {
+      suma('menor', porcentaje(regla.pct_menor), edad);
+    } else if (cat === 'menor') {
+      suma('menor', porcentaje(factor), edad);
+      sinDato.push({ edad, nota: 'sin_tarifa' });
+    } else {
+      suma('adulto', unitAd, edad);   // 12 a 17 en un tren, p. ej.: ya paga como adulto
+    }
+  }
+  const desglose = [...grupos.values()].map((g) => (g.edades.length ? g : { c: g.c, n: g.n, unit_cent: g.unit_cent }));
+  const neto = desglose.reduce((a, g) => a + g.n * g.unit_cent, 0);
+  const edadesTxt = (xs) => xs.map((e) => (e === 0 ? 'menos de 1' : e)).join(', ');
+  const sin = sinDato.filter((d) => d.nota === 'sin_tarifa').map((d) => d.edad);
+  const conf = sinDato.filter((d) => d.nota === 'confirmar').map((d) => d.edad);
+  const partes = [];
+  if (sin.length) partes.push(`${sin.length === 1 ? '1 menor' : sin.length + ' menores'} (${edadesTxt(sin)} años) sin tarifa de menor cargada: se cobra ${factor === 100 ? 'como adulto' : factor + '% del adulto'}. Cargala en el tarifario (con edad desde / hasta) o poné el precio.`);
+  if (conf.length) partes.push(`Menores de ${edadesTxt(conf)} años gratis según una fuente sin confirmar (${regla.fuente}).`);
+  return { neto, desglose, aviso: partes.length ? partes.join(' ') : null };
+}
+
 // Precio de una línea. Devuelve una copia con neto_cent, venta_cent, margen_pct, problema, etc. actualizados.
 // Lo que se pisó a mano (pisado_neto / pisado_venta) no se toca.
-export function precioLinea(l, { catalogo, config, pax }) {
-  const x = { ...l, problema: null, temporada_usada: null };
+export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
+  const x = { ...l, problema: null, temporada_usada: null, desglose: null, aviso_edad: null };
   const margenDefecto = Number(config.margen_pct);
   const tc = Number(config.tc_pen_por_usd);
   const temps = config.temporadas || [];
@@ -101,6 +151,7 @@ export function precioLinea(l, { catalogo, config, pax }) {
         total += aUsd(t.neto_cent, t.moneda, tc) * (x.unidades || 1);
       }
       if (faltan) x.problema = `Sin tarifa ${x.habitacion} para ${faltan} de ${x.cantidad} noches`;
+      if (viajeros && viajeros.edades.length) x.aviso_edad = `Hay ${viajeros.edades.length === 1 ? '1 menor' : viajeros.edades.length + ' menores'}: el hotel se cobra por habitación como si fueran adultos. Falta cargar la política de menores de los hoteles (cama compartida, cama extra).`;
       if (primera) { x.tarifa_id = primera.id; x.neto_unit_cent = primera.neto_cent; x.moneda = primera.moneda; }
       netoCalc = faltan ? null : total;
     }
@@ -112,14 +163,23 @@ export function precioLinea(l, { catalogo, config, pax }) {
       esVenta = s.precio_es_venta ? 1 : 0;
       // El tramo se elige por el tamaño del grupo (todos hacen el tour juntos), no por los pasajeros de la línea.
       const grupo = pax || x.pasajeros;
-      const t = elegirTarifa(s.tarifas, { pax: grupo, fecha: x.fecha, temporada: temporadaDe(x.fecha, temps), tipoPax: config.tipo_pax || null });
+      const tipoPax = config.tipo_pax || null, temporada = temporadaDe(x.fecha, temps);
+      const conEdades = !!(viajeros && viajeros.edades.length && x.pasajeros === viajeros.total);   // una línea editada a mano con otra cantidad no se reparte
+      const t = elegirTarifa(s.tarifas, { pax: grupo, fecha: x.fecha, temporada, tipoPax, edad: viajeros ? 18 : null });
       if (!t) x.problema = `Sin tarifa para ${grupo} pasajeros el ${x.fecha}`;
       else {
         if (t.es_ilustrativa) ilus = 1;
         x.temporada_usada = t.temporada;
         x.tarifa_id = t.id; x.neto_unit_cent = t.neto_cent; x.moneda = t.moneda;
-        netoCalc = aUsd(t.neto_cent, t.moneda, tc) * (x.pasajeros || 1);
-        if (esVenta && t.ganancia_cent != null) gananciaCalc = aUsd(t.ganancia_cent, t.moneda, tc) * (x.pasajeros || 1);
+        const unitAd = aUsd(t.neto_cent, t.moneda, tc);
+        if (!conEdades) {
+          netoCalc = unitAd * (x.pasajeros || 1);
+          if (esVenta && t.ganancia_cent != null) gananciaCalc = aUsd(t.ganancia_cent, t.moneda, tc) * (x.pasajeros || 1);
+        } else {
+          const r = precioPorEdad({ s, t, unitAd, viajeros, grupo, fecha: x.fecha, temporada, tipoPax, tc, menoresPct: config.menores_pct });
+          netoCalc = r.neto; x.desglose = JSON.stringify(r.desglose); x.aviso_edad = r.aviso;
+          if (esVenta && t.ganancia_cent != null && unitAd > 0) gananciaCalc = Math.round(aUsd(t.ganancia_cent, t.moneda, tc) * (r.neto / unitAd));
+        }
       }
       if (s.pax_min && grupo < s.pax_min) x.problema = `Sale desde ${s.pax_min} pasajeros`;
     }
@@ -136,14 +196,32 @@ export function precioLinea(l, { catalogo, config, pax }) {
   return x;
 }
 
-export function totales(lineas, { pax, config, modo = 'componentes', paquete_web_cent = null }) {
+export function totales(lineas, { pax, config, modo = 'componentes', paquete_web_cent = null, viajeros = null }) {
   const neto = lineas.reduce((s, l) => s + (l.neto_cent || 0), 0);
   const ventaComponentes = lineas.reduce((s, l) => s + (l.venta_cent || 0), 0);
   // Paquete publicado: el precio web es de venta y no trae neto, así que no hay ganancia que calcular.
   const porPaquete = modo === 'paquete_web' && paquete_web_cent != null;
   const venta = porPaquete ? paquete_web_cent : ventaComponentes;
   const n = Math.max(1, Number(pax) || 1);
+  // Con menores: cuánto de la venta es de los adultos y cuánto de los menores. Una línea con desglose reparte por su neto;
+  // las demás (hoteles, manuales) por cabeza.
+  let ventaAdultos = null, ventaMenores = null;
+  if (!porPaquete && viajeros && viajeros.edades.length) {
+    const total = Math.max(1, viajeros.adultos + viajeros.edades.length);
+    ventaAdultos = 0; ventaMenores = 0;
+    for (const l of lineas) {
+      const v = l.venta_cent || 0;
+      let d = null;
+      try { d = l.desglose ? (typeof l.desglose === 'string' ? JSON.parse(l.desglose) : l.desglose) : null; } catch { d = null; }
+      const netoDes = d ? d.reduce((a, g) => a + g.n * g.unit_cent, 0) : 0;
+      const aAd = d && netoDes > 0 ? v * (d.filter((g) => !g.edades).reduce((a, g) => a + g.n * g.unit_cent, 0) / netoDes) : v * (viajeros.adultos / total);
+      ventaAdultos += aAd; ventaMenores += v - aAd;
+    }
+    ventaAdultos = Math.round(ventaAdultos); ventaMenores = Math.round(ventaComponentes - ventaAdultos);
+  }
   return {
+    venta_adultos_cent: ventaAdultos,
+    venta_menores_cent: ventaMenores,
     modo: porPaquete ? 'paquete_web' : 'componentes',
     componentes_venta_cent: ventaComponentes,
     paquete_web_cent,
