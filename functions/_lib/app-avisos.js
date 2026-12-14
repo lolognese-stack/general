@@ -132,6 +132,8 @@ export async function revisar(env, { forzarDiario = false, fetchImpl } = {}) {
   // Chat del equipo: los avisos que publica "Sistema" en los canales. Va primero y aparte: si falla, lo del celular sigue.
   let chat = null;
   try { chat = await publicarAvisos(env, { forzarDiario }); if (chat.publicados) await (await import('./chat-vivo.js')).repartir(env, fetchImpl); } catch (e) { chat = { fallas: [String((e && e.message) || e)] }; }
+  // Primer seguimiento de la cotización, a las 23 h (sin la migración 081 no hace nada).
+  try { await (await import('./fup-propuesta.js')).correrFup(env); } catch (e) { if (!/no such table/.test(String(e.message))) console.log('fup propuesta:', e.message); }
   const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario }))];
   if (!avisos.length) return { avisos: 0, chat };
   return { ...(await avisar(env, avisos, fetchImpl)), chat };

@@ -16562,6 +16562,13 @@ function ibSegPintarTarjeta(){
     return ibSegEnlazar(box, sg);
   }
 
+  if(sg.auto){
+    box.innerHTML = `${cab}
+      <div class="ib-seg-info"><b>Sale solo</b> · ${esc(fechaHoraPeru(sg.auto))}, si la charla no sigue antes · ${esc(abrio)}</div>
+      <div class="ib-seg-acc"><button type="button" class="btn btn-ghost btn-sm" data-seg="saltear">No mandarlo</button>
+        <span class="ib-seg-sec"><button type="button" class="btn btn-ghost btn-sm" data-seg="pausar">Pausar</button><button type="button" class="btn btn-ghost btn-sm" data-seg="perdida">Perdida</button></span></div>`;
+    return ibSegEnlazar(box, sg);
+  }
   const t = sg.toque;
   const cuando = sg.atraso > 0 ? `atrasado ${sg.atraso} día${sg.atraso > 1 ? 's' : ''}` : sg.vencido ? 'toca hoy' : `toca el ${sg.vence.slice(8, 10)}/${sg.vence.slice(5, 7)}`;
   const grabar = t.tipo === 'grabar';
@@ -17635,6 +17642,8 @@ function ibPrecargaPedido(l, an){
   };
 }
 
+// "15/12 a las 14:20 (hora de Perú)" desde un ISO en UTC.
+function fechaHoraPeru(iso){ const x = new Date(Date.parse(iso) - 5 * 3600e3).toISOString(); return `${x.slice(8, 10)}/${x.slice(5, 7)} a las ${x.slice(11, 16)} (hora de Perú)`; }
 const hoyPeru = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
 let ibNpTras = null;   // lee las filas de traslados del formulario de pedido
 // El formulario del pedido existe en el Inbox (ids ib-*) y en la pestaña WhatsApp (los mismos con wa-*).

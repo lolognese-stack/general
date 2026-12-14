@@ -95,4 +95,6 @@ Se le vuelve a escribir al interesado que dejó de contestar cuando:
 - dijo "lo pienso";
 - Álvaro ya le cotizó y no respondió.
 
+**Primer seguimiento de la cotización (14/12/2026, automático):** a las 23 h de mandar el link, de 8 a 21 de Perú, de tú (lo pidió Lorenzo; el resto del setter sigue de usted). Reemplaza al toque del día 2. Saludo con nombre, opinión abierta, qué quedó poco claro y la excusa de ajustar el viaje juntos: 5 variantes que rotan en `functions/_lib/fup-propuesta.js`. Un "gracias, mañana lo veo" no lo frena; una charla que siguió, una pregunta sin contestar, una reserva o un seguimiento pausado, sí.
+
 No se hace seguimiento si el último paso fue preguntarle el presupuesto porque le pareció caro y no contestó.

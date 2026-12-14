@@ -176,6 +176,10 @@ export async function ingerir(env, b) {
 
   for (let i = 0; i < stmts.length; i += 400) await env.DB.batch(stmts.slice(i, i + 400));
   await vincularLeads(env).catch(() => {});
+  // Si salió el link de una propuesta, queda programado el seguimiento de las 23 h. Se importa acá porque fup-propuesta usa este archivo.
+  if (msjs.some((m) => m.de_mi && /vercel\.app\//.test(m.texto || ''))) {
+    try { await (await import('./fup-propuesta.js')).programarDesdeMensajes(env, msjs); } catch (e) { console.log('fup propuesta:', e.message); }
+  }
   return { ok: true, escritos: stmts.length, entrantes };
 }
 
