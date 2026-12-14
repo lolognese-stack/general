@@ -2074,7 +2074,7 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #ct-dlg-f .tr-que:has([name=t-hasta][hidden]) [name=t-desde]{grid-column:2/-1}
 .tr-fila input,.tr-fila select{min-width:0}
 .tr-fila button{justify-self:start}
-#ib-pedido .tr-fila input,#ib-pedido .tr-fila select{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;min-height:36px}
+:is(#ib-pedido,#wa-pedido) .tr-fila input,:is(#ib-pedido,#wa-pedido) .tr-fila select{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;min-height:36px}
 
 /* ---------------- Inbox (setter de WhatsApp) ---------------- */
 /* La página del Inbox no scrollea: queda fija y solo scrollean sus columnas. */
@@ -2258,10 +2258,12 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 .ib-head-acc{padding-right:14px}
 
 /* Línea de color de cada chat (como la del pedido en la ficha): en qué punto está el lead. */
-:root{--ib-c-nuevo:#38BDF8;--ib-c-pedido:#FF7A00;--ib-c-curioso:#8B5A2B;--ib-c-cotizado:#EAB308;--ib-c-caliente:#166534;--ib-c-compro:#39FF14;--ib-c-frio:#9CA3AF}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ib-c-curioso:#B98555;--ib-c-caliente:#22A55A}}
-:root[data-theme="dark"]{--ib-c-curioso:#B98555;--ib-c-caliente:#22A55A}
+:root{--ib-c-nuevo:#38BDF8;--ib-c-sinresp:#DC2626;--ib-c-equipo:#111111;--ib-c-pedido:#FF7A00;--ib-c-curioso:#8B5A2B;--ib-c-cotizado:#EAB308;--ib-c-caliente:#166534;--ib-c-compro:#39FF14;--ib-c-frio:#9CA3AF}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ib-c-curioso:#B98555;--ib-c-caliente:#22A55A;--ib-c-equipo:#E5E7EB}}
+:root[data-theme="dark"]{--ib-c-curioso:#B98555;--ib-c-caliente:#22A55A;--ib-c-equipo:#E5E7EB}
 [data-color="nuevo"]{--ib-c:var(--ib-c-nuevo)}
+[data-color="sinresp"]{--ib-c:var(--ib-c-sinresp)}
+[data-color="equipo"]{--ib-c:var(--ib-c-equipo)}
 [data-color="pedido"]{--ib-c:var(--ib-c-pedido)}
 [data-color="curioso"]{--ib-c:var(--ib-c-curioso)}
 [data-color="cotizado"]{--ib-c:var(--ib-c-cotizado)}
@@ -2574,6 +2576,9 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #view-cotizaciones #ct-pp-f input,#view-cotizaciones #ct-pp-f textarea{font:inherit;font-size:13px;font-weight:400;color:var(--ink);padding:7px 9px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper);width:100%;box-sizing:border-box}
 #view-cotizaciones #ct-pp-f textarea{resize:vertical}
 #view-cotizaciones .ct-pp-cab{display:flex;align-items:center;gap:10px}
+#view-cotizaciones .ct-pp-link{display:flex;gap:6px;align-items:center}
+#view-cotizaciones #ct-pp-f .ct-pp-link input{flex:1;min-width:0;width:auto;background:var(--surface-2)}
+#view-cotizaciones .ct-pp-link button{white-space:nowrap}
 #view-cotizaciones .ct-pp-pie{position:sticky;bottom:-14px;background:var(--paper);padding:10px 0;margin-top:auto;border-top:1px solid var(--line)}
 #view-cotizaciones #ct-pp-if{width:100%;height:100%;border:0;background:#fff}
 @media(max-width:900px){#view-cotizaciones .ct-pp-g{grid-template-columns:1fr;grid-template-rows:42% 58%}#view-cotizaciones #ct-pp-f{border-right:0;border-bottom:1px solid var(--line)}}
@@ -2922,6 +2927,16 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd-card h3.pd-rot{font-size:11px;color:var(--ink-3)}
 #view-cotizaciones .pd-card-cab{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
 #view-cotizaciones .pd-card-acc{display:flex;gap:6px;flex-wrap:wrap}
+#view-cotizaciones .pd-ficha-cab{display:flex;align-items:center;gap:10px;margin-bottom:var(--s3)}
+#view-cotizaciones .pd-ficha-cab h3{font-size:16px}
+#view-cotizaciones .pd-ficha-cab .ib-score{margin-left:auto}
+#view-cotizaciones .pd-ficha-dl{display:grid;grid-template-columns:max-content 1fr;gap:7px 16px;margin:0;font-size:13px}
+#view-cotizaciones .pd-ficha-dl dt{color:var(--ink-3)}
+#view-cotizaciones .pd-ficha-dl dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
+#view-cotizaciones .pd-ficha-falta{color:var(--danger);font-weight:600}
+#view-cotizaciones .pd-ficha-faltan{margin:0 0 var(--s3);padding:8px 10px;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--danger) 8%,transparent);font-size:12.5px;color:var(--ink-2)}
+#view-cotizaciones .pd-ficha-faltan b{color:var(--danger);margin-right:6px}
+#view-cotizaciones .pd-ficha-txt{margin:0;font-size:13px;line-height:1.55;color:var(--ink-2)}
 /* Resumen: precio */
 #view-cotizaciones .pd-precio .pd-card-cab{margin-bottom:6px}
 #view-cotizaciones .pd-precio-n{margin:0 0 var(--s3);font-size:32px;line-height:1.05;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -2970,6 +2985,11 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones #ct-raiz .pd .pd-prop .ct-envio-acc button,#view-cotizaciones #ct-raiz .pd .pd-prop>button.grande{width:100%;white-space:normal}
 #view-cotizaciones .pd-prop>button.grande{margin-top:var(--s3)}
 #view-cotizaciones .pd-prop-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--s3)}
+#view-cotizaciones .pd-prop-link{margin-top:var(--s2)}
+#view-cotizaciones .pd-prop-link label{display:block;font-size:12px;color:var(--ink-3);margin-bottom:4px}
+#view-cotizaciones .pd-prop-link-fila{display:flex;gap:6px}
+#view-cotizaciones .pd-prop-link input{flex:1;min-width:0;font-size:13px;padding:8px 10px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-family:inherit}
+#view-cotizaciones #ct-raiz .pd .pd-prop-link button{min-height:40px;white-space:nowrap}
 /* Avisos arriba del contenido */
 #view-cotizaciones .pd-nota{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);font-size:13px;line-height:1.5;color:var(--ink-2)}
 #view-cotizaciones .pd-nota>.pd-ico{margin-top:2px}
@@ -3116,24 +3136,24 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 .ib-ped-chip[data-estado="aprobada"],.ib-ped-chip[data-estado="enviada"]{border-left-color:var(--si)}
 .ib-ped-chip[data-estado="perdida"],.ib-ped-chip[data-estado="cerrada"]{border-left-color:var(--line);opacity:.7}
 .ib-ped-prueba{display:inline-block;padding:0 5px;border-radius:3px;background:var(--danger);color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.04em}
-#ib-pedido .ib-np-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:var(--s2)}
-#ib-pedido .ib-np-check{display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--ink-2);margin:0 0 var(--s3)}
+:is(#ib-pedido,#wa-pedido) .ib-np-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:var(--s2)}
+:is(#ib-pedido,#wa-pedido) .ib-np-check{display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--ink-2);margin:0 0 var(--s3)}
 /* Destinos como bloques que se arrastran para cambiar el orden del recorrido. */
 #ib-np-dests{display:flex;flex-direction:column;gap:6px;margin-bottom:var(--s2)}
-#ib-pedido .ib-np-dest{display:grid;grid-template-columns:auto 22px minmax(0,1fr) 56px auto auto;gap:6px;align-items:center;
+:is(#ib-pedido,#wa-pedido) .ib-np-dest{display:grid;grid-template-columns:auto 22px minmax(0,1fr) 56px auto auto;gap:6px;align-items:center;
   padding:6px 6px 6px 2px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);
   transition:box-shadow .15s ease,border-color .15s ease}
-#ib-pedido .ib-np-dest input{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font-size:13px;min-height:36px;min-width:0}
-#ib-pedido .ib-np-dest .hint{font-size:11.5px}
+:is(#ib-pedido,#wa-pedido) .ib-np-dest input{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font-size:13px;min-height:36px;min-width:0}
+:is(#ib-pedido,#wa-pedido) .ib-np-dest .hint{font-size:11.5px}
 .ib-np-asa{display:grid;place-items:center;width:28px;height:36px;border:none;background:none;color:var(--ink-3);border-radius:6px;cursor:grab;touch-action:none;padding:0}
 .ib-np-asa:hover{color:var(--ink);background:var(--surface-sunk)}
 .ib-np-asa:focus-visible{outline:2px solid var(--glacier);outline-offset:1px}
 .ib-np-num{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--surface-sunk);color:var(--ink-2);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
-#ib-pedido .ib-np-dest.arrastrando{position:relative;z-index:2;border-color:var(--brand);box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:grabbing}
-#ib-pedido .ib-np-dest.arrastrando .ib-np-asa{cursor:grabbing;color:var(--ink)}
+:is(#ib-pedido,#wa-pedido) .ib-np-dest.arrastrando{position:relative;z-index:2;border-color:var(--brand);box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:grabbing}
+:is(#ib-pedido,#wa-pedido) .ib-np-dest.arrastrando .ib-np-asa{cursor:grabbing;color:var(--ink)}
 body.ib-np-moviendo{user-select:none;cursor:grabbing}
-#ib-pedido .ib-falta-campo input,#ib-pedido .ib-falta-campo select{border-color:var(--danger);background:var(--danger-bg)}
-#ib-pedido .ib-falta-campo>label{color:var(--danger)}
+:is(#ib-pedido,#wa-pedido) .ib-falta-campo input,:is(#ib-pedido,#wa-pedido) .ib-falta-campo select{border-color:var(--danger);background:var(--danger-bg)}
+:is(#ib-pedido,#wa-pedido) .ib-falta-campo>label{color:var(--danger)}
 </style>
 </head>
 <body>
@@ -16894,8 +16914,30 @@ function ibPedirNombre(){
   return true;
 }
 
+// Números del equipo: su chat va en negro, no como lead. Clave = número sin + ni espacios (Argentina con el 9).
+const IB_EQUIPO = { '5491125755180': 'Lorenzo', '51996989580': 'Joseph', '51930299443': 'Álvaro' };
+function ibNumeroNorm(v){
+  let n = String(v || '').split('@')[0].replace(/\D/g, '');
+  if(n.startsWith('54') && !n.startsWith('549') && n.length === 12) n = '549' + n.slice(2);
+  return n;
+}
+function ibEquipoDe(c){
+  if(!c) return '';
+  for(const v of [c.numero, c.wa_id, c.whatsapp, c.jid]){ const q = IB_EQUIPO[ibNumeroNorm(v)]; if(q) return q; }
+  return '';
+}
+// Sin respuesta de una persona: el último mensaje es del cliente (o de la IA). Solo se sabe en los chats (WhatsApp e Inbox).
+// Excepción: si lo único que mandó el cliente es el mensaje de la web (ref LL-######) y la IA le contestó, ya está respondido.
+function ibSinRespuesta(c){
+  if(c.ultimo_de_mi != null && c.ultimo_texto != null) return !Number(c.ultimo_de_mi);
+  const a = c.ultimo_autor_msj || c.ultimo_autor;
+  if(a) return a === 'lead' || (a === 'ia' && !Number(c.solo_ref_web));
+  return false;
+}
 // En qué punto está el lead: define la línea de color del chat. Lo que se marca a mano (caliente, curioso) gana sobre lo automático; compró/reservó gana sobre todo.
 function ibColorDe(c){
+  const eq = ibEquipoDe(c);
+  if(eq) return { color:'equipo', lbl:'Equipo · ' + eq };
   const cal = c.ia_calificacion;
   if(c.compro || c.etapa === 'ganado' || c.pedido_estado === 'cerrada') return { color:'compro', lbl:'Compró / reservó' };
   if(cal === 'caliente') return { color:'caliente', lbl:'Lead caliente' };
@@ -16912,6 +16954,8 @@ function ibColorDe(c){
     // Escalones: ámbar desde las 23 h, rojo desde las 48 h.
     return { color:'pedido', lbl:'Pedido derivado', horas, alerta: horas >= 48 ? 'rojo' : horas >= 23 ? 'ambar' : '' };
   }
+  // Sin pedido: rojo si nadie le contestó todavía; celeste si ya hablamos.
+  if(ibSinRespuesta(c)) return { color:'sinresp', lbl:'Sin responder' };
   return { color:'nuevo', lbl:'Nuevo · sin pedido' };
 }
 const IB_RELOJ = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5V9l1.8 1.2M6 2h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
@@ -17573,6 +17617,16 @@ function ibPrecargaPedido(l, an){
 }
 
 let ibNpTras = null;   // lee las filas de traslados del formulario de pedido
+// El formulario del pedido existe en el Inbox (ids ib-*) y en la pestaña WhatsApp (los mismos con wa-*).
+// ibNpRaiz = el formulario que se está usando; null = el del Inbox.
+let ibNpRaiz = null;
+// Lo de adentro (destinos, traslados…) lleva los mismos ids en los dos: se busca dentro del formulario.
+function npEl(id){
+  const raiz = ibNpRaiz || el('ib-pedido');
+  if(!raiz) return el(id);
+  if(id === 'ib-pedido') return raiz;
+  return raiz.querySelector('#' + id.replace(/^ib-/, 'wa-')) || raiz.querySelector('#' + id);
+}
 // Paquetes publicados en la web (para "Nuevo pedido" a partir de uno): se piden una vez por carga del panel.
 let ibPaquetes = null;
 function ibPaquetesWeb(){
@@ -17581,10 +17635,12 @@ function ibPaquetesWeb(){
 }
 const ibUsd = cent => 'US$ ' + (cent / 100).toLocaleString('es-PE', { maximumFractionDigits: 0 });
 function ibPintarPedidoForm(v){
+  const raizNp = ibNpRaiz, raiz = npEl('ib-pedido');
+  const validar = () => { ibNpRaiz = raizNp; ibNpValidar(); };   // cada formulario valida el suyo
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
-  el('ib-np-cuerpo').innerHTML = `
-    <div class="field" id="ib-np-paq" hidden><label>Paquete de la web <span class="hint" style="font-weight:400">· al elegirlo se cargan sus días y destinos; ajustá el resto</span></label>
-      <select name="paquete_web_id"><option value="">A medida (sin paquete)</option></select></div>
+  npEl('ib-np-cuerpo').innerHTML = `
+    <div class="field" id="ib-np-paq" hidden><label>Paquete o tour de la web <span class="hint" style="font-weight:400">· al elegirlo se cargan sus días y destinos; ajustá el resto</span></label>
+      <select name="paquete_web_id"><option value="">A medida (sin paquete ni tour)</option></select></div>
     <div class="field" data-np="nombre"><label>Cliente</label><input name="nombre" maxlength="120" value="${esc(v.nombre)}"></div>
     <div class="ib-np-fila">
       <div class="field" data-np="pasajeros"><label>Personas *</label><input name="pasajeros" type="number" min="1" max="60" value="${esc(v.pasajeros)}"></div>
@@ -17601,8 +17657,8 @@ function ibPintarPedidoForm(v){
       <div class="field"><label>Hotel</label><select name="categoria_hotel">${[['economico','Económico'],['confort','Confort'],['premium','Premium'],['sin_hotel','Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>Pedidos especiales</label><textarea name="pedidos_especiales" rows="2" maxlength="2000">${esc(v.pedidos_especiales)}</textarea></div>`;
-  ibNpTras = trasladosMontar(el('ib-np-tras'), v.traslados || [], { lugares: () => [...document.querySelectorAll('#ib-pedido [name=d-ciudad]')].map(x => x.value.trim()) });
-  const filas = el('ib-np-dests');
+  ibNpTras = trasladosMontar(npEl('ib-np-tras'), v.traslados || [], { lugares: () => [...raiz.querySelectorAll('[name=d-ciudad]')].map(x => x.value.trim()) });
+  const filas = npEl('ib-np-dests');
   const numerar = () => [...filas.children].forEach((x, i) => { x.querySelector('.ib-np-num').textContent = i + 1; });
   // Mueve el bloque y anima a los demás desde donde estaban (FLIP), así se ve qué se corrió.
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17623,7 +17679,7 @@ function ibPintarPedidoForm(v){
         <svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>
       <span class="ib-np-num" aria-hidden="true"></span>
       <input name="d-ciudad" placeholder="Ciudad" aria-label="Ciudad" value="${esc(d.ciudad)}"><input name="d-noches" type="number" min="0" max="60" value="${esc(d.noches)}" title="Noches" aria-label="Noches"><span class="hint">noches</span><button type="button" class="btn btn-ghost btn-sm" data-quitar>Quitar</button>`;
-    r.querySelector('[data-quitar]').addEventListener('click', () => { r.remove(); numerar(); ibNpValidar(); });
+    r.querySelector('[data-quitar]').addEventListener('click', () => { r.remove(); numerar(); validar(); });
     const asa = r.querySelector('.ib-np-asa');
     asa.addEventListener('pointerdown', e => {
       if(e.button !== 0) return;
@@ -17642,7 +17698,7 @@ function ibPintarPedidoForm(v){
         if(ev.pointerId !== e.pointerId) return;
         removeEventListener('pointermove', mover); removeEventListener('pointerup', fin); removeEventListener('pointercancel', fin);
         r.classList.remove('arrastrando'); document.body.classList.remove('ib-np-moviendo');
-        numerar(); ibNpValidar();
+        numerar(); validar();
       };
       addEventListener('pointermove', mover);
       addEventListener('pointerup', fin);
@@ -17652,20 +17708,22 @@ function ibPintarPedidoForm(v){
       if(e.key === 'ArrowUp' && r.previousElementSibling){ e.preventDefault(); reubicar(r, r.previousElementSibling); }
       else if(e.key === 'ArrowDown' && r.nextElementSibling){ e.preventDefault(); reubicar(r, r.nextElementSibling.nextElementSibling); }
       else return;
-      asa.focus(); numerar(); ibNpValidar();
+      asa.focus(); numerar(); validar();
     });
     filas.appendChild(r);
     numerar();
   };
   (v.destinos.length ? v.destinos : []).forEach(fila);
-  el('ib-np-mas').addEventListener('click', () => { fila(); ibNpValidar(); });
-  const f = el('ib-pedido');
+  npEl('ib-np-mas').addEventListener('click', () => { fila(); validar(); });
+  const f = npEl('ib-pedido');
   // Elegir un paquete pisa días y destinos (con sus noches); cliente, personas, fecha y hotel quedan como están.
   const selPaq = f.querySelector('[name=paquete_web_id]');
   ibPaquetesWeb().then(ps => {
     if(!ps.length || !document.body.contains(selPaq)) return;
-    selPaq.insertAdjacentHTML('beforeend', ps.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)} · ${p.dias} días${p.precio_web_cent ? ' · ' + ibUsd(p.precio_web_cent) : ''}</option>`).join(''));
-    el('ib-np-paq').hidden = false;
+    const opc = p => `<option value="${esc(p.id)}">${esc(p.nombre)} · ${p.dias === 1 ? '1 día' : p.dias + ' días'}${p.precio_web_cent ? ' · ' + ibUsd(p.precio_web_cent) : ''}</option>`;
+    const grupo = (tit, xs) => xs.length ? `<optgroup label="${tit}">${xs.map(opc).join('')}</optgroup>` : '';
+    selPaq.insertAdjacentHTML('beforeend', grupo('Paquetes', ps.filter(p => p.tipo !== 'tour')) + grupo('Tours', ps.filter(p => p.tipo === 'tour')));
+    npEl('ib-np-paq').hidden = false;
   });
   selPaq.addEventListener('change', async () => {
     const p = (await ibPaquetesWeb()).find(x => x.id === selPaq.value);
@@ -17674,7 +17732,7 @@ function ibPintarPedidoForm(v){
       filas.innerHTML = '';
       p.destinos.forEach(d => fila({ ciudad: d.ciudad, noches: d.noches }));
     }
-    ibNpValidar();
+    validar();
   });
   f.querySelector('[name=fecha_tentativa]').addEventListener('change', e => {
     const d = f.querySelector('[name=fecha_inicio]');
@@ -17682,14 +17740,14 @@ function ibPintarPedidoForm(v){
       const x = new Date(Date.parse(hoy + 'T12:00:00Z') + 45 * 86400e3); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() + 1);
       d.value = x.toISOString().slice(0, 10);
     }
-    ibNpValidar();
+    validar();
   });
-  el('ib-np-cuerpo').addEventListener('input', ibNpValidar);
+  npEl('ib-np-cuerpo').addEventListener('input', validar);
 }
 
 // Lee el formulario del pedido y marca lo que falta de los cuatro obligatorios.
 function ibNpLeer(){
-  const f = el('ib-pedido');
+  const f = npEl('ib-pedido');
   const g = n => f.querySelector(`[name=${n}]`);
   const destinos = [...f.querySelectorAll('.ib-np-dest')].map(r => ({ ciudad: r.querySelector('[name=d-ciudad]').value.trim(), noches: Number(r.querySelector('[name=d-noches]').value || 0) })).filter(d => d.ciudad);
   return {
@@ -17701,8 +17759,8 @@ function ibNpLeer(){
   };
 }
 function ibNpValidar(){
-  const f = el('ib-pedido');
-  if(!f || f.hidden || !el('ib-np-cuerpo').children.length) return false;
+  const f = npEl('ib-pedido');
+  if(!f || f.hidden || !npEl('ib-np-cuerpo').children.length) return false;
   const v = ibNpLeer();
   const faltan = [];
   if(!v.destinos.length) faltan.push(['destinos', 'destinos']);
@@ -17711,15 +17769,16 @@ function ibNpValidar(){
   if(!v.fecha_inicio) faltan.push(['fecha', 'fecha (o una fecha tentativa)']);
   f.querySelectorAll('[data-np]').forEach(x => x.classList.toggle('ib-falta-campo', faltan.some(([k]) => k === x.dataset.np)));
   const noches = v.destinos.reduce((n, d) => n + d.noches, 0);
-  el('ib-np-noches').textContent = v.destinos.length && v.dias && noches + 1 !== v.dias ? `${noches} noches = ${noches + 1} días, el cliente pidió ${v.dias}: se avisa en el pedido.` : '';
-  el('ib-np-ok').disabled = faltan.length > 0 || !v.nombre;
-  const base = el('ib-np-res').dataset.base || '';
-  el('ib-np-res').textContent = [base, faltan.length ? 'Falta: ' + faltan.map(x => x[1]).join(', ') + '.' : '', !v.nombre ? 'Falta el nombre.' : ''].filter(Boolean).join(' ');
+  npEl('ib-np-noches').textContent = v.destinos.length && v.dias && noches + 1 !== v.dias ? `${noches} noches = ${noches + 1} días, el cliente pidió ${v.dias}: se avisa en el pedido.` : '';
+  npEl('ib-np-ok').disabled = faltan.length > 0 || !v.nombre;
+  const base = npEl('ib-np-res').dataset.base || '';
+  npEl('ib-np-res').textContent = [base, faltan.length ? 'Falta: ' + faltan.map(x => x[1]).join(', ') + '.' : '', !v.nombre ? 'Falta el nombre.' : ''].filter(Boolean).join(' ');
   return !faltan.length && !!v.nombre;
 }
 
 async function ibNuevoPedido(){
   if(!ibHilo || !ibHilo.lead) return;
+  ibNpRaiz = null;
   const f = el('ib-pedido'), res = el('ib-np-res'), ok = el('ib-np-ok');
   f.hidden = false; ok.disabled = true; el('ib-np-cuerpo').innerHTML = ''; res.dataset.base = '';
   f.dataset.conv = ibHilo.conversacion.id;
@@ -17731,6 +17790,7 @@ async function ibNuevoPedido(){
   if(!ibHilo || ibHilo.conversacion.id !== convId) return;   // se cambió de chat mientras tanto
   await ibCargarPedidos(true);
   const ya = ibPedidoAbierto();
+  ibNpRaiz = null;
   ibPintarPedidoForm(ibPrecargaPedido(ibHilo.lead, an));
   res.dataset.base = [aviso, ya ? `Ya hay un pedido abierto (#${ya.id}). Si creás otro, queda aparte.` : ''].filter(Boolean).join(' ');
   ibNpValidar();
@@ -17744,6 +17804,7 @@ function ibEnlazarPedido(){
   el('ib-np-no').addEventListener('click', () => { f.hidden = true; });
   f.addEventListener('submit', async e => {
     e.preventDefault();
+    ibNpRaiz = null;
     if(!ibNpValidar() || !ibHilo || !ibHilo.lead) return;
     const v = ibNpLeer(), ok = el('ib-np-ok'), res = el('ib-np-res');
     const lead = ibHilo.lead, conv = ibHilo.conversacion;
@@ -17864,6 +17925,12 @@ function ibPintarFicha(){
 const WR_DATO = { destinos:'Destinos', dias:'Días', fecha:'Fecha', personas:'Personas', presupuesto:'Presupuesto', desde_donde:'Desde dónde viaja', pasajes:'Vuelos', otro:'Otro' };
 const WR_APLICABLES = ['destinos','dias','fecha','personas'];
 const wrCache = {};
+// Un chat del WhatsApp por QR viene como 'qr:<jid>' y va a /api/waweb/radar (mismo análisis, otros mensajes).
+function wrUrl(convId, sufijo = ''){
+  const s = String(convId);
+  if(s.startsWith('qr:')) return '/api/waweb/radar?jid=' + encodeURIComponent(s.slice(3)) + (sufijo === '/aplicar' ? '&accion=aplicar' : '');
+  return '/api/wa-radar/' + convId + sufijo;
+}
 
 async function wrBloque(convId, leadId, box, body, clave){
   if(!body) return;
@@ -17872,7 +17939,7 @@ async function wrBloque(convId, leadId, box, body, clave){
   if(c && c.clave === clave){ wrPintar(convId, leadId, body, c.d, clave); return; }
   body.innerHTML = `<div class="hint">Cargando…</div>`;
   let d;
-  try{ d = await api('/api/wa-radar/' + convId); }
+  try{ d = await api(wrUrl(convId)); }
   catch(e){ body.innerHTML = `<div class="hint">No se pudo cargar.</div>`; return; }
   wrCache[convId] = { clave, d };
   wrPintar(convId, leadId, body, d, clave);
@@ -17918,9 +17985,9 @@ async function wrAccion(convId, leadId, body, clave, btn, sufijo, textoEspera){
   const original = btn.textContent;
   btn.disabled = true; btn.textContent = textoEspera;
   try{
-    const r = await api('/api/wa-radar/' + convId + sufijo, { method:'POST', body:'{}' });
+    const r = await api(wrUrl(convId, sufijo), { method:'POST', body:'{}' });
     // El análisis devuelve el reporte; "aplicar", los campos cambiados: ahí se pide el reporte de nuevo para ver el aplicado_en.
-    const d = sufijo ? await api('/api/wa-radar/' + convId) : r;
+    const d = sufijo ? await api(wrUrl(convId)) : r;
     wrCache[convId] = { clave, d };
     wrPintar(convId, leadId, body, d, clave);
     await load();
@@ -17928,9 +17995,10 @@ async function wrAccion(convId, leadId, body, clave, btn, sufijo, textoEspera){
     if(ibHilo && ibHilo.conversacion.id === convId && el('ib-ficha')){
       await ibCargarHilo(convId, { silencioso:true });
       const np = el('ib-pedido');
-      if(np && !np.hidden && ibHilo.lead){ ibPintarPedidoForm(ibPrecargaPedido(ibHilo.lead, d.reporte && d.reporte.datos)); ibNpValidar(); }
+      if(np && !np.hidden && ibHilo.lead){ ibNpRaiz = null; ibPintarPedidoForm(ibPrecargaPedido(ibHilo.lead, d.reporte && d.reporte.datos)); ibNpValidar(); }
     }
     if(sufijo) toast('Lead actualizado con lo que dijo por WhatsApp', { tipo:'ok', ms:4000 });
+    if(String(convId).startsWith('qr:') && window.wa && window.wa.trasAnalisis) window.wa.trasAnalisis(convId.slice(3), d, sufijo ? (r.campos || {}) : null);
   }catch(e){
     btn.disabled = false; btn.textContent = original;
     if(e.message !== 'unauthorized') toast('WhatsApp: ' + e.message, { tipo:'error', ms:9000 });
@@ -18856,7 +18924,9 @@ const TEMP = { todas: 'Todo el año', alta: 'Alta', baja: 'Baja' };
 const TIPO_PAX = { general: 'Todos', nacional: 'Peruanos', can: 'Comunidad Andina (Bolivia, Colombia, Ecuador)', extranjero: 'Extranjeros' };
 const dinero = (cent, mon) => `${mon === 'PEN' ? 'S/' : 'US$'} ${(cent / 100).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fecha = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
-const peru = (t) => { if (!t) return '—'; const d = new Date(Date.parse(t.replace(' ', 'T') + 'Z') - 5 * 3600e3); const s = d.toISOString(); return `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`; };
+// Hora de Perú. Las fechas llegan en UTC con o sin zona ("2026-12-11 19:37:04" de SQLite o "2026-12-11T19:37:04.660Z" de toISOString):
+// con la Z doble la fecha quedaba inválida, toISOString tiraba error y la tarjeta de la propuesta publicada desaparecía.
+const peru = (t) => { if (!t) return '—'; const s0 = String(t).trim().replace(' ', 'T'); const ms = Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(s0) ? s0 : s0 + 'Z'); if (Number.isNaN(ms)) return String(t); const s = new Date(ms - 5 * 3600e3).toISOString(); return `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`; };
 const tramo = (t) => (t.pax_hasta == null ? `${t.pax_desde}+` : t.pax_desde === t.pax_hasta ? `${t.pax_desde}` : `${t.pax_desde}-${t.pax_hasta}`) + (t.tipo_pax && t.tipo_pax !== 'general' ? ` · ${{ nacional: 'peruanos', can: 'CAN', extranjero: 'extranjeros' }[t.tipo_pax]}` : '');
 const hoy = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
 
@@ -19235,6 +19305,66 @@ async function pintarPedido(id) {
 }
 
 // Pestaña "Datos del pedido": el formulario con los datos ya cargados y, aparte, eliminar el pedido.
+// Ficha del lead dentro del pedido: los mismos datos del panel lateral del Inbox
+// (ibPintarFicha), en tarjetas del pedido. El lead sale de la lista del panel y,
+// si hay chat de WhatsApp (Kapso), de la conversación, que trae también el análisis.
+async function montarFichaLead() {
+  const box = $('#ct-ficha-lead'); if (!box) return;
+  const p = ped.pedido, idPed = p.id;
+  let conv = null;
+  try {
+    let cid = p.conversacion_id;
+    if (!cid) { const lista = await window.api('/api/setter/conversaciones?lead_id=' + p.lead_id); cid = lista && lista[0] && lista[0].id; }
+    if (cid) conv = await window.api('/api/setter/conversaciones/' + cid);
+  } catch (e) { conv = null; }
+  if (!ped || ped.pedido.id !== idPed || $('#ct-ficha-lead') !== box) return;
+  const l = { ...((conv && conv.lead) || {}), ...((typeof leads !== 'undefined' && leads.find((x) => x.id === p.lead_id)) || {}) };
+  if (!l.id) { box.innerHTML = '<section class="pd-card"><p class="nota" style="margin:0">No encontré el lead de este pedido (puede que lo hayan borrado).</p></section>'; return; }
+  const c = conv && conv.conversacion, a = conv && conv.analisis;
+  const etapa = (ETAPAS.find((e) => e.key === l.etapa) || { label: l.etapa || '—' }).label;
+  const { itTxt, fecha, diasTot } = ibDatosViaje(l);
+  const col = ibColorDe({ ...l, ...(c ? (ibLista.find((x) => x.id === c.id) || {}) : {}), pedido_estado: p.estado, pedido_en: p.estado_desde });
+  const lista = (j) => { try { const x = JSON.parse(j || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
+  const dato = (k, v) => `<li><span class="pd-rot">${k}</span><b>${v || v === 0 ? esc(String(v)) : '<i>—</i>'}</b></li>`;
+  const fila = (k, v) => v || v === 0 ? `<dt>${k}</dt><dd>${esc(String(v))}</dd>` : '';
+  const faltan = [['Personas', l.personas], ['Mail', l.email], ['País', l.pais], ['Fecha', fecha], ['Días', diasTot], ['Destinos', l.destinos || itTxt], ['Pasajes', l.pasajes], ['Presupuesto por persona', l.presupuesto_pp]]
+    .filter(([, v]) => !(v || v === 0)).map(([k]) => k);
+  box.innerHTML = `
+    <section class="pd-card">
+      <div class="pd-ficha-cab ib-ficha-cab" data-color="${col.color}"><h3>${esc(l.nombre || 'Lead')}</h3><span class="ib-estado">${esc(col.lbl)}</span>${l.score ? `<span class="ib-score" title="Calificación del lead">${esc(String(l.score))}<small>/10</small></span>` : ''}</div>
+      ${faltan.length ? `<p class="pd-ficha-faltan"><b>Faltan para cotizar</b>${faltan.map(esc).join(' · ')}</p>` : ''}
+      <ul class="pd-datos">
+        ${dato(itTxt ? 'Itinerario' : 'Destinos', itTxt || l.destinos)}${dato('Fecha', fecha)}${dato('Días', diasTot)}
+        ${dato('Personas', l.personas)}${dato('País', l.pais)}${dato('Pasajes', l.pasajes)}
+      </ul>
+    </section>
+    <section class="pd-card">
+      <div class="pd-card-cab"><h3>Contacto y origen</h3>
+        <div class="pd-card-acc">${window.crmRol === 'cotizador' ? '' : '<button type="button" class="chico" id="ct-ficha-abrir">Abrir panel lateral</button>'}</div></div>
+      <dl class="pd-ficha-dl">
+        ${fila('Etapa', etapa)}${fila('Origen', IB_ORIGEN_LBL[l.ia_origen] || l.ia_origen)}${fila('WhatsApp', l.whatsapp)}
+        ${fila('Mail', l.email)}${fila('Presupuesto', l.presupuesto_pp)}${fila('Código web', l.codigo_web)}
+        ${c ? fila('Abrió', c.abierta_por === 'nosotros' ? 'Nosotros' : 'El lead') : ''}${fila('Estado IA', IB_ESTADO_LBL[l.ia_estado] || l.ia_estado)}
+        ${fila('Residencia', l.residencia)}${fila('Ocasión', l.ocasion)}${fila('Instagram', l.ig_username ? '@' + l.ig_username : '')}
+      </dl>
+    </section>
+    ${l.ia_resumen ? `<section class="pd-card"><div class="pd-card-cab"><h3>Resumen de la IA</h3></div><p class="pd-ficha-txt">${esc(l.ia_resumen)}</p></section>` : ''}
+    <section class="pd-card"><div class="pd-card-cab"><h3>Análisis del chat</h3></div>
+      ${a ? `<dl class="pd-ficha-dl">
+        ${fila('Intención', a.intencion_inicial)}${fila('Tipo', a.tipo_lead)}${fila('Próxima acción', a.proxima_accion)}${fila('Prioridad', a.prioridad)}
+        ${fila('Objeciones', lista(a.objeciones_json).map((o) => o.objecion || o).join(' · '))}
+        ${fila('Sin responder', lista(a.preguntas_sin_respuesta_json).join(' · '))}
+      </dl>` : `<p class="pd-ficha-txt">${c ? 'Todavía no hay análisis de este chat.' : 'Este lead no tiene chat en el Inbox.'}</p>`}
+    </section>
+    ${c ? '<section class="pd-card"><div class="pd-card-cab"><h3>Lo que dijo por WhatsApp</h3></div><div id="ct-ficha-wr"></div></section>' : ''}`;
+  const ab = $('#ct-ficha-abrir');
+  if (ab) ab.addEventListener('click', () => {
+    if (!leads.find((x) => x.id === l.id)) { toast('El lead todavía no está cargado en el panel. Prueba en unos segundos.'); return; }
+    abrirDrawer(l.id);
+  });
+  if (c && $('#ct-ficha-wr')) wrBloque(c.id, l.id, null, $('#ct-ficha-wr'), c.ultimo_en || '');
+}
+
 function cabPedidoHtml() {
   return `<div id="ct-form-ped"></div>
     ${esCotizador() ? '' : `<section class="pd-card pd-riesgo"><div><h3>Eliminar pedido</h3>
@@ -19961,7 +20091,9 @@ function dibujarCotizacion() {
   // Pestañas del pedido: las tres vistas de la cotización y, aparte, los datos del pedido y el historial.
   const TABS_COT = [['itinerario', 'Itinerario'], ['precios', 'Precios'], ['excel', 'Excel', 'Formato de presupuesto en planilla: se edita acá y se baja a Excel o Google Sheets']];
   const conChat = !!(window.equipo && window.equipo.activo);
-  const TABS_PED = [...(conChat ? [['conversacion', 'Conversación', 'Lo que el equipo habló de este pedido. Es el mismo hilo que se ve en Equipo › #cotizaciones']] : []), ['datos', 'Datos del pedido'], ['historial', 'Versiones e historial']];
+  const TABS_PED = [...(conChat ? [['conversacion', 'Conversación', 'Lo que el equipo habló de este pedido. Es el mismo hilo que se ve en Equipo › #cotizaciones']] : []), ['datos', 'Datos del pedido'], ['historial', 'Versiones e historial'], ...(ped.pedido.lead_id ? [['ficha', 'Ficha del lead', 'Los datos del lead: los mismos del panel lateral del Inbox']] : [])];
+  if (vistaCot === 'ficha' && !ped.pedido.lead_id) vistaCot = 'itinerario';
+  const fichaHtml = '<div id="ct-ficha-lead" class="pd-main"><section class="pd-card"><p class="nota" style="margin:0">Cargando la ficha del lead…</p></section></div>';
   if (vistaCot === 'conversacion' && !conChat) vistaCot = 'itinerario';
   const convHtml = '<div id="ct-conv"></div>';
   const montarConv = () => { if (vistaCot === 'conversacion' && $('#ct-conv')) window.equipo.montar($('#ct-conv'), 'pedido', ped.pedido.id); };
@@ -19971,16 +20103,17 @@ function dibujarCotizacion() {
   const estadosHtml = `<section class="pd-card"><div class="pd-card-cab"><h3>Estados del pedido</h3></div>
       <ol class="pd-hist">${ped.estados.slice().reverse().map((s) => `<li><b>${esc(NOMBRE_ESTADO[s.estado] || s.estado)}</b><span>${peru(s.creado_en)}${s.por ? ' · ' + esc(s.por) : ''}</span>${s.nota ? `<p>${esc(s.nota)}</p>` : ''}</li>`).join('')}</ol></section>`;
   if (!cot) {
-    if (!['datos', 'historial', 'conversacion'].includes(vistaCot)) vistaCot = 'itinerario';
+    if (!['datos', 'historial', 'conversacion', 'ficha'].includes(vistaCot)) vistaCot = 'itinerario';
     el.innerHTML = `${tabsHtml([['itinerario', 'Cotización']])}
       <div class="pd-lay" data-vista="sin"><div class="pd-main">
-        ${vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'historial' ? estadosHtml : vistaCot === 'conversacion' ? convHtml
+        ${vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'historial' ? estadosHtml : vistaCot === 'conversacion' ? convHtml : vistaCot === 'ficha' ? fichaHtml
           : '<div class="vacio pd-vacio"><p>Este pedido todavía no tiene cotización.</p><button type="button" class="prim grande" id="ct-armar">Armar borrador</button></div>'}
       </div></div>`;
     enlazarTabs();
     if ($('#ct-armar')) $('#ct-armar').addEventListener('click', rearmarCot);
     if (vistaCot === 'datos') enlazarCabPedido();
     montarConv();
+    if (vistaCot === 'ficha') montarFichaLead();
     return;
   }
   const c = cot.cotizacion, p = cot.pedido, t = cot.totales, ed = c.editable;
@@ -20102,13 +20235,14 @@ function dibujarCotizacion() {
     <div class="pd-lay" data-vista="${vistaCot}">
       <div class="pd-main">
         ${enCot ? avisosHtml : ''}
-        ${vistaCot === 'itinerario' ? itinerarioHtml(nDias, porDia, ed) : vistaCot === 'excel' ? excelHtml(nDias, porDia, ed) : vistaCot === 'precios' ? preciosHtml : vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'conversacion' ? convHtml : historialHtml}
+        ${vistaCot === 'itinerario' ? itinerarioHtml(nDias, porDia, ed) : vistaCot === 'excel' ? excelHtml(nDias, porDia, ed) : vistaCot === 'precios' ? preciosHtml : vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'conversacion' ? convHtml : vistaCot === 'ficha' ? fichaHtml : historialHtml}
       </div>
       ${railHtml}
     </div>`;
   enlazarTabs();
   montarConv();
   if (vistaCot === 'datos') enlazarCabPedido();
+  if (vistaCot === 'ficha') montarFichaLead();
   if ($('#ct-pasar')) $('#ct-pasar').addEventListener('click', pasarDlg);
   if ($('#ct-falta-lista')) $('#ct-falta-lista').addEventListener('toggle', (e) => { faltaAbierta = e.currentTarget.open; });
   RAIZ().querySelectorAll('[data-ver-cot]').forEach((b) => b.addEventListener('click', () => { cotElegida = Number(b.dataset.verCot); pintarPedido(ped.pedido.id); }));
@@ -20877,16 +21011,24 @@ async function pintarPropuesta() {
       <span class="pd-tag" data-tono="${pub ? 'ok' : ''}">${ESTADO_PROP[p.estado] || p.estado}${pub ? ' · v' + p.version : ''}</span></div>
     ${p.textos === 'base' ? '<p class="meta"><span class="pd-tag" data-tono="ojo" title="La IA no redactó: quedaron los textos de la ficha de la web">textos de la ficha</span></p>' : ''}
     <div class="meta">Vence el ${fecha(p.valid_until)}${pub ? ` · publicada ${peru(p.publicada_en)} por ${esc(p.publicada_por || '')}` : ''}</div>
-    ${pub ? `<div class="meta"><a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.link)}</a> <button type="button" class="link" id="ct-prop-copiar">Copiar link</button></div>` : ''}
+    ${pub ? `<div class="pd-prop-link"><label for="ct-prop-link">Link de la propuesta</label>
+      <div class="pd-prop-link-fila"><input readonly id="ct-prop-link" value="${esc(p.link)}" onclick="this.select()"><button type="button" class="prim chico" id="ct-prop-copiar">Copiar link</button><button type="button" class="chico" id="ct-prop-abrir">Abrir</button></div></div>`
+      : `<p class="meta">El link aparece cuando la publicás.</p>`}
     ${bloq}
     ${envio}
     <div class="pd-prop-acc">
       <button type="button" class="chico" id="ct-prop-ver">${equipo ? 'Ver y editar' : 'Ver'}</button>
-      ${equipo ? `${pub ? `<button type="button" class="chico" id="ct-prop-pub" ${bl.length ? 'disabled title="Resuelve lo de arriba para publicar"' : ''}>Publicar nueva versión</button>` : ''}
+      ${equipo ? `<button type="button" class="chico" id="ct-prop-pub" ${bl.length ? 'disabled title="Resuelve lo de arriba para publicar"' : ''}>${pub ? 'Publicar nueva versión' : 'Publicar y ver el link'}</button>
         <button type="button" class="chico" id="ct-prop-regen">Volver a armar</button>${pub ? '<button type="button" class="chico" id="ct-prop-retirar">Retirar</button>' : ''}` : ''}
     </div></section>`;
   caja.querySelector('#ct-prop-ver').addEventListener('click', () => abrirProp(p.id));
-  const c = caja.querySelector('#ct-prop-copiar'); if (c) c.addEventListener('click', () => { navigator.clipboard.writeText(p.link).then(() => toast('Link copiado')); });
+  const c = caja.querySelector('#ct-prop-copiar');
+  if (c) c.addEventListener('click', async () => {
+    const inp = caja.querySelector('#ct-prop-link');
+    if (await copiarTexto(p.link)) toast('Link copiado');
+    else { inp.focus(); inp.select(); toast('Link seleccionado: Ctrl+C para copiarlo'); }
+  });
+  const ab = caja.querySelector('#ct-prop-abrir'); if (ab) ab.addEventListener('click', () => window.open(p.link, '_blank', 'noopener'));
   const pb = caja.querySelector('#ct-prop-pub'); if (pb) pb.addEventListener('click', () => publicarProp(p));
   const wa = caja.querySelector('#ct-prop-wa'); if (wa) wa.addEventListener('click', () => mandarPropWa(p, wa, chat));
   const mj = caja.querySelector('#ct-prop-msj'); if (mj) mj.addEventListener('click', () => copiarMensajeProp(p, mj));
@@ -20931,16 +21073,34 @@ async function copiarMensajeProp(p, btn) {
   if (!usuario()) { elegirSoy(); return; }
   const nueva = p.estado !== 'publicada';
   if (nueva && !confirm(`${AVISO_PUBLICAR} y te copio el mensaje para pegarlo en WhatsApp Business. ¿Seguir?`)) return;
+  // Ya publicada: se copia en el mismo clic (sin esperar al servidor, así el navegador deja usar el portapapeles).
+  if (!nueva) {
+    const texto = mensajeProp(p.link);
+    if (await copiarTexto(texto)) toast('Mensaje copiado: pegalo en WhatsApp Business');
+    else dialogoCopiarMensaje(texto, p.link);
+    return;
+  }
   btn.disabled = true;
   try {
     const link = await linkParaEnviar(p);
-    const texto = mensajeProp(link);
-    const ok = await copiarTexto(texto);
-    if (nueva) await pintarPropuesta();
-    if (ok) toast('Mensaje copiado: pegalo en WhatsApp Business');
-    else abrirDialogo(`<h3>Copiá este mensaje</h3><textarea readonly rows="6" onclick="this.select()">${esc(texto)}</textarea><div class="pie"><button value="cancel" formnovalidate>Cerrar</button></div>`, () => {});
+    await pintarPropuesta();
+    // Después de publicar ya pasó el clic: el portapapeles hay que pedirlo con otro clic, en el cuadro.
+    dialogoCopiarMensaje(mensajeProp(link), link);
   } catch (x) { alert(x.message); }
   finally { btn.disabled = false; }
+}
+function dialogoCopiarMensaje(texto, link) {
+  abrirDialogo(`<h3>Mensaje para el cliente</h3>
+    <textarea name="texto" readonly rows="7" onclick="this.select()">${esc(texto)}</textarea>
+    <p class="nota" style="margin:0">Link de la propuesta:</p><input readonly value="${esc(link)}" onclick="this.select()">
+    <div class="pie"><button value="cancel" formnovalidate>Cerrar</button><button class="prim" value="ok">Copiar mensaje</button></div>`, async (f) => {
+    const ta = f.querySelector('textarea');
+    let ok = false;
+    try { await navigator.clipboard.writeText(texto); ok = true; }
+    catch { ta.focus(); ta.select(); try { ok = document.execCommand('copy'); } catch { /* sin portapapeles */ } }
+    if (!ok) return 'No pude copiar solo: el mensaje quedó seleccionado, copialo con Ctrl+C.';
+    toast('Mensaje copiado: pegalo en WhatsApp Business');
+  });
 }
 
 // El mensaje para el cliente con el link de la propuesta (el mismo que arma el servidor en enviarPropuesta).
@@ -21015,6 +21175,7 @@ async function abrirProp(id) {
     ? `<textarea rows="4" maxlength="700" data-ruta="${c.ruta}" data-orig="${esc(c.valor)}" ${equipo ? '' : 'readonly'}>${esc(c.valor)}</textarea>`
     : `<input type="${c.tipo}" data-ruta="${c.ruta}" data-orig="${esc(c.valor)}" value="${esc(c.valor)}" ${equipo ? '' : 'readonly'}>`;
   f.innerHTML = `<div class="ct-pp-cab"><b>Propuesta de ${esc(dat.cliente)}</b><span class="chip ${d.propuesta.estado === 'publicada' ? 'ok' : ''}">${ESTADO_PROP[d.propuesta.estado]}</span></div>
+    ${d.propuesta.link ? `<div class="ct-pp-link"><input readonly id="ct-pp-link" value="${esc(d.propuesta.link)}" onclick="this.select()" aria-label="Link de la propuesta"><button type="button" class="prim chico" id="ct-pp-copiar">Copiar link</button><button type="button" class="chico" id="ct-pp-abrir">Abrir</button></div>` : '<p class="nota" style="margin:0">El link aparece cuando la publicás.</p>'}
     ${d.bloqueos.length ? `<div class="ct-bloq-caja"><b>No se puede publicar</b><ul class="ct-bloq">${d.bloqueos.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div>` : ''}
     <p class="nota" style="margin:0">Los precios y el itinerario salen de la cotización: para cambiarlos, edita la cotización y vuelve a armar la propuesta.</p>
     ${d.hay_cambios_sin_publicar ? '<p class="nota" style="margin:0;color:var(--danger)">Hay cambios sin publicar: el cliente todavía ve la versión anterior.</p>' : ''}
@@ -21022,6 +21183,12 @@ async function abrirProp(id) {
     <div class="pie ct-pp-pie"><button type="button" id="ct-pp-cerrar">Cerrar</button>${equipo ? '<button type="button" class="prim" id="ct-pp-guardar">Guardar y actualizar vista</button>' : ''}</div>`;
   ifr.srcdoc = v.html;
   $('#ct-pp-cerrar').addEventListener('click', () => dlg.close());
+  const cp = $('#ct-pp-copiar');
+  if (cp) cp.addEventListener('click', async () => {
+    if (await copiarTexto(d.propuesta.link)) toast('Link copiado');
+    else { const i = $('#ct-pp-link'); i.focus(); i.select(); toast('Link seleccionado: Ctrl+C para copiarlo'); }
+  });
+  const ab = $('#ct-pp-abrir'); if (ab) ab.addEventListener('click', () => window.open(d.propuesta.link, '_blank', 'noopener'));
   const g = $('#ct-pp-guardar');
   if (g) g.addEventListener('click', async () => {
     const entradas = [...f.querySelectorAll('[data-ruta]')];
@@ -21063,7 +21230,7 @@ const R = () => document.getElementById('view-propuestas');
 const $ = (q) => R().querySelector(q);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tok = () => localStorage.getItem('crm_token');
-const peru = (t) => { if (!t) return null; const d = new Date(Date.parse(t.replace(' ', 'T') + 'Z') - 5 * 3600e3); return d.toISOString().slice(0, 16).replace('T', ' '); };
+const peru = (t) => { if (!t) return null; const s0 = String(t).trim().replace(' ', 'T'); const ms = Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(s0) ? s0 : s0 + 'Z'); if (Number.isNaN(ms)) return null; return new Date(ms - 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };   // con o sin Z (ver peru de Cotizaciones)
 const fecha = (t) => { const p = peru(t); return p ? `${p.slice(8, 10)}/${p.slice(5, 7)} ${p.slice(11)}` : '—'; };
 function hace(t) {
   if (!t) return '';
