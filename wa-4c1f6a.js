@@ -154,6 +154,9 @@
 .wa-sistema{align-self:center;max-width:80%;text-align:center;font-size:11.5px;color:var(--ink-3);padding:4px 10px;border-radius:8px;background:var(--surface)}
 .wa-mas{align-self:center;margin:4px 0 8px}
 .wa-salto{outline:2px solid var(--si);outline-offset:2px;transition:outline-color 1.2s}
+#wa-fup{display:flex;align-items:baseline;gap:10px;padding:6px 16px 0;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}
+#wa-fup[hidden]{display:none}
+#wa-fup button{flex:none;border:0;background:none;padding:4px 0;font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .wa-citando{display:flex;align-items:flex-start;gap:8px;padding:8px 16px 0;background:var(--surface-2)}
 .wa-citando[hidden]{display:none}
 .wa-citando .wa-cita{margin:0;cursor:default;flex:1}
@@ -231,6 +234,7 @@
             <div class="hint" id="wa-np-res" aria-live="polite"></div>
             <div class="ib-leccion-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-np-no">Cerrar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-np-ok">Crear pedido</button></div>
           </form>
+          <div id="wa-fup" hidden></div>
           <div id="wa-pie"></div>
         </div>
         <div class="ib-col ib-col-ficha"><div class="ib-ficha" id="wa-ficha"></div></div>
@@ -490,6 +494,7 @@
     pintarCabeza();
     $('wa-hilo').innerHTML = '<div class="ib-vacio">Cargando…</div>';
     pintarPie();
+    cargarFup(jid);
     try {
       const d = await api(`cambios?desde=0&jid=${encodeURIComponent(jid)}`);
       if (sel !== jid) return;
@@ -505,7 +510,7 @@
   function cerrar() {
     sel = null; msjs = [];
     if ($('wa-root')) $('wa-root').dataset.abierto = '0';
-    pintarCabeza(); pintarPie();
+    pintarCabeza(); pintarPie(); pintarFup(null);
     if ($('wa-hilo')) $('wa-hilo').innerHTML = '<div class="ib-vacio">Elegí un chat de la lista.</div>';
     pintarLista();
   }
@@ -883,6 +888,23 @@
     if (f && !f.hidden && f.dataset.jid === jid && campos) { ibNpRaiz = f; ibPintarPedidoForm(ibPrecargaPedido(fichaLead, d.reporte && d.reporte.datos)); ibNpRaiz = f; ibNpValidar(); }
   }
 
+  // ---------- seguimiento automático de la cotización (23 h) ----------
+  // Un renglón arriba de la caja, solo si hay uno programado en este chat.
+  function pintarFup(f) {
+    const d = $('wa-fup'); if (!d) return;
+    d.hidden = !f;
+    if (!f) { d.innerHTML = ''; return; }
+    d.innerHTML = `<span>Seguimiento automático: ${esc(window.fechaHoraPeru ? window.fechaHoraPeru(f.vence) : f.vence)}</span><button type="button" id="wa-fup-no">No mandarlo</button>`;
+    $('wa-fup-no').onclick = async () => {
+      const jid = sel;
+      try { await api('fup', { body: { jid } }); if (sel === jid) pintarFup(null); aviso('Listo: no se manda'); } catch (e) { aviso(e.message, true); }
+    };
+  }
+  async function cargarFup(jid) {
+    pintarFup(null);
+    try { const r = await api('fup?jid=' + encodeURIComponent(jid)); if (sel === jid) pintarFup(r.fup); } catch { /* el chat anda igual */ }
+  }
+
   // ---------- escribir ----------
   let archivo = null;   // { nombre, mime, base64, tam }
   let pieEscribible = null;   // lo que mostraba el pie la última vez: así el chequeo de estado (cada 15 s) no lo repinta si no cambió
@@ -945,6 +967,7 @@
     try {
       const r = await api('enviar', { body: { jid, texto, cita_id: citaId, archivo: arch ? { nombre: arch.nombre, mime: arch.mime, base64: arch.base64 } : null } });
       msjs = msjs.filter((m) => m.id !== tmp.id);
+      if (/vercel\.app\//.test(texto)) setTimeout(() => cargarFup(jid), 800);
       if (r.mensaje && sel === jid) juntar([{ ...r.mensaje, enviado_por: tmp.enviado_por }]);
       const cj = chats.get(jid);
       if (cj && contactarDe(cj.numero)) { porContactar = porContactar.filter((p) => sufijo(p.numero) !== sufijo(cj.numero)); pintarLista(); }

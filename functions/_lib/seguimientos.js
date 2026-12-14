@@ -14,9 +14,10 @@ export const ZONA = 'America/Lima';
 // la persona antes de mandar. Se pueden pisar desde propuestas_config, clave 'seguimientos_secuencia' (JSON).
 export const SECUENCIA_BASE = [
   {
-    dia: 2, clave: 'ajustes', tipo: 'texto', titulo: 'Ajustes',
-    texto: '¡Hola, [Nombre]! ¿Qué les pareció su viaje? Si quieren sacar o sumar alguna excursión, o tener más tiempo libre en algún lugar, me avisan y les paso la versión ajustada.',
-    textoSinAbrir: '¡Hola, [Nombre]! ¿Pudieron abrir la propuesta? Cualquier cosa me avisan y se la reenvío.',
+    // Lo manda solo el CRM a las 23 h (fup-propuesta.js). Acá queda para hacerlo a mano si no pudo salir.
+    dia: 2, clave: 'ajustes', tipo: 'texto', titulo: 'Qué le pareció',
+    texto: '¡Hola, [Nombre]! ¿Qué te pareció tu propuesta? ¿Qué parte te generó dudas? Cuéntame, así ajustamos tu viaje juntos.',
+    textoSinAbrir: '¡Hola, [Nombre]! ¿Pudiste ver la propuesta de tu viaje? Si el link no te abre, dime y te la reenvío.',
   },
   {
     dia: 5, clave: 'pasaporte', tipo: 'texto', titulo: 'Pasaporte',

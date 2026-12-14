@@ -34,11 +34,11 @@ p = proximoToque({ ...seg, retomado_desde: 60, retomado_en: '2026-12-11' }, [{ d
 assert.equal(p.toque.dia, 60); assert.equal(p.vencido, true); ok('retomado: el de 60 vence el día que se retoma');
 // Textos.
 const d2 = sec.find((t) => t.dia === 2), d12 = sec.find((t) => t.dia === 12);
-assert.match(textoDe(d2, { nombre: 'Ulises Pérez' }), /^¡Hola, Ulises! ¿Qué les pareció/); ok('nombre: solo el primero');
-assert.match(textoDe(d2, { nombre: 'Ulises', abrio: false }), /¿Pudieron abrir la propuesta\?/); ok('día 2 sin abrir');
+assert.match(textoDe(d2, { nombre: 'Ulises Pérez' }), /^¡Hola, Ulises! ¿Qué te pareció/); ok('nombre: solo el primero');
+assert.match(textoDe(d2, { nombre: 'Ulises', abrio: false }), /¿Pudiste ver la propuesta de tu viaje\?/); ok('día 2 sin abrir');
 assert.match(textoDe(d12, { nombre: 'Ana' }), /Un dato importante: las entradas/); ok('día 12 sin revisar: B');
 assert.match(textoDe(d12, { nombre: 'Ana', revisoDisponibilidad: true }), /se están empezando a llenar/); ok('día 12 revisado: A');
-assert.match(textoDe(d2, { nombre: '' }), /^¡Hola! ¿Qué les pareció/); ok('sin nombre');
+assert.match(textoDe(d2, { nombre: '' }), /^¡Hola! ¿Qué te pareció/); ok('sin nombre');
 // Caliente.
 const ahora = new Date('2026-11-10T15:00:00Z');
 assert.equal(caliente([{ evento: 'cta', detalle: 'reservar', creado_en: '2026-11-10 10:00:00' }], ahora), true); ok('caliente: tocó reservar');
