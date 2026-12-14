@@ -16,8 +16,8 @@ export const SECUENCIA_BASE = [
   {
     // Lo manda solo el CRM a las 23 h (fup-propuesta.js). Acá queda para hacerlo a mano si no pudo salir.
     dia: 2, clave: 'ajustes', tipo: 'texto', titulo: 'Qué le pareció',
-    texto: '¡Hola, [Nombre]! ¿Qué te pareció tu propuesta? ¿Qué parte te generó dudas? Cuéntame, así ajustamos tu viaje juntos.',
-    textoSinAbrir: '¡Hola, [Nombre]! ¿Pudiste ver la propuesta de tu viaje? Si el link no te abre, dime y te la reenvío.',
+    texto: '¡Hola, [Nombre]! Qué te pareció tu propuesta? Qué parte te generó dudas? Cuéntame, así ajustamos tu viaje juntos.',
+    textoSinAbrir: '¡Hola, [Nombre]! Pudiste ver la propuesta de tu viaje? Si el link no te abre, dime y te la reenvío.',
   },
   {
     dia: 5, clave: 'pasaporte', tipo: 'texto', titulo: 'Pasaporte',
@@ -25,7 +25,7 @@ export const SECUENCIA_BASE = [
   },
   {
     dia: 8, clave: 'audio', tipo: 'grabar', medio: 'audio', titulo: 'Audio de Álvaro',
-    texto: 'Hola, [Nombre], ¿cómo están? Quería saber en qué están con el viaje. Si hay algo que no les termina de cerrar, sea el precio, las fechas o algún tour, díganme con total confianza y lo ajustamos.',
+    texto: 'Hola, [Nombre], cómo están? Quería saber en qué están con el viaje. Si hay algo que no les termina de cerrar, sea el precio, las fechas o algún tour, díganme con total confianza y lo ajustamos.',
   },
   {
     dia: 12, clave: 'cupos', tipo: 'texto', titulo: 'Cupos de Machu Picchu',
@@ -35,11 +35,11 @@ export const SECUENCIA_BASE = [
   },
   {
     dia: 15, clave: 'cierre', tipo: 'grabar', medio: 'video', titulo: 'Video de cierre de Álvaro',
-    texto: 'Hola, [Nombre], ¿cómo están? Soy Álvaro, de Luna Llena. Les grabo este video cortito para no llenarlos de mensajes. Me imagino que por ahora no es el momento del viaje, y está perfecto. Su propuesta queda guardada: cuando quieran retomarla, me escriben y la ajustamos. ¡Un abrazo grande!',
+    texto: 'Hola, [Nombre], cómo están? Soy Álvaro, de Luna Llena. Les grabo este video cortito para no llenarlos de mensajes. Me imagino que por ahora no es el momento del viaje, y está perfecto. Su propuesta queda guardada: cuando quieran retomarla, me escriben y la ajustamos. ¡Un abrazo grande!',
   },
   {
     dia: 30, clave: 'novedad', tipo: 'texto', titulo: 'Dato o novedad', completar: '[novedad real]',
-    texto: '¡Hola, [Nombre]! ¿Cómo están? Les comparto algo que puede servirles si siguen pensando en Perú: [novedad real] ☀️ Su propuesta sigue guardada, por si quieren retomarla.',
+    texto: '¡Hola, [Nombre]! Cómo están? Les comparto algo que puede servirles si siguen pensando en Perú: [novedad real] ☀️ Su propuesta sigue guardada, por si quieren retomarla.',
   },
   {
     dia: 60, clave: 'inspiracion', tipo: 'texto', titulo: 'Inspiración', completar: '[lugar]', adjunto: 'foto',
@@ -47,7 +47,7 @@ export const SECUENCIA_BASE = [
   },
   {
     dia: 90, clave: 'reactivacion', tipo: 'texto', titulo: 'Reactivación',
-    texto: '¡Hola, [Nombre]! ¿Cómo están? Hace unos meses armamos juntos su viaje a Perú. ¿Siguen con ganas de hacerlo? Si quieren, se lo actualizo con fechas y precios nuevos, sin compromiso.',
+    texto: '¡Hola, [Nombre]! Cómo están? Hace unos meses armamos juntos su viaje a Perú. Siguen con ganas de hacerlo? Si quieren, se lo actualizo con fechas y precios nuevos, sin compromiso.',
   },
 ];
 

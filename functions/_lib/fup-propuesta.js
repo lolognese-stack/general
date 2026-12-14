@@ -16,17 +16,18 @@ const CHARLA_INICIAL = 2 * 3600;             // segundos: lo que se escribe al m
 const VENCE_DEL_TODO = 24 * HORA;            // con la PC apagada se reintenta un día; después queda para hacerlo a mano
 const LINK = /https?:\/\/(?:luna-llena-propuestas\.vercel\.app|lunallenatravel\.vercel\.app\/p)\/([a-z0-9][a-z0-9-]{2,60})(?=[/?#\s]|$)/gi;
 
-// {n} = ", Nombre" o nada. El orden y las palabras cambian para que no suene a plantilla.
+// Tres mensajes separados: saludo, las dos preguntas y la invitación a contar (Lorenzo, 14/12/2026).
+// Sin signos de apertura: solo el del final, porque el doble signo se lee a IA. {n} = " Nombre" o nada.
 export const VARIANTES = [
-  '¡Hola{n}! ¿Qué te pareció tu propuesta? ¿Qué parte te generó dudas?\nCuéntame, así ajustamos tu viaje juntos.',
-  '¡Hola{n}! Quiero que este viaje a Perú quede a tu medida. ¿Cómo viste la propuesta? ¿Qué te gustaría que te explique mejor?\nCuéntame y lo vamos ajustando.',
-  '¡Buenas{n}! ¿Qué dudas te quedaron de la propuesta? ¿Y qué te pareció el recorrido?\nDime y ajustamos tu viaje juntos.',
-  '¡Hola{n}! ¿Qué fue lo que más te gustó de tu propuesta y qué le cambiarías? ¿Qué parte no te quedó del todo clara?\nCon eso la ajustamos y queda como tu viaje.',
-  '{n5} Me quedé pensando en tu viaje a Perú. ¿Cómo te imaginas haciendo ese recorrido? ¿Qué parte quedó poco clara?\nCuéntame, así lo terminamos de armar juntos.',
+  ['Hola{n}!', 'Qué te pareció tu propuesta? Qué parte te generó dudas?', 'Cuéntame, así ajustamos tu viaje juntos!'],
+  ['Hola{n}!', 'Cómo viste la propuesta? Qué te gustaría que te explique mejor?', 'Cuéntame, quiero que este viaje a Perú quede a tu medida!'],
+  ['Buenas{n}!', 'Qué dudas te quedaron de la propuesta? Y qué te pareció el recorrido?', 'Dime y ajustamos tu viaje juntos!'],
+  ['Hola{n}!', 'Qué fue lo que más te gustó de tu propuesta y qué le cambiarías? Qué parte no te quedó del todo clara?', 'Cuéntame y la ajustamos, así queda como tu viaje!'],
+  ['Hola{n}, cómo estás?', 'Cómo te imaginas haciendo ese recorrido? Qué parte quedó poco clara?', 'Cuéntame, así terminamos de armar juntos tu viaje a Perú!'],
 ];
-export const SIN_ABRIR = '¡Hola{n}! ¿Pudiste ver la propuesta de tu viaje? Si el link no te abre, dime y te la reenvío.\nCuando la veas, cuéntame qué te parece y la ajustamos juntos.';
+export const SIN_ABRIR = ['Hola{n}!', 'Pudiste ver la propuesta de tu viaje? Se te abre bien el link?', 'Cuéntame qué te parece y la ajustamos juntos!'];
 
-export const textoFup = (plantilla, nombre) => plantilla.replace('{n}', nombre ? `, ${nombre}` : '').replace('{n5}', nombre ? `${nombre}, ¿cómo estás?` : '¡Hola! ¿Cómo estás?');
+export const mensajesFup = (variante, nombre) => variante.map((t) => t.replace('{n}', nombre ? ' ' + nombre : ''));
 
 // "masiel moran" → "Masiel"; "Carlota 🪼" → "Carlota"; "+51 983…" o "." → null.
 export function primerNombre(s) {
@@ -46,7 +47,7 @@ export function venceDe(enviadaMs) {
   return new Date(dia.getTime() + 5 * HORA + (h >= HASTA_H ? 24 * HORA : 0)).toISOString();
 }
 
-// ¿El último mensaje del cliente es solo un acuse ("Gracias! Se lo paso a mi compañero y les digo algo")?
+// Si el último mensaje del cliente es solo un acuse ("Gracias! Se lo paso a mi compañero y les digo algo")?
 // Con una pregunta o un pedido de cambio alguien tiene que contestarle: ahí el seguimiento no va.
 export function esAcuse(texto) {
   const t = String(texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -92,7 +93,7 @@ async function programar(env, slug, jid, ts) {
   // Si ya salió el seguimiento no se repite. Si se había frenado y mandaron una versión nueva, vuelve a empezar.
   const r = await env.DB.prepare(`INSERT INTO propuesta_fup (slug, jid, conversacion_id, nombre, enviada_ts, vence) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT (slug) DO UPDATE SET jid = excluded.jid, conversacion_id = excluded.conversacion_id, nombre = excluded.nombre, enviada_ts = excluded.enviada_ts, vence = excluded.vence,
-      estado = 'pendiente', motivo = NULL, reintentar = NULL, actualizado_en = datetime('now')
+      estado = 'pendiente', motivo = NULL, reintentar = NULL, partes = 0, actualizado_en = datetime('now')
     WHERE excluded.enviada_ts > propuesta_fup.enviada_ts AND propuesta_fup.estado IN ('pendiente', 'cancelado', 'vencido')`)
     .bind(slug, jid, conv ?? null, nombre, ts, venceDe(ts * 1000)).run();
   return r.meta.changes > 0;
@@ -115,6 +116,11 @@ export async function motivoParaNoMandar(env, f) {
   return null;
 }
 
+async function contestoDespues(env, f) {
+  const m = await env.DB.prepare(`SELECT 1 FROM waweb_mensajes WHERE jid = ? AND de_mi = 0 AND ts > ? AND tipo NOT IN ('sistema', 'otro') LIMIT 1`).bind(f.jid, f.enviada_ts + CHARLA_INICIAL).first();
+  return m ? 'el cliente contestó el saludo' : null;
+}
+
 // Cierra el toque del día 2 de la secuencia manual: este mensaje lo reemplaza.
 async function cerrarDia2(env, slug, accion, texto, hoy) {
   await env.DB.prepare(`INSERT INTO propuesta_toques (slug, dia, accion, texto, por, fecha)
@@ -134,7 +140,8 @@ export async function cancelarFup(env, { slug = null, jid = null }, por) {
 }
 
 // Un paso del reloj. Una consulta chica por minuto; solo trabaja si hay algo vencido.
-export async function correrFup(env, { ahora = new Date(), enviar = enviarWaweb, puente = estadoPuente } = {}) {
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function correrFup(env, { ahora = new Date(), enviar = enviarWaweb, puente = estadoPuente, pausa = dormir } = {}) {
   const ms = ahora.getTime(), iso = ahora.toISOString(), hoy = new Date(ms - 5 * HORA).toISOString().slice(0, 10);
   // El seguimiento de 20 h del setter saltea el chat mientras espera este (si el cliente dice "gracias" vuelve a entrar en la cola).
   if (ahora.getUTCMinutes() % 10 === 0) {
@@ -151,26 +158,37 @@ export async function correrFup(env, { ahora = new Date(), enviar = enviarWaweb,
   let enviados = 0, conectado = null;
   for (const f of results) {
     if (ms - Date.parse(f.vence) > VENCE_DEL_TODO) { await cerrar(env, f.slug, 'vencido', 'el WhatsApp del QR estuvo desconectado: queda para mandarlo a mano'); continue; }
-    const motivo = await motivoParaNoMandar(env, f);
+    // Si ya salió el saludo, nuestro propio mensaje no cuenta como charla: solo se corta si el cliente contestó.
+    const motivo = f.partes ? await contestoDespues(env, f) : await motivoParaNoMandar(env, f);
     if (motivo) { await cerrar(env, f.slug, 'cancelado', motivo); await cerrarDia2(env, f.slug, 'salteado', null, hoy); continue; }
     const luego = () => env.DB.prepare(`UPDATE propuesta_fup SET estado = 'pendiente', reintentar = ? WHERE slug = ?`).bind(new Date(ms + 10 * 60e3).toISOString(), f.slug).run();
     // Se pregunta antes de mandar: con la PC apagada espera, en vez de quedar como "puede haber salido".
     if (conectado === null) conectado = !!(await puente(env)).conectado;
     if (!conectado) { await luego(); continue; }
-    const abrio = await env.DB.prepare(`SELECT 1 FROM propuesta_eventos WHERE slug = ? AND evento = 'apertura' LIMIT 1`).bind(f.slug).first();
-    const { n } = await env.DB.prepare(`SELECT count(*) AS n FROM propuesta_fup WHERE estado = 'enviado' AND variante > 0`).first();
-    const variante = abrio ? (n % VARIANTES.length) + 1 : 0;
-    const texto = textoFup(variante ? VARIANTES[variante - 1] : SIN_ABRIR, f.nombre);
+    let variante = f.variante;
+    if (!f.partes) {
+      const abrio = await env.DB.prepare(`SELECT 1 FROM propuesta_eventos WHERE slug = ? AND evento = 'apertura' LIMIT 1`).bind(f.slug).first();
+      const { n } = await env.DB.prepare(`SELECT count(*) AS n FROM propuesta_fup WHERE estado = 'enviado' AND variante > 0`).first();
+      variante = abrio ? (n % VARIANTES.length) + 1 : 0;
+    }
+    const mensajes = mensajesFup(variante ? VARIANTES[variante - 1] : SIN_ABRIR, f.nombre), texto = mensajes.join('\n');
     // Se reserva antes de mandar: si dos pasos del reloj se pisan, sale uno solo.
     const mio = await env.DB.prepare(`UPDATE propuesta_fup SET estado = 'enviando', variante = ?, texto = ?, actualizado_en = datetime('now') WHERE slug = ? AND estado = 'pendiente'`).bind(variante, texto, f.slug).run();
     if (!mio.meta.changes) continue;
-    try { await enviar(env, { jid: f.jid, texto, por: 'Setter IA' }); }
-    catch (e) {
+    let salieron = f.partes;
+    try {
+      for (; salieron < mensajes.length; salieron++) {
+        if (salieron) await pausa(Math.min(5000, 1500 + mensajes[salieron].length * 30));   // lo que tarda una persona en escribirlo
+        await enviar(env, { jid: f.jid, texto: mensajes[salieron], por: 'Setter IA' });
+      }
+    } catch (e) {
+      await env.DB.prepare(`UPDATE propuesta_fup SET partes = ? WHERE slug = ?`).bind(salieron, f.slug).run();
       if (!e.sin_respuesta && [429, 503].includes(e.status)) await luego();                       // el puente avisó que no salió
       else await cerrar(env, f.slug, 'dudoso', `puede no haber salido: ${String(e.message || e).slice(0, 160)}`);   // no se repite
       continue;
     }
     enviados++;
+    await env.DB.prepare(`UPDATE propuesta_fup SET partes = ? WHERE slug = ?`).bind(salieron, f.slug).run();
     await cerrar(env, f.slug, 'enviado', null);
     await cerrarDia2(env, f.slug, 'enviado', texto, hoy);
     await env.DB.prepare(`INSERT INTO setter_eventos (conversacion_id, lead_id, tipo, detalle, creado_en) VALUES (?, (SELECT lead_id FROM wa_conversaciones WHERE id = ?), 'fup_propuesta', ?, ?)`)

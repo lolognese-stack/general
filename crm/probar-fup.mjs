@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { baseCompleta } from './banco/base.mjs';
 import { ingerir } from '../functions/_lib/waweb.js';
 import { listaHoy } from '../functions/api/seguimientos.js';
-import { correrFup, cancelarFup, venceDe, esAcuse, primerNombre, slugsDe, textoFup, VARIANTES, SIN_ABRIR } from '../functions/_lib/fup-propuesta.js';
+import { correrFup, cancelarFup, venceDe, esAcuse, primerNombre, slugsDe, mensajesFup, VARIANTES, SIN_ABRIR } from '../functions/_lib/fup-propuesta.js';
 
 let n = 0;
 const test = async (nombre, fn) => { try { await fn(); n++; } catch (e) { console.error(`FALLA: ${nombre}\n`, e); process.exit(1); } };
@@ -23,7 +23,7 @@ function banco({ whatsapp = '+51 999 888 777', nombre = 'ana pérez', desde = '2
   const jid = '51999888777@s.whatsapp.net';
   const msj = (h, de_mi, texto, extra = {}) => ingerir(env, { mensajes: [{ jid, id: 'm' + ++mid, de_mi, ts: Math.floor(en(h).getTime() / 1000), tipo: 'texto', texto, nuevo: true, ...extra }] });
   const salidas = [];
-  const correr = (h, o = {}) => correrFup(env, { ahora: en(h), puente: async () => ({ conectado: true }), enviar: async (_e, m) => { salidas.push(m); }, ...o });
+  const correr = (h, o = {}) => correrFup(env, { ahora: en(h), pausa: async () => {}, puente: async () => ({ conectado: true }), enviar: async (_e, m) => { salidas.push(m); }, ...o });
   const fila = () => s.prepare(`SELECT * FROM propuesta_fup WHERE slug = 'ana-abc123'`).get();
   const abrir = () => s.prepare(`INSERT INTO propuesta_eventos (slug, evento) VALUES ('ana-abc123', 'apertura')`).run();
   return { env, s, jid, msj, correr, salidas, fila, abrir, conv };
@@ -43,8 +43,13 @@ await test('nombre, link y textos', () => {
   assert.equal(primerNombre('+51 983 028 263'), null); assert.equal(primerNombre(null), null);
   assert.deepEqual(slugsDe(`Hola! ${LINK} y https://lunallenatravel.vercel.app/cotizar/paquetes/`), ['ana-abc123']);
   assert.equal(VARIANTES.length, 5);
-  for (const v of [...VARIANTES, SIN_ABRIR]) for (const nom of ['Ana', null]) { const t = textoFup(v, nom); assert.ok(!/[{}]|null|undefined/.test(t), t); assert.equal(/Ana/.test(t), !!nom); }
-  assert.match(textoFup(VARIANTES[4], 'Ana'), /^Ana, ¿cómo estás\? Me quedé/);
+  for (const v of [...VARIANTES, SIN_ABRIR]) for (const nom of ['Ana', null]) {
+    const m = mensajesFup(v, nom), t = m.join(' ');
+    assert.equal(m.length, 3); assert.ok(!/[{}¿¡]|null|undefined/.test(t), t); assert.equal(/Ana/.test(m[0]), !!nom);
+    assert.equal(m[1].split('?').length, 3, 'dos preguntas en el segundo'); assert.ok(!m[2].includes('?'));
+  }
+  assert.deepEqual(mensajesFup(VARIANTES[0], 'Ana'), ['Hola Ana!', 'Qué te pareció tu propuesta? Qué parte te generó dudas?', 'Cuéntame, así ajustamos tu viaje juntos!']);
+  assert.equal(mensajesFup(VARIANTES[4], null)[0], 'Hola, cómo estás?');
 });
 await test('"gracias, lo veo" es un acuse; una pregunta o un cambio no (mensajes reales)', () => {
   for (const t of ['Gracias', 'Gracias! Se lo pasaré a mi compañero y les digo algo ☺️', 'Gracias, mañana lo Voy a veer', 'ok', '👍', 'Perfecto, lo reviso y te aviso']) assert.equal(esAcuse(t), true, t);
@@ -56,11 +61,11 @@ await test('pegar el link programa; a las 23 h sale una sola vez y cierra el dí
   assert.equal(b.fila().estado, 'pendiente');
   await b.correr(22.9); assert.equal(b.salidas.length, 0);
   await Promise.all([b.correr(23), b.correr(23)]); await b.correr(23.1);
-  assert.equal(b.salidas.length, 1);
-  assert.equal(b.salidas[0].jid, b.jid); assert.equal(b.salidas[0].por, 'Setter IA'); assert.match(b.salidas[0].texto, /^¡Hola, Ana! ¿Qué te pareció tu propuesta\?/);
+  assert.deepEqual(b.salidas.map((x) => x.texto), mensajesFup(VARIANTES[0], 'Ana'), 'tres mensajes, una sola vez');
+  assert.ok(b.salidas.every((x) => x.jid === b.jid && x.por === 'Setter IA')); assert.equal(b.fila().partes, 3);
   assert.equal(b.fila().estado, 'enviado');
   const t = b.s.prepare(`SELECT * FROM propuesta_toques WHERE slug = 'ana-abc123'`).all(); assert.equal(t.length, 1); assert.equal(t[0].dia, 2); assert.equal(t[0].accion, 'enviado');
-  await b.msj(30, 1, LINK); await b.correr(60); assert.equal(b.salidas.length, 1, 'mandar el link otra vez no repite el seguimiento');
+  await b.msj(30, 1, LINK); await b.correr(60); assert.equal(b.salidas.length, 3, 'mandar el link otra vez no repite el seguimiento');
 });
 await test('las variantes van rotando', async () => {
   const b = banco(); const vistos = [];
@@ -75,11 +80,11 @@ await test('las variantes van rotando', async () => {
 });
 await test('si no abrió la propuesta, pregunta si la pudo ver', async () => {
   const b = banco(); await b.msj(0, 1, LINK); await b.correr(23);
-  assert.match(b.salidas[0].texto, /¿Pudiste ver la propuesta/); assert.equal(b.fila().variante, 0);
+  assert.match(b.salidas[1].texto, /^Pudiste ver la propuesta/); assert.equal(b.fila().variante, 0);
 });
 await test('reenviar el link (versión corregida) vuelve a contar desde ahí', async () => {
   const b = banco(); await b.msj(0, 1, LINK); await b.msj(1, 0, 'es sin hotel'); await b.msj(4, 1, LINK); await b.msj(4.1, 0, 'Gracias!');
-  await b.correr(23); assert.equal(b.salidas.length, 0); await b.correr(27); assert.equal(b.salidas.length, 1);
+  await b.correr(23); assert.equal(b.salidas.length, 0); await b.correr(27); assert.equal(b.salidas.length, 3);
 });
 const noSale = async (nombre, motivo, preparar) => test(nombre, async () => {
   const b = banco(); await b.msj(0, 1, LINK); await preparar(b); await b.correr(23.5);
@@ -106,7 +111,7 @@ await test('PC apagada: espera y sale cuando vuelve; pasado un día queda para h
   const b = banco(); await b.msj(0, 1, LINK);
   const off = { puente: async () => ({ conectado: false }) };
   await b.correr(23, off); assert.equal(b.fila().estado, 'pendiente'); await b.correr(23.1); assert.equal(b.salidas.length, 0, 'reintenta a los 10 minutos');
-  await b.correr(23.2); assert.equal(b.salidas.length, 1);
+  await b.correr(23.2); assert.equal(b.salidas.length, 3);
   const c = banco(); await c.msj(0, 1, LINK); await c.correr(23, off); await c.correr(48); assert.equal(c.fila().estado, 'vencido'); assert.equal(c.salidas.length, 0);
   assert.equal(c.s.prepare('SELECT count(*) n FROM propuesta_toques').get().n, 0);
 });
@@ -114,6 +119,16 @@ await test('si el puente se corta a mitad, no se repite', async () => {
   const b = banco(); await b.msj(0, 1, LINK); let veces = 0;
   const corta = { enviar: async () => { veces++; throw Object.assign(new Error('no responde'), { status: 503, sin_respuesta: true }); } };
   await b.correr(23, corta); await b.correr(24, corta); assert.equal(veces, 1); assert.equal(b.fila().estado, 'dudoso');
+});
+await test('el WhatsApp se cae después del saludo: sigue por el que falta, sin repetir; si el cliente contestó, corta', async () => {
+  for (const contesta of [false, true]) {
+    const b = banco(); b.abrir(); await b.msj(0, 1, LINK); const ok = [];
+    const cae = async (_e, m) => { if (ok.length === 1) throw Object.assign(new Error('desvinculado'), { status: 503 }); ok.push(m.texto); await b.msj(23, 1, m.texto); };
+    await b.correr(23, { enviar: cae }); assert.equal(b.fila().estado, 'pendiente'); assert.equal(b.fila().partes, 1);
+    if (contesta) await b.msj(23.1, 0, 'Hola!');
+    await b.correr(23.5); assert.equal(b.salidas.length, contesta ? 0 : 2); assert.equal(b.fila().estado, contesta ? 'cancelado' : 'enviado');
+    if (!contesta) assert.deepEqual([...ok, ...b.salidas.map((x) => x.texto)], mensajesFup(VARIANTES[0], 'Ana'));
+  }
 });
 await test('de noche no sale, y se puede apagar o frenar', async () => {
   const b = banco(); await b.msj(0, 1, LINK);

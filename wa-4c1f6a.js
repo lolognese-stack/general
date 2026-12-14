@@ -27,7 +27,7 @@
   let sel = null;                   // jid abierto
   let cursor = 0;                   // ms: "lo que cambió desde"
   let hayMas = true;                // hay mensajes más viejos para subir
-  let filtro = 'todos';             // todos | no_leidos | grupos | archivados
+  let filtro = 'interesados';       // interesados (sin curiosos ni no calificados) | no_leidos | todos | archivados
   let estadoF = '';                 // color del estado del lead (como en el Inbox) | sin_lead | '' = todos
   let porContactar = [];            // leads del formulario de la web a los que todavía nadie les escribió
   let tContactar = null, pContactar = Promise.resolve();
@@ -218,9 +218,9 @@
             <div class="ib-nuevo-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-nuevo-no">Cancelar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-nuevo-ok">Agregar</button></div>
           </form>
           <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar chats">
-            <button type="button" data-f="todos" aria-pressed="true">Todos</button>
+            <button type="button" data-f="interesados" aria-pressed="true" title="Sin los curiosos ni los que no califican">Interesados<i id="wa-n-in"></i></button>
             <button type="button" data-f="no_leidos" aria-pressed="false">No leídos<i id="wa-n-nl"></i></button>
-            <button type="button" data-f="grupos" aria-pressed="false">Grupos</button>
+            <button type="button" data-f="todos" aria-pressed="false" title="El número cuenta solo los mensajes de curiosos y no calificados">Todos<i id="wa-n-cu"></i></button>
             <button type="button" data-f="archivados" aria-pressed="false">Archivados</button>
           </div>
           <div class="ib-lista" id="wa-lista"><div class="ib-vacio">Cargando…</div></div>
@@ -245,8 +245,7 @@
     $('wa-estado').addEventListener('change', (e) => { estadoF = e.target.value; e.target.classList.toggle('on', !!estadoF); pintarLista(); });
     $('wa-filtros').addEventListener('click', (e) => {
       const b = e.target.closest('[data-f]'); if (!b) return;
-      filtro = b.dataset.f;
-      $('wa-filtros').querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      ponerFiltro(b.dataset.f);
       pintarLista();
     });
     $('wa-lista').addEventListener('click', (e) => {
@@ -380,9 +379,18 @@
     for (const m of lista) porId.set(m.id, { ...(porId.get(m.id) || {}), ...m });
     msjs = [...porId.values()].sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1));
   }
+  function ponerFiltro(f) {
+    filtro = f;
+    $('wa-filtros').querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.f === f)));
+  }
+  // Curiosos y no calificados: no están en "Interesados", y sus mensajes sin leer se cuentan aparte, en "Todos".
+  const apartado = (c) => ['curioso', 'no_califica'].includes(c.ia_calificacion);
   function contarNoLeidos() {
-    let n = 0;
-    for (const c of chats.values()) if (c.no_leidos > 0 && !c.archivado) n++;
+    let n = 0, aparte = 0;
+    for (const c of chats.values()) if (c.no_leidos > 0 && !c.archivado) { n++; if (apartado(c)) aparte++; }
+    const ni = $('wa-n-in'), nc = $('wa-n-cu');
+    if (ni) ni.textContent = n - aparte ? String(n - aparte) : '';
+    if (nc) nc.textContent = aparte ? String(aparte) : '';
     const t = $('ib-tab-wa-tally'); if (t) t.textContent = n ? String(n) : '';
     const x = $('wa-n-nl'); if (x) x.textContent = n ? String(n) : '';
   }
@@ -393,7 +401,8 @@
     if (filtro === 'archivados') l = l.filter((c) => c.archivado);
     else l = l.filter((c) => !c.archivado || (busca && true));
     if (filtro === 'no_leidos') l = l.filter((c) => c.no_leidos > 0);
-    if (filtro === 'grupos') l = l.filter((c) => c.es_grupo);
+    // Con una búsqueda o un estado elegido se mira en todos: si no, un curioso parecería no existir.
+    if (filtro === 'interesados' && !busca && !estadoF) l = l.filter((c) => !apartado(c));
     if (estadoF) l = l.filter((c) => { const col = estadoDe(c); return estadoF === 'sin_lead' ? !c.es_grupo && !col : !!col && col.color === estadoF; });
     if (busca) {
       const d = busca.replace(/\D/g, '');
@@ -423,7 +432,7 @@
     return m < 60 ? `hace ${m || 1} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} día${Math.round(m / 1440) === 1 ? '' : 's'}`;
   }
   function contactarHtml() {
-    if (filtro !== 'todos' || busca || estadoF || !porContactar.length) return '';
+    if (filtro !== 'interesados' || busca || estadoF || !porContactar.length) return '';
     return `<div class="wa-sec">Por contactar <i>${porContactar.length}</i></div>` + porContactar.map((p) => {
       const n = p.nombre || '+' + p.numero;
       const viaje = [p.destinos, p.personas ? `${p.personas} persona${p.personas === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
@@ -592,7 +601,7 @@
           for (const x of new Set([c, chats.get(c.jid) || c])) { x.ia_calificacion = nuevo || null; x.ia_calificacion_por = nuevo ? 'persona' : null; }
           // La ficha y el Inbox leen el mismo lead: se les avisa el cambio sin esperar la próxima recarga.
           try { const l = leads.find((x) => x.id === c.lead_id); if (l) { l.ia_calificacion = c.ia_calificacion; l.ia_calificacion_por = c.ia_calificacion_por; } } catch {}
-          pintarCabeza(); pintarLista();
+          pintarCabeza(); pintarLista(); contarNoLeidos();
           cursor = Math.max(0, cursor - 60000); poll();   // y se vuelve a pedir, por si venía una respuesta vieja en camino
         } catch (x) { aviso(x.message, true); }
       });
@@ -1022,13 +1031,13 @@
     }
   }
   function mostrar() {
-    const recien = !$('wa-root');
     armar();
+    if (!visible) ponerFiltro('interesados');   // al entrar siempre arranca en Interesados
     visible = true;
     $('wa-banda').hidden = false;
     cargarContactar();
     // Los chats ya pueden estar cargados (el contador de la pestaña los trae de fondo): se pintan al armar.
-    if (recien && chats.size) { pintarLista(); contarNoLeidos(); }
+    if (chats.size) { pintarLista(); contarNoLeidos(); }
     const jid = leerHash(), num = jid ? null : numeroDelHash();
     if (num) abrirNumero(num, textoDelHash());
     else if (jid && jid !== sel) abrir(jid, false);
