@@ -99,7 +99,7 @@ export async function aprobar(env, cot, body, { rol = null, origen = '' } = {}) 
   // Lo que armó el sistema sin una tarifa propia no se aprueba hasta que alguien lo confirme o lo corrija.
   const pe = vista.pendientes || { total: 0 };
   if (pe.total) {
-    const partes = [pe.ilustrativas && `${pe.ilustrativas} línea${pe.ilustrativas > 1 ? 's' : ''} ilustrativa${pe.ilustrativas > 1 ? 's' : ''} (destino que la web no tiene)`, pe.sin_confirmar && `${pe.sin_confirmar} precio${pe.sin_confirmar > 1 ? 's' : ''} de la web sin confirmar`, pe.paquete_web && 'el precio del paquete web sin confirmar'].filter(Boolean);
+    const partes = [pe.fecha && 'la fecha del viaje ya pasó', pe.ilustrativas && `${pe.ilustrativas} línea${pe.ilustrativas > 1 ? 's' : ''} ilustrativa${pe.ilustrativas > 1 ? 's' : ''} (destino que la web no tiene)`, pe.sin_confirmar && `${pe.sin_confirmar} precio${pe.sin_confirmar > 1 ? 's' : ''} de la web sin confirmar`, pe.paquete_web && 'el precio del paquete web sin confirmar'].filter(Boolean);
     return json({ error: `No se puede aprobar: ${partes.join(', ')}. Corregilas o confirmalas en cada línea.`, pendientes: pe }, 409);
   }
   const por = cot.revisor || 'Revisión';

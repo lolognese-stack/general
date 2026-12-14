@@ -17631,6 +17631,7 @@ function ibPrecargaPedido(l, an){
   };
 }
 
+const hoyPeru = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
 let ibNpTras = null;   // lee las filas de traslados del formulario de pedido
 // El formulario del pedido existe en el Inbox (ids ib-*) y en la pestaña WhatsApp (los mismos con wa-*).
 // ibNpRaiz = el formulario que se está usando; null = el del Inbox.
@@ -17783,6 +17784,8 @@ function ibNpValidar(){
   if(!v.dias) faltan.push(['dias', 'días']);
   if(!v.pasajeros) faltan.push(['pasajeros', 'personas']);
   if(!v.fecha_inicio) faltan.push(['fecha', 'fecha (o una fecha tentativa)']);
+  const pasada = v.fecha_inicio && v.fecha_inicio < hoyPeru();   // casi siempre es el año mal puesto
+  if(pasada) faltan.push(['fecha', 'corregir la fecha de llegada, que ya pasó (revisá el año)']);
   f.querySelectorAll('[data-np]').forEach(x => x.classList.toggle('ib-falta-campo', faltan.some(([k]) => k === x.dataset.np)));
   const noches = v.destinos.reduce((n, d) => n + d.noches, 0);
   npEl('ib-np-noches').textContent = v.destinos.length && v.dias && noches + 1 !== v.dias ? `${noches} noches = ${noches + 1} días, el cliente pidió ${v.dias}: se avisa en el pedido.` : '';
@@ -19295,6 +19298,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
       const dias = Math.round((Date.parse(f.fecha_fin.value) - Date.parse(f.fecha_inicio.value)) / 86400e3) + 1;
       if (dias !== noches + 1) txt += ` <span class="err">Las fechas dan ${dias} días.</span>`;
     }
+    if (f.fecha_inicio.value && f.fecha_inicio.value < hoyPeru()) txt += ' <span class="err">La fecha de llegada ya pasó: revisá el año.</span>';
     $('#ct-cuenta-noches').innerHTML = txt;
     RAIZ().querySelectorAll('#ct-servs input:checked').forEach((c) => elegidos.add(Number(c.value)));
     RAIZ().querySelectorAll('#ct-servs input:not(:checked)').forEach((c) => elegidos.delete(Number(c.value)));

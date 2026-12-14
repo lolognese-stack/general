@@ -14,6 +14,16 @@ export const ESTADOS_PEDIDO = ['nuevo', 'borrador_listo', 'en_revision', 'aproba
 const EDITABLES = ['borrador', 'cambios_pedidos', 'en_revision'];
 const ahora = "datetime('now')";
 const texto = (v, max = 2000) => { const s = String(v ?? '').replace(/[ \t]+/g, ' ').trim(); return s ? s.slice(0, max) : null; };
+// Hoy en Perú (UTC-5), AAAA-MM-DD.
+export const hoyPeru = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+const dma = (iso) => iso.split('-').reverse().join('/');
+// Un viaje que empieza antes de hoy es casi siempre el año mal puesto. Con esa fecha no aplica ninguna tarifa real.
+export function avisoFechaPasada(fecha, hoy = hoyPeru()) {
+  if (!fecha || fecha >= hoy) return null;
+  let anio = Number(hoy.slice(0, 4));
+  if (`${anio}${fecha.slice(4)}` < hoy) anio++;
+  return `La fecha de llegada (${dma(fecha)}) ya pasó. Revisá el año: ¿es ${dma(`${anio}${fecha.slice(4)}`)}?`;
+}
 const usd = (c) => c === null || c === undefined ? null : `USD ${(c / 100).toFixed(2)}`;
 const parse = (s, def) => { try { return s ? JSON.parse(s) : def; } catch { return def; } };
 
@@ -21,7 +31,7 @@ const parse = (s, def) => { try { return s ? JSON.parse(s) : def; } catch { retu
 export async function cargarCatalogo(env) {
   await asegurarEsquemaEdad(env);
   const [s, t, h, ht] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo FROM ct_servicios`),
+    env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id FROM ct_servicios`),
     env.DB.prepare(`SELECT * FROM ct_tarifas`),
     env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo FROM ct_hoteles`),
     env.DB.prepare(`SELECT * FROM ct_hotel_tarifas`),
@@ -112,9 +122,11 @@ function leerPedido(b) {
 // de ejemplo (tarifa de prueba), precios web sin confirmar y el precio del paquete sin confirmar.
 // Los avisos del armado van en la lista para revisar, pero no bloquean (no hay nada que "resolver" en ellos).
 // items: [{ tipo, linea_id, dia, texto, bloquea }] para el bloque "Te falta" del panel (cada ítem salta a su línea).
-export function pendientesDe(cot, lineas, tot) {
+// fechaPasada = texto de avisoFechaPasada, si el viaje empieza antes de hoy: va primero, porque de ahí salen casi todos los "sin tarifa".
+export function pendientesDe(cot, lineas, tot, fechaPasada = null) {
   const items = [];
   const it = (tipo, l, txt, bloquea = true) => items.push({ tipo, linea_id: l ? l.id : null, dia: l ? l.dia ?? null : null, texto: txt, bloquea });
+  if (fechaPasada) it('fecha', null, `${fechaPasada} Con esa fecha no se aplican las tarifas: corregila en el pedido y los precios se cargan solos.`);
   for (const l of lineas) {
     const nombre = l.descripcion || 'Línea';
     if (l.problema) it('sin_precio', l, `${nombre}: ${l.problema}`);
@@ -127,7 +139,7 @@ export function pendientesDe(cot, lineas, tot) {
   for (const a of (Array.isArray(cot.avisos) ? cot.avisos : parse(cot.avisos, []))) it('aviso', null, String(a), false);
   const n = (t) => items.filter((x) => x.tipo === t).length;
   const total = items.filter((x) => x.bloquea).length;
-  return { ilustrativas: n('ilustrativa'), ejemplo: n('ejemplo'), sin_confirmar: n('sin_confirmar'), paquete_web: n('paquete_web'), sin_precio: n('sin_precio'), avisos: n('aviso'), total, items };
+  return { ilustrativas: n('ilustrativa'), ejemplo: n('ejemplo'), sin_confirmar: n('sin_confirmar'), paquete_web: n('paquete_web'), sin_precio: n('sin_precio'), fecha: n('fecha'), avisos: n('aviso'), total, items };
 }
 
 // "Cambio chico" (una versión nueva después de una aprobada): el equipo la aprueba sin pasar por Álvaro si no quedó
@@ -181,7 +193,7 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
   }
   if (stmts.length) await env.DB.batch(stmts);
   const { token_hash, ...publica } = cot;
-  const pendientes = pendientesDe(cot, lineas, tot);
+  const pendientes = pendientesDe(cot, lineas, tot, editable ? avisoFechaPasada(pedido.fecha_inicio) : null);
   let chico = { hay_aprobada: false, ok: false, motivos: [] };
   if (editable) {
     const ap = await env.DB.prepare(`SELECT id FROM ct_cotizaciones WHERE pedido_id = ? AND id != ? AND aprobada_en IS NOT NULL ORDER BY version DESC LIMIT 1`).bind(cot.pedido_id, cotId).first();
@@ -321,7 +333,13 @@ async function generarCotizaciones(env, pedido, por, version0 = 1) {
   if (web.length && !(pedido.servicios || []).length) {
     try {
       const reglas = indexarReglas((await env.DB.prepare(`SELECT * FROM ct_reglas`).all()).results);
-      variantes = (await armarItinerario({ pedido, catalogo, web, reglas, elegir: elegirConIA(env) })).variantes;
+      const r = await armarItinerario({ pedido, catalogo, web, reglas, elegir: elegirConIA(env) });
+      variantes = r.variantes;
+      // Había tours escritos como destino: el pedido queda con las ciudades y las excursiones que corresponden.
+      if (r.corregido) {
+        pedido = { ...pedido, ...r.corregido };
+        await env.DB.prepare(`UPDATE ct_pedidos SET destinos = ?, excursiones = ? WHERE id = ?`).bind(JSON.stringify(pedido.destinos), JSON.stringify(pedido.excursiones), pedido.id).run();
+      }
     } catch (e) { falla = `El armado automático falló (${String(e.message || e).slice(0, 80)}): quedó el borrador básico.`; }
   }
   if (!variantes || !variantes.length) return [await crearCotizacion(env, pedido, por, { version: version0, catalogo, extra: { avisos: falla ? [falla] : [] } })];
@@ -358,7 +376,8 @@ export async function listarPedidos(env) {
       p.urgente, p.nota_pase, p.pasado_en,
       c.id AS cotizacion_id, c.version, c.estado AS cot_estado, c.total_venta_cent, c.usa_prueba, c.problemas, c.revisor, c.notas_alvaro,
       (SELECT COUNT(*) FROM ct_lineas l WHERE l.cotizacion_id = c.id AND (l.problema IS NOT NULL OR l.sin_confirmar = 1 OR (l.es_ilustrativa = 1 AND l.pisado_neto = 0 AND l.pisado_venta = 0)))
-        + CASE WHEN c.precio_modo = 'paquete_web' AND c.paquete_web_confirmado = 0 THEN 1 ELSE 0 END AS pendientes
+        + CASE WHEN c.precio_modo = 'paquete_web' AND c.paquete_web_confirmado = 0 THEN 1 ELSE 0 END
+        + CASE WHEN p.fecha_inicio < date('now', '-5 hours') THEN 1 ELSE 0 END AS pendientes
     FROM ct_pedidos p
     LEFT JOIN ct_cotizaciones c ON c.id = (SELECT id FROM ct_cotizaciones WHERE pedido_id = p.id ORDER BY version DESC LIMIT 1)
     ORDER BY p.estado_desde DESC LIMIT 300`).all();
@@ -406,6 +425,8 @@ async function insertarPedido(env, d, por) {
 export async function crearPedido(env, body, por) {
   const { errores, d } = leerPedido(body);
   if (errores.length) return json({ error: errores.join('; ') }, 400);
+  const pasada = avisoFechaPasada(d.fecha_inicio);
+  if (pasada) return json({ error: pasada }, 400);
   const id = await insertarPedido(env, d, por);
   // El sistema arma el borrador solo.
   const ids = await generarCotizaciones(env, { ...d, id }, 'sistema');
@@ -455,6 +476,9 @@ export async function editarPedido(env, id, body, por) {
   // Lo que el formulario no manda (conversación, origen, días, fecha tentativa) se conserva.
   const { errores, d } = leerPedido({ menores: parse(actual.menores, []), conversacion_id: actual.conversacion_id, origen: actual.origen, dias: actual.dias, fecha_tentativa: actual.fecha_tentativa, traslados: parse(actual.traslados, []), ...body });
   if (errores.length) return json({ error: errores.join('; ') }, 400);
+  // Un pedido viejo se puede seguir editando; lo que no se puede es ponerle una fecha que ya pasó.
+  const pasada = d.fecha_inicio !== actual.fecha_inicio ? avisoFechaPasada(d.fecha_inicio) : null;
+  if (pasada) return json({ error: pasada }, 400);
   await env.DB.prepare(`UPDATE ct_pedidos SET lead_id = ?, nombre = ?, pais = ?, fecha_inicio = ?, fecha_fin = ?, pasajeros = ?, adultos = ?, menores = ?, destinos = ?, servicios = ?, categoria_hotel = ?, pedidos_especiales = ?, dias = ?, fecha_tentativa = ?, conversacion_id = ?, origen = ?, excursiones = ?, traslados = ?, actualizado_en = ${ahora} WHERE id = ?`)
     .bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, d.adultos, JSON.stringify(d.menores), JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), id).run();
   // Si cambió la fecha de inicio, las fechas de las líneas de la cotización editable se corren con ella.

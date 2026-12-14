@@ -196,7 +196,7 @@ t('borrador: avisos de fechas, servicio fuera de destino y sin fecha', () => {
 });
 
 // ---------- pipeline: "Te falta" como lista y "cambio chico" ----------
-const { pendientesDe, cambioChico, duenoDe } = await import('../functions/_lib/ct-cotizaciones.js');
+const { pendientesDe, avisoFechaPasada, cambioChico, duenoDe } = await import('../functions/_lib/ct-cotizaciones.js');
 const { mensajePase, linkPedido } = await import('../functions/_lib/ct-revision.js');
 const lin = (id, extra = {}) => ({ id, dia: 1, tipo: 'tour', servicio_id: 1, descripcion: 'L' + id, venta_cent: 1000, neto_cent: 800, pisado_neto: 0, pisado_venta: 0, es_ilustrativa: 0, sin_confirmar: 0, origen_precio: 'tarifario', problema: null, ...extra });
 const TOT = { modo: 'componentes' };
@@ -217,6 +217,12 @@ t('pendientes: paquete web sin confirmar cuenta; ejemplo con precio a mano ya no
   assert.equal(pe.total, 1);
   assert.equal(pe.items[0].tipo, 'paquete_web');
   assert.equal(pendientesDe({ avisos: [], paquete_web_confirmado: 1 }, [], { modo: 'paquete_web' }).total, 0);
+  // Año mal puesto: se avisa con la fecha que seguramente es, y bloquea la aprobación.
+  assert.equal(avisoFechaPasada('2027-01-13', '2026-12-14'), null); assert.equal(avisoFechaPasada(null, '2026-12-14'), null); assert.equal(avisoFechaPasada('2026-12-14', '2026-12-14'), null);
+  const fp = avisoFechaPasada('2026-01-13', '2026-12-14');
+  assert.match(fp, /13\/01\/2026.*ya pasó.*13\/01\/2027/);
+  const pf = pendientesDe({ avisos: [], paquete_web_confirmado: 1 }, [], { modo: 'componentes' }, fp);
+  assert.equal(pf.total, 1); assert.equal(pf.fecha, 1); assert.ok(pf.items[0].bloquea);
 });
 
 t('cambio chico: sin versión aprobada no aplica', () => {

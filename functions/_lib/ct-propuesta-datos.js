@@ -53,6 +53,7 @@ export function bloqueosDe(vista, { vigente = true } = {}) {
 export function avisosDe(vista) {
   const c = vista.cotizacion, p = vista.pendientes || {}, out = [];
   if (c.estado !== 'aprobada') out.push('la cotización no está aprobada');
+  if (p.fecha) out.push('la fecha del viaje ya pasó: revisá el año');
   if (c.usa_prueba) out.push('usa precios de prueba (salen como tarifa estimativa)');
   if (p.ejemplo) out.push(`${p.ejemplo} hotel(es)/tarifa(s) de ejemplo (salen como tarifa estimativa)`);
   if (p.sin_confirmar) out.push(`${p.sin_confirmar} precio(s) de la web sin confirmar (salen como tarifa estimativa)`);
