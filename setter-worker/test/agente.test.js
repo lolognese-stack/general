@@ -6,7 +6,7 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { correrTurno, partirBurbujas } from '../src/agente/turno.js';
 import { demoraMs } from '../src/agente/demora.js';
-import { historial, finDeSemana } from '../src/agente/contexto.js';
+import { historial, finDeSemana, fueraDeHorario } from '../src/agente/contexto.js';
 import { canalDe } from '../src/canal/adapter.js';
 import { prepararDb, webhookFirmado, payloadMensaje } from './ayuda.js';
 
@@ -386,6 +386,18 @@ describe('modo fin de semana', () => {
     expect(finDeSemana(new Date('2026-11-02T10:59:59Z'))).toBe('2026-10-31T23:00:00.000Z');    // lunes 07:59
     expect(finDeSemana(new Date('2026-11-02T11:00:00Z'))).toBeNull();                         // lunes 08:00
     expect(finDeSemana(new Date('2026-10-30T23:30:00Z'))).toBeNull();                         // viernes
+  });
+
+  it('dice cuándo vuelve el equipo según el día: sábado el lunes, domingo mañana, de madrugada hoy', () => {
+    const e = { SETTER_SOLO_NOCHE: '1' };
+    const c = (iso) => { const v = fueraDeHorario(e, iso); return v && `${v.cuando} a las ${v.hora}`; };
+    expect(c('2026-10-31T05:00:00Z')).toBe('el lunes a las 8');   // sábado 02:00
+    expect(c('2026-11-01T00:00:00Z')).toBe('el lunes a las 8');   // sábado 21:00
+    expect(c('2026-11-01T15:00:00Z')).toBe('mañana a las 8');     // domingo 12:00
+    expect(c('2026-11-02T05:00:00Z')).toBe('hoy a las 8');        // lunes 02:00
+    expect(c('2026-11-04T02:00:00Z')).toBe('mañana a las 9');     // martes 23:00
+    expect(c('2026-11-04T05:00:00Z')).toBe('hoy a las 9');        // miércoles 02:00
+    expect(c('2026-11-03T15:00:00Z')).toBeNull();                 // martes 12:00
   });
 
   // Sábado 24/10 a las 21:00 de Argentina: antes de que cierre la ventana de 24 h del webhook.

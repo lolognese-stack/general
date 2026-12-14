@@ -84,12 +84,19 @@ export function noche(ahora = new Date(), zona = ZONA_EQUIPO) {
 
 // Cuándo atiende la IA sin el equipo: el fin de semana siempre y, con
 // SETTER_SOLO_NOCHE, también de noche. { desde, hasta: 'lunes' | 'mañana' } o null.
+// Cada uno trae también `cuando` ('hoy' | 'mañana' | 'el lunes') y `hora`,
+// para decirle al cliente cuándo vuelve el equipo según el día en que escribe:
+// el sábado "el lunes a las 8", el domingo "mañana a las 8" y, pasada la
+// medianoche, "hoy" en vez de "mañana".
 export function fueraDeHorario(env, ahora) {
   const d = new Date(ahora), zona = env.SETTER_FINDE_ZONA || undefined;
+  const { dia, h } = partesHora(d, zona || ZONA_EQUIPO);
   const finde = finDeSemana(d, zona);
-  if (finde) return { desde: finde, hasta: 'lunes' };
+  if (finde) return { desde: finde, hasta: 'lunes', hora: 8, cuando: { Sat: 'el lunes', Sun: 'mañana' }[dia] || 'hoy' };
   const n = env.SETTER_SOLO_NOCHE ? noche(d, zona) : null;
-  return n ? { desde: n, hasta: 'mañana' } : null;
+  if (!n) return null;
+  if (dia === 'Sat') return { desde: n, hasta: 'lunes', hora: 8, cuando: 'el lunes' };   // sábado de madrugada
+  return { desde: n, hasta: 'mañana', hora: 9, cuando: h < 9 ? 'hoy' : 'mañana' };
 }
 
 // Con SETTER_SOLO_NOCHE, de día contesta el equipo y la IA no responde.
@@ -102,7 +109,7 @@ export function modoFinde(env, ahora, mensajes = []) {
   if (!env.SETTER_FINDE_MARCA) return null;
   const v = fueraDeHorario(env, ahora);
   if (!v) return null;
-  return { marca: env.SETTER_FINDE_MARCA, nombre: env.SETTER_FINDE_NOMBRE || '', hasta: v.hasta, yaPresentada: mensajes.some((m) => m.autor === 'ia' && m.creado_en >= v.desde) };
+  return { marca: env.SETTER_FINDE_MARCA, nombre: env.SETTER_FINDE_NOMBRE || '', hasta: v.hasta, cuando: v.cuando, hora: v.hora, yaPresentada: mensajes.some((m) => m.autor === 'ia' && m.creado_en >= v.desde) };
 }
 
 export function camposFaltantes(lead) {
@@ -171,8 +178,9 @@ export function systemDinamico({ agente, conv, lead, finde = null, ahora = new D
   if (finde) {
     const quien = `${finde.nombre ? finde.nombre + ', ' : ''}la asistente virtual de ${finde.marca}`;
     const lunes = finde.hasta !== 'mañana';
-    const cuando = lunes ? 'el lunes' : 'mañana';
-    partes.push(`# Fuera del horario del equipo\n${lunes ? 'Es fin de semana y el equipo vuelve el lunes a las 8' : 'Es de noche y el equipo vuelve mañana a las 9'}. Eres ${quien}: hablas en femenino cuando te refieres a ti misma (por ejemplo "encantada").\n` +
+    const cuando = finde.cuando || (lunes ? 'el lunes' : 'mañana');
+    const hora = finde.hora || (lunes ? 8 : 9);
+    partes.push(`# Fuera del horario del equipo\n${lunes ? 'Es fin de semana' : 'Es de noche'} y el equipo vuelve ${cuando} a las ${hora}. Cuando digas cuándo le contestan, di "${cuando}" (no otro día). Eres ${quien}: hablas en femenino cuando te refieres a ti misma (por ejemplo "encantada").\n` +
       (finde.yaPresentada
         ? `- Ya te presentaste ${lunes ? 'este fin de semana' : 'esta noche'}: no lo repitas.\n`
         : `- En este mensaje, después del saludo, preséntate como ${quien} y dile que hasta ${cuando}, cuando una persona del equipo pueda contestarle, va a estar hablando contigo. Por ejemplo: "Hola, ¿qué tal? Soy ${quien}. Hasta ${cuando}, que una persona del equipo pueda contestarle, va a estar hablando conmigo." Si ya venía hablando con una persona del equipo, no lo saludes de cero: retoma la charla. Luego sigue con tu prompt.\n`) +
