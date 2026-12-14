@@ -1067,6 +1067,8 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-cal-day{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px;min-height:100px;display:flex;flex-direction:column;gap:6px}
 .pz-cal-day-head{display:flex;justify-content:space-between;align-items:baseline;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
 .pz-cal-day-head span:last-child{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink-2);font-weight:700;text-transform:none;letter-spacing:0}
+.pz-cal-mas{display:inline-flex;align-items:center;justify-content:center;align-self:center;width:24px;height:24px;margin:-4px 4px -4px auto;padding:0;border:0;border-radius:var(--radius-sm);background:none;color:var(--ink-3);cursor:pointer}
+.pz-cal-mas:hover,.pz-cal-mas:focus-visible{background:var(--glacier-soft);color:var(--glacier)}
 .pz-cal-piece{display:flex;flex-direction:column;gap:2px;text-align:left;width:100%;border:1px solid var(--line-soft);background:var(--surface-2);border-radius:6px;padding:6px 8px;cursor:pointer;font:inherit;color:inherit}
 .pz-cal-piece:hover{border-color:var(--glacier)}
 .pz-cal-piece[data-estado="Editado"]{background:color-mix(in srgb,var(--est-subido) 14%,var(--surface));border-color:color-mix(in srgb,var(--est-subido) 35%,var(--line-soft))}
@@ -5492,28 +5494,39 @@ function pzEliminarDirecto(id){
   });
 }
 
-// Alta rápida: crea la pieza ya (sin drawer) y deja el título listo para
-// tipear encima — cumple "se agrega y después cargo los datos a mano".
+// Alta desde el calendario o el Kanban: abre el drawer vacío con la fecha
+// puesta y no cambia de vista. La pieza se crea recién al guardar, así que
+// cerrar el drawer no deja una pieza vacía en el calendario.
+function pzNuevaEnDrawer(fecha){
+  abrirDrawerPieza(null);
+  el('pz-f-fecha').value = fecha || '';
+  pzActualizarHintSemana();
+}
+
+// Fecha con la que nace una pieza nueva según el período filtrado -- sin
+// fecha quedaría afuera del filtro apenas se crea. En modo mes nace el día 1
+// (queda editable después).
+function pzFechaNueva(){
+  if(pzFiltro.periodoTipo === 'semana' && pzFiltro.periodo) return pzFiltro.periodo;
+  if(pzFiltro.periodoTipo === 'mes' && pzFiltro.periodo) return pzFiltro.periodo + '-01';
+  return pzRango() ? pzRango().desde : '';
+}
+
+// Alta rápida: en la tabla crea la pieza ya (sin drawer) y deja el título
+// listo para tipear encima — cumple "se agrega y después cargo los datos a
+// mano". En las otras vistas no hay fila donde tipear: va por el drawer.
 async function pzAgregarRapido(){
+  if(pzVista !== 'tabla'){ pzNuevaEnDrawer(pzFechaNueva()); return; }
   const btn = el('pz-add-btn');
   if(btn) btn.disabled = true;
   try{
     const body = { tema:'Nueva pieza', estado:ESTADOS[0] };
-    // Si hay un período filtrado, la pieza nace ahí adentro -- si no, quedaría
-    // "Sin fecha" y desaparecería del filtro apenas se crea. En modo mes nace
-    // el día 1 del mes (queda editable después).
-    if(pzFiltro.periodoTipo === 'semana' && pzFiltro.periodo){
-      body.fecha = pzFiltro.periodo;
-      body.semana = pzSemanaInfo(pzFiltro.periodo).labelSemana;
-    } else if(pzFiltro.periodoTipo === 'mes' && pzFiltro.periodo){
-      body.fecha = pzFiltro.periodo + '-01';
-      body.semana = pzSemanaInfo(body.fecha).labelSemana;
-    } else if(pzRango()){
-      body.fecha = pzRango().desde;
-      body.semana = pzSemanaInfo(body.fecha).labelSemana;
+    const fecha = pzFechaNueva();
+    if(fecha){
+      body.fecha = fecha;
+      body.semana = pzSemanaInfo(fecha).labelSemana;
     }
     const { id } = await api('/api/piezas', { method:'POST', body:JSON.stringify(body) });
-    pzVista = 'tabla';
     await cargarPiezas();
     const tr = document.querySelector(`#pz-body tr[data-id="${id}"]`);
     const tema = tr && tr.querySelector('[data-f="tema"]');
@@ -5654,6 +5667,11 @@ async function pzTraerFotosImportadas(lista){
   if(alguna && seccion === 'planificador' && pzVista === 'calendario') renderPlanificador();
 }
 
+function pzCalMasHtml(d, iso){
+  const txt = `Nueva pieza el ${d.getDate()} de ${MESES[d.getMonth()]}`;
+  return `<button type="button" class="pz-cal-mas" data-fecha="${iso}" title="${txt}" aria-label="${txt}">${PZ_MAS_SVG}</button>`;
+}
+
 function renderPlanificadorCalendario(lista){
   const conFecha = lista.filter(p => p.fecha);
   const sinFecha = lista.filter(p => !p.fecha);
@@ -5698,7 +5716,7 @@ function renderPlanificadorCalendario(lista){
       // En un rango personalizado, los días de la semana que quedan afuera se ven apagados.
       const fuera = rango && (iso < rango.desde || iso > rango.hasta);
       return `<div class="pz-cal-day${fuera ? ' pz-cal-fuera' : ''}" data-fecha="${iso}">
-        <div class="pz-cal-day-head"><span>${nombreDia}</span><span>${d.getDate()}</span></div>
+        <div class="pz-cal-day-head"><span>${nombreDia}</span>${pzCalMasHtml(d, iso)}<span>${d.getDate()}</span></div>
         <div class="pz-cal-day-body">${items.map(pzCalPiezaHtml).join('')}</div>
       </div>`;
     }).join('');
@@ -5750,7 +5768,7 @@ function renderPlanificadorCalendario(lista){
       const items = conFecha.filter(p => p.fecha === iso);
       const marcaMes = i === 0 || d.getDate() === 1 ? MESES[d.getMonth()].slice(0, 3) : '';
       celdas += `<div class="pz-cal-day${d.getDate() === 1 && i ? ' pz-cal-mes-ini' : ''}" data-fecha="${iso}">
-        <div class="pz-cal-day-head"><span>${marcaMes}</span><span>${d.getDate()}</span></div>
+        <div class="pz-cal-day-head"><span>${marcaMes}</span>${pzCalMasHtml(d, iso)}<span>${d.getDate()}</span></div>
         <div class="pz-cal-day-body">${items.map(pzCalPiezaHtml).join('')}</div>
       </div>`;
     }
@@ -5784,6 +5802,9 @@ function renderPlanificadorCalendario(lista){
       e.dataTransfer.effectAllowed = 'move';
     });
     b.addEventListener('dragend', () => { arrastrando = false; b.classList.remove('dragging'); });
+  });
+  el('pz-body').querySelectorAll('.pz-cal-mas').forEach(b => {
+    b.addEventListener('click', () => pzNuevaEnDrawer(b.dataset.fecha));
   });
   el('pz-body').querySelectorAll('.pz-cal-day').forEach(dia => {
     dia.addEventListener('dragover', e => { e.preventDefault(); dia.classList.add('dragover'); });
