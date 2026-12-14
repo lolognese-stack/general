@@ -2606,6 +2606,21 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 #view-propuestas .pp-discord form{display:flex;gap:10px;flex-wrap:wrap}
 #view-propuestas .pp-discord input{padding:9px 12px;border:1px solid var(--line);border-radius:4px;min-width:260px;font:inherit;background:var(--paper);color:var(--ink)}
 #view-propuestas .pp-estado{font-weight:600}#view-propuestas .pp-estado.on{color:var(--si)}#view-propuestas .pp-msg{margin-top:8px;font-size:.88rem;color:var(--ink-2)}
+/* Datos de pasajeros (Machu Picchu / tren) de una propuesta: diálogo con los visitantes y botones para copiar */
+dialog.pp-mp{width:min(780px,96vw);max-height:92vh;padding:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);overflow:hidden}
+dialog.pp-mp::backdrop{background:rgba(0,0,0,.45)}
+.pp-mp-in{display:flex;flex-direction:column;max-height:92vh}
+.pp-mp-cab{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.pp-mp-cab h3{margin:0;font-size:1.05rem;flex:1}
+.pp-mp-cuerpo{overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:12px}
+.pp-mp-nota{margin:0;color:var(--muted);font-size:.85rem}
+.pp-mp-pax{border:1px solid var(--line);border-left:4px solid var(--brand);background:var(--surface,#fff)}
+.pp-mp-pax header{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line)}
+.pp-mp-pax header b{flex:1}
+.pp-mp-pax dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:0;padding:10px 14px;font-size:.9rem}
+.pp-mp-pax dt{color:var(--muted)}.pp-mp-pax dd{margin:0;font-variant-numeric:tabular-nums;word-break:break-word}
+.pp-mp-aviso{margin:0;padding:8px 14px;background:#FDF1CC;color:#7A5200;font-size:.85rem;border-top:1px solid var(--line)}
+.pp-mp-pie{display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
 @media(max-width:760px){#view-propuestas thead{display:none}#view-propuestas table,#view-propuestas tbody,#view-propuestas tr,#view-propuestas td{display:block;width:100%}#view-propuestas tr{border-bottom:1px solid var(--line);padding:10px 0}#view-propuestas td{border:0;padding:4px 14px;display:flex;justify-content:space-between;gap:12px}#view-propuestas td:before{content:attr(data-t);color:var(--muted);font-size:.78rem;text-transform:uppercase}#view-propuestas td:first-child{display:block}#view-propuestas td:first-child:before{content:none}}
 .ct-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:10px 16px;border-radius:var(--radius-sm);font-size:13px;z-index:400}
 #view-cotizaciones #ct-raiz button.link, #view-cotizaciones dialog button.link{border:0;background:none;padding:2px 4px;color:var(--brand-ink);text-decoration:underline;font-size:.85rem}
@@ -21014,6 +21029,7 @@ async function pintarPropuesta() {
     ${pub ? `<div class="pd-prop-link"><label for="ct-prop-link">Link de la propuesta</label>
       <div class="pd-prop-link-fila"><input readonly id="ct-prop-link" value="${esc(p.link)}" onclick="this.select()"><button type="button" class="prim chico" id="ct-prop-copiar">Copiar link</button><button type="button" class="chico" id="ct-prop-abrir">Abrir</button></div></div>`
       : `<p class="meta">El link aparece cuando la publicás.</p>`}
+    ${pub && p.pasajeros_mp ? `<div class="meta"><span class="pd-tag" data-tono="ok">Pasajeros Machu Picchu: ${p.pasajeros_mp.n}${p.pasajeros_mp.cotizados && p.pasajeros_mp.cotizados !== p.pasajeros_mp.n ? ' de ' + p.pasajeros_mp.cotizados : ''}</span> <button type="button" class="link" id="ct-prop-pax">Ver datos</button></div>` : ''}
     ${bloq}
     ${envio}
     <div class="pd-prop-acc">
@@ -21029,6 +21045,7 @@ async function pintarPropuesta() {
     else { inp.focus(); inp.select(); toast('Link seleccionado: Ctrl+C para copiarlo'); }
   });
   const ab = caja.querySelector('#ct-prop-abrir'); if (ab) ab.addEventListener('click', () => window.open(p.link, '_blank', 'noopener'));
+  const px = caja.querySelector('#ct-prop-pax'); if (px) px.addEventListener('click', () => { if (window.pp) window.pp.verPasajeros(p.slug, (ped && ped.pedido && ped.pedido.nombre) || p.slug); });
   const pb = caja.querySelector('#ct-prop-pub'); if (pb) pb.addEventListener('click', () => publicarProp(p));
   const wa = caja.querySelector('#ct-prop-wa'); if (wa) wa.addEventListener('click', () => mandarPropWa(p, wa, chat));
   const mj = caja.querySelector('#ct-prop-msj'); if (mj) mj.addEventListener('click', () => copiarMensajeProp(p, mj));
@@ -21264,8 +21281,9 @@ async function cargar() {
   pintarAvisos(j); pintarDiscord(j);
   if (!propuestas.length) { $('#pp-raiz').innerHTML = '<div class="pp-vacio">Todavía no hay propuestas registradas.</div>'; return; }
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+  $('#pp-raiz').onclick = (e) => { const b = e.target.closest('button[data-mp]'); if (b) verPasajeros(b.dataset.mp, b.dataset.cliente); };
   $('#pp-raiz').innerHTML = `<div class="pp-tabla"><table><thead><tr>
-      <th>Propuesta</th><th>Última apertura</th><th class="num">Visitas</th><th>Vio la tarifa</th><th>Vio cómo reservar</th><th>Clic en reservar</th><th>Envió la reserva</th><th class="num">Clics en botones</th><th class="num">PDF</th><th class="num">Tiempo total</th><th>Dispositivo</th><th>Vence</th>
+      <th>Propuesta</th><th>Última apertura</th><th class="num">Visitas</th><th>Vio la tarifa</th><th>Vio cómo reservar</th><th>Clic en reservar</th><th>Envió la reserva</th><th>Pasajeros Machu Picchu</th><th class="num">Clics en botones</th><th class="num">PDF</th><th class="num">Tiempo total</th><th>Dispositivo</th><th>Vence</th>
     </tr></thead><tbody>${propuestas.map((p) => {
       const vencida = p.valid_until && p.valid_until < hoy;
       return `<tr>
@@ -21275,7 +21293,8 @@ async function cargar() {
         <td data-t="Vio la tarifa">${siNo(p.vio_tarifa)}</td>
         <td data-t="Vio cómo reservar">${siNo(p.vio_reserva)}</td>
         <td data-t="Clic en reservar">${siNo(p.clic_reservar)}</td>
-        <td data-t="Envió la reserva">${p.reservo ? '<span class="pp-si">Sí · ver en Ventas</span>' : '<span class="pp-no">No</span>'}</td>
+        <td data-t="Envió la reserva">${p.reservo ? `<span class="pp-si">Sí${p.pasajeros_mp ? '' : ' · ver en Ventas'}</span>` : '<span class="pp-no">No</span>'}</td>
+        <td data-t="Pasajeros Machu Picchu">${p.pasajeros_mp ? `<button type="button" class="btn btn-ghost btn-sm" data-mp="${esc(p.slug)}" data-cliente="${esc(p.cliente || p.slug)}">${p.pasajeros_mp}${p.pasajeros_mp_cotizados && p.pasajeros_mp_cotizados !== p.pasajeros_mp ? ' de ' + p.pasajeros_mp_cotizados : ''} · Ver datos</button>` : '<span class="pp-no">—</span>'}</td>
         <td data-t="Clics en botones" class="num">${p.clics_cta || 0}</td>
         <td data-t="PDF" class="num">${p.pdf || 0}</td>
         <td data-t="Tiempo total" class="num">${dur(p.segundos)}</td>
@@ -21284,6 +21303,47 @@ async function cargar() {
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }
+// Datos de pasajeros que el cliente completó al final de su propuesta (entradas a Machu Picchu / tren), para copiarlos al emitir.
+const MP_CAMPOS = [['Procedencia', 'procedencia'], ['País', 'pais'], ['Tarifa', 'tarifa'], ['Tipo de documento', 'doc_tipo'], ['Nro. de documento', 'doc_numero'],
+  ['Nombre', 'nombre'], ['Primer apellido', 'apellido1'], ['Segundo apellido', 'apellido2'], ['Fecha de nacimiento', 'nacimiento'], ['Sexo', 'sexo'], ['Correo electrónico', 'correo']];
+const mpValor = (p, k) => {
+  const v = p[k];
+  if (v === null || v === undefined || v === '') return k === 'doc_numero' || k === 'nacimiento' ? '(borrado: pasaron 30 días del viaje)' : '—';
+  return k === 'nacimiento' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : String(v);
+};
+const mpTexto = (p) => `Visitante ${p.orden}\n` + MP_CAMPOS.map(([r, k]) => `${r}: ${mpValor(p, k)}`).join('\n');
+async function verPasajeros(slug, cliente) {
+  let r;
+  try { r = await fetch('/api/propuesta-pasajeros?slug=' + encodeURIComponent(slug), { headers: { 'x-crm-token': tok() || '' } }); } catch { alert('No se pudo conectar.'); return; }
+  if (!r.ok) { alert('No se pudieron traer los datos (error ' + r.status + ').'); return; }
+  const j = await r.json();
+  const dlg = document.createElement('dialog');
+  dlg.className = 'pp-mp';
+  const lista = j.pasajeros || [];
+  const env = j.envio;
+  const fIso = (t) => fecha(String(t || '').replace('T', ' ').replace(/(\.\d+)?Z$/, ''));   // las horas de estas tablas son ISO con Z
+  dlg.innerHTML = `<div class="pp-mp-in"><div class="pp-mp-cab"><h3>Pasajeros · ${esc(cliente || slug)}</h3></div>
+    <div class="pp-mp-cuerpo">${!lista.length ? '<p class="pp-mp-nota">El cliente todavía no envió los datos.</p>' : `
+      <p class="pp-mp-nota">Los completó el cliente al final de su propuesta${env ? ` (${fIso(env.actualizado_en || env.enviado_en)}${env.envios > 1 ? `, ${env.envios} envíos: queda el último` : ''})` : ''}.
+        Aceptó los términos y condiciones (versión ${esc(env ? env.terminos_version : '')}${env ? ' el ' + esc(fIso(env.terminos_en)) : ''}). Son los campos del boleto oficial: nominal e intransferible, cópialos tal cual.</p>
+      ${env && env.cotizados && env.cotizados !== lista.length ? `<p class="pp-mp-aviso" style="border:1px solid var(--line)">La cotización es para ${env.cotizados} pasajeros y llegaron ${lista.length}: revisa con el cliente.</p>` : ''}
+      ${lista.map((p, i) => `<article class="pp-mp-pax"><header><b>Visitante ${p.orden} de ${lista.length} · ${esc(p.nombre)} ${esc(p.apellido1)}</b><button type="button" class="btn btn-ghost btn-sm" data-i="${i}">Copiar</button></header>
+        <dl>${MP_CAMPOS.map(([r2, k]) => `<dt>${r2}</dt><dd>${esc(mpValor(p, k))}</dd>`).join('')}</dl>
+        ${(p.avisos || []).map((a) => `<p class="pp-mp-aviso">Ojo: ${esc(a)}</p>`).join('')}</article>`).join('')}`}
+    </div>
+    <div class="pp-mp-pie">${lista.length ? '<button type="button" class="btn btn-ghost" id="pp-mp-todo">Copiar todo</button>' : ''}<button type="button" class="btn" id="pp-mp-cerrar">Cerrar</button></div></div>`;
+  document.body.appendChild(dlg);
+  const copiar = (t) => navigator.clipboard.writeText(t).then(() => { if (typeof toast === 'function') toast('Copiado'); }, () => alert('No se pudo copiar'));
+  dlg.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-i]');
+    if (b) copiar(mpTexto(lista[Number(b.dataset.i)]));
+  });
+  const todo = dlg.querySelector('#pp-mp-todo'); if (todo) todo.addEventListener('click', () => copiar(lista.map(mpTexto).join('\n\n')));
+  dlg.querySelector('#pp-mp-cerrar').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.showModal();
+}
+
 function pintarAvisos(j) {
   const b = $('#pp-badge'); b.hidden = !j.no_leidas; b.textContent = j.no_leidas;
   $('#pp-leidos').hidden = !j.no_leidas;
@@ -21314,7 +21374,7 @@ function mostrar() {
   if (!R().firstElementChild) esqueleto();
   cargar();
 }
-window.pp = { mostrar };
+window.pp = { mostrar, verPasajeros };
 })();
 
 /* ---- Rol de la sesión: 'cotizador' (Álvaro) solo entra a Cotizaciones ---- */

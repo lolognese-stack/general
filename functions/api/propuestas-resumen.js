@@ -2,6 +2,7 @@
 // Con el token del CRM (cualquiera de los dos roles).
 import { rolDe, json } from '../_lib/auth.js';
 import { PROPUESTAS_URL, webhookDiscord } from '../_lib/propuestas.js';
+import { resumenPasajeros } from '../_lib/propuesta-pasajeros.js';
 
 export async function onRequestGet({ request, env }) {
   const rol = rolDe(request, env);
@@ -23,11 +24,13 @@ export async function onRequestGet({ request, env }) {
       LEFT JOIN propuesta_eventos e ON e.slug = p.slug
      GROUP BY p.slug
      ORDER BY coalesce(ultima_apertura, p.registrada_en) DESC`).all();
-  const [alertas, noLeidas, webhook] = await Promise.all([
+  const [alertas, noLeidas, webhook, pasajeros] = await Promise.all([
     env.DB.prepare(`SELECT a.id, a.slug, a.tipo, a.texto, a.dispositivo, a.leida, a.creado_en
        FROM propuesta_alertas a ORDER BY a.id DESC LIMIT 60`).all(),
     env.DB.prepare('SELECT count(*) AS n FROM propuesta_alertas WHERE leida = 0').first(),
     webhookDiscord(env),
+    resumenPasajeros(env),   // datos de pasajeros de Machu Picchu / tren (tabla propia; {} si todavía no existe)
   ]);
-  return json({ rol, base: PROPUESTAS_URL(env), propuestas: results, alertas: alertas.results, no_leidas: noLeidas?.n || 0, discord: !!webhook });
+  const filas = results.map((p) => ({ ...p, pasajeros_mp: pasajeros[p.slug] ? pasajeros[p.slug].pasajeros : 0, pasajeros_mp_cotizados: pasajeros[p.slug] ? pasajeros[p.slug].cotizados : null }));
+  return json({ rol, base: PROPUESTAS_URL(env), propuestas: filas, alertas: alertas.results, no_leidas: noLeidas?.n || 0, discord: !!webhook });
 }
