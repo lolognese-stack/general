@@ -440,7 +440,7 @@ function textosBase(kind, ciudad, nombres, relatoFicha, d, conTraslado = false) 
     return { kicker: `Llegada a ${ciudad}`, titulo: nombres.length ? `Llegada a ${ciudad} y ${nombres.join(' + ')}`.slice(0, 120) : `Llegada a ${ciudad}`,
       relato: recorta(`${conTraslado ? `Los recibimos en ${ciudad} y los llevamos al hotel.` : `Llegada a ${ciudad}.`} ${relatoFicha}`, 700) };
   }
-  if (kind === 'regreso') return { kicker: ciudad, titulo: 'Regreso', relato: `Traslado al aeropuerto con tiempo para tu vuelo de regreso.` };
+  if (kind === 'regreso') return { kicker: ciudad, titulo: 'Regreso', relato: `Termina tu viaje en ${String(ciudad).split(' → ').pop()}. Buen regreso a casa.` };   // sin prometer un traslado que no está en la cotización
   if (kind === 'libre') return { kicker: ciudad, titulo: 'Día libre', relato: '' };
   return { kicker: ciudad, titulo: nombres.join(' + ').slice(0, 120) || `Día ${d}`, relato: recorta(relatoFicha, 700) };
 }
@@ -463,6 +463,7 @@ CÓMO ESCRIBIR CADA DÍA
 - "pasos" es lo que de verdad pasa ese día, en orden. El relato cuenta esos pasos en ese mismo orden y nombra los lugares. Si hay pasos, no escribas frases que sirvan para cualquier día ("hoy haces la conexión", "cierras esta parte del viaje").
 - Habla de lo que se vive, no del producto: no digas "el programa", "el paquete" ni copies el nombre comercial o códigos como "2D/1N".
 - "empieza_en" y "duerme_en" mandan: si duerme en otra ciudad, el día termina ahí y no digas que vuelve. No adelantes lo que pasa otro día.
+- Nombra un recojo o un traslado solo si está en los "pasos", en "se_hace" o en "incluye" de ese día. Si no está, no lo prometas (tampoco al aeropuerto el último día).
 - Un día sin pasos: una o dos oraciones con lo que sí sabes, sin rellenar.
 - "se_hace" es el nombre interno del servicio: te sirve para entender el día, no para copiarlo.
 CIUDADES: cada tramo es una estadía y puede haber dos en la misma ciudad (por ejemplo, Cusco antes y después de Machu Picchu): escríbeles textos distintos y devuelve su "tramo". Si el alojamiento es por su cuenta, no hables de hotel.

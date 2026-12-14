@@ -93,6 +93,11 @@ await test('alojamiento propio: ni "Hotel a confirmar" ni alojamiento entre lo i
   const d = armar(); const html = renderPagina(d, { slug: 'x', hoy: '2026-12-14' });
   assert.ok(!/Hotel a confirmar/.test(html)); assert.match(html, /alojamiento por tu cuenta/i); assert.match(d.incluye.no_incluye, /Alojamiento/);
 });
+await test('el último día no promete un traslado al aeropuerto que no está en la cotización', () => {
+  assert.ok(!/aeropuerto|traslado/i.test(D(armar(), 6).relato), D(armar(), 6).relato);
+  const v = vista(); v.lineas.push(L(9, 6, { tipo: 'traslado', descripcion: 'Traslado aeropuerto de Cusco' }));
+  assert.match(D(armar(v), 6).titulo, /aeropuerto/);
+});
 await test('dos estadías en Cusco cuentan como un solo destino', () => { assert.equal(armar().viaje.destinos, 2); assert.match(armar().final.stats, /2 destinos/); });
 await test('lo que no tiene precio dice "A confirmar", no "Incluido"', () => {
   const html = renderPagina(armar(), { slug: 'x', hoy: '2026-12-14' });
