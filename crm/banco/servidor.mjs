@@ -12,6 +12,7 @@ import { onRequest as ct } from '../../functions/api/ct/[[ruta]].js';
 import { onRequest as op } from '../../functions/api/op/[[ruta]].js';
 import { onRequestGet as yo } from '../../functions/api/yo.js';
 import { revisar } from '../../functions/_lib/app-avisos.js';
+import { cargarReales } from './datos-reales.mjs';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const puerto = Number(process.argv[2]) || 8799;
@@ -30,6 +31,9 @@ for (const [nombre, conFalta] of [['Familia Roldán', false], ['Pareja Ibáñez'
 }
 DB.sqlite.prepare(`INSERT INTO ventas (id, lead_id, ct_cotizacion_id, origen, producto_slug, producto_nombre, fecha_inicio, total_centavos, sena_centavos, nombre, email, creado_en, actualizado_en)
   VALUES ('v-roldan', ?, 1, 'manual', 'cusco', 'Cusco 4 días', '2027-03-14', 548000, 274000, 'Marta Roldán', 'm@x.test', '2026-12-01', '2026-12-01')`).run(lead);
+
+// REALES=<carpeta con los .json de ct_*>: tarifario, hoteles, web y reglas de producción (ver datos-reales.mjs).
+if (process.env.REALES) cargarReales(DB, process.env.REALES);
 
 // Una primera vuelta del reloj: deja los cursores de los avisos del sistema al día (el historial no se publica).
 await revisar(env, { fetchImpl: async () => ({ ok: true, status: 201 }) });

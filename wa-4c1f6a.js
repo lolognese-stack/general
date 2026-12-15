@@ -851,24 +851,26 @@
     if (dt.origen === 'ficha') aviso = [aviso, wrDeFicha(dt)].filter(Boolean).join(' ');
     return { an: dt, aviso };
   }
+  // "Nuevo pedido": abre el Pre-pedido (día por día) con este chat a la izquierda, precargado con el análisis del chat.
   async function nuevoPedido() {
-    const jid = fichaJid, f = $('wa-pedido'), res = $('wa-np-res'), ok = $('wa-np-ok');
-    if (!jid || !fichaLead) return;
-    ibNpRaiz = f;
-    f.hidden = false; f.dataset.jid = jid; ok.disabled = true; $('wa-np-cuerpo').innerHTML = ''; res.dataset.base = '';
+    const jid = fichaJid, lead = fichaLead;
+    if (!jid || !lead) return;
+    const f = $('wa-pedido'); if (f) f.hidden = true;
     const c0 = chats.get(jid) || {};
-    res.textContent = c0.ultimo_ts ? 'Leyendo el chat…' : 'Leyendo el formulario y el reporte de Instagram…';
-    let an = null, aviso = '';
-    try { ({ an, aviso } = await analisisParaPedido(jid)); }
-    catch (e) { if (e.message === 'unauthorized') return; aviso = 'No se pudo leer el chat (' + e.message + '): se precarga con lo que tiene la ficha.'; }
-    if (fichaJid !== jid) return;
-    await cargarPedidos();
-    const ya = fichaPedidos.find((p) => !['cerrada', 'perdida'].includes(p.estado));
-    ibNpRaiz = f;
-    ibPintarPedidoForm(ibPrecargaPedido(fichaLead, an));
-    res.dataset.base = [aviso, ya ? `Ya hay un pedido abierto (#${ya.id}). Si creás otro, queda aparte.` : ''].filter(Boolean).join(' ');
-    ibNpRaiz = f; ibNpValidar();
-    pintarFicha();
+    const cargando = (async () => {
+      let an = null, aviso = '';
+      try { ({ an, aviso } = await analisisParaPedido(jid)); }
+      catch (e) { if (e.message === 'unauthorized') throw e; aviso = 'No se pudo leer el chat (' + e.message + '): se precarga con lo que tiene la ficha.'; }
+      await cargarPedidos();
+      const ya = fichaJid === jid ? fichaPedidos.find((p) => !['cerrada', 'perdida'].includes(p.estado)) : null;
+      if (fichaJid === jid) pintarFicha();
+      return { datos: ibPrecargaPedido(fichaJid === jid && fichaLead ? fichaLead : lead, an),
+        aviso: [aviso, ya ? `Ya hay un pedido abierto (#${ya.id}). Si creás otro, queda aparte.` : ''].filter(Boolean).join(' ') };
+    })();
+    window.prePedido.abrir({ cargando, cargandoTxt: c0.ultimo_ts ? 'Leyendo el chat…' : 'Leyendo el formulario y el reporte de Instagram…',
+      chat: { nodo: $('wa-hilo'), titulo: lead.nombre || c0.nombre || '' },
+      extra: { origen: 'inbox', lead_id: lead.id, conversacion_id: null },
+      onListo: async (r) => { await cargarPedidos(); if (r && r.id) location.hash = '#/cotizaciones/pedido/' + r.id; } });
   }
   async function crearPedido(e) {
     e.preventDefault();

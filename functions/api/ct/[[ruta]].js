@@ -342,7 +342,20 @@ export async function onRequest({ request, env, params }) {
         const reglas = indexarReglas((await env.DB.prepare(`SELECT * FROM ct_reglas`).all()).results);
         let r = null;
         try { r = armarDesdePlan({ pedido: { pasajeros: Number(cuerpo.pasajeros) || 2, fecha_inicio: cuerpo.fecha_inicio || null }, plan: { ...plan, dias: plan.dias.map((d) => ({ ...d, tours: d.tours.filter((t) => !t.pendiente) })) }, catalogo, web, rutas, reglas }); } catch { r = null; }
-        return json({ errores: todos, medios: plan.dias.map((d) => d.medio), precio_modo: r ? r.precio_modo : null,
+        // Nombre de cada tour del día (y de qué tour es la "parte 2 de 3"), para que la pantalla no necesite el catálogo.
+        const ctx = { catalogo, web };
+        const tours = plan.dias.map((d, i) => d.tours.map((t) => {
+          if (t.parte) {
+            const ori = plan.dias[i - (t.parte - 1)];
+            const x = ori ? ori.tours.map((o) => infoTour(o, ctx)).find((o) => o && o.dias === t.de) : null;
+            return { parte: t.parte, de: t.de, nombre: x ? x.nombre : '' };
+          }
+          const x = infoTour(t, ctx);
+          const s = x && x.servicio;
+          return x ? { nombre: x.nombre, ciudad: x.ciudad || '', dias: x.dias, termina: x.termina || null,
+            con_precio: s ? (s.tarifas || []).some((y) => !y.es_ilustrativa) : !!(t.web_id && !t.web_dia && x.ficha && x.ficha.precio_web_cent != null) } : null;
+        }));
+        return json({ errores: todos, medios: plan.dias.map((d) => d.medio), tours, precio_modo: r ? r.precio_modo : null,
           lineas: r ? r.lineas.map((l) => ({ dia: l.dia, tipo: l.tipo, descripcion: l.descripcion, sin_confirmar: !!l.sin_confirmar, cantidad: l.cantidad })) : [] });
       }
     }

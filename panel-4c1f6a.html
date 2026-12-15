@@ -3176,6 +3176,115 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 body.ib-np-moviendo{user-select:none;cursor:grabbing}
 :is(#ib-pedido,#wa-pedido) .ib-falta-campo input,:is(#ib-pedido,#wa-pedido) .ib-falta-campo select{border-color:var(--danger);background:var(--danger-bg)}
 :is(#ib-pedido,#wa-pedido) .ib-falta-campo>label{color:var(--danger)}
+/* ---------- Pre-pedido (prepedido-4c1f6a.js): pantalla ancha, chat a la izquierda, días a la derecha ---------- */
+body.pp-abierto{overflow:hidden}
+.pp{position:fixed;inset:0;z-index:700;display:grid;grid-template-columns:minmax(0,1fr);background:var(--surface-2);color:var(--ink);animation:pp-in .18s ease-out}
+.pp.pp-con-chat{grid-template-columns:minmax(280px,340px) minmax(0,1fr)}
+@keyframes pp-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.pp-chat{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--surface)}
+.pp-chat-cab{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:var(--s3) var(--s4);border-bottom:1px solid var(--line);font-size:13px}
+.pp-chat-cab span{font-size:11.5px;color:var(--ink-3)}
+.pp-chat-hilo{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto}
+.pp-chat-copia{flex:1;min-height:0;overflow-y:auto;padding:var(--s3)!important}
+.pp-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.pp-cab{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s4) var(--s5);border-bottom:1px solid var(--line);background:var(--surface)}
+.pp-cab>div{flex:1;min-width:0}
+.pp-cab h2{margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.pp-sub{margin:2px 0 0;font-size:12.5px;color:var(--ink-3)}
+.pp-cerrar,.pp-ico{display:grid;place-items:center;width:36px;height:36px;flex:none;border:1px solid var(--line);border-radius:var(--radius-sm);background:transparent;color:var(--ink-2);cursor:pointer;font-size:16px;line-height:1;transition:background .15s ease,color .15s ease}
+.pp-cerrar{width:40px;height:40px}
+.pp-cerrar:hover,.pp-ico:hover{background:var(--surface-sunk);color:var(--ink)}
+.pp-ver-chat{display:none}
+.pp-cuerpo{flex:1;min-height:0;overflow:auto;padding:var(--s4) var(--s5) var(--s6)}
+.pp-pie{display:flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s5);border-top:1px solid var(--line);background:var(--surface)}
+.pp-estado{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:12.5px}
+.pp-faltan{display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--masomenos)}
+.pp-listo{font-weight:600;color:var(--si)}
+.pp-error{color:var(--danger)}
+.pp-cargando{padding:48px var(--s4);text-align:center;color:var(--ink-3);font-size:13px}
+.pp-ayuda{font-size:11.5px;color:var(--ink-3);line-height:1.4}
+.pp-aviso,.pp-nota-tras{margin:0 0 var(--s3);padding:8px 12px;border-left:3px solid var(--ink-3);background:var(--surface);font-size:12.5px;color:var(--ink-2);line-height:1.45}
+.pp input:not([type=checkbox]):not([type=radio]),.pp select,.pp textarea{min-height:38px;padding:7px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;transition:border-color .15s ease}
+.pp input:hover,.pp select:hover,.pp textarea:hover{border-color:var(--ink-3)}
+.pp select:disabled{opacity:.45;cursor:not-allowed}
+.pp :focus-visible{outline:2px solid var(--glacier);outline-offset:2px}
+.pp .pp-falta{border-color:var(--masomenos)!important;background:var(--masomenos-bg)!important}
+.pp-viaje{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 16px;padding:var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.pp-campo{display:flex;flex-direction:column;gap:5px;min-width:0;margin:0;padding:0;border:0}
+.pp-campo>label,.pp-campo>legend{padding:0;font-size:11.5px;font-weight:600;color:var(--ink-2)}
+.pp-c-nombre{flex:2 1 200px}.pp-c-num{flex:0 0 88px}.pp-c-men{flex:1 1 120px}.pp-c-fecha{flex:0 1 200px}.pp-c-hotel{flex:0 1 auto}.pp-c-paq{flex:2 1 260px}
+.pp-c-paq select{width:100%}
+.pp-check{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--ink-2);cursor:pointer}
+.pp-hotel-fila{display:flex;gap:8px}
+.pp-seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;flex:none}
+.pp-seg label{position:relative;display:block}
+.pp-seg label+label{border-left:1px solid var(--line)}
+.pp-seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.pp-seg span{display:flex;align-items:center;min-height:36px;padding:0 14px;font-size:13px;font-weight:600;color:var(--ink-2);background:var(--surface-2)}
+.pp-seg input:checked+span{background:var(--ink);color:var(--surface)}
+.pp-seg input:focus-visible+span{outline:2px solid var(--glacier);outline-offset:-3px}
+.pp-mas{flex-basis:100%}
+.pp-mas summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ink-2);min-height:28px;display:flex;align-items:center}
+.pp-mas-in{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:12px;margin-top:6px}
+.pp-grilla{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--s4);align-items:start;margin-top:var(--s4)}
+.pp-dias-cab{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.pp-dias-cab h3,.pp-previa h3{margin:0;font-size:13px;font-weight:700}
+.pp-dias{list-style:none;margin:0 0 var(--s3);padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.pp-dia{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:var(--s3);padding:12px var(--s4);border-top:1px solid var(--line-soft)}
+.pp-dia:first-child{border-top:0}
+.pp-dia.pp-con-error{box-shadow:inset 3px 0 0 var(--masomenos)}
+.pp-dia-n{display:flex;flex-direction:column;gap:2px;padding-top:9px}
+.pp-dia-n b{font-size:13px}
+.pp-dia-f{font-size:11.5px;color:var(--ink-3);text-transform:capitalize}
+.pp-ruta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pp-desde{min-width:84px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.pp-flecha{color:var(--ink-3)}
+.pp .pp-hasta,.pp .pp-desde-in{flex:0 1 210px;min-width:140px}
+.pp .pp-medio{flex:0 1 170px}
+.pp-tours{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.pp-tour{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:32px;padding:2px 2px 2px 10px;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);font-size:12.5px}
+.pp-tour-n{overflow:hidden;text-overflow:ellipsis}
+.pp-parte{padding-right:10px;border-style:dashed;background:transparent;color:var(--ink-3)}
+.pp-tag{display:inline-flex;padding:1px 6px;border-radius:3px;background:var(--surface-sunk);color:var(--ink-2);font-size:11px;font-weight:600;white-space:nowrap}
+.pp-ambar{flex-wrap:wrap;border-color:var(--masomenos);background:var(--masomenos-bg);color:var(--masomenos)}
+.pp-ambar-ico{display:inline-flex}
+.pp-ambar-tx{color:var(--ink)}
+.pp-x{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:3px;background:transparent;color:var(--ink-3);cursor:pointer}
+.pp-x:hover{background:var(--surface-sunk);color:var(--ink)}
+.pp-link{padding:4px 2px;border:0;background:none;color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left}
+.pp-libre{font-size:12px;font-style:italic;color:var(--ink-3)}
+.pp-busca{position:relative;flex:0 1 200px}
+.pp .pp-buscar{width:100%;min-height:32px;padding:4px 10px;border-style:dashed}
+.pp-ops{position:absolute;z-index:5;top:calc(100% + 4px);left:0;width:min(420px,80vw);max-height:300px;overflow:auto;margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:var(--shadow-lift)}
+.pp-ops li{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:3px;cursor:pointer}
+.pp-ops li[aria-selected="true"]{background:var(--surface-sunk)}
+.pp-op-n{font-size:13px;font-weight:600}
+.pp-op-m{font-size:11.5px;color:var(--ink-3)}
+.pp-op-texto{border-top:1px solid var(--line-soft);margin-top:2px}
+.pp-dia-err p{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:12px;color:var(--masomenos)}
+.pp-dia-acc{display:flex;align-items:flex-start;gap:4px;padding-top:1px}
+.pp-previa{position:sticky;top:0;max-height:calc(100vh - 200px);overflow:auto;padding:var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.pp-previa-in{margin-top:8px;transition:opacity .15s ease}
+.pp-viejo{opacity:.55}
+.pp-pv{list-style:none;margin:0 0 8px;padding:0;font-size:12.5px}
+.pp-pv>li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--line-soft)}
+.pp-pv>li:first-child{border-top:0}
+.pp-pv ul{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;list-style:none}
+.pp-pv-d{font-weight:600;color:var(--ink-3)}
+.pp-pv-hotel{color:var(--ink-2)}
+@media (max-width:1180px){.pp-grilla{grid-template-columns:minmax(0,1fr)}.pp-previa{position:static;max-height:none}}
+@media (max-width:960px){
+  .pp.pp-con-chat{grid-template-columns:minmax(0,1fr)}
+  .pp-chat{display:none;position:fixed;inset:0 auto 0 0;z-index:3;width:min(360px,90vw);box-shadow:var(--shadow-lift)}
+  .pp.pp-chat-on .pp-chat{display:flex}
+  .pp-ver-chat{display:inline-flex}
+  .pp-cab,.pp-pie{padding-left:var(--s3);padding-right:var(--s3)}
+  .pp-cuerpo{padding:var(--s3)}
+  .pp-dia{grid-template-columns:minmax(0,1fr) auto}
+  .pp-dia-n{grid-column:1/-1;flex-direction:row;gap:8px;padding:0}
+  .pp-mas-in{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.pp,.pp *{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -3873,6 +3982,7 @@ body.ib-np-moviendo{user-select:none;cursor:grabbing}
 <script src="app-4c1f6a.js"></script>
 <script src="op-4c1f6a.js"></script>
 <script src="wa-4c1f6a.js"></script>
+<script src="prepedido-4c1f6a.js"></script>
 <script src="equipo-4c1f6a.js"></script>
 <script>
 'use strict';
@@ -17843,25 +17953,23 @@ function ibNpValidar(){
   return !faltan.length && !!v.nombre;
 }
 
+// "Nuevo pedido": abre el Pre-pedido (día por día) con el chat a la izquierda. Se precarga con lo que dice el chat.
 async function ibNuevoPedido(){
   if(!ibHilo || !ibHilo.lead) return;
-  ibNpRaiz = null;
-  const f = el('ib-pedido'), res = el('ib-np-res'), ok = el('ib-np-ok');
-  f.hidden = false; ok.disabled = true; el('ib-np-cuerpo').innerHTML = ''; res.dataset.base = '';
-  f.dataset.conv = ibHilo.conversacion.id;
-  res.textContent = 'Leyendo el chat…';
-  const convId = ibHilo.conversacion.id;
-  let an = null, aviso = '';
-  try{ ({ an, aviso } = await ibAnalisisParaPase(ibHilo.conversacion)); }
-  catch(e){ if(e.message === 'unauthorized') return; aviso = 'No se pudo leer el chat (' + e.message + '): se precarga con lo que tiene la ficha.'; }
-  if(!ibHilo || ibHilo.conversacion.id !== convId) return;   // se cambió de chat mientras tanto
-  await ibCargarPedidos(true);
-  const ya = ibPedidoAbierto();
-  ibNpRaiz = null;
-  ibPintarPedidoForm(ibPrecargaPedido(ibHilo.lead, an));
-  res.dataset.base = [aviso, ya ? `Ya hay un pedido abierto (#${ya.id}). Si creás otro, queda aparte.` : ''].filter(Boolean).join(' ');
-  ibNpValidar();
-  f.scrollIntoView({ block:'nearest' });
+  const conv = ibHilo.conversacion, lead = ibHilo.lead;
+  const f = el('ib-pedido'); if(f) f.hidden = true;
+  const cargando = (async () => {
+    let an = null, aviso = '';
+    try{ ({ an, aviso } = await ibAnalisisParaPase(conv)); }
+    catch(e){ if(e.message === 'unauthorized') throw e; aviso = 'No se pudo leer el chat (' + e.message + '): se precarga con lo que tiene la ficha.'; }
+    await ibCargarPedidos(true);
+    const ya = ibHilo && ibHilo.conversacion.id === conv.id ? ibPedidoAbierto() : null;
+    return { datos: ibPrecargaPedido((ibHilo && ibHilo.conversacion.id === conv.id && ibHilo.lead) || lead, an),
+      aviso: [aviso, ya ? `Ya hay un pedido abierto (#${ya.id}). Si creás otro, queda aparte.` : ''].filter(Boolean).join(' ') };
+  })();
+  window.prePedido.abrir({ cargando, cargandoTxt: 'Leyendo el chat…', chat: { nodo: el('ib-hilo'), titulo: lead.nombre || '' },
+    extra: { origen: 'inbox', lead_id: lead.id, conversacion_id: conv.id },
+    onListo: async r => { ibPedidosAt = 0; await ibCargarPedidos(true); if(r && r.id) location.hash = '#/cotizaciones/pedido/' + r.id; } });
 }
 
 function ibEnlazarPedido(){
@@ -19079,7 +19187,11 @@ async function pintar() {
       // Precarga desde la ficha de un lead que armó su itinerario en la web (botón "Nuevo pedido con este itinerario").
       let pre = null;
       try { pre = JSON.parse(sessionStorage.getItem('ct_pre_lead') || 'null'); sessionStorage.removeItem('ct_pre_lead'); } catch (e) {}
-      return await pintarFormPedido(null, pre);
+      // El pedido nuevo se arma en el Pre-pedido (día por día); atrás queda la lista de pedidos.
+      tab = 'pedidos'; history.replaceState(null, '', '#/cotizaciones/pedidos'); marcarTab();
+      await pintarPedidos();
+      abrirPrePedido(pre, pre && pre.origen === 'web' ? 'web' : 'manual', pre && (pre.faltan || []).length ? 'Falta: ' + pre.faltan.join(', ') + '.' : '');
+      return;
     }
     if (tab === 'pegar-chat') return pintarPegar('chat');
     if (tab === 'pegar-excel') return pintarPegar('excel');
@@ -19247,7 +19359,7 @@ function pintarPegar(modo) {
     try {
       const r = await api('leer-texto', { method: 'POST', body: { texto, modo } });
       msg('');
-      if (!ex) { await pintarFormPedido(null, { ...r.pedido, faltan: r.faltan }); return; }
+      if (!ex) { abrirPrePedido(r.pedido, 'chat', 'Leído del chat pegado: revisá cada día.' + ((r.faltan || []).length ? ' Falta: ' + r.faltan.join(', ') + '.' : '')); return; }
       previaExcel(r);
     } catch (x) { msg(x.message); }
     finally { b.disabled = false; }
@@ -19300,7 +19412,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
   const activos = datos.servicios.filter((s) => s.activo && s.tarifas.length);
   (destino || $('#ct-raiz')).innerHTML = `${destino ? '' : `<div class="pd pd-form"><header class="pd-cab"><a class="pd-volver" href="${p ? '#/cotizaciones/pedido/' + p.id : '#/cotizaciones/pedidos'}">${ICO.atras}${p ? 'Volver al pedido' : 'Pedidos'}</a>
       <h2 class="pd-nombre">${p ? 'Editar pedido' : 'Nuevo pedido'}</h2></header>`}
-    <form id="ct-fp" class="panel"><h2>Datos del cliente</h2>
+    <form id="ct-fp" class="panel"><h2>Datos del cliente</h2>${p && p.plan ? '<p class="nota" style="margin:0 0 10px"><b>Este pedido se armó desde el Pre-pedido.</b> Los días, destinos y tours se cambian con "Rearmar desde el Pre-pedido" (en la cotización): lo de abajo no cambia la cotización.</p>' : ''}
       ${pre ? `<p class="nota" style="margin:0 0 10px">${pre.origen === 'web' ? 'Itinerario que armó el cliente en la web' : 'Leído del chat'}: revisa cada dato antes de crear.${(pre.faltan || []).length ? ` <b>Falta: ${esc(pre.faltan.join(', '))}.</b>` : ''}</p>` : ''}
       <div class="grid">
         <label>Nombre del cliente<input name="nombre" required maxlength="120" value="${esc(v.nombre)}"></label>
@@ -19736,6 +19848,7 @@ function itinerarioHtml(nDias, porDia, ed) {
       <div class="it-que"><b>${esc(l.descripcion)}</b><span class="it-sub">Sigue del día ${l.dia} · el precio va en ese día</span></div>
       <div class="it-acc">${ed ? `<button type="button" class="chico" data-ed-lin="${l.id}">Cambiar</button>` : ''}</div></div>`;
   let html = ruta ? `<nav class="it-ruta" aria-label="Recorrido: ir a un día">${ruta}</nav>` : '';
+  if (p.origen !== 'excel') html = `<div class="barra pp-cot-acc"><button type="button" class="chico" id="ct-rearmar-pp" title="Abre los días del pedido para cambiarlos y arma una versión nueva">Rearmar desde el Pre-pedido</button>${ed && ped.pedido.plan ? '<button type="button" class="chico" id="ct-sugerir" title="Busca tours para los días sin nada (no toca los días que ya tienen algo)">Sugerir tours para los días libres</button>' : ''}</div>` + html;
   for (let d = 1; d <= nDias; d++) {
     // Orden del día: el que se guardó (se cambia arrastrando); el hotel, al final.
     const ls = (porDia.get(d) || []).slice().sort((a, b) => ((a.tipo === 'hotel') - (b.tipo === 'hotel')) || ((a.orden ?? 0) - (b.orden ?? 0)) || (a.id - b.id));
@@ -20392,6 +20505,8 @@ function dibujarCotizacion() {
   }));
   if ($('#ct-ver')) $('#ct-ver').addEventListener('change', (e) => { cotElegida = Number(e.target.value); pintarPedido(ped.pedido.id); });
   if ($('#ct-rearmar')) $('#ct-rearmar').addEventListener('click', rearmarCot);
+  if ($('#ct-rearmar-pp')) $('#ct-rearmar-pp').addEventListener('click', rearmarPrePedido);
+  if ($('#ct-sugerir')) $('#ct-sugerir').addEventListener('click', sugerirDiasLibres);
   if ($('#ct-a-revision')) $('#ct-a-revision').addEventListener('click', mandarRevisionDlg);
   if ($('#ct-aprobar')) $('#ct-aprobar').addEventListener('click', aprobarDlg);
   if ($('#ct-ver-falta')) $('#ct-ver-falta').addEventListener('click', () => { const x = $('#ct-falta'); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
@@ -20541,6 +20656,29 @@ async function prepararPropuestaDlg() {
   $('#ct-pp-copiar').addEventListener('click', async () => { const ok = await copiar(r.texto_armador, $('#ct-dlg-f').m); toast(ok ? 'Texto copiado' : 'No se pudo copiar'); });
 }
 
+// Pre-pedido desde Cotizaciones (sin chat al costado). pre = datos precargados (de la web, de un chat pegado) o null.
+function abrirPrePedido(pre, origen, aviso) {
+  if (!usuario()) { elegirSoy(); return; }
+  const v = pre || { adultos: 2, categoria_hotel: 'confort', destinos: [] };
+  window.prePedido.abrir({ datos: v, aviso, extra: { origen, lead_id: v.lead_id || null }, onListo: (r) => { if (r && r.id) irA('pedido/' + r.id); } });
+}
+// "Rearmar desde el Pre-pedido": abre los días del pedido (o los arma desde sus destinos si es anterior al Pre-pedido) y crea una versión nueva.
+function rearmarPrePedido() {
+  if (!usuario()) { elegirSoy(); return; }
+  const p = ped.pedido;
+  window.prePedido.abrir({ modo: 'rearmar', pedidoId: p.id, plan: p.plan || null, datos: p,
+    aviso: p.plan ? '' : 'Este pedido es anterior al Pre-pedido: los días salen de sus destinos y excursiones. Revisalos antes de armar.',
+    onListo: (r) => { cotElegida = r && r.cotizacion_id; pintarPedido(p.id); } });
+}
+async function sugerirDiasLibres() {
+  if (!usuario()) { elegirSoy(); return; }
+  const b = $('#ct-sugerir'); if (b) { b.disabled = true; b.textContent = 'Buscando tours…'; }
+  try {
+    const r = await api(`cotizaciones/${cot.cotizacion.id}/sugerir`, { method: 'POST' });
+    toast(r.sugeridas ? `${r.sugeridas === 1 ? 'Se sugirió 1 tour' : 'Se sugirieron ' + r.sugeridas + ' tours'} para los días libres` : ((r.avisos_sugerir || []).join(' ') || 'No hay días libres'));
+    cotElegida = cot.cotizacion.id; pintarPedido(ped.pedido.id);
+  } catch (x) { alert(x.message); if (b) { b.disabled = false; b.textContent = 'Sugerir tours para los días libres'; } }
+}
 async function rearmarCot() {
   if (!usuario()) { elegirSoy(); return; }
   if (!confirm('¿Volver a armar el borrador desde los datos del pedido? Se pierden las líneas y los precios puestos a mano de esta versión.')) return;
