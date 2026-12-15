@@ -43,6 +43,16 @@ await test('arma días, capítulos, hoteles y ciudades desde la cotización', ()
   assert.equal(d.viaje.fechas, '10 mar — 15 mar');
 });
 
+await test('hotel: el cliente ve las estrellas, nunca el Nivel; sin estrellas no hay fila de Categoría', () => {
+  const filas = (cat) => armarDatos({ vista: vistaBase(), catalogo: cat, web, hoy: '2026-11-13' }).flujo.filter((x) => x.t === 'hotel').map((x) => x.filas.find((f) => f[0] === 'Categoría'));
+  const conEstrellas = { ...catalogo, hoteles: [{ ...catalogo.hoteles[0], estrellas: 4 }, catalogo.hoteles[1]] };
+  const [cusco, puno] = filas(conEstrellas);
+  assert.deepEqual(cusco, ['Categoría', '4★']);
+  assert.equal(puno, undefined);
+  const html = JSON.stringify(armarDatos({ vista: vistaBase(), catalogo: conEstrellas, web, hoy: '2026-11-13' }));
+  assert.doesNotMatch(html, /Confort|Intermedio|Básico|Lujo/);
+});
+
 await test('el precio sale de venta, por persona, y suma alojamiento + tours', () => {
   const d = armar();
   assert.equal(d.precio.totalPP, 420);

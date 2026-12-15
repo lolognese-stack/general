@@ -60,3 +60,6 @@ UPDATE ct_servicios SET termina_en = 'Lima' WHERE termina_en IS NULL AND ciudad 
 UPDATE ct_servicios SET termina_en = 'Puno' WHERE termina_en IS NULL AND web_id IN ('ruta-del-sol-cusco-puno');
 UPDATE ct_servicios SET termina_en = 'Puno' WHERE termina_en IS NULL AND nombre = 'Arequipa + Cañón del Colca + Puno + Lago Titicaca 4D/3N';
 UPDATE ct_servicios SET termina_en = 'Cusco' WHERE termina_en IS NULL AND ciudad = 'Aguas Calientes' AND nombre LIKE '%regreso a Cusco%';
+
+-- Estrellas: lo que dice el nombre del hotel ("Hotel 3★ Cusco"). El resto queda sin dato hasta cargarlo (la propuesta no muestra categoría sin estrellas).
+UPDATE ct_hoteles SET estrellas = 3 WHERE estrellas IS NULL AND nombre LIKE '%3★%';

@@ -3437,6 +3437,7 @@ body.pp-abierto{overflow:hidden}
       <button type="button" role="tab" data-tab="config" aria-current="false">Márgenes y reglas</button>
       <button type="button" role="tab" data-tab="servicios" aria-current="false">Servicios</button>
       <button type="button" role="tab" data-tab="hoteles" aria-current="false">Hoteles</button>
+      <button type="button" role="tab" data-tab="rutas" aria-current="false">Rutas</button>
       <button type="button" role="tab" data-tab="itinerarios" aria-current="false">Itinerarios</button>
       <button type="button" role="tab" data-tab="importar" aria-current="false">Importar</button>
       <button type="button" role="tab" data-tab="cambios" aria-current="false">Registro</button>
@@ -17829,7 +17830,7 @@ function ibPintarPedidoForm(v){
     <div class="field"><label>Traslados y trenes que pidió (sin día, se ubica solo)</label><div id="ib-np-tras"></div></div>
     <div class="ib-np-fila">
       <div class="field"><label>País</label><input name="pais" maxlength="60" value="${esc(v.pais)}"></div>
-      <div class="field"><label>Hotel</label><select name="categoria_hotel">${[['economico','Económico'],['confort','Confort'],['premium','Premium'],['sin_hotel','Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="field"><label>Hotel</label><select name="categoria_hotel">${[['economico','Básico'],['confort','Intermedio'],['premium','Lujo'],['sin_hotel','Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>Pedidos especiales</label><textarea name="pedidos_especiales" rows="2" maxlength="2000">${esc(v.pedidos_especiales)}</textarea></div>`;
   ibNpTras = trasladosMontar(npEl('ib-np-tras'), v.traslados || [], { lugares: () => [...raiz.querySelectorAll('[name=d-ciudad]')].map(x => x.value.trim()) });
@@ -19097,7 +19098,7 @@ const usuario = () => { try { return (window.crmSoy && window.crmSoy.nombre()) |
 const ponerUsuario = (n) => { if (window.crmSoy) window.crmSoy.poner(n); else localStorage.setItem('ct_usuario', n); };
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
 const TIPOS = { tour: 'Tour', traslado: 'Traslado', tren: 'Tren', entrada: 'Entrada', paquete: 'Paquete' };
-const CATS = { economico: 'Económico', confort: 'Confort', premium: 'Premium' };
+const CATS = { economico: 'Básico', confort: 'Intermedio', premium: 'Lujo' };
 const TEMP = { todas: 'Todo el año', alta: 'Alta', baja: 'Baja' };
 const TIPO_PAX = { general: 'Todos', nacional: 'Peruanos', can: 'Comunidad Andina (Bolivia, Colombia, Ecuador)', extranjero: 'Extranjeros' };
 const dinero = (cent, mon) => `${mon === 'PEN' ? 'S/' : 'US$'} ${(cent / 100).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -19163,7 +19164,7 @@ function abrirDialogo(html, alGuardar) {
 }
 
 // ---------- pestañas ----------
-const TABS_CONFIG = ['config', 'servicios', 'hoteles', 'itinerarios', 'importar', 'cambios'];
+const TABS_CONFIG = ['config', 'servicios', 'hoteles', 'rutas', 'itinerarios', 'importar', 'cambios'];
 function marcarTab() {
   const enConfig = TABS_CONFIG.includes(tab);
   const base = enConfig ? 'config' : 'pedidos';
@@ -19199,6 +19200,7 @@ async function pintar() {
     if ((m = tab.match(/^pedido\/(\d+)$/))) return await pintarPedido(Number(m[1]));
     if ((m = tab.match(/^editar\/(\d+)$/))) return await pintarFormPedido((await api(`pedidos/${m[1]}`)).pedido);
     if (tab === 'servicios' || tab === 'hoteles') { if (!datos) await cargarTarifario(); return tab === 'servicios' ? pintarServicios() : pintarHoteles(); }
+    if (tab === 'rutas') { if (!datos) await cargarTarifario(); return await pintarRutas(); }
     if (tab === 'itinerarios') return await pintarItinerarios();
     if (tab === 'importar') return pintarImportar();
     if (tab === 'config') return pintarConfig();
@@ -19422,7 +19424,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
         <label>Se va<input name="fecha_fin" type="date" value="${esc(v.fecha_fin)}"></label>
         <label>Días<input name="dias" type="number" min="1" max="90" value="${esc(v.dias)}"></label>
         <label class="check"><input type="checkbox" name="fecha_tentativa" ${v.fecha_tentativa ? 'checked' : ''}> Fecha tentativa (el cliente no dio una)</label>
-        <label>Hotel<select name="categoria_hotel">${[['economico', 'Económico'], ['confort', 'Confort'], ['premium', 'Premium'], ['sin_hotel', 'Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>Hotel<select name="categoria_hotel">${[['economico', 'Básico'], ['confort', 'Intermedio'], ['premium', 'Lujo'], ['sin_hotel', 'Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       </div>
       <h2>Paquete o tour de la web</h2><p class="nota">Cualquiera de los publicados en la web. Al elegirlo se cargan sus días y destinos, y la cotización sale con los días de su ficha y su precio publicado. Si después cambiás días o ciudades, se arma a medida.</p>
       <div class="barra"><input id="ct-paq-q" list="ct-paq-lista" placeholder="Escribí el nombre: Cusco Tradicional, Humantay…" autocomplete="off" style="flex:1;min-width:220px"><button type="button" class="link" id="ct-paq-quitar" hidden>Quitar paquete</button></div>
@@ -19629,7 +19631,7 @@ const ICO = {
   alerta: ico('<path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3ZM12 9v4M12 17h.01"/>'),
   candado: ico('<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
 };
-const HOTEL_CAT = { economico: 'Económico', confort: 'Confort', premium: 'Premium', sin_hotel: 'Sin hotel' };
+const HOTEL_CAT = { economico: 'Básico', confort: 'Intermedio', premium: 'Lujo', sin_hotel: 'Sin hotel' };
 
 // Cabecera del pedido: quién viaja, cuándo y por dónde, y en qué paso está. Debajo va la cotización (pestañas + resumen).
 function dibujarPedido() {
@@ -19652,7 +19654,7 @@ function dibujarPedido() {
         ${dato('Fechas', `${p.fecha_inicio ? `${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'Sin fechas'}${p.fecha_tentativa ? ' <span class="pd-tag" data-tono="ojo">tentativa</span>' : ''}`)}
         ${dato('Duración', `${noches + 1} días · ${noches} ${noches === 1 ? 'noche' : 'noches'}`)}
         ${p.destinos.length ? dato('Recorrido', p.destinos.map((d) => `<span>${esc(d.ciudad)}${d.noches ? ` <i>${d.noches} n</i>` : ''}</span>`).join('<span class="pd-flecha" aria-hidden="true">→</span>')) : ''}
-        ${HOTEL_CAT[p.categoria_hotel] ? dato('Hotel', HOTEL_CAT[p.categoria_hotel]) : ''}
+        ${HOTEL_CAT[p.categoria_hotel] ? dato('Nivel de hotel', HOTEL_CAT[p.categoria_hotel]) : ''}
       </ul>
     </header>
     ${pasosHtml(p)}
@@ -20866,7 +20868,7 @@ function pintarServicios() {
     (lista.length ? porCiudad(lista, (s) => `
     <div class="card ${s.activo ? '' : 'inactivo'}">
       <div class="cab"><div><h3>${esc(s.nombre)} ${s.activo ? '' : '<span class="chip">inactivo</span>'}</h3>
-        <div class="meta">${TIPOS[s.tipo]} · ${esc(s.duracion || 'sin duración')} · mínimo ${s.pax_min} pax ${s.precio_es_venta ? (s.tarifas.length && s.tarifas.every((t) => t.ganancia_cent != null)
+        <div class="meta">${TIPOS[s.tipo]} · ${esc(s.duracion || 'sin duración')}${s.termina_en ? ' · termina en ' + esc(s.termina_en) : ''} · mínimo ${s.pax_min} pax ${s.precio_es_venta ? (s.tarifas.length && s.tarifas.every((t) => t.ganancia_cent != null)
           ? ' · <span class="chip" title="El precio cargado ya incluye la ganancia: no se le suma margen. El costo es el precio menos la ganancia cargada.">precio final · con ganancia</span>'
           : ' · <span class="chip" title="El precio cargado ya incluye la ganancia: no se le suma margen. Sin ganancia cargada el costo no se conoce.">precio final · neto sin definir</span>') : ''}</div>
         ${s.incluye ? `<div class="meta">Incluye: ${esc(s.incluye)}</div>` : ''}${s.no_incluye ? `<div class="meta">No incluye: ${esc(s.no_incluye)}</div>` : ''}</div>
@@ -20895,6 +20897,8 @@ function editarServicio(s) {
     <div class="fila"><label>Duración<input name="duracion" maxlength="80" value="${esc(v.duracion)}" placeholder="Medio día, 2D/1N…"></label>
       <label>Mínimo de pasajeros<input name="pax_min" type="number" min="1" step="1" value="${esc(v.pax_min)}"></label>
       <label>Noches de alojamiento incluidas<input name="noches_incluidas" type="number" min="0" max="30" step="1" value="${esc(v.noches_incluidas || 0)}" title="Ej. Colca 2D/1N = 1: esa noche se descuenta del hotel de la ciudad base"></label></div>
+    <label>Termina en<input name="termina_en" maxlength="60" list="ct-ciudades" value="${esc(v.termina_en || '')}" placeholder="Vacío = vuelve a la ciudad donde empieza"></label>
+    <p class="nota" style="margin:-4px 0 0">Para el Pre-pedido: dónde deja el tour al terminar (la Ruta del Sol termina en Puno; el Paracas 2D/1N, en Lima). Así no se suma un traslado de más.</p>
     <label>Qué incluye<textarea name="incluye">${esc(v.incluye)}</textarea></label>
     <label>Qué no incluye<textarea name="no_incluye">${esc(v.no_incluye)}</textarea></label>
     <label class="check"><input type="checkbox" name="precio_es_venta" ${v.precio_es_venta ? 'checked' : ''}> Lo opera Luna Llena: la tarifa ya es precio de venta (sin margen)</label>
@@ -20902,7 +20906,7 @@ function editarServicio(s) {
     <datalist id="ct-ciudades">${[...new Set([...datos.servicios, ...datos.hoteles].map((x) => x.ciudad))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
     <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
     async (f) => {
-      await api(s ? `servicios/${s.id}` : 'servicios', { method: s ? 'PUT' : 'POST', body: { nombre: f.nombre.value, ciudad: f.ciudad.value, tipo: f.tipo.value, duracion: f.duracion.value, pax_min: Number(f.pax_min.value || 1), noches_incluidas: Number(f.noches_incluidas.value || 0), incluye: f.incluye.value, no_incluye: f.no_incluye.value, precio_es_venta: f.precio_es_venta.checked, activo: s ? f.activo.checked : true } });
+      await api(s ? `servicios/${s.id}` : 'servicios', { method: s ? 'PUT' : 'POST', body: { nombre: f.nombre.value, ciudad: f.ciudad.value, tipo: f.tipo.value, termina_en: f.termina_en.value.trim() || null, duracion: f.duracion.value, pax_min: Number(f.pax_min.value || 1), noches_incluidas: Number(f.noches_incluidas.value || 0), incluye: f.incluye.value, no_incluye: f.no_incluye.value, precio_es_venta: f.precio_es_venta.checked, activo: s ? f.activo.checked : true } });
       await cargarTarifario(); pintar(); toast('Servicio guardado');
     });
 }
@@ -20963,7 +20967,7 @@ function pintarHoteles() {
     (lista.length ? porCiudad(lista, (h) => `
     <div class="card ${h.activo ? '' : 'inactivo'}">
       <div class="cab"><div><h3>${esc(h.nombre)} ${h.es_ilustrativo ? '<span class="prueba">PRUEBA</span>' : ''} ${h.activo ? '' : '<span class="chip">inactivo</span>'}</h3>
-        <div class="meta">${CATS[h.categoria]} · precio por habitación y por noche${h.precio_es_venta ? ' · <span class="chip" title="El precio cargado ya incluye la ganancia: no se le suma margen. El neto (costo) todavía no se conoce.">precio final · neto sin definir</span>' : ''}</div></div>
+        <div class="meta">${CATS[h.categoria]}${h.estrellas ? ' · ' + h.estrellas + '★' : ' · <span title="Sin estrellas: la propuesta no muestra la categoría de este hotel">sin estrellas</span>'} · precio por habitación y por noche${h.precio_es_venta ? ' · <span class="chip" title="El precio cargado ya incluye la ganancia: no se le suma margen. El neto (costo) todavía no se conoce.">precio final · neto sin definir</span>' : ''}</div></div>
         <div class="acc"><button class="chico" data-ed-hotel="${h.id}" type="button">Editar</button><button class="chico" data-nueva-htar="${h.id}" type="button">+ Tarifa</button></div></div>
       ${h.tarifas.length ? `<table class="t-resp"><thead><tr><th>Habitación</th><th>Temporada</th><th class="num">${h.precio_es_venta ? 'Precio final por noche' : 'Neto por noche'}</th><th>Vigencia</th><th></th></tr></thead><tbody>
         ${h.tarifas.map((t) => `<tr><td data-t="Habitación">${t.habitacion} ${t.es_ilustrativa ? '<span class="prueba">PRUEBA</span>' : ''}</td><td data-t="Temporada">${TEMP[t.temporada]}</td>
@@ -20985,15 +20989,73 @@ function editarHotel(h) {
   abrirDialogo(`<h3>${h ? 'Editar hotel' : 'Nuevo hotel'}</h3>
     <label>Nombre<input name="nombre" required maxlength="160" value="${esc(v.nombre)}"></label>
     <div class="fila"><label>Ciudad<input name="ciudad" required maxlength="60" value="${esc(v.ciudad)}" list="ct-ciudades"></label>
-      <label>Categoría<select name="categoria">${Object.entries(CATS).map(([k, n]) => `<option value="${k}" ${k === v.categoria ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <label>Nivel<select name="categoria">${Object.entries(CATS).map(([k, n]) => `<option value="${k}" ${k === v.categoria ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Estrellas<select name="estrellas"><option value="">Sin dato</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${Number(v.estrellas) === n ? 'selected' : ''}>${n}★</option>`).join('')}</select></label></div>
+    <p class="nota" style="margin:-4px 0 0">El Nivel (Básico, Intermedio, Lujo) es interno: elige qué hotel va según lo que pidió el cliente. En la propuesta el cliente ve las estrellas; sin estrellas, no se muestra la categoría.</p>
     <label class="check"><input type="checkbox" name="precio_es_venta" ${v.precio_es_venta ? 'checked' : ''}> La tarifa ya es precio de venta (sin margen)</label>
     <label class="check"><input type="checkbox" name="es_ilustrativo" ${v.es_ilustrativo ? 'checked' : ''}> Hotel de prueba (inventado)</label>
     ${h ? `<label class="check"><input type="checkbox" name="activo" ${v.activo ? 'checked' : ''}> Activo (se puede cotizar)</label>` : ''}
     <datalist id="ct-ciudades">${[...new Set([...datos.servicios, ...datos.hoteles].map((x) => x.ciudad))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
     <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
     async (f) => {
-      await api(h ? `hoteles/${h.id}` : 'hoteles', { method: h ? 'PUT' : 'POST', body: { nombre: f.nombre.value, ciudad: f.ciudad.value, categoria: f.categoria.value, es_ilustrativo: f.es_ilustrativo.checked, precio_es_venta: f.precio_es_venta.checked, activo: h ? f.activo.checked : true } });
+      await api(h ? `hoteles/${h.id}` : 'hoteles', { method: h ? 'PUT' : 'POST', body: { nombre: f.nombre.value, ciudad: f.ciudad.value, categoria: f.categoria.value, estrellas: f.estrellas.value ? Number(f.estrellas.value) : null, es_ilustrativo: f.es_ilustrativo.checked, precio_es_venta: f.precio_es_venta.checked, activo: h ? f.activo.checked : true } });
       await cargarTarifario(); pintar(); toast('Hotel guardado');
+    });
+}
+
+// ---------- rutas ----------
+// La tabla de Rutas: cómo se va de una ciudad a otra (sirve para las dos direcciones). El Pre-pedido toma de acá el medio
+// de cada día de viaje y los traslados: aeropuerto o terminal en cada punta, o la estación (Ollantaytambo para el tren).
+const MEDIOS_RUTA = { avion: 'Avión', bus: 'Bus', bus_turistico: 'Bus turístico', tren: 'Tren', auto: 'Auto/Van', propio: 'Por su cuenta' };
+let rutas = [];
+async function pintarRutas() {
+  rutas = (await api('rutas')).rutas || [];
+  const serv = (id) => datos.servicios.find((s) => s.id === id);
+  const q = norm0(filtro.q);
+  const lista = rutas.filter((r) => !q || norm0(`${r.desde} ${r.hasta} ${MEDIOS_RUTA[r.medio] || ''}`).includes(q));
+  $('#ct-raiz').innerHTML = `<div class="barra"><input id="ct-f-q" type="search" placeholder="Buscar ciudad…" value="${esc(filtro.q)}"><span style="flex:1"></span><button class="prim" id="ct-nueva-ruta" type="button">+ Ruta</button></div>
+    <p class="nota">Cómo se va de una ciudad a otra. Vale para las dos direcciones. Con avión o bus se suman los traslados al aeropuerto o la terminal en cada punta; con tren, el traslado a la estación (salvo que el tour del día ya pase por ahí). Bus turístico y auto van de hotel a hotel.</p>
+    ${lista.length ? `<div class="card"><table class="t-resp"><thead><tr><th>Ruta</th><th>Cómo</th><th>Servicio con precio</th><th>Puntos</th><th>Nota</th><th></th></tr></thead><tbody>
+      ${lista.map((r) => { const s = r.servicio_id ? serv(r.servicio_id) : null; return `<tr class="${r.activo ? '' : 'inactivo'}"><td data-t="Ruta"><b>${esc(r.desde)} ↔ ${esc(r.hasta)}</b>${r.activo ? '' : ' <span class="chip">inactiva</span>'}</td>
+        <td data-t="Cómo">${esc(MEDIOS_RUTA[r.medio] || r.medio)}</td>
+        <td data-t="Servicio">${s ? esc(s.nombre) + (s.tarifas.some((t) => !t.es_ilustrativa) ? '' : ' <span class="chip pisado">sin tarifa</span>') : '<span class="nota" style="margin:0">A confirmar</span>'}</td>
+        <td data-t="Puntos">${r.punto_desde || r.punto_hasta ? esc([r.punto_desde ? `sale de ${r.punto_desde}` : '', r.punto_hasta ? `llega a ${r.punto_hasta}` : ''].filter(Boolean).join(' · ')) : '—'}</td>
+        <td data-t="Nota">${esc(r.nota || '')}</td>
+        <td class="num"><button class="link" type="button" data-ed-ruta="${r.id}">Editar</button><button class="link" type="button" data-del-ruta="${r.id}">Borrar</button></td></tr>`; }).join('')}
+    </tbody></table></div>` : '<div class="vacio">No hay rutas con ese filtro.</div>'}`;
+  $('#ct-f-q').addEventListener('input', (e) => { filtro.q = e.target.value; clearTimeout(pintarRutas.t); pintarRutas.t = setTimeout(async () => { await pintarRutas(); const x = $('#ct-f-q'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); });
+  $('#ct-nueva-ruta').addEventListener('click', () => editarRuta(null));
+  RAIZ().querySelectorAll('[data-ed-ruta]').forEach((b) => b.addEventListener('click', () => editarRuta(rutas.find((r) => r.id === Number(b.dataset.edRuta)))));
+  RAIZ().querySelectorAll('[data-del-ruta]').forEach((b) => b.addEventListener('click', async () => {
+    if (!usuario()) { elegirSoy(); return; }
+    const r = rutas.find((x) => x.id === Number(b.dataset.delRuta));
+    if (!confirm(`¿Borrar la ruta ${r.desde} ↔ ${r.hasta}? Los pedidos nuevos van a pedir que elijas el medio a mano.`)) return;
+    try { await api(`rutas/${r.id}`, { method: 'DELETE' }); toast('Ruta borrada'); pintarRutas(); } catch (x) { alert(x.message); }
+  }));
+}
+const norm0 = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+function editarRuta(r) {
+  if (!usuario()) { elegirSoy(); return; }
+  const v = r || { medio: 'avion', activo: 1 };
+  const ciudades = [...new Set([...datos.servicios, ...datos.hoteles].map((x) => x.ciudad).concat(rutas.flatMap((x) => [x.desde, x.hasta])))].sort((a, b) => a.localeCompare(b, 'es'));
+  const servs = datos.servicios.filter((s) => s.activo || s.id === v.servicio_id);
+  abrirDialogo(`<h3>${r ? 'Editar ruta' : 'Nueva ruta'}</h3>
+    <div class="fila"><label>Desde<input name="desde" required maxlength="60" list="ct-ciudades-r" value="${esc(v.desde)}"></label>
+      <label>Hasta<input name="hasta" required maxlength="60" list="ct-ciudades-r" value="${esc(v.hasta)}"></label></div>
+    <p class="nota" style="margin:-4px 0 0">Vale para las dos direcciones: Cusco ↔ Puno sirve también para Puno → Cusco.</p>
+    <label>Cómo se va<select name="medio">${Object.entries(MEDIOS_RUTA).map(([k, n]) => `<option value="${k}" ${k === v.medio ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>Servicio con precio (opcional)<select name="servicio_id"><option value="">Ninguno: entra "A confirmar"</option>${porCiudadOpciones(servs, (s) => `<option value="${s.id}" ${s.id === v.servicio_id ? 'selected' : ''}>${esc(s.nombre)}${s.tarifas.length ? '' : ' (sin tarifa)'}</option>`)}</select></label>
+    <div class="fila"><label>Punto de salida (opcional)<input name="punto_desde" maxlength="60" value="${esc(v.punto_desde || '')}" placeholder="Ej. Ollantaytambo"></label>
+      <label>Punto de llegada (opcional)<input name="punto_hasta" maxlength="60" value="${esc(v.punto_hasta || '')}" placeholder="Ej. Juliaca"></label></div>
+    <p class="nota" style="margin:-4px 0 0">El punto es la estación o el aeropuerto si no está en la ciudad: el tren a Aguas Calientes sale de Ollantaytambo; el vuelo a Puno llega a Juliaca. Se usa para el traslado.</p>
+    <label>Nota<input name="nota" maxlength="120" value="${esc(v.nota || '')}"></label>
+    ${r ? `<label class="check"><input type="checkbox" name="activo" ${v.activo ? 'checked' : ''}> Activa</label>` : ''}
+    <datalist id="ct-ciudades-r">${ciudades.map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
+    <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
+    async (f) => {
+      const body = { desde: f.desde.value, hasta: f.hasta.value, medio: f.medio.value, servicio_id: f.servicio_id.value || null, punto_desde: f.punto_desde.value, punto_hasta: f.punto_hasta.value, nota: f.nota.value, activo: r ? f.activo.checked : true };
+      await api(r ? `rutas/${r.id}` : 'rutas', { method: r ? 'PUT' : 'POST', body });
+      toast('Ruta guardada'); pintarRutas();
     });
 }
 

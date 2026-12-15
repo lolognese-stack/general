@@ -405,7 +405,8 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
           ['Estadía', `${noches} ${noches === 1 ? 'noche' : 'noches'}`],
           inicio ? ['Entrada · salida', `${corta(fechaDia(d))} → ${salida}`] : null,
           ['Habitación', hs.length > 1 ? hs.map(hab).join(' y ') : `${hs[0].unidades || 1} ${(hs[0].unidades || 1) === 1 ? 'habitación' : 'habitaciones'} ${HAB[hs[0].habitacion] || ''}`.trim()],
-          ha && ha.categoria ? ['Categoría', ha.categoria.charAt(0).toUpperCase() + ha.categoria.slice(1)] : null,
+          // Lo que ve el cliente son las estrellas (el Nivel Básico/Intermedio/Lujo es interno). Sin estrellas, no hay fila.
+          ha && Number(ha.estrellas) >= 1 ? ['Categoría', `${Number(ha.estrellas)}★`] : null,
           tarifas.length ? ['Tarifa estimativa', `${tarifas.join(' · ')} por noche`] : null,
         ].filter(Boolean),
       });
