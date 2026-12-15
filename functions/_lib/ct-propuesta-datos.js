@@ -414,7 +414,8 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
   const porPaquete = t.modo === 'paquete_web';
   const ventaHotel = hoteles.reduce((s, l) => s + l.venta_cent, 0);
   const alojPP = porPaquete ? 0 : Math.round(ventaHotel / pax) / 100;
-  const nochesAloj = hoteles.reduce((s, l) => s + l.cantidad, 0);
+  // Noches, no habitaciones: una triple y una doble la misma noche son 1 noche.
+  const nochesAloj = [...hoteles.reduce((m, l) => m.set(l.dia || 1, Math.max(m.get(l.dia || 1) || 0, Number(l.cantidad) || 1)), new Map()).values()].reduce((a, b) => a + b, 0);
   const tours = [...new Set(resto.map((l) => String(l.descripcion).split(' · ')[0]))];
   // Detalle: el precio de venta por persona de cada cosa (se despliega en la propuesta). Hoteles y vuelos van como
   // "tarifa estimativa": cambian con la disponibilidad hasta reservar.
