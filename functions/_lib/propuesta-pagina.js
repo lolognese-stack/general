@@ -204,7 +204,8 @@ export function renderPagina(d, opciones = {}) {
       // Lo que no incluye y qué llevar ese día (sale de la ficha de la web de cada tour).
       const noInc = lista(it.no_incluye, 6, 110), llevar = lista(it.llevar, 8, 90);
       const bloqueDx = (t, xs) => (xs.length ? `<div class="dx__b"><p class="tl__t">${t}</p><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
-      const extra = noInc.length || llevar.length ? `<div class="dx">${bloqueDx('No incluye', noInc)}${bloqueDx('Qué llevar', llevar)}</div>` : '';
+      const confirmar = lista(it.confirmar, 6, 110).map((x) => `${x}: tarifa a confirmar, no está sumada al total`);
+      const extra = noInc.length || llevar.length || confirmar.length ? `<div class="dx">${bloqueDx('Precio', confirmar)}${bloqueDx('No incluye', noInc)}${bloqueDx('Qué llevar', llevar)}</div>` : '';
       return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
@@ -229,7 +230,7 @@ export function renderPagina(d, opciones = {}) {
 
   // ----- incluye -----
   const inc = d.incluye || {};
-  const items = (Array.isArray(inc.items) ? inc.items : []).map((it) => ({ title: txt(it && it.title, 90), detail: txt(it && it.detail, 160) })).filter((it) => it.title).slice(0, 16);
+  const items = (Array.isArray(inc.items) ? inc.items : []).map((it) => ({ title: txt(it && it.title, 90), detail: [txt(it && it.detail, 160), it && it.confirmar ? 'Tarifa a confirmar' : ''].filter(Boolean).join(' · ') })).filter((it) => it.title).slice(0, 16);
   const noIncluye = txt(inc.no_incluye, 300) || 'Vuelos internacionales, propinas y gastos personales.';
 
   // ----- inversión -----
@@ -242,7 +243,9 @@ export function renderPagina(d, opciones = {}) {
   };
   const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${!(Number(f.montoPP) > 0) && (f.items || []).some((x) => x && x.falta) ? 'A confirmar' : `${esc(usdR(f.montoPP))} <small>p/p</small>`}</div>${itemsPrecio(f.items || [])}</div>`).join('\n');
   const notaExtra = txt(d.precio && d.precio.nota, 400);
-  const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaExtra ? ' ' + esc(notaExtra) : ''}`;
+  const faltan = lista(d.precio && d.precio.aConfirmar, 20, 90);
+  const notaFaltan = faltan.length ? ` Tarifa a confirmar, no sumada al total: ${esc(faltan.join(', '))}.` : '';
+  const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaFaltan}${notaExtra ? ' ' + esc(notaExtra) : ''}`;
   const conf = cfg.agencia.confianza || [];
   const confianzaInv = conf.length
     ? `\n      <ul class="venta-confianza rv">${conf.map((c) => `<li>${c.icono && ICONOS[c.icono] ? ICONOS[c.icono] : `<b>${esc(c.cifra)}</b>`}<span>${esc(c.texto.replace(/\{(\w+)\}/g, (m, k) => cfg.agencia[k] ?? m))}</span></li>`).join('')}</ul>`

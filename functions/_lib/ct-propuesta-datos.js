@@ -112,6 +112,8 @@ const esTraslado = (l) => !esVuelo(l) && (l.tipo === 'traslado' || (l.tipo === '
 
 // Alojado por su cuenta (Airbnb, familia…): no hay hotel que confirmar.
 const sinHotel = (p) => p.categoria_hotel === 'sin_hotel';
+// Sin precio y fuera del total: al cliente le sale "A confirmar".
+const aConfirmar = (l) => Boolean(l.sin_confirmar) && !(Number(l.venta_cent) > 0);
 const esAguas = (c) => normalizar(c || '') === 'aguas-calientes';
 // Las fichas leídas de la web traen a veces "&amp;" en la dirección de la foto: así Unsplash ignora el tamaño y baja el original.
 const urlFoto = (u) => { const x = String(u || '').replace(/&amp;/g, '&'); return /^https:\/\//.test(x) ? x : ''; };
@@ -223,6 +225,9 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     const enRango = resto.filter((l) => (l.dia || 1) >= e.primerDia && (l.dia || 1) < e.ultimoDia);
     const tour = enRango.find((l) => !esTraslado(l) && !esVuelo(l) && diasDeLinea(l) > 1);
     if (tour) return `Incluido en ${String(tour.descripcion).split(' · ')[0].replace(/\s*\(.*\)\s*$/, '')}`;
+    // Un día de una ficha con noches (el día 1 de un 2D/1N cargado día por día): esa noche es parte del tour.
+    const conNoche = enRango.find((l) => { const n = diaPropio(l), f = n ? fichaLinea(l) : null; return f && n <= Number(f.noches || 0); });
+    if (conNoche) return `Incluido en ${String(conNoche.descripcion).split(' · ')[0].replace(/\s*\(.*\)\s*$/, '')}`;
     if (enRango.some((l) => esTraslado(l) && /nocturno|bus cama|de noche/i.test(l.descripcion || ''))) return 'Noche en bus cama';
     return sinHotel(p) ? 'Alojamiento por tu cuenta' : 'Hotel a confirmar';
   };
@@ -379,6 +384,8 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
       kicker: tx.kicker || base.kicker, titulo: kind === 'libre' ? base.titulo : tx.titulo || base.titulo, relato: kind === 'libre' ? '' : tx.relato || base.relato,
       lugares, ruta, galeria, chips, momentos: conHora ? momentos : [],
       no_incluye: kind === 'libre' ? [] : unicos(noIncDia, 6, 110), llevar: kind === 'libre' ? [] : unicos(llevarDia, 8, 90),
+      // Lo de ese día que todavía no tiene precio: el cliente lo ve marcado en el día, no solo en la lista de precios.
+      confirmar: [...new Set(acts.filter((x) => aConfirmar(x.l)).map((x) => String(x.l.descripcion).split(' · ')[0]))],
     });
     if (capDespues && kind !== 'regreso') abrirCapitulo();
     // el hotel aparece el día que llegas a cada ciudad
@@ -467,7 +474,8 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     flujo,
     final: { stats: `${nDias} ${nDias === 1 ? 'día' : 'días'} · ${paradas.length || nDestinos} ${(paradas.length || nDestinos) === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
     incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length, fichaLinea), no_incluye: recorta([sinHotel(p) && !hoteles.length ? 'Alojamiento' : '', noIncluyeDe(resto, servicioDe, fichaLinea)].filter(Boolean).join(' · '), 600) },
-    precio: { totalPP, totalGrupo: Math.round(t.venta_cent) / 100, ventaAdultos: t.venta_adultos_cent == null ? null : Math.round(t.venta_adultos_cent) / 100, ventaMenores: t.venta_menores_cent == null ? null : Math.round(t.venta_menores_cent) / 100, copy: '', filas, nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
+    precio: { totalPP, totalGrupo: Math.round(t.venta_cent) / 100, ventaAdultos: t.venta_adultos_cent == null ? null : Math.round(t.venta_adultos_cent) / 100, ventaMenores: t.venta_menores_cent == null ? null : Math.round(t.venta_menores_cent) / 100, copy: '', filas,
+      aConfirmar: [...new Set(resto.filter(aConfirmar).map((l) => String(l.descripcion).split(' · ')[0]))], nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
   };
   return datos;
 }
@@ -484,12 +492,12 @@ function incluyeDe(resto, servicioDe, hayHoteles, fichaLinea = () => null) {
     const s = servicioDe(l);
     // Un tour cargado día por día ("… · día 1 de 2", "… · día 2 de 2") va una sola vez.
     const clave = s ? s.id : String(l.descripcion).split(' · ')[0];
-    if (vistos.has(clave)) continue;
+    if (vistos.has(clave)) { if (aConfirmar(l)) { const it = items.find((x) => x.clave === clave); if (it) it.confirmar = true; } continue; }
     vistos.add(clave);
     const f = !(s && s.incluye) && !esTraslado(l) && !esVuelo(l) ? fichaLinea(l) : null;
-    items.push({ title: recorta(String(l.descripcion).split(' · ')[0], 90), detail: recorta((s && s.incluye) || deJson(f && f.incluye, []).join(', '), 160) });
+    items.push({ clave, title: recorta(String(l.descripcion).split(' · ')[0], 90), detail: recorta((s && s.incluye) || deJson(f && f.incluye, []).join(', '), 160), confirmar: aConfirmar(l) });
   }
-  return items.slice(0, 16);
+  return items.slice(0, 16).map(({ clave, ...it }) => it);
 }
 // Lo que no incluye cada tour: lo del tarifario o, si no tiene, lo de su ficha de la web ("City Tour Cusco: boleto turístico…").
 function noIncluyeDe(resto, servicioDe, fichaLinea = () => null) {
