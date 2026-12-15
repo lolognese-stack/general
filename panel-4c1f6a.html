@@ -2258,6 +2258,11 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 .ib-ficha-btn:hover{background:var(--surface-sunk);color:var(--ink)}
 .ib-ficha-btn:focus-visible{outline:2px solid var(--glacier);outline-offset:2px}
 .ib-head-acc{padding-right:14px}
+/* Pausar IA: siempre a la vista en cada chat (rojo mientras la IA puede escribir). */
+.ib-ia-btn{font-weight:700;white-space:nowrap}
+.ib-ia-btn[data-on="1"]{background:var(--danger);border-color:var(--danger);color:var(--surface)}
+.ib-ia-btn[data-on="1"]:hover{filter:brightness(.92)}
+.ib-ia-btn[data-on="0"]{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 
 /* Línea de color de cada chat (como la del pedido en la ficha): en qué punto está el lead. */
 :root{--ib-c-nuevo:#38BDF8;--ib-c-sinresp:#DC2626;--ib-c-equipo:#111111;--ib-c-pedido:#FF7A00;--ib-c-curioso:#8B5A2B;--ib-c-cotizado:#EAB308;--ib-c-caliente:#166534;--ib-c-compro:#39FF14;--ib-c-frio:#9CA3AF}
@@ -14851,7 +14856,7 @@ const IB_ORIGEN_LBL = { directo:'WhatsApp directo', web_ref:'Web (código LL-)',
 const IB_CALIF = [['caliente','Lead caliente'], ['interesado','Interesado'], ['cotizado','Cotizado'], ['curioso','Curioso'], ['no_califica','No califica']];
 const ibCalifLbl = k => (IB_CALIF.find(x => x[0] === k) || [null, 'Sin calificar'])[1];
 
-const IB_PAUSA_LBL = { manual:'tomada a mano', asesora_respondio:'respondió una asesora', handoff:'derivada', kill_switch:'kill switch' };
+const IB_PAUSA_LBL = { manual:'pausada a mano', asesora_respondio:'respondió una asesora', handoff:'derivada', kill_switch:'kill switch' };
 const IB_FILTROS_VACIOS = { estado:'', responde:'', leidas:'', visto:'', asignacion:'', abierta:'', actividad:'', desde:'', hasta:'', urgentes:false, q:'' };
 
 let ibActivo = false;
@@ -17176,7 +17181,7 @@ function ibPintarHilo(){
         <span class="ib-calif-pop" id="ib-calif-pop" role="radiogroup" aria-label="Calificación" hidden>${[['', 'Sin calificar'], ...IB_CALIF].filter(([k]) => k !== (d.lead.ia_calificacion || '')).map(([k, lbl]) => `<button type="button" class="ib-chip-c" role="radio" aria-checked="false" data-c="${k}" data-calif="${k}">${lbl}</button>`).join('')}</span>
       </span>` : ''}</b><small>+${esc(c.wa_id)}${c.asignada_a ? ' · ' + esc(c.asignada_a) : ''} · <span class="ib-ia" data-on="${c.ia_activa ? 1 : 0}"><i></i>${c.ia_activa ? 'IA activa' + (c.agente_activo ? ' · ' + esc(c.agente_activo) : '') : 'IA pausada' + (c.ia_pausa_motivo ? ' · ' + esc(IB_PAUSA_LBL[c.ia_pausa_motivo] || c.ia_pausa_motivo) : '')}</span></small></div>
     <div class="ib-head-acc">
-    <button type="button" class="btn btn-ghost btn-sm" id="ib-ia-btn">${c.ia_activa ? 'Tomar control' : 'Devolver a la IA'}</button>
+    <button type="button" class="btn btn-sm ib-ia-btn" id="ib-ia-btn" data-on="${c.ia_activa ? 1 : 0}" title="${c.ia_activa ? 'La IA deja de escribir en este chat hasta que la reanudes' : 'La IA vuelve a contestar en este chat'}">${c.ia_activa ? 'Pausar IA' : 'Reanudar IA'}</button>
     <details class="ib-mas"><summary class="btn btn-ghost btn-sm">Más</summary><div class="ib-mas-menu">
     <button type="button" class="btn btn-ghost btn-sm" id="ib-seg-alta-btn">Propuesta enviada…</button>
     <button type="button" class="btn btn-ghost btn-sm" id="ib-anclar-btn">${c.anclada ? 'Desanclar el chat' : 'Anclar el chat'}</button>
