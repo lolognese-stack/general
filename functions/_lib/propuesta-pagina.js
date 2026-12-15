@@ -209,8 +209,10 @@ export function renderPagina(d, opciones = {}) {
       return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
+      // Fotos propias del hotel (habitación, recepción, desayuno, baño): la primera va arriba, el resto acá.
+      const galeriaHotel = (h) => { const fs = (Array.isArray(h.galeria) ? h.galeria : []).filter((u) => /^https:\/\//.test(u)).slice(0, 3); return fs.length ? `<div class="hotel__gal">${fs.map((u) => `<img src="${esc(u)}" alt="${esc(h.nombre)}" loading="lazy">`).join('')}</div>` : ''; };
       const filas = (it.filas || []).filter((f) => f && f[1]);
-      return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3><dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div></article>`;
+      return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3><dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${galeriaHotel(it)}</div></article>`;
     }
     if (it.t === 'vuelo') {
       if (it.foto) return `<div class="flight flight--foto rv" style="--photo:url('${esc(it.foto)}')">${AVION}<p>${esc(it.texto)}${it.detalle ? `<small>${esc(it.detalle)}</small>` : ''}</p>${it.precio ? `<div class="px">${esc(it.precio)}<small>Tarifa estimativa</small></div>` : ''}</div>`;

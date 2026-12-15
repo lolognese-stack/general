@@ -8,7 +8,7 @@ import { normalizar } from './tarifario.js';
 import { sumarDias } from './cotizar.js';
 import { claudeJson } from './claude.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
-import { fotosDe, lugar, lugaresDe, lugarDeCiudad, paradasDeActividad, paradasDe } from './ct-mapa.js';
+import { fotosDe, fotosHotel, lugar, lugaresDe, lugarDeCiudad, paradasDeActividad, paradasDe } from './ct-mapa.js';
 
 export const DIAS_VALIDEZ = 15;
 export const FOTO_RESPALDO = 'https://lunallenatravel.vercel.app/assets/wp/2023/11/puno1-1024x445.jpg';
@@ -387,23 +387,30 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
       // Lo de ese día que todavía no tiene precio: el cliente lo ve marcado en el día, no solo en la lista de precios.
       confirmar: [...new Set(acts.filter((x) => aConfirmar(x.l)).map((x) => String(x.l.descripcion).split(' · ')[0]))],
     });
-    if (capDespues && kind !== 'regreso') abrirCapitulo();
-    // el hotel aparece el día que llegas a cada ciudad
-    for (const h of hoteles.filter((x) => (x.dia || 1) === d)) {
-      const ha = hotelDe(h);
-      const unit = h.cantidad * (h.unidades || 1) ? Math.round(h.venta_cent / (h.cantidad * (h.unidades || 1))) / 100 : 0;
-      const salida = inicio ? corta(fechaDia(d + h.cantidad)) : '';
+    // El hotel cierra el día en que llegas (antes del capítulo de la ciudad nueva, si ese capítulo va después del día).
+    // Varias habitaciones del mismo hotel (una triple y una doble) son un solo bloque.
+    const delDia = hoteles.filter((x) => (x.dia || 1) === d);
+    for (const nombre of [...new Set(delDia.map(nombreHotel))]) {
+      const hs = delDia.filter((x) => nombreHotel(x) === nombre), ha = hotelDe(hs[0]);
+      const noches = Math.max(...hs.map((x) => Number(x.cantidad) || 1));
+      const salida = inicio ? corta(fechaDia(d + noches)) : '';
+      const hab = (x) => `${x.unidades || 1} ${HAB[x.habitacion] || ''}`.trim();
+      const usd = (n) => `USD ${new Intl.NumberFormat('en-US').format(Math.round(n))}`;
+      const unit = (x) => (x.cantidad * (x.unidades || 1) ? Math.round(x.venta_cent / (x.cantidad * (x.unidades || 1))) / 100 : 0);
+      const tarifas = hs.filter((x) => unit(x) > 0).map((x) => (hs.length > 1 ? `${usd(unit(x))} la ${HAB[x.habitacion] || 'habitación'}` : usd(unit(x))));
+      const fotos = fotosHotel(nombre);
       flujo.push({
-        t: 'hotel', dia: d, ciudad: e.ciudad, nombre: nombreHotel(h), noches: h.cantidad, foto: FOTO_HOTEL,
+        t: 'hotel', dia: d, ciudad: e.ciudad, nombre, noches, foto: fotos[0] || FOTO_HOTEL, galeria: fotos.slice(1),
         filas: [
-          ['Estadía', `${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`],
+          ['Estadía', `${noches} ${noches === 1 ? 'noche' : 'noches'}`],
           inicio ? ['Entrada · salida', `${corta(fechaDia(d))} → ${salida}`] : null,
-          ['Habitación', `${h.unidades || 1} ${(h.unidades || 1) === 1 ? 'habitación' : 'habitaciones'} ${HAB[h.habitacion] || ''}`.trim()],
+          ['Habitación', hs.length > 1 ? hs.map(hab).join(' y ') : `${hs[0].unidades || 1} ${(hs[0].unidades || 1) === 1 ? 'habitación' : 'habitaciones'} ${HAB[hs[0].habitacion] || ''}`.trim()],
           ha && ha.categoria ? ['Categoría', ha.categoria.charAt(0).toUpperCase() + ha.categoria.slice(1)] : null,
-          unit > 0 ? ['Tarifa estimativa', `USD ${new Intl.NumberFormat('en-US').format(Math.round(unit))} por habitación / noche`] : null,
+          tarifas.length ? ['Tarifa estimativa', `${tarifas.join(' · ')} por noche`] : null,
         ].filter(Boolean),
       });
     }
+    if (capDespues && kind !== 'regreso') abrirCapitulo();
     for (const v of sale) flujo.push(bloqueVuelo(v));
   }
 

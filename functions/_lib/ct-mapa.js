@@ -76,6 +76,16 @@ export const LUGARES = [
 const POR_ID = new Map(LUGARES.map((x) => [x.id, x]));
 export const lugar = (id) => POR_ID.get(id) || null;
 
+// Fotos de los hoteles con los que trabaja la agencia (p-assets/hoteles/<id>-<n>.webp, las pasó Lorenzo). Mismo criterio
+// que los lugares: fijas, nunca de la web. Para sumar uno: las fotos en esa carpeta y una fila acá.
+const HOTELES = [
+  { id: 'luz-garden', re: /\bluz garden\b/, n: 4 },   // Aguas Calientes (15/12/2026)
+];
+export const fotosHotel = (nombre) => {
+  const h = HOTELES.find((x) => x.re.test(norm(nombre)));
+  return h ? Array.from({ length: h.n }, (_, i) => `${BASE_FOTOS.replace(/\/fotos$/, '/hoteles')}/${h.id}-${i + 1}.webp`) : [];
+};
+
 // Fotos del banco de un lugar, la más reconocible primero.
 export const fotosDe = (id) => {
   const x = lugar(id);

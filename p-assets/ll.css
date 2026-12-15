@@ -102,6 +102,7 @@ section{position:relative}.sec{padding:clamp(64px,9vw,112px) 0}.sec--paper{backg
 .hotel__city{font:600 .66rem/1 var(--head);letter-spacing:.22em;text-transform:uppercase;color:var(--orange-ink)}
 .hotel h3{font-size:clamp(1.5rem,2.8vw,2.1rem);margin:10px 0 6px}
 .hotel dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;margin:22px 0 0;padding-top:20px;border-top:1px solid var(--line)}
+.hotel__gal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:22px}.hotel__gal img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:2px}
 .hotel dt{font:600 .58rem/1 var(--head);letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}.hotel dd{margin:0;font-weight:500;font-size:.95rem}
 @media(min-width:820px){.hotel{grid-template-columns:.9fr 1.1fr}.hotel__img{min-height:100%}}
 
