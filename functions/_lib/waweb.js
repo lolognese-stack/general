@@ -302,15 +302,18 @@ export async function crearLeadDeChat(env, jid, nombre, whatsapp) {
   return { lead_id: id, creado: true };
 }
 
-// "Por contactar": los que completaron el formulario de la web (o lo dejaron pasado el paso del WhatsApp),
+// "Por contactar": los que completaron el formulario de la web (o lo dejaron pasado el paso del WhatsApp)
+// y los de Instagram (Radar de ManyChat) que dejaron su número en el chat aunque no hayan llenado el formulario,
 // siguen como lead nuevo y todavía nadie les escribió, ni por el WhatsApp del QR ni por el Inbox de Kapso.
 // Salen solos de la lista cuando se les manda el primer mensaje o cuando el lead cambia de etapa.
 // mensaje = el texto que se precarga al abrirles el chat (no se manda solo): la bienvenida de siempre
-// (setter_config.bienvenida_texto) o, si dejó el formulario a medias, una invitación a terminarlo por chat.
+// (setter_config.bienvenida_texto), si dejó el formulario a medias una invitación a terminarlo por chat,
+// y si viene de Instagram uno que retoma esa charla (setter_config.contacto_ig_texto o el de abajo).
+const INSTAGRAM_DEFECTO = 'Hola {nombre}! 👋 Te escribimos de Luna Llena Travel por lo que conversamos en Instagram sobre tu viaje. Seguimos por aquí con tu cotización.';
 const A_MEDIAS_DEFECTO = 'Hola {nombre}! 👋 Te escribimos de Luna Llena Travel. Vimos que empezaste a armar tu viaje a Perú en nuestra web. Si quieres, lo terminamos por aquí: cuéntanos qué tienes en mente y te ayudamos.';
 export async function porContactar(env) {
-  const { results } = await env.DB.prepare(`SELECT id, nombre, whatsapp, creado_en, destinos, personas, pais, meta_json FROM leads
-    WHERE fuente = 'Formulario viaje' AND etapa = 'lead_nuevo' AND unido_a IS NULL AND whatsapp IS NOT NULL AND whatsapp != ''
+  const { results } = await env.DB.prepare(`SELECT id, nombre, whatsapp, creado_en, destinos, personas, pais, meta_json, fuente FROM leads
+    WHERE fuente IN ('Formulario viaje', 'Instagram') AND etapa = 'lead_nuevo' AND unido_a IS NULL AND whatsapp IS NOT NULL AND whatsapp != ''
     ORDER BY creado_en DESC LIMIT 90`).all();
   const cand = results.map((l) => ({ ...l, numero: String(l.whatsapp).replace(/\D/g, '').replace(/^00/, '') })).filter((l) => l.numero.length >= 8 && l.numero.length <= 15);
   if (!cand.length) return [];
@@ -321,14 +324,17 @@ export async function porContactar(env) {
   const kapso = await env.DB.prepare(`SELECT DISTINCT lead_id FROM wa_conversaciones WHERE lead_id IN (${cand.map(() => '?').join(',')}) AND ultimo_out_en IS NOT NULL`)
     .bind(...cand.map((l) => l.id)).all().catch(() => ({ results: [] }));
   const yaQr = new Set(qr.results.map((r) => r.s)), yaKapso = new Set(kapso.results.map((r) => r.lead_id));
-  const cfg = await env.DB.prepare(`SELECT valor FROM setter_config WHERE clave = 'bienvenida_texto'`).first().catch(() => null);
+  const { results: cfgs } = await env.DB.prepare(`SELECT clave, valor FROM setter_config WHERE clave IN ('bienvenida_texto', 'contacto_ig_texto')`).all().catch(() => ({ results: [] }));
+  const cfg = Object.fromEntries(cfgs.filter((c) => c.valor).map((c) => [c.clave, c.valor]));
   const vistos = new Set();
   return cand.filter((l) => !yaQr.has(l.numero.slice(-9)) && !yaKapso.has(l.id) && !vistos.has(l.numero.slice(-9)) && vistos.add(l.numero.slice(-9))).map((l) => {
     let meta = {}; try { meta = JSON.parse(l.meta_json || '{}') || {}; } catch {}
-    const aMedias = meta.completo === false;
+    const instagram = l.fuente === 'Instagram';
+    const aMedias = !instagram && meta.completo === false;
     const nombre = String(l.nombre || '').trim().split(/\s+/)[0].replace(/^\+?\d+$/, '');
-    const mensaje = (aMedias ? A_MEDIAS_DEFECTO : (cfg && cfg.valor) || BIENVENIDA_DEFECTO).replace(/\{nombre\}/g, nombre).replace(/Hola !/, 'Hola!');
-    return { lead_id: l.id, nombre: l.nombre || '', numero: l.numero, creado_en: l.creado_en, destinos: l.destinos || '', personas: l.personas || null, pais: l.pais || '', a_medias: aMedias, mensaje };
+    const base = instagram ? cfg.contacto_ig_texto || INSTAGRAM_DEFECTO : aMedias ? A_MEDIAS_DEFECTO : cfg.bienvenida_texto || BIENVENIDA_DEFECTO;
+    const mensaje = base.replace(/\{nombre\}/g, nombre).replace(/Hola !/, 'Hola!');
+    return { lead_id: l.id, nombre: l.nombre || '', numero: l.numero, creado_en: l.creado_en, destinos: String(l.destinos || '').replace(/Otro:\s*/g, ''), personas: l.personas || null, pais: l.pais || '', a_medias: aMedias, origen: instagram ? 'instagram' : 'formulario', mensaje };
   });
 }
 

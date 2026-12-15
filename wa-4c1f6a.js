@@ -418,7 +418,7 @@
     const grupo = c.es_grupo && !(typeof f === 'string' && f) ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M2.5 19c.4-3.6 3.1-5.6 6.5-5.6s6.1 2 6.5 5.6zM15.6 13.6c2.9-.1 5.4 1.6 5.9 5.4h-4.6c-.2-2-.6-3.8-1.3-5.4z"/></svg>' : '';
     return `<span class="wa-av${chico ? ' wa-av-s' : ''}" data-foto="${esc(c.jid)}" style="background:${colorDe(c.jid)}">${grupo || img}</span>`;
   }
-  // Los del formulario que faltan contactar. Se piden al entrar a la pestaña y cada 5 minutos.
+  // Los del formulario y los de Instagram con número que faltan contactar. Se piden al entrar a la pestaña y cada 5 minutos.
   function cargarContactar() {
     clearTimeout(tContactar);
     pContactar = api('contactar').then((d) => { porContactar = d.leads || []; pintarLista(); }).catch(() => {});
@@ -441,7 +441,7 @@
         <span class="wa-av">${esc(iniciales(n))}</span>
         <span>
           <span class="ib-item-top"><b>${esc(n)}</b><time>${esc(haceRato(p.creado_en))}</time></span>
-          <span class="ib-prev"><span>${p.a_medias ? 'Dejó el formulario a medias' : 'Completó el formulario'}${viaje ? ' · ' + esc(viaje) : ''}</span></span>
+          <span class="ib-prev"><span>${p.origen === 'instagram' ? 'Dejó su número en Instagram' : p.a_medias ? 'Dejó el formulario a medias' : 'Completó el formulario'}${viaje ? ' · ' + esc(viaje) : ''}</span></span>
         </span>
       </button>`; }).join('') + '<div class="wa-sec">Chats</div>';
   }
