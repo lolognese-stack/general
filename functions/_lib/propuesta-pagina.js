@@ -404,7 +404,7 @@ export function renderPagina(d, opciones = {}) {
 </div>
       ${conMenores
         ? `<div class="total rv"><div><span>Inversión total del grupo</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
-        : `<div class="total rv"><div><span>Inversión total por pasajero</span><small>En habitación doble · ${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
+        : `<div class="total rv"><div><span>Inversión total por pasajero</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? 'En habitación doble · ' : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
       ${vence('venta-vence venta-vence--precio rv')}
       ${riesgo}
       <p class="invest__note">${notaInv}</p>

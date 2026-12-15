@@ -482,13 +482,14 @@ function incluyeDe(resto, servicioDe, hayHoteles, fichaLinea = () => null) {
   const vistos = new Set();
   for (const l of resto) {
     const s = servicioDe(l);
-    const clave = s ? s.id : l.descripcion;
+    // Un tour cargado día por día ("… · día 1 de 2", "… · día 2 de 2") va una sola vez.
+    const clave = s ? s.id : String(l.descripcion).split(' · ')[0];
     if (vistos.has(clave)) continue;
     vistos.add(clave);
     const f = !(s && s.incluye) && !esTraslado(l) && !esVuelo(l) ? fichaLinea(l) : null;
     items.push({ title: recorta(String(l.descripcion).split(' · ')[0], 90), detail: recorta((s && s.incluye) || deJson(f && f.incluye, []).join(', '), 160) });
   }
-  return items.slice(0, 8);
+  return items.slice(0, 16);
 }
 // Lo que no incluye cada tour: lo del tarifario o, si no tiene, lo de su ficha de la web ("City Tour Cusco: boleto turístico…").
 function noIncluyeDe(resto, servicioDe, fichaLinea = () => null) {
