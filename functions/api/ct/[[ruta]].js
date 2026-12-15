@@ -23,7 +23,7 @@
 //   POST   /api/ct/pre-pedido/previa           { plan, pasajeros, fecha_inicio } -> líneas que se van a armar (sin guardar)
 //   GET|POST /api/ct/rutas   PUT|DELETE /api/ct/rutas/:id      tabla de rutas (medio entre ciudades)
 //   POST   /api/ct/cotizaciones/:id/sugerir    tours para los días libres del Pre-pedido
-//   GET|POST /api/ct/pedidos/:id/propuesta     ver / generar la propuesta del cliente (IA)   GET /api/ct/propuestas[/:id[/vista]]   PUT|POST …/publicar|retirar
+//   GET|POST /api/ct/pedidos/:id/propuesta     ver / generar la propuesta del cliente (IA)   GET /api/ct/propuestas[/:id[/vista]]   POST …/fotos (fotos del banco sin tocar el texto)   PUT|POST …/publicar|retirar
 // Quién: header x-crm-usuario (lo elige cada dispositivo en la página: "Soy Lorenzo / Soy Álvaro").
 import { rolDeCotizaciones, json } from '../../_lib/auth.js';
 import {
@@ -46,7 +46,7 @@ import { destinosDePaquete } from '../../_lib/ct-armado.js';
 import { leerTanda, vistaDiferencias, aplicarTanda, cerrarLectura, listaWeb, vincularServicios } from '../../_lib/ct-web.js';
 import { leerTexto } from '../../_lib/ct-importar.js';
 import { comoTarifa, comoHotelTarifa, registro, precioTxt, guardarTarifa } from '../../_lib/ct-tarifas.js';
-import { propuestaDePedido, generarPropuesta, verPropuesta, listarPropuestas, vistaPropuesta, editarPropuesta, publicarPropuesta, retirarPropuesta, enviarPropuesta } from '../../_lib/ct-propuestas.js';
+import { propuestaDePedido, generarPropuesta, verPropuesta, listarPropuestas, vistaPropuesta, editarPropuesta, refotografiarPropuesta, publicarPropuesta, retirarPropuesta, enviarPropuesta } from '../../_lib/ct-propuestas.js';
 
 const CONFIG = {
   margen_pct: { min: 0, max: 300, nombre: 'Margen por defecto (%)' },
@@ -415,13 +415,14 @@ export async function onRequest({ request, env, params }) {
       if (id && sub === 'chat' && m === 'GET') return chatDePedido(env, id);
       // Propuesta para el cliente: la generan, revisan, publican y mandan el equipo o Álvaro (cotizador).
       if (id && sub === 'propuesta' && m === 'GET') return propuestaDePedido(env, id);
-      if (id && sub === 'propuesta' && m === 'POST') return generarPropuesta(env, id, por, { conIA: body.con_ia !== false });
+      if (id && sub === 'propuesta' && m === 'POST') return generarPropuesta(env, id, por, { conIA: body.con_ia !== false, conservar: body.conservar_textos === true });
     }
     if (recurso === 'propuestas') {
       if (!id && m === 'GET') return listarPropuestas(env);
       if (id && !sub && m === 'GET') return verPropuesta(env, id);
       if (id && sub === 'vista' && m === 'GET') return vistaPropuesta(env, id, new URL(request.url).origin);
       if (id && !sub && m === 'PUT') return editarPropuesta(env, id, body);
+      if (id && sub === 'fotos' && m === 'POST') return refotografiarPropuesta(env, id);
       if (id && sub === 'publicar' && m === 'POST') return publicarPropuesta(env, id, body, por);
       if (id && sub === 'retirar' && m === 'POST') return retirarPropuesta(env, id, por);
       if (id && sub === 'enviar' && m === 'POST') return enviarPropuesta(env, id, body, por);

@@ -11,7 +11,8 @@ import { servirViaje } from './op-viaje.js';
 import { renderExtras } from './op-mas.js';
 import { json } from './auth.js';
 import { vistaCotizacion, cargarCatalogo, cargarWeb, esVigente, cambiarEstado } from './ct-cotizaciones.js';
-import { armarDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
+import { refotografiar } from './ct-fotos.js';
+import { armarDatos, textosDeDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
 import { renderPagina, configEfectivo, hoyLima, SLUG_OK } from './propuesta-pagina.js';
 import { PROPUESTAS_URL } from './propuestas.js';
 import { resumenPasajeros } from './propuesta-pasajeros.js';
@@ -72,7 +73,8 @@ export async function propuestaDePedido(env, pedidoId) {
 }
 
 // Arma (o vuelve a armar) la propuesta del pedido. Los textos los escribe la IA una sola vez; quedan guardados y se editan en la vista previa.
-export async function generarPropuesta(env, pedidoId, por, { conIA = true } = {}) {
+// conservar: rehace la propuesta con los textos que ya tenía (los de la IA y lo editado a mano) en vez de redactarlos de nuevo.
+export async function generarPropuesta(env, pedidoId, por, { conIA = true, conservar = false } = {}) {
   const cot = await cotizacionDe(env, pedidoId);
   if (!cot) return json({ error: 'Este pedido todavía no tiene cotización' }, 409);
   const vista = await vistaCotizacion(env, cot.id);
@@ -85,7 +87,10 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true } = {}
 
   let datos = armarDatos({ vista, catalogo, web, hoy, numero, previo });
   let textos = 'base', modelo = null, aviso = null;
-  if (conIA) {
+  if (conservar && ant) {
+    datos = armarDatos({ vista, catalogo, web, hoy, numero, previo, textos: textosDeDatos(ant) });
+    textos = previa.textos || 'base'; modelo = previa.modelo || null;
+  } else if (conIA) {
     const r = await escribirTextos(env, datos);
     if (r.textos) {
       datos = armarDatos({ vista, catalogo, web, hoy, numero, previo, textos: r.textos });
@@ -103,6 +108,18 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true } = {}
     VALUES (?, ?, ?, ?, 'borrador', 1, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(pedidoId, cot.id, vista.pedido.lead_id ?? null, slug, JSON.stringify({ ...datos, slug }), datos.validUntil, JSON.stringify(datos.changelog), textos, modelo, por, ahora, ahora).run();
   return json({ ok: true, id: r.meta.last_row_id, slug, textos, aviso });
+}
+
+// Le pone a la propuesta las fotos del banco (una por lugar, sin repetir) sin tocar su texto, sus pasos ni su precio. Parte de lo
+// que el cliente ve (la publicada) y lo deja como borrador: se mira en la vista previa y se publica con su aviso de cambios.
+export async function refotografiarPropuesta(env, id) {
+  const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE id = ?`).bind(id).first();
+  if (!r) return json({ error: 'No existe' }, 404);
+  const base = parse(r.estado === 'publicada' && r.datos_json ? r.datos_json : r.borrador_json, null);
+  if (!base || !Array.isArray(base.flujo)) return json({ error: 'La propuesta no tiene datos' }, 409);
+  const datos = refotografiar(base);
+  await env.DB.prepare(`UPDATE ct_propuestas SET borrador_json = ?, actualizada_en = ? WHERE id = ?`).bind(JSON.stringify(datos), new Date().toISOString(), id).run();
+  return json({ ok: true, id: r.id, slug: r.slug });
 }
 
 export async function verPropuesta(env, id) {

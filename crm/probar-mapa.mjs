@@ -32,7 +32,23 @@ test('paradas de una actividad: lo que se visita, no de dónde sale', () => {
   assert.deepEqual(paradasDeActividad('Valle Sagrado VIP + Machu Picchu 2D/1N', { parte: 2, de: 2 }), ['machu-picchu']);
   assert.deepEqual(paradasDeActividad('Lago Titicaca: Uros y Taquile (full day)'), ['titicaca']);
 });
-test('un lugar sin foto propia no toma la de otro', () => { for (const t of ['Qoricancha', 'Tambomachay', 'Puka Pukara y Cristo Blanco', 'San Blas']) assert.deepEqual(ids(t), [], t); });
+test('un lugar sin foto propia no toma la de otro', () => { for (const t of ['San Blas', 'Mirador de Carmen Alto', 'Mirador de Taray']) assert.deepEqual(ids(t), [], t); });
+test('cada lugar de los pasos tiene su foto propia', () => {
+  for (const [t, id] of [['Qoricancha', 'qoricancha'], ['Tambomachay', 'tambomachay'], ['Puka Pukara y Cristo Blanco', 'puka-pukara'], ['Huaca Pucllana', 'huaca-pucllana'], ['El Candelabro de Paracas', 'candelabro'],
+    ['Lobos marinos en las Islas Ballestas', 'lobos-marinos'], ['Aves y pingüinos de Humboldt', 'pinguino-humboldt'], ['Mirador de la Cruz del Cóndor', 'cruz-condor'], ['Reserva de Salinas y Aguada Blanca', 'salinas-arequipa'],
+    ['Plaza, artesanía y museo de Taquile', 'taquile-plaza'], ['Abra La Raya', 'abra-la-raya'], ['Raqchi', 'raqchi'], ['Andahuaylillas', 'andahuaylillas'], ['Pucará', 'pucara'], ['Desayuno en Chivay', 'chivay']]) assert.ok(lugaresDe(t, 'x').some((x) => x.id === id), t);
+});
+test('"Plaza de Armas" es la de la ciudad del día, no siempre la del Cusco', () => {
+  assert.deepEqual(lugaresDe('Plaza de Armas y centro histórico', 'Lima').map((x) => x.id), ['plaza-armas-lima']);
+  assert.deepEqual(lugaresDe('Plaza de Armas y Catedral', 'Cusco').map((x) => x.id), ['cusco']);
+  assert.ok(!lugaresDe('Plaza de Armas', 'Arequipa').length);
+  assert.deepEqual(lugaresDe('Paseo por la Plaza de Armas del Cusco').map((x) => x.id), ['cusco']);
+});
+test('Taquile y Amantaní no se pisan; Pucllana no es Cusco', () => {
+  assert.deepEqual(lugaresDe('Templos de Pachatata y Pachamama').map((x) => x.id), ['amantani']);
+  assert.ok(lugaresDe('Plaza de Taquile', 'Puno').some((x) => x.id === 'taquile-plaza'));
+  assert.ok(!lugaresDe('Huaca Pucllana', 'Lima').some((x) => x.id === 'cusco'));
+});
 
 const dia = (d, lugares, empieza_en, duerme_en, ruta = lugares) => ({ t: 'dia', dia: d, lugares, ruta, empieza_en, duerme_en });
 const saul = { ciudades: [{ nombre: 'Cusco', noches: 2, propio: true }, { nombre: 'Aguas Calientes', noches: 1, propio: true }, { nombre: 'Cusco', noches: 2, propio: true }],
@@ -92,4 +108,9 @@ test('la foto vieja de respaldo (Puno) no queda en otro lugar', () => {
   const puno = 'https://lunallenatravel.vercel.app/assets/wp/2023/11/puno1-1024x445.jpg';
   assert.match(fotoSegura(puno, 'Machu Picchu'), /fotos\/machu-picchu-1/); assert.equal(fotoSegura(puno, 'Puno'), puno); assert.equal(fotoSegura('https://x.test/a.jpg', 'Cusco'), 'https://x.test/a.jpg');
 });
+test('el mapa muestra una sola foto por parada', () => {
+  const html = recorridoHtml(saul, { assets: 'https://x' });
+  assert.ok(!/pa__f--[23]/.test(html) && /pa__f--1/.test(html));
+});
+
 console.log(`${n} tests ok`);

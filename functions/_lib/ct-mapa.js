@@ -4,6 +4,11 @@
 // ficha de la web ni de la IA. Cada una la miró una persona o Claude antes de entrar (crm/banco-fotos/fuentes.mjs). Las
 // fichas tienen fotos mal puestas y, cuando faltaba una, salía Puno en Machu Picchu (propuesta de Saul, 14/12/2026).
 // Para sumar un lugar: fotos en fuentes.mjs, correr generar.mjs y agregar la fila acá (crm/probar-mapa.mjs controla que existan).
+//
+// Cada LUGAR que se visita (no una ciudad, no un traslado) tiene sus fotos, y el cronograma de cada día pone la de cada paso
+// que lo nombra. Los nombres que significan otra cosa según la ciudad ("Plaza de Armas") se resuelven con el contexto del día
+// (lugaresDe(texto, ctx)): `solo` = el lugar vale únicamente en esas ciudades; `amb` = [palabras ambiguas, ciudades donde valen].
+// Un archivo del banco NO se reemplaza nunca (las propuestas publicadas lo tienen en su dirección): las fotos nuevas van al final.
 
 export const BASE_FOTOS = 'https://crm-plantilla.pages.dev/p-assets/fotos';
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -13,7 +18,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // n: cuántas fotos tiene en el banco.  ll: [longitud, latitud].
 const L = (id, nombre, tipo, n, ll, re, texto = '', extra = {}) => ({ id, nombre, tipo, n, ll, re, texto, ...extra });
 export const LUGARES = [
-  L('cusco', 'Cusco', 'ciudad', 6, [-71.978, -13.517], /\bcus[cq]o\b|\bcuzco\b|\bplaza de armas\b/, 'La antigua capital inca, con calles de piedra y una plaza que se vive de día y de noche.'),
+  L('cusco', 'Cusco', 'ciudad', 7, [-71.978, -13.517], /\bcus[cq]o\b|\bcuzco\b/, 'La antigua capital inca, con calles de piedra y una plaza que se vive de día y de noche.', { amb: [/\bplaza de armas\b/, /\b(cus[cq]o|cuzco|valle sagrado|urubamba|ollanta\w*|aguas calientes|machu\w*|pisa[cq]|chinchero|maras|moray|sa[cq]say\w*)\b/] }),
   L('sacsayhuaman', 'Sacsayhuamán', 'detalle', 4, null, /\bsa[ck]say ?huaman\b/),
   L('catedral-cusco', 'Iglesias del Cusco', 'detalle', 1, null, /\bcircuito religioso\b/),
   L('san-pedro', 'Mercado de San Pedro', 'detalle', 1, null, /\bmercado (central )?(de )?san pedro\b/),
@@ -30,7 +35,7 @@ export const LUGARES = [
   L('inka-jungle', 'Inka Jungle', 'lugar', 2, [-72.6, -13.1], /\bin[ck]a jungle\b|\bhidroelectrica\b/, 'Bicicleta, selva y vías de tren hasta Machu Picchu.'),
   L('camino-inka', 'Camino Inka', 'lugar', 1, [-72.45, -13.23], /\bcamino in[ck]a\b|\bin[ck]a trail\b/, 'El sendero de piedra original que llega a Machu Picchu.'),
   L('salkantay', 'Salkantay', 'lugar', 3, [-72.545, -13.335], /\bsal[ck]antay\b/, 'El paso de montaña al pie de un nevado de más de 6.000 metros.'),
-  L('humantay', 'Laguna Humantay', 'lugar', 2, [-72.585, -13.353], /\bhumantay\b/, 'Laguna turquesa al pie del glaciar, a 4.200 metros.'),
+  L('humantay', 'Laguna Humantay', 'lugar', 3, [-72.585, -13.353], /\bhumantay\b/, 'Laguna turquesa al pie del glaciar, a 4.200 metros.'),
   L('choquequirao', 'Choquequirao', 'lugar', 2, [-72.874, -13.394], /\bchoquequirao\b/, 'La hermana de Machu Picchu, a la que solo se llega caminando.'),
   L('montana-colores', 'Montaña de Colores', 'lugar', 3, [-71.303, -13.87], /\bmontanas? (de )?(los )?((7|siete) )?colores\b|\bvinicunca\b|\b(7|siete) colores\b/, 'Vinicunca: franjas de minerales de colores, a más de 5.000 metros.'),
   L('valle-rojo', 'Valle Rojo', 'lugar', 2, null, /\bvalle rojo\b/, 'Montañas rojas junto a la Montaña de Colores.', { de: 'montana-colores' }),
@@ -42,21 +47,54 @@ export const LUGARES = [
   L('waqrapukara', 'Waqrapukara', 'lugar', 1, [-71.635, -13.975], /\bwa[qc]ra ?pu[ck]ara\b/, 'La fortaleza de los cuernos, sobre el cañón del Apurímac.'),
   L('pallay-punchu', 'Pallay Punchu', 'lugar', 1, [-71.15, -14.49], /\bpallay ?punchu\b/, 'Una montaña filosa de colores que parece un poncho.'),
   L('queswachaca', 'Puente Queswachaca', 'lugar', 1, [-71.484, -14.381], /\bq?ueswachaca\b/, 'El último puente inca de ichu, que se teje de nuevo cada año.'),
+  L('pucara', 'Pucará', 'detalle', 2, null, /\bpucara\b/),
+  L('abra-la-raya', 'Abra La Raya', 'detalle', 3, null, /\babra la raya\b|\bla raya\b/),
+  L('raqchi', 'Raqchi', 'detalle', 2, null, /\braqchi\b/),
+  L('andahuaylillas', 'Andahuaylillas', 'detalle', 2, null, /\bandahuaylillas\b/),
+  L('qoricancha', 'Qoricancha', 'detalle', 2, null, /\b(qori|kori|cori)cancha\b/, '', { de: 'cusco' }),
+  L('qenqo', 'Qenqo', 'detalle', 2, null, /\bq ?enqo\b|\bkenko\b/, '', { de: 'cusco' }),
+  L('tambomachay', 'Tambomachay', 'detalle', 2, null, /\btambomachay\b/, '', { de: 'cusco' }),
+  L('puka-pukara', 'Puka Pukara', 'detalle', 1, null, /\bpu[ck]a ?pu[ck]ara\b/, '', { de: 'cusco' }),
+  L('cristo-blanco', 'Cristo Blanco', 'detalle', 2, null, /\bcristo blanco\b/, '', { de: 'cusco' }),
   L('valle-sur', 'Valle Sur', 'lugar', 1, [-71.714, -13.617], /\bvalle sur\b|\bpi(k|qu)il+a[cq]ta\b|\btipon\b/, 'Tipón, Pikillacta y Andahuaylillas, camino al sur.'),
   L('cocalmayo', 'Cocalmayo', 'lugar', 1, [-72.6, -13.12], /\bcocalmayo\b/, 'Aguas termales entre montañas de selva alta.'),
   L('lares', 'Lares', 'lugar', 2, [-72.045, -13.105], /\blares\b/, 'Comunidades, llamas y aguas termales.'),
-  L('lima', 'Lima', 'ciudad', 4, [-77.03, -12.08], /\blima\b|\bmiraflores\b|\bbarranco\b/, 'La capital: centro histórico, acantilados sobre el Pacífico y la mejor cocina del continente.'),
+  L('lima', 'Lima', 'ciudad', 9, [-77.03, -12.08], /\blima\b|\bmiraflores\b|\bbarranco\b/, 'La capital: centro histórico, acantilados sobre el Pacífico y la mejor cocina del continente.'),
+  // Lima: lo que se visita en el city tour (solo dan fotos; "Plaza de Armas" es la de Lima únicamente con Lima como contexto).
+  L('plaza-armas-lima', 'Plaza de Armas de Lima', 'detalle', 3, null, /\bplaza (de armas|mayor)\b/, '', { de: 'lima', solo: /\b(lima|miraflores|barranco|callao|san isidro)\b/ }),
+  L('huaca-pucllana', 'Huaca Pucllana', 'detalle', 3, null, /\bpu[ck]llana\b/, '', { de: 'lima' }),
+  L('parque-muralla', 'Parque de la Muralla', 'detalle', 2, null, /\bparque de la muralla\b|\bmuralla de lima\b/, '', { de: 'lima' }),
+  L('san-francisco-lima', 'San Francisco y sus catacumbas', 'detalle', 3, null, /\bconvento (de )?san francisco\b|\bbasilica (y convento )?de san francisco\b|\bcatacumbas\b/, '', { de: 'lima' }),
+  L('museo-bcr', 'Museo del Banco Central de Reserva', 'detalle', 2, null, /\bbanco central de reserva\b|\bmucen\b|\bmuseo central\b/, '', { de: 'lima' }),
+  L('el-olivar', 'Parque El Olivar', 'detalle', 3, null, /\bel olivar\b/, '', { de: 'lima' }),
+  L('parque-amor', 'Parque del Amor', 'detalle', 2, null, /\bparque del amor\b/, '', { de: 'lima' }),
   L('gastronomia', 'Cocina peruana', 'detalle', 2, null, /\bgastronom\w+|\bculinari\w+|\bceviche\b/),
   L('paracas', 'Paracas', 'ciudad', 4, [-76.25, -13.834], /\bparacas\b|\bballestas\b/, 'Desierto y mar: lobos marinos y arcos de roca en las Islas Ballestas.'),
+  L('candelabro', 'El Candelabro', 'detalle', 3, null, /\bcandelabro\b/, '', { de: 'paracas' }),
+  L('ballestas', 'Islas Ballestas', 'detalle', 4, null, /\bballestas\b/, '', { de: 'paracas' }),
+  L('lobos-marinos', 'Lobos marinos', 'detalle', 3, null, /\blobos? (de mar|marinos?)\b|\bleones? marinos?\b/, '', { de: 'paracas' }),
+  L('pinguino-humboldt', 'Pingüino de Humboldt', 'detalle', 3, null, /\bpinguinos?\b/, '', { de: 'paracas' }),
+  L('el-chaco', 'El Chaco', 'detalle', 2, null, /\bel chaco\b/, '', { de: 'paracas' }),
   L('huacachina', 'Ica y Huacachina', 'ciudad', 4, [-75.763, -14.0875], /\bhuacachina\b|\bica\b/, 'Un oasis entre dunas gigantes, con buggies y atardeceres.'),
+  L('laguna-huacachina', 'Laguna de Huacachina', 'detalle', 2, null, /\blaguna de huacachina\b/, '', { de: 'huacachina' }),
+  L('dunas-huacachina', 'Dunas de Huacachina', 'detalle', 2, null, /\btubulares?\b|\bsandboard\b|\bbuggies?\b|\bdunas?\b/, '', { de: 'huacachina' }),
   L('nazca', 'Nazca', 'ciudad', 3, [-74.94, -14.83], /\bnazca\b/, 'Las líneas y figuras que solo se entienden desde el aire.'),
   L('arequipa', 'Arequipa', 'ciudad', 4, [-71.537, -16.399], /\barequipa\b/, 'La ciudad blanca, con el volcán Misti de fondo.'),
-  L('colca', 'Cañón del Colca', 'lugar', 3, [-71.9, -15.61], /\bcolca\b|\bchivay\b/, 'Uno de los cañones más profundos del mundo y el vuelo del cóndor.'),
-  L('salinas-arequipa', 'Salinas y Aguada Blanca', 'lugar', 1, [-71.1, -16.3], /\baguada blanca\b/, 'Vicuñas y lagunas en la altura de Arequipa.'),
-  L('puno', 'Puno', 'ciudad', 2, [-70.02, -15.84], /\bpuno\b/, 'La puerta del lago Titicaca.'),
-  L('titicaca', 'Lago Titicaca', 'lugar', 0, [-69.75, -15.72], /\btiticaca\b|\buros\b|\btaquile\b|\bamantani\b/, 'Islas flotantes de totora y comunidades en el lago navegable más alto del mundo.', { fotosDe: ['uros', 'taquile'] }),
-  L('uros', 'Islas de los Uros', 'detalle', 2, null, /\buros\b/),
-  L('taquile', 'Taquile', 'detalle', 2, null, /\btaquile\b|\bamantani\b/),
+  L('yanahuara', 'Mirador de Yanahuara', 'detalle', 3, null, /\byanahuara\b/, '', { de: 'arequipa' }),
+  L('molino-sabandia', 'Molino de Sabandía', 'detalle', 1, null, /\bsabandia\b/, '', { de: 'arequipa' }),
+  L('mansion-fundador', 'Mansión del Fundador', 'detalle', 2, null, /\bmansion del fundador\b/, '', { de: 'arequipa' }),
+  L('colca', 'Cañón del Colca', 'lugar', 3, [-71.9, -15.61], /\bcolca\b/, 'Uno de los cañones más profundos del mundo y el vuelo del cóndor.'),
+  L('salinas-arequipa', 'Salinas y Aguada Blanca', 'lugar', 2, [-71.1, -16.3], /\baguada blanca\b/, 'Vicuñas y lagunas en la altura de Arequipa.'),
+  L('chivay', 'Chivay', 'detalle', 2, null, /\bchivay\b/, '', { de: 'colca', pueblo: true }),   // pueblo: se muestra aunque el paso sea el desayuno ahí
+  L('cruz-condor', 'Cruz del Cóndor', 'detalle', 3, null, /\bcruz del condor\b|\bcondores?\b/, '', { de: 'colca' }),
+  L('maca-yanque', 'Maca y Yanque', 'detalle', 2, null, /\bmaca\b|\byanque\b|\bpueblos del valle\b/, '', { de: 'colca' }),
+  L('mirador-volcanes', 'Mirador de los Volcanes', 'detalle', 1, null, /\bmirador de los volcanes\b|\bpatapampa\b/, '', { de: 'colca' }),
+  L('puno', 'Puno', 'ciudad', 6, [-70.02, -15.84], /\bpuno\b/, 'La puerta del lago Titicaca.'),
+  L('titicaca', 'Lago Titicaca', 'lugar', 0, [-69.75, -15.72], /\btiticaca\b|\buros\b|\btaquile\b|\bamantani\b/, 'Islas flotantes de totora y comunidades en el lago navegable más alto del mundo.', { fotosDe: ['uros', 'taquile', 'amantani'] }),
+  L('uros', 'Islas de los Uros', 'detalle', 5, null, /\buros\b/),
+  L('taquile', 'Taquile', 'detalle', 4, null, /\btaquile\b/),
+  L('taquile-plaza', 'Plaza de Taquile', 'detalle', 2, null, /\bplaza\b[^.]*\btaquile\b/, '', { de: 'taquile' }),
+  L('amantani', 'Amantaní', 'detalle', 3, null, /\bamantani\b|\bpachatata\b|\bpachamama\b/),
   L('sillustani', 'Sillustani', 'lugar', 2, [-70.16, -15.72], /\bsillustani\b/, 'Torres funerarias junto a la laguna Umayo.'),
   L('tambopata', 'Puerto Maldonado', 'ciudad', 4, [-69.19, -12.6], /\btambopata\b|\bpuerto maldonado\b|\bsandoval\b/, 'La selva: guacamayos, caimanes y lagos en la reserva de Tambopata.'),
   L('iquitos', 'Iquitos', 'ciudad', 3, [-73.25, -3.75], /\biquitos\b|\bamazonas\b/, 'El río Amazonas, delfines rosados y noches de selva.'),
@@ -94,11 +132,18 @@ export const fotosDe = (id) => {
   return Array.from({ length: x.n }, (_, i) => `${BASE_FOTOS}/${id}-${i + 1}.webp`);
 };
 
-// Lugares que nombra un texto, en el orden en que aparecen.
-export function lugaresDe(texto) {
-  const t = norm(texto), out = [];
-  for (const x of LUGARES) { const m = t.match(x.re); if (m) out.push({ x, i: m.index }); }
-  return out.sort((a, b) => a.i - b.i || (a.x.tipo === 'ciudad') - (b.x.tipo === 'ciudad')).map((y) => y.x);
+// Lugares que nombra un texto, en el orden en que aparecen. ctx = las ciudades del día (texto): con él, "Plaza de Armas" es
+// la de Lima en un día de Lima y la del Cusco en uno del Cusco. Sin ctx no se descarta nada por contexto (salvo `solo`, que
+// necesita nombrar su ciudad en el propio texto).
+export function lugaresDe(texto, ctx) {
+  const t = norm(texto), c = ctx == null ? null : `${norm(ctx)} ${t}`, out = [];
+  for (const x of LUGARES) {
+    let m = t.match(x.re);
+    if (x.solo && !x.solo.test(c ?? t)) continue;
+    if (!m && x.amb && (c === null || x.amb[1].test(c))) m = t.match(x.amb[0]);
+    if (m) out.push({ x, i: m.index, len: m[0].length });
+  }
+  return out.sort((a, b) => a.i - b.i || (a.x.tipo === 'ciudad') - (b.x.tipo === 'ciudad') || b.len - a.len).map((y) => y.x);
 }
 // El lugar que ES ese nombre ("Cusco", "Aguas Calientes", "Valle Sagrado"): no alcanza con que lo mencione.
 export const lugarDeCiudad = (nombre) => {
@@ -278,7 +323,7 @@ export function recorridoHtml(d, { assets }) {
   const svgs = mapas.filter(Boolean);
   if (!svgs.length) return '';
   const items = paradas.map((p, i) => {
-    const fotos = fotosDe(p.id).slice(0, 3);
+    const fotos = fotosDe(p.id).slice(0, 1);   // solo la primera: las otras van en los días y en los pasos, sin repetirse
     const dias = p.dias.length ? `${p.dias.length > 1 ? 'Días' : 'Día'} ${listaY(p.dias.slice().sort((a, b) => a - b))}` : '';
     const noches = p.estadias.reduce((s, e) => s + e.noches, 0);
     const donde = [...new Set(p.estadias.map((e) => (e.propio ? 'alojamiento por tu cuenta' : e.hotel)).filter(Boolean))];

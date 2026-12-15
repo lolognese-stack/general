@@ -8,6 +8,7 @@ import { normalizar } from './tarifario.js';
 import { sumarDias } from './cotizar.js';
 import { claudeJson } from './claude.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
+import { registroFotos, reservadasDe, fotografiarDia } from './ct-fotos.js';
 import { fotosDe, fotosHotel, lugar, lugaresDe, lugarDeCiudad, paradasDeActividad, paradasDe } from './ct-mapa.js';
 
 export const DIAS_VALIDEZ = 15;
@@ -136,7 +137,13 @@ const ABRE_DIA = /^(recojo|recogida)\b|aeropuerto[^→>]*(→|->)|^\s*(\w+\s+){0
 // ficha = { id, nombre, fotos[], incluye[], dias_detalle[] } de la web, o null
 const fichaDe = (web, id) => (id ? web.find((w) => w.id === id) || null : null);
 
-export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, web = [], textos = {}, hoy, numero, previo = null }) {
+export function armarDatos(args, reservar = null) {
+  // Dos pasadas: la primera sabe qué ciudades y paradas tiene el viaje (sus primeras fotos son del capítulo y del mapa); la segunda
+  // reparte el resto sin tocarlas. Lo que no son fotos sale igual en las dos.
+  if (!reservar) return armarDatos(args, reservadasDe(armarDatos(args, new Set())));
+  return armarUnaVez(args, reservar);
+}
+function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [], textos = {}, hoy, numero, previo = null }, reservar) {
   const { cotizacion: c, pedido: p, lineas, totales: t } = vista;
   const pax = Math.max(1, Number(p.pasajeros) || 1);
   const tentativa = Boolean(p.fecha_tentativa);   // fecha elegida al crear el pedido, sin pasajes todavía
@@ -166,12 +173,10 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
   // Foto de una ciudad: la de un tour de esa ciudad, la de un día de la web que pasa ahí o la de una ficha que la nombra.
   // Nunca la de otra ciudad: si nada coincide, la de lo que se hace durante esa estadía (deEstadia).
   // Los lugares conocidos tienen sus fotos fijas (ct-mapa.js): lo de abajo solo corre para uno que no está en el banco.
-  const usadas = new Set();
-  const usar = (u) => { if (u) usadas.add(u); return u || ''; };
-  const nueva = (ids) => { for (const id of ids) { const u = fotosDe(id).find((x) => !usadas.has(x)); if (u) return u; } return ''; };
-  const delBanco = (ids) => nueva(ids) || ids.flatMap(fotosDe)[0] || '';
-  const fotoCiudad = (ciudad, k = 0, deEstadia = []) => {
-    const x = lugarDeCiudad(ciudad), fija = x ? delBanco(x.id === 'aguas-calientes' ? ['machu-picchu'] : [x.id]) : '';
+  // Ninguna foto se repite en una propuesta (ct-fotos.js): la primera de cada ciudad o parada es del capítulo y del mapa.
+  const reg = registroFotos(reservar.size ? reservar : null), { usadas, usar, nueva, delBanco } = reg;
+  const fotoCiudad = (ciudad, k = 0, deEstadia = [], capitulo = true) => {
+    const x = lugarDeCiudad(ciudad), fija = x ? delBanco(x.id === 'aguas-calientes' ? ['machu-picchu'] : [x.id], { capitulo }) : '';
     if (fija) return usar(fija);
     const n = esAguas(ciudad) ? 'machu-picchu' : normalizar(ciudad || '');   // a Aguas Calientes se va por Machu Picchu
     // Primero los tours que nombran la ciudad (City tour Cusco), después el resto de esa ciudad.
@@ -240,7 +245,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
 
   // Portada: si el viaje pasa por Machu Picchu, esa; si no, la primera ciudad.
   const vaAMachu = resto.some((l) => lugaresDe(l.descripcion).some((x) => x.id === 'machu-picchu'));
-  const fotoPortada = vaAMachu ? usar(fotosDe('machu-picchu')[1]) : fotoCiudad(dest[0] && dest[0].ciudad, 1, fotosEstadia(estadias[0]));
+  const fotoPortada = vaAMachu ? usar(fotosDe('machu-picchu')[1]) : fotoCiudad(dest[0] && dest[0].ciudad, 1, fotosEstadia(estadias[0]), false);
 
   const ciudades = estadias.map((e) => {
     const h = hotelDeEstadia(e);
@@ -262,7 +267,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     capitulos.add(normalizar(ciudad));
     const foto = fotoCiudad(ciudad, k, e ? fotosEstadia(e) : []);
     if (e) ciudades[e.i].foto = foto;
-    return { t: 'cap', n: ++capN, fecha: fechaTxt, ciudad, foto, titulo: tx.titulo || ciudad, copy: tx.copy || '', noches, pills: [] };
+    return { t: 'cap', n: ++capN, tramo: e ? e.i + 1 : null, fecha: fechaTxt, ciudad, foto, titulo: tx.titulo || ciudad, copy: tx.copy || '', noches, pills: [] };
   };
   const limpiaDesc = (t) => String(t || '').replace(/\s*\((privado|compartido)\)\s*$/i, '').trim();
   const bloqueVuelo = (l) => {
@@ -328,31 +333,22 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     // Lugares del día: las paradas (lo que se visita), por dónde pasa y las fotos fijas de cada uno.
     const nombreAct = (p) => (p.f && p.f.tipo === 'paquete' ? `${p.titulo} ${p.pasos.map((m) => m.titulo || '').join(' ')}` : String(p.x.l.descripcion).split(' · ')[0]);
     const lugares = [...new Set(partes.flatMap((p) => paradasDeActividad(nombreAct(p), { parte: p.x.parte, de: p.x.de })))];
-    const enPasos = partes.flatMap((p) => p.pasos.flatMap((m) => lugaresDe(m.titulo || m.texto)));
+    const ctxDia = `${e.ciudad} ${desdeE ? desdeE.ciudad : ''}`;
+    const enPasos = partes.flatMap((p) => p.pasos.flatMap((m) => lugaresDe(m.titulo || m.texto, ctxDia)));
     const cerca = (x) => { const c = lugar(lugares.find((id) => lugar(id).ll)); return x.ll && (!c || Math.hypot(x.ll[0] - c.ll[0], x.ll[1] - c.ll[1]) < 1.3); };
     // Por dónde pasa: el orden de los pasos si nombran las paradas; si no, las paradas.
     const deRuta = enPasos.filter((x) => x.tipo !== 'detalle' && cerca(x)).map((x) => x.id);
     const ruta = lugares.length && lugares.every((id) => deRuta.includes(id)) ? deRuta : [...lugares];
     const conocido = lugares.some((id) => fotosDe(id).length) || (!acts.length && (lugarDeCiudad(e.ciudad) || { n: 0 }).n > 0);
-    const delNombre = partes.flatMap((p) => lugaresDe(nombreAct(p))).filter((x) => fotosDe(x.id).length).map((x) => x.id);
+    const delNombre = partes.flatMap((p) => lugaresDe(nombreAct(p), ctxDia)).filter((x) => fotosDe(x.id).length).sort((a, b) => (b.tipo === 'detalle') - (a.tipo === 'detalle')).map((x) => x.id);
     let galeria = [], fotoFija = '';
     if (conocido) {
       const propios = acts.length ? lugares : [lugarDeCiudad(e.ciudad).id === 'aguas-calientes' ? 'machu-picchu' : lugarDeCiudad(e.ciudad).id];
-      fotoFija = usar(delBanco(propios));
-      // Cada paso con la foto de lo que nombra; un recojo o un regreso no lleva.
-      momentos = momentos.map((m) => {
-        if (/^(recojo|regreso a cusco|fin\b|traslado|auto privado|van\b|desayuno|almuerzo)/i.test(m.title)) return { ...m, image: '' };
-        // Con título, manda el título: "Qoricancha" no tiene foto propia y no va con la de otro lugar que nombre su texto.
-        const xs = lugaresDe(m.title || m.text);
-        return { ...m, image: usar(nueva(xs.sort((a, b) => (b.tipo === 'detalle') - (a.tipo === 'detalle') || (a.tipo === 'ciudad') - (b.tipo === 'ciudad')).map((x) => x.id))) };
-      });
-      // Galería: lo del nombre (cuatrimotos, valle rojo), las paradas y lo que aparece en los pasos. Siempre fotos que no salieron.
-      const grupo = [...new Set([...delNombre, ...propios, ...enPasos.map((x) => x.id)])];
-      const tope = momentos.filter((m) => m.image).length >= 4 ? 2 : 4;
-      for (let v = 0; v < 3 && galeria.length < tope; v++) for (const id of grupo) { if (galeria.length >= tope) break; const u = nueva([id]); if (u) galeria.push({ src: usar(u), alt: lugar(id).nombre }); }
-      if (galeria.length === 1 && tope === 4 && !delNombre.length) galeria = [];
+      // Cada paso con la foto del lugar que nombra, la del día y la galería (ct-fotos.js).
+      const r = fotografiarDia(reg, { momentos, delNombre, propios, enPasos, ctx: ctxDia, kind });
+      momentos = r.momentos; fotoFija = r.foto; galeria = r.galeria;
     }
-    const fotoDia = fotoFija || partes.flatMap((p) => [urlFoto(p.dd && p.dd.foto), ...p.pasos.map((m) => urlFoto(m.foto)), ...fotosFicha(p.f).slice(p.x.parte > 1 ? 1 : 0)])
+    const fotoDia = fotoFija || (conocido && fotoCiudad(cambia && acts.length ? desdeE.ciudad : e.ciudad, d, [], false)) || partes.flatMap((p) => [urlFoto(p.dd && p.dd.foto), ...p.pasos.map((m) => urlFoto(m.foto)), ...fotosFicha(p.f).slice(p.x.parte > 1 ? 1 : 0)])
       .find(Boolean) || fotoCiudad(cambia && acts.length ? desdeE.ciudad : e.ciudad, d);
     // Lo que incluye: lo de la ficha; si el servicio es solo un día de esa ficha, lo que dice el tarifario (es lo que se vende).
     // Los enteros antes que los que habría que cortar, y en el día 2 de un 2D/1N sin repetir los del día 1.
@@ -598,6 +594,25 @@ export function validarTextos(crudo, datos) {
   }
   out.final = { titulo: limpio(crudo.final && crudo.final.titulo, 90), nota: '' };
   return out;
+}
+
+// Los textos que ya tiene una propuesta (los de la IA y lo que se editó a mano), en el formato de armarDatos: sirve para rehacer
+// la propuesta (fotos, pasos) sin volver a redactar ni perder lo editado.
+export function textosDeDatos(d) {
+  const caps = (d.flujo || []).filter((x) => x.t === 'cap'), usados = new Set();
+  const capDe = (c, i) => {
+    let k = caps.findIndex((x) => x.tramo === i + 1);
+    if (k < 0) k = caps.findIndex((x, j) => x.tramo == null && !usados.has(j) && normalizar(x.ciudad) === normalizar(c.nombre) && !('tramo' in x && x.tramo === null));
+    if (k < 0) k = caps.findIndex((x, j) => !usados.has(j) && normalizar(x.ciudad) === normalizar(c.nombre));
+    if (k >= 0) usados.add(k);
+    return k >= 0 ? caps[k] : {};
+  };
+  return {
+    recorrido: (d.recorrido && d.recorrido.copy) || '',
+    ciudades: (d.ciudades || []).map((c, i) => { const cap = capDe(c, i); return { tramo: i + 1, nombre: c.nombre, titulo: c.titulo || '', linea: c.linea || '', copy: cap.copy || '', tags: c.tags || [] }; }),
+    dias: (d.flujo || []).filter((x) => x.t === 'dia').map((x) => ({ dia: x.dia, kicker: x.kicker || '', titulo: x.titulo || '', relato: x.relato || '' })),
+    final: { titulo: (d.final && d.final.titulo) || '', nota: (d.final && d.final.nota) || '' },
+  };
 }
 
 // Pide los textos a Claude. Si falla (sin key, sin red, respuesta rota) devuelve null y la propuesta sale con los textos base.
