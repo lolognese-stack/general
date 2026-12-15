@@ -229,7 +229,7 @@ export function renderPagina(d, opciones = {}) {
 
   // ----- incluye -----
   const inc = d.incluye || {};
-  const items = (Array.isArray(inc.items) ? inc.items : []).map((it) => ({ title: txt(it && it.title, 90), detail: txt(it && it.detail, 160) })).filter((it) => it.title).slice(0, 8);
+  const items = (Array.isArray(inc.items) ? inc.items : []).map((it) => ({ title: txt(it && it.title, 90), detail: txt(it && it.detail, 160) })).filter((it) => it.title).slice(0, 16);
   const noIncluye = txt(inc.no_incluye, 300) || 'Vuelos internacionales, propinas y gastos personales.';
 
   // ----- inversión -----
