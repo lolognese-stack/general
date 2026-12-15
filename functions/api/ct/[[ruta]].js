@@ -270,7 +270,7 @@ export async function onRequest({ request, env, params }) {
   try {
     // Itinerarios de la web: leer en tandas, ver qué cambió y aplicar (Cloudflare deja 50 lecturas por pedido).
     if (recurso === 'web') {
-      const cuerpo = m0 === 'POST' ? await leerJson(request) : {};
+      const cuerpo = m0 === 'POST' || m0 === 'PUT' ? await leerJson(request) : {};
       if (!idTxt && m0 === 'GET') return listaWeb(env);
       if (idTxt === 'tanda' && m0 === 'POST') return json(await leerTanda(env, { desde: Math.max(0, Number(cuerpo.desde) || 0) }));
       if (idTxt === 'diferencias' && m0 === 'POST') return json(await vistaDiferencias(env, Array.isArray(cuerpo.productos) ? cuerpo.productos : [], cuerpo.ids));
