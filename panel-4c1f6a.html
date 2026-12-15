@@ -19312,6 +19312,9 @@ async function pintarFormPedido(p, pre = null, destino = null) {
         <label class="check"><input type="checkbox" name="fecha_tentativa" ${v.fecha_tentativa ? 'checked' : ''}> Fecha tentativa (el cliente no dio una)</label>
         <label>Hotel<select name="categoria_hotel">${[['economico', 'Económico'], ['confort', 'Confort'], ['premium', 'Premium'], ['sin_hotel', 'Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       </div>
+      <h2>Paquete o tour de la web</h2><p class="nota">Cualquiera de los publicados en la web. Al elegirlo se cargan sus días y destinos, y la cotización sale con los días de su ficha y su precio publicado. Si después cambiás días o ciudades, se arma a medida.</p>
+      <div class="barra"><input id="ct-paq-q" list="ct-paq-lista" placeholder="Escribí el nombre: Cusco Tradicional, Humantay…" autocomplete="off" style="flex:1;min-width:220px"><button type="button" class="link" id="ct-paq-quitar" hidden>Quitar paquete</button></div>
+      <datalist id="ct-paq-lista"></datalist><p class="nota" id="ct-paq-msg" style="margin:4px 0 0"></p>
       <h2>Destinos, en orden</h2><div id="ct-dests"></div>
       <div class="barra"><button type="button" class="chico" id="ct-mas-dest">+ Destino</button><span class="nota" id="ct-cuenta-noches" style="margin:0"></span></div>
       <datalist id="ct-ciudades-ped">${ciudades.map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
@@ -19357,6 +19360,40 @@ async function pintarFormPedido(p, pre = null, destino = null) {
   }
   (v.destinos.length ? v.destinos : [{ ciudad: '', noches: 1 }]).forEach(filaDest);
   $('#ct-mas-dest').addEventListener('click', () => { filaDest(); actualizar(); });
+  // Paquete o tour de la web: la lista completa de lo publicado (no solo lo que está en el tarifario).
+  let paqId = v.paquete_web_id || null, paquetes = [];
+  const paqQ = $('#ct-paq-q'), paqMsg = $('#ct-paq-msg'), paqQuitar = $('#ct-paq-quitar');
+  const etiquetaPaq = (x) => `${x.nombre} · ${x.dias === 1 ? '1 día' : x.dias + ' días'}${x.tipo === 'tour' ? ' · tour' : ' · paquete'}`;
+  const pintarPaq = () => {
+    const x = paquetes.find((y) => y.id === paqId);
+    paqQuitar.hidden = !paqId;
+    paqMsg.innerHTML = x ? `Elegido: <b>${esc(x.nombre)}</b> · ${x.dias === 1 ? '1 día' : x.dias + ' días'}${x.precio_web_cent ? ` · US$ ${(x.precio_web_cent / 100).toLocaleString('es-PE')} por persona en la web` : ' · sin precio publicado'}${x.url ? ` · <a href="https://lunallenatravel.vercel.app${esc(x.url)}" target="_blank" rel="noopener">ver ficha</a>` : ''}`
+      : paqId ? 'Paquete elegido antes (ya no está publicado en la web).' : `${paquetes.length ? paquetes.length + ' paquetes y tours publicados. ' : ''}Vacío = viaje a medida.`;
+  };
+  api('paquetes').then((r) => {
+    paquetes = r.paquetes || [];
+    if (!document.body.contains(paqQ)) return;
+    const orden = [...paquetes].sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'paquete' ? -1 : 1) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
+    $('#ct-paq-lista').innerHTML = orden.map((x) => `<option value="${esc(etiquetaPaq(x))}">`).join('');
+    const x = paquetes.find((y) => y.id === paqId);
+    if (x) paqQ.value = etiquetaPaq(x);
+    pintarPaq();
+  }).catch(() => { paqMsg.textContent = 'No se pudo leer la lista de la web. Probá recargar.'; });
+  const elegirPaq = () => {
+    const t = paqQ.value.trim(); if (!t) return;
+    const x = paquetes.find((y) => etiquetaPaq(y) === t) || paquetes.filter((y) => norm(y.nombre) === norm(t))[0];
+    if (!x) return;
+    paqId = x.id; paqQ.value = etiquetaPaq(x);
+    f.dias.value = x.dias;
+    if (f.fecha_inicio.value) f.fecha_fin.value = new Date(Date.parse(f.fecha_inicio.value + 'T12:00:00Z') + (x.dias - 1) * 86400e3).toISOString().slice(0, 10);
+    $('#ct-dests').innerHTML = '';
+    (x.destinos.length ? x.destinos : [{ ciudad: '', noches: 1 }]).forEach(filaDest);
+    actualizar(); pintarPaq();
+  };
+  paqQ.addEventListener('change', elegirPaq);
+  paqQ.addEventListener('input', () => { if (paquetes.some((y) => etiquetaPaq(y) === paqQ.value)) elegirPaq(); });
+  paqQuitar.addEventListener('click', () => { paqId = null; paqQ.value = ''; pintarPaq(); });
+  f.fecha_inicio.addEventListener('change', () => { const x = paquetes.find((y) => y.id === paqId); if (x && f.fecha_inicio.value) f.fecha_fin.value = new Date(Date.parse(f.fecha_inicio.value + 'T12:00:00Z') + (x.dias - 1) * 86400e3).toISOString().slice(0, 10); actualizar(); });
   f.fecha_inicio.addEventListener('change', actualizar); f.fecha_fin.addEventListener('change', actualizar);
   actualizar();
   f.addEventListener('submit', async (e) => {
@@ -19365,7 +19402,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
     RAIZ().querySelectorAll('#ct-servs input:checked').forEach((c) => elegidos.add(Number(c.value)));
     RAIZ().querySelectorAll('#ct-servs input:not(:checked)').forEach((c) => elegidos.delete(Number(c.value)));
     const body = { nombre: f.nombre.value, pais: f.pais.value, adultos: Number(f.adultos.value), menores: f.menores.value, fecha_inicio: f.fecha_inicio.value || null, fecha_fin: f.fecha_fin.value || null, dias: f.dias.value || null, fecha_tentativa: f.fecha_tentativa.checked,
-      categoria_hotel: f.categoria_hotel.value, destinos: destinos(), servicios: [...elegidos], excursiones: f.excursiones.value.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean), traslados: leerTras(), pedidos_especiales: f.pedidos_especiales.value, lead_id: v.lead_id ?? null, ...(pre ? { origen: pre.origen === 'web' ? 'web' : 'chat' } : {}) };
+      categoria_hotel: f.categoria_hotel.value, destinos: destinos(), servicios: [...elegidos], excursiones: f.excursiones.value.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean), traslados: leerTras(), pedidos_especiales: f.pedidos_especiales.value, paquete_web_id: paqId, lead_id: v.lead_id ?? null, ...(pre ? { origen: pre.origen === 'web' ? 'web' : 'chat' } : {}) };
     const btn = f.querySelector('button.prim'); btn.disabled = true;
     try {
       if (p) { await api(`pedidos/${p.id}`, { method: 'PUT', body }); toast('Pedido guardado'); if (destino) await pintarPedido(p.id); else irA('pedido/' + p.id); }
