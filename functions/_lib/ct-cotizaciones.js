@@ -9,6 +9,7 @@ import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
 import { puenteActivo } from './puente.js';
 import { leerEdades, viajerosDe } from './edades.js';
 import { asegurarEsquemaEdad } from './ct-esquema-edad.js';
+import { leerPlan, revisarPlan, destinosDePlan, excursionesDePlan, armarDesdePlan, sugerirParaLibres } from './ct-plan.js';
 
 export const ESTADOS_PEDIDO = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada', 'perdida'];
 const EDITABLES = ['borrador', 'cambios_pedidos', 'en_revision'];
@@ -31,9 +32,9 @@ const parse = (s, def) => { try { return s ? JSON.parse(s) : def; } catch { retu
 export async function cargarCatalogo(env) {
   await asegurarEsquemaEdad(env);
   const [s, t, h, ht] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id, web_dia FROM ct_servicios`),
+    env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id, web_dia, termina_en FROM ct_servicios`),
     env.DB.prepare(`SELECT * FROM ct_tarifas`),
-    env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo FROM ct_hoteles`),
+    env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo, estrellas FROM ct_hoteles`),
     env.DB.prepare(`SELECT * FROM ct_hotel_tarifas`),
   ]);
   const agrupar = (lista, campo) => { const m = new Map(); for (const x of lista) (m.get(x[campo]) || m.set(x[campo], []).get(x[campo])).push(x); return m; };
@@ -60,7 +61,7 @@ export async function configActual(env) {
 const pedidoDe = (p) => {
   if (!p) return p;
   const menores = parse(p.menores, []);
-  return { ...p, menores, adultos: p.adultos ?? Math.max(0, (p.pasajeros || 0) - menores.length), destinos: parse(p.destinos, []), servicios: parse(p.servicios, []), excursiones: parse(p.excursiones, []), traslados: parse(p.traslados, []) };
+  return { ...p, menores, adultos: p.adultos ?? Math.max(0, (p.pasajeros || 0) - menores.length), destinos: parse(p.destinos, []), servicios: parse(p.servicios, []), excursiones: parse(p.excursiones, []), traslados: parse(p.traslados, []), plan: parse(p.plan, null) };
 };
 
 // ---------- validación del pedido ----------
@@ -415,14 +416,52 @@ export async function pedidosDe(env, leadId, convId) {
 
 async function insertarPedido(env, d, por) {
   await asegurarEsquemaEdad(env);
-  const r = await env.DB.prepare(`INSERT INTO ct_pedidos (lead_id, nombre, pais, fecha_inicio, fecha_fin, pasajeros, adultos, menores, destinos, servicios, categoria_hotel, pedidos_especiales, creado_por, dias, fecha_tentativa, conversacion_id, origen, excursiones, traslados, paquete_web_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, d.adultos, JSON.stringify(d.menores), JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, por, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), d.paquete_web_id || null).run();
+  const r = await env.DB.prepare(`INSERT INTO ct_pedidos (lead_id, nombre, pais, fecha_inicio, fecha_fin, pasajeros, adultos, menores, destinos, servicios, categoria_hotel, pedidos_especiales, creado_por, dias, fecha_tentativa, conversacion_id, origen, excursiones, traslados, paquete_web_id, plan)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, d.adultos, JSON.stringify(d.menores), JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, por, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), d.paquete_web_id || null, d.plan ? JSON.stringify(d.plan) : null).run();
   const id = r.meta.last_row_id;
   await env.DB.prepare(`INSERT INTO ct_pedido_estados (pedido_id, estado, por) VALUES (?, 'nuevo', ?)`).bind(id, por).run();
   return id;
 }
 
+// ---------- Pre-pedido (día por día) ----------
+// El plan manda: de él salen destinos, días, excursiones, hotel y paquete. Devuelve { errores, d } como leerPedido.
+export async function pedidoConPlan(env, body, base = {}) {
+  await asegurarEsquemaEdad(env);
+  const { errores: ep, plan } = leerPlan(body.plan || {});
+  if (ep.length) return { errores: ep, d: null };
+  const [catalogo, web, rutas] = [await cargarCatalogo(env), await cargarWeb(env), await cargarRutas(env)];
+  const er = revisarPlan(plan, { catalogo, web, rutas });
+  if (er.length) return { errores: er, d: null };
+  const { errores, d } = leerPedido({ ...base, ...body, destinos: destinosDePlan(plan), dias: plan.dias.length, excursiones: excursionesDePlan(plan, { catalogo, web }),
+    traslados: [], servicios: [], categoria_hotel: plan.hoteles ? plan.nivel : 'sin_hotel', paquete_web_id: plan.paquete_web_id });
+  return { errores, d: errores.length ? null : { ...d, plan }, catalogo, web };
+}
+export async function cargarRutas(env) {
+  try { return (await env.DB.prepare(`SELECT * FROM ct_rutas ORDER BY desde, hasta`).all()).results; } catch { return []; }
+}
+// Arma la cotización (una sola) desde el plan del pedido.
+async function cotizacionDesdePlan(env, pedido, por, { version = 1, catalogo = null, web = null } = {}) {
+  catalogo = catalogo || await cargarCatalogo(env);
+  web = web || await cargarWeb(env);
+  const reglas = indexarReglas((await env.DB.prepare(`SELECT * FROM ct_reglas`).all()).results);
+  const r = armarDesdePlan({ pedido, plan: pedido.plan, catalogo, web, rutas: await cargarRutas(env), reglas });
+  const id = await crearCotizacion(env, pedido, por, { version, lineas: r.lineas, catalogo, extra: { precio_modo: r.precio_modo, paquete_web_cent: r.paquete_web_cent, avisos: r.avisos } });
+  await env.DB.prepare(`UPDATE ct_pedidos SET paquete_web_id = ? WHERE id = ?`).bind(r.precio_modo === 'paquete_web' ? r.paquete_web_id : (pedido.plan.paquete_web_id || null), pedido.id).run();
+  return id;
+}
+
 export async function crearPedido(env, body, por) {
+  if (body && body.plan) {
+    const { errores, d, catalogo, web } = await pedidoConPlan(env, body);
+    if (errores.length) return json({ error: errores.join('; '), errores }, 400);
+    const pasada = avisoFechaPasada(d.fecha_inicio);
+    if (pasada) return json({ error: pasada }, 400);
+    const id = await insertarPedido(env, d, por);
+    const cid = await cotizacionDesdePlan(env, { ...d, id }, 'sistema', { catalogo, web });
+    await cambiarEstado(env, id, 'borrador_listo', 'sistema', 'Versión 1 armada desde el Pre-pedido');
+    await vistaCotizacion(env, cid, { catalogo });
+    return json({ ok: true, id, cotizacion_id: cid, cotizaciones: [cid] });
+  }
   const { errores, d } = leerPedido(body);
   if (errores.length) return json({ error: errores.join('; ') }, 400);
   const pasada = avisoFechaPasada(d.fecha_inicio);
@@ -474,15 +513,19 @@ export async function editarPedido(env, id, body, por) {
   const actual = await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first();
   if (!actual) return json({ error: 'No existe' }, 404);
   // Lo que el formulario no manda (conversación, origen, días, fecha tentativa) se conserva.
-  const { errores, d } = leerPedido({ menores: parse(actual.menores, []), conversacion_id: actual.conversacion_id, origen: actual.origen, dias: actual.dias, fecha_tentativa: actual.fecha_tentativa, traslados: parse(actual.traslados, []), ...body });
-  if (errores.length) return json({ error: errores.join('; ') }, 400);
+  const base = { menores: parse(actual.menores, []), conversacion_id: actual.conversacion_id, origen: actual.origen, dias: actual.dias, fecha_tentativa: actual.fecha_tentativa, traslados: parse(actual.traslados, []) };
+  // Con plan (Pre-pedido) se guarda el plan y lo que sale de él. Sin plan, el plan guardado queda como estaba.
+  const conPlan = body && body.plan ? await pedidoConPlan(env, body, base) : null;
+  const { errores, d } = conPlan || leerPedido({ ...base, ...body });
+  if (errores.length) return json({ error: errores.join('; '), errores }, 400);
   // Un pedido viejo se puede seguir editando; lo que no se puede es ponerle una fecha que ya pasó.
   const pasada = d.fecha_inicio !== actual.fecha_inicio ? avisoFechaPasada(d.fecha_inicio) : null;
   if (pasada) return json({ error: pasada }, 400);
   await env.DB.prepare(`UPDATE ct_pedidos SET lead_id = ?, nombre = ?, pais = ?, fecha_inicio = ?, fecha_fin = ?, pasajeros = ?, adultos = ?, menores = ?, destinos = ?, servicios = ?, categoria_hotel = ?, pedidos_especiales = ?, dias = ?, fecha_tentativa = ?, conversacion_id = ?, origen = ?, excursiones = ?, traslados = ?, paquete_web_id = ?, actualizado_en = ${ahora} WHERE id = ?`)
     .bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, d.adultos, JSON.stringify(d.menores), JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados),
       // El paquete de la web elegido solo cambia si el formulario lo manda (el del Inbox no lo trae).
-      'paquete_web_id' in (body || {}) ? d.paquete_web_id : actual.paquete_web_id, id).run();
+      'paquete_web_id' in (body || {}) || conPlan ? d.paquete_web_id : actual.paquete_web_id, id).run();
+  if (conPlan) await env.DB.prepare(`UPDATE ct_pedidos SET plan = ? WHERE id = ?`).bind(JSON.stringify(d.plan), id).run();
   // Si cambió la fecha de inicio, las fechas de las líneas de la cotización editable se corren con ella.
   const cot = await ultimaCotizacion(env, id);
   if (cot && EDITABLES.includes(cot.estado) && d.fecha_inicio && d.fecha_inicio !== actual.fecha_inicio) {
@@ -523,7 +566,8 @@ export async function estadoPedido(env, id, body, por) {
 }
 
 // Vuelve a armar el borrador desde el pedido (borra las líneas de la versión editable).
-export async function rearmar(env, id, por) {
+export async function rearmar(env, id, por, body = {}) {
+  if (body && body.plan) return rearmarDesdePlan(env, id, body, por);
   const p = pedidoDe(await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first());
   if (!p) return json({ error: 'No existe' }, 404);
   if (p.origen === 'excel') return json({ error: 'Este pedido viene de un Excel: se corrige editando sus líneas, no se vuelve a armar' }, 409);
@@ -541,6 +585,47 @@ export async function rearmar(env, id, por) {
   for (const cid of ids) await vistaCotizacion(env, cid);
   await cambiarEstado(env, id, 'borrador_listo', por, `Rearmado: versión ${cot.version + 1}${ids.length > 1 ? ' y siguiente (A y B)' : ''}`);
   return json({ ok: true, cotizacion_id: ids[0], cotizaciones: ids });
+}
+
+// "Rearmar desde el Pre-pedido": guarda el plan editado y arma una versión nueva. La anterior queda en el historial
+// (reemplazada si todavía se editaba; una aprobada queda aprobada).
+async function rearmarDesdePlan(env, id, body, por) {
+  const actual = await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first();
+  if (!actual) return json({ error: 'No existe' }, 404);
+  if (actual.origen === 'excel') return json({ error: 'Este pedido viene de un Excel: se corrige editando sus líneas' }, 409);
+  const ed = await editarPedido(env, id, { ...body, nombre: body.nombre || actual.nombre }, por);
+  if (ed.status >= 400) return ed;
+  const p = pedidoDe(await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first());
+  const ult = await ultimaCotizacion(env, id);
+  const vigentes = ult ? (await env.DB.prepare(`SELECT id, version, estado, variante FROM ct_cotizaciones WHERE pedido_id = ? ORDER BY version DESC LIMIT 2`).bind(id).all()).results
+    .filter((c, i) => i === 0 || (c.variante === 'A' && ult.variante === 'B' && c.version === ult.version - 1)) : [];
+  const version = ult ? ult.version + 1 : 1;
+  const cid = await cotizacionDesdePlan(env, p, por, { version });
+  const st = vigentes.filter((c) => EDITABLES.includes(c.estado)).map((c) => env.DB.prepare(`UPDATE ct_cotizaciones SET estado = 'reemplazada', actualizado_en = ${ahora} WHERE id = ?`).bind(c.id));
+  if (ult) st.push(env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, 'rearmada desde el Pre-pedido', ?, NULL, ?)`).bind(String(ult.id), usd(ult.total_venta_cent), por));
+  if (st.length) await env.DB.batch(st);
+  await vistaCotizacion(env, cid);
+  await cambiarEstado(env, id, 'borrador_listo', por, `Rearmado desde el Pre-pedido: versión ${version}`);
+  return json({ ok: true, cotizacion_id: cid, cotizaciones: [cid] });
+}
+
+// "Sugerir tours para los días libres": la IA (o el orden base) elige tours para los días del Pre-pedido sin nada.
+export async function sugerirLibres(env, cotId, por) {
+  const { cot, err } = await cotEditable(env, cotId);
+  if (err) return err;
+  const p = pedidoDe(await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(cot.pedido_id).first());
+  if (!p.plan) return json({ error: 'Este pedido no tiene Pre-pedido: armalo con "Rearmar desde el Pre-pedido"' }, 409);
+  const [catalogo, web] = [await cargarCatalogo(env), await cargarWeb(env)];
+  const actuales = (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ?`).bind(cotId).all()).results;
+  const { plan } = leerPlan(p.plan);
+  const r = await sugerirParaLibres({ plan, lineasActuales: actuales, pedido: p, catalogo, web, elegir: elegirConIA(env) });
+  if (!r.lineas.length) return json({ ...(await vistaCotizacion(env, cotId, { catalogo })), sugeridas: 0, avisos_sugerir: r.avisos });
+  const max = await env.DB.prepare(`SELECT COALESCE(MAX(orden), -1) + 1 AS o FROM ct_lineas WHERE cotizacion_id = ?`).bind(cotId).first();
+  await env.DB.batch(r.lineas.map((l, i) => insertarLinea(env, cotId, { ...l, orden: max.o + i, nota: l.nota || 'Sugerido para un día libre.' })));
+  for (const l of r.lineas) await ajustarHotel(env, cotId, 'quitar', l.dia, await nochesDeLinea(env, l));
+  await dejarPaquete(env, cot, por, 'sugirió tours para los días libres');
+  await env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, 'tours sugeridos para días libres', NULL, ?, ?)`).bind(String(cotId), r.lineas.map((l) => `día ${l.dia}: ${l.descripcion}`).join(' · ').slice(0, 500), por).run();
+  return json({ ...(await vistaCotizacion(env, cotId, { catalogo })), sugeridas: r.lineas.length, avisos_sugerir: r.avisos });
 }
 
 export async function nuevaVersion(env, cotId, por) {

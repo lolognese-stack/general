@@ -86,7 +86,7 @@ export function ordenBase(cands) {
 }
 
 // ---------- armado de una variante ----------
-function lineaDeCandidato(c, { dia, fecha, pax, orden }) {
+export function lineaDeCandidato(c, { dia, fecha, pax, orden }) {
   const base = { dia, orden, fecha, pasajeros: pax, cantidad: 1, web_producto_id: c.producto?.id || null };
   if (c.origen === 'tarifario') return { ...base, tipo: c.servicio.tipo, servicio_id: c.servicio.id, descripcion: c.servicio.nombre, origen_precio: 'tarifario' };
   const p = c.producto, conPrecio = p.precio_web_cent != null;
@@ -396,7 +396,8 @@ export function destinosDePaquete(p) {
 // Un tour con noches que ya trae el alojamiento (Machu Picchu 2D/1N: hotel en Aguas Calientes) no suma hoteles del tarifario.
 export const tourConHotel = (p) => p.tipo === 'tour' && Number(p.noches) > 0 && /hotel|alojamiento|hospedaje|hostal/i.test(String(p.incluye || ''));
 
-function armarPaquete({ pedido, p, catalogo, reglas }) {
+// sinVuelta: el Pre-pedido ya dice dónde termina el viaje (no se suma el vuelo a Lima).
+export function armarPaquete({ pedido, p, catalogo, reglas, sinVuelta = false }) {
   const pax = Math.max(1, Number(pedido.pasajeros) || 1);
   const destinos = destinosDePaquete(p);
   const conHotel = tourConHotel(p);
@@ -415,7 +416,7 @@ function armarPaquete({ pedido, p, catalogo, reglas }) {
   const lineas = [...dias, ...hoteles.map((l) => ({ ...l, orden: orden++, origen_precio: 'tarifario' })), ...tras.lineas];
   // Un tour suelto se hace estando ya en su ciudad: ni vuelo de vuelta a Lima ni reglas de llegada (altura del primer día).
   const esTour = p.tipo === 'tour';
-  const vuelta = esTour ? { lineas: [], avisos: [] } : regresoALima({ pedido: { ...pedido, dias: p.dias }, destinos, catalogo, lineas, orden: orden + tras.lineas.length, conTraslado: false });
+  const vuelta = esTour || sinVuelta ? { lineas: [], avisos: [] } : regresoALima({ pedido: { ...pedido, dias: p.dias }, destinos, catalogo, lineas, orden: orden + tras.lineas.length, conTraslado: false });
   lineas.push(...vuelta.lineas);
   const { tramos } = tramosDe(destinos);
   const av = [

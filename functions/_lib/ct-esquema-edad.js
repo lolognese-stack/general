@@ -6,6 +6,7 @@ const COLUMNAS = [
   ['ct_servicios', 'web_dia', 'INTEGER'],   // migración 080: el servicio es un solo día de su ficha
   ['ct_lineas', 'desglose', 'TEXT'], ['ct_lineas', 'aviso_edad', 'TEXT'],
   ['ct_web_productos', 'info', 'TEXT'],   // migración 083: horarios y qué llevar de cada ficha de la web
+  ['ct_pedidos', 'plan', 'TEXT'], ['ct_servicios', 'termina_en', 'TEXT'], ['ct_hoteles', 'estrellas', 'INTEGER'],   // migración 084: Pre-pedido
 ];
 let listo = null;
 export function asegurarEsquemaEdad(env) {
