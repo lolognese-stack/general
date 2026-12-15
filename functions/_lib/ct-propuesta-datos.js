@@ -473,7 +473,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     ciudades,
     flujo,
     final: { stats: `${nDias} ${nDias === 1 ? 'día' : 'días'} · ${paradas.length || nDestinos} ${(paradas.length || nDestinos) === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
-    incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length, fichaLinea), no_incluye: recorta([sinHotel(p) && !hoteles.length ? 'Alojamiento' : '', noIncluyeDe(resto, servicioDe, fichaLinea)].filter(Boolean).join(' · '), 600) },
+    incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length, fichaLinea, sinHotel(p) ? hoteles : null), no_incluye: recorta([sinHotel(p) ? (hoteles.length ? 'Alojamiento (salvo el indicado)' : 'Alojamiento') : '', noIncluyeDe(resto, servicioDe, fichaLinea)].filter(Boolean).join(' · '), 600) },
     precio: { totalPP, totalGrupo: Math.round(t.venta_cent) / 100, ventaAdultos: t.venta_adultos_cent == null ? null : Math.round(t.venta_adultos_cent) / 100, ventaMenores: t.venta_menores_cent == null ? null : Math.round(t.venta_menores_cent) / 100, copy: '', filas,
       aConfirmar: [...new Set(resto.filter(aConfirmar).map((l) => String(l.descripcion).split(' · ')[0]))], nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
   };
@@ -484,9 +484,14 @@ const lista4 = (v) => (Array.isArray(v) ? v.map((x) => recorta(x, 40)).filter(Bo
 
 // "Qué incluye" desde el catálogo: lo que el cliente compra, sin netos ni notas internas.
 // Sin "incluye" en el tarifario, el de la ficha de la web (lo que el cliente ve publicado).
-function incluyeDe(resto, servicioDe, hayHoteles, fichaLinea = () => null) {
+function incluyeDe(resto, servicioDe, hayHoteles, fichaLinea = () => null, sueltos = null) {
   const items = [];
-  if (hayHoteles) items.push({ title: 'Alojamiento con desayuno', detail: 'En habitación doble, según el detalle de cada ciudad.' });
+  // Alojamiento por su cuenta salvo alguna noche puntual (Aguas Calientes): se nombra ese hotel, no "alojamiento con desayuno".
+  if (sueltos && sueltos.length) {
+    const nombres = [...new Set(sueltos.map((h) => String(h.descripcion).split(' · ')[0]))];
+    const noches = Math.max(...sueltos.map((h) => Number(h.cantidad) || 1));
+    items.push({ title: `Alojamiento en ${nombres.join(' y ')}`, detail: `Solo ${noches === 1 ? 'esa noche' : 'esas noches'}: el resto del alojamiento va por tu cuenta.` });
+  } else if (hayHoteles) items.push({ title: 'Alojamiento con desayuno', detail: 'En habitación doble, según el detalle de cada ciudad.' });
   const vistos = new Set();
   for (const l of resto) {
     const s = servicioDe(l);
