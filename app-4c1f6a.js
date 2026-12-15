@@ -86,7 +86,8 @@
   html.app-chat .ib-head-quien small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
   html.app-chat .ib-head-quien .ib-calif{font-size:11px;padding:1px 6px}
   html.app-chat .ib-head-acc{flex:none;display:flex;align-items:center;gap:0}
-  html.app-chat .ib-head-acc > .btn,html.app-chat .ib-ficha-btn{display:none!important}
+  html.app-chat .ib-head-acc > .btn:not(#ib-ia-btn),html.app-chat .ib-ficha-btn{display:none!important}
+  html.app-chat #ib-ia-btn{font-size:12px;padding:5px 9px;min-height:30px;border-radius:15px;margin-right:2px}
   html.app-chat .ib-mas > summary{font-size:0!important;width:36px;height:36px;padding:0!important;border:0!important;background:none!important;list-style:none;display:flex;align-items:center;justify-content:center}
   html.app-chat .ib-mas > summary::-webkit-details-marker{display:none}
   html.app-chat .ib-mas > summary::before{content:"⋮";font-size:24px;color:var(--ink)}
@@ -233,7 +234,7 @@
   function arreglarCabecera() {
     const head = document.getElementById('ib-head'); if (!head) return;
     const menu = head.querySelector('.ib-mas-menu'); const ia = head.querySelector('#ib-ia-btn');
-    if (menu && ia && ia.parentElement !== menu) menu.prepend(ia);   // "Tomar control" pasa al menú ⋮
+    // "Pausar IA" queda siempre a la vista en la cabecera del chat (no va al menú ⋮).
     const det = head.querySelector('details.ib-mas');
     if (det && !det.dataset.app) {
       det.dataset.app = '1';
