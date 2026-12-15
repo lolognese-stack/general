@@ -6,6 +6,7 @@
 // el cotizador nunca lo toma por bueno hasta que alguien lo confirma (ct_lineas.sin_confirmar).
 import { json } from './auth.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
+import { asegurarEsquemaEdad } from './ct-esquema-edad.js';
 
 export const WEB_POR_DEFECTO = 'https://lunallenatravel.vercel.app';
 export const TANDA = 30;   // fichas por pedido: 30 + la lista = 31 lecturas, bajo el límite de 50
@@ -26,7 +27,8 @@ export function parseFicha(html, base = WEB_POR_DEFECTO) {
   const titulo = limpiar((html.match(/<h1>([\s\S]*?)<\/h1>/) || [])[1]);
   if (!titulo) return null;
   const eyebrow = limpiar((html.match(/<span class="eyebrow">([^<]*)<\/span>\s*<h1>/) || [])[1]);
-  const resumen = limpiar((html.match(/<p class="lead"[^>]*>([\s\S]*?)<\/p>/) || [])[1]);
+  // El resumen: el párrafo "lead" o, si no hay, el primer párrafo de la sección Resumen (casi todas las fichas).
+  const resumen = limpiar((html.match(/<p class="lead"[^>]*>([\s\S]*?)<\/p>/) || html.match(/<h2>Resumen<\/h2>\s*<p[^>]*>([\s\S]*?)<\/p>/) || [])[1]);
   const precio = Number((html.match(/data-price="(\d+)"/) || [])[1]) || 0;
   const hero = absoluta((html.match(/name="img" value="([^"]+)"/) || [])[1], base) || absoluta((html.match(/<div class="gallery">[\s\S]*?<img src="([^"]+)"/) || [])[1], base);
   const galeria = [...(html.match(/<div class="gallery">([\s\S]*?)<\/div>/) || ['', ''])[1].matchAll(/<img src="([^"]+)"/g)].map((m) => absoluta(m[1], base)).filter(Boolean);
@@ -59,7 +61,13 @@ export function parseFicha(html, base = WEB_POR_DEFECTO) {
     const m = html.match(new RegExp(`<div class="${clase}">([\\s\\S]*?)</div>`));
     return m ? [...m[1].matchAll(/<li>(?:<i[^>]*><\/i>)?([\s\S]*?)<\/li>/g)].map((x) => limpiar(x[1])).filter(Boolean) : [];
   };
-  return { titulo, eyebrow, resumen, precio, hero, galeria, dias, incluye: bloque('yes'), noIncluye: bloque('no') };
+  // "Información importante": horarios y qué llevar (cada <li> es un dato). Van a la propuesta, día por día.
+  const acordeon = (re) => {
+    const m = [...html.matchAll(/<summary>([\s\S]*?)<\/summary>\s*<div class="acc__body">([\s\S]*?)<\/div>/g)].find((x) => re.test(limpiar(x[1])));
+    return m ? [...m[2].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((x) => limpiar(x[1])).filter(Boolean).slice(0, 12) : [];
+  };
+  const info = { horarios: acordeon(/^Horarios/i), llevar: acordeon(/^Qu[eé] llevar/i) };
+  return { titulo, eyebrow, resumen, precio, hero, galeria, dias, incluye: bloque('yes'), noIncluye: bloque('no'), info };
 }
 
 // ---------- ciudad de cada día ----------
@@ -101,10 +109,10 @@ export function aProducto(c, ficha) {
   const p = {
     id: c.id, tipo, nombre: c.nombre, zona: c.zona || '', ciudades: ciudades.length ? ciudades : [base], ciudad_base: base, dias, noches,
     precio_web_cent: c.consultar || !usd ? null : Math.round(usd * 100),
-    url: c.url || '', resumen: ficha?.resumen || '', incluye: ficha?.incluye || [], no_incluye: ficha?.noIncluye || [],
+    url: c.url || '', resumen: ficha?.resumen || '', incluye: ficha?.incluye || [], no_incluye: ficha?.noIncluye || [], info: ficha?.info || { horarios: [], llevar: [] },
     fotos: [ficha?.hero, ...(ficha?.galeria || [])].filter(Boolean).slice(0, 8), dias_detalle: diasProd,
   };
-  p.hash = hashDe(JSON.stringify([p.nombre, p.zona, p.ciudades, p.dias, p.noches, p.precio_web_cent, p.incluye, p.no_incluye, p.dias_detalle.map((d) => [d.ciudad, d.titulo, d.relato, d.pasos])]));
+  p.hash = hashDe(JSON.stringify([p.nombre, p.zona, p.ciudades, p.dias, p.noches, p.precio_web_cent, p.resumen, p.incluye, p.no_incluye, p.info, p.dias_detalle.map((d) => [d.ciudad, d.titulo, d.relato, d.pasos])]));
   return p;
 }
 
@@ -170,12 +178,12 @@ export async function vistaDiferencias(env, nuevos, ids) {
 export function sentenciasProducto(env, p) {
   const ahora = "datetime('now')";
   return [
-    env.DB.prepare(`INSERT INTO ct_web_productos (id, tipo, nombre, zona, ciudades, ciudad_base, dias, noches, precio_web_cent, url, resumen, incluye, no_incluye, fotos, hash, leido_en, activo)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${ahora}, 1)
+    env.DB.prepare(`INSERT INTO ct_web_productos (id, tipo, nombre, zona, ciudades, ciudad_base, dias, noches, precio_web_cent, url, resumen, incluye, no_incluye, info, fotos, hash, leido_en, activo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${ahora}, 1)
       ON CONFLICT(id) DO UPDATE SET tipo = excluded.tipo, nombre = excluded.nombre, zona = excluded.zona, ciudades = excluded.ciudades, ciudad_base = excluded.ciudad_base,
         dias = excluded.dias, noches = excluded.noches, precio_web_cent = excluded.precio_web_cent, url = excluded.url, resumen = excluded.resumen, incluye = excluded.incluye,
-        no_incluye = excluded.no_incluye, fotos = excluded.fotos, hash = excluded.hash, leido_en = ${ahora}, activo = 1`)
-      .bind(p.id, p.tipo, p.nombre, p.zona, JSON.stringify(p.ciudades), p.ciudad_base, p.dias, p.noches, p.precio_web_cent, p.url, p.resumen, JSON.stringify(p.incluye), JSON.stringify(p.no_incluye), JSON.stringify(p.fotos), p.hash),
+        no_incluye = excluded.no_incluye, info = excluded.info, fotos = excluded.fotos, hash = excluded.hash, leido_en = ${ahora}, activo = 1`)
+      .bind(p.id, p.tipo, p.nombre, p.zona, JSON.stringify(p.ciudades), p.ciudad_base, p.dias, p.noches, p.precio_web_cent, p.url, p.resumen, JSON.stringify(p.incluye), JSON.stringify(p.no_incluye), JSON.stringify(p.info || { horarios: [], llevar: [] }), JSON.stringify(p.fotos), p.hash),
     env.DB.prepare(`DELETE FROM ct_web_dias WHERE producto_id = ?`).bind(p.id),
     ...(p.dias_detalle || []).map((d) => env.DB.prepare(`INSERT INTO ct_web_dias (producto_id, dia, ciudad, titulo, relato, foto, pasos) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(p.id, d.dia, d.ciudad, d.titulo, d.relato, d.foto, JSON.stringify(Array.isArray(d.pasos) ? d.pasos.slice(0, 14) : []))),
   ];
@@ -186,6 +194,7 @@ const ok = (p) => p && typeof p.id === 'string' && /^[a-z0-9][a-z0-9-]{0,120}$/.
 export async function aplicarTanda(env, productos) {
   const buenos = (Array.isArray(productos) ? productos : []).filter(ok).slice(0, 30);
   if (!buenos.length) return json({ error: 'No hay productos para aplicar' }, 400);
+  await asegurarEsquemaEdad(env);   // agrega ct_web_productos.info si la base todavía no la tiene
   await env.DB.batch(buenos.flatMap((p) => sentenciasProducto(env, { ...p, ciudades: p.ciudades || [], incluye: p.incluye || [], no_incluye: p.no_incluye || [], fotos: p.fotos || [], dias_detalle: p.dias_detalle || [] })));
   return json({ ok: true, aplicados: buenos.length });
 }

@@ -22,6 +22,8 @@ const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const HAB = { SGL: 'simple', DBL: 'doble', TPL: 'triple' };
 const pad2 = (n) => String(n).padStart(2, '0');
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
+// Columnas JSON de la web: vienen como texto de la base o ya como objeto (pruebas, armado en memoria).
+const deJson = (v, d) => (v && typeof v === 'object' ? v : parse(v, d));
 const fecha = (iso) => new Date(iso + 'T12:00:00Z');
 const corta = (iso) => `${fecha(iso).getUTCDate()} ${MESES[fecha(iso).getUTCMonth()]}`;
 const rango = (a, b) => (a === b ? corta(a) : `${corta(a)} — ${corta(b)}`);
@@ -358,12 +360,25 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     const enteros = todosChips.filter((x) => x.length <= 60 && !chipsUsados.has(x));
     const chips = (enteros.length ? enteros : todosChips.filter((x) => !chipsUsados.has(x)).map((x) => recorta(x, 60))).slice(0, 4);
     if (partes.some((p) => p.x.de > 1)) chips.forEach((x) => chipsUsados.add(x));
+    // Lo que NO incluye y qué llevar, de la ficha de cada actividad (en un 2D/1N, solo su primer día).
+    // Si el servicio es un solo día de su ficha, manda lo que dice el tarifario (es lo que se vende).
+    const noIncDia = [], llevarDia = [];
+    for (const p of partes) {
+      if (p.x.de > 1 && p.x.parte > 1) continue;
+      const s = servicioDe(p.x.l);
+      if (s && diaPropio(p.x.l)) noIncDia.push(...String(s.no_incluye || '').split(/\s*[;·]\s*/));
+      else noIncDia.push(...deJson(p.f && p.f.no_incluye, []));
+      const info = deJson(p.f && p.f.info, {});
+      llevarDia.push(...(Array.isArray(info.llevar) ? info.llevar : []));
+    }
+    const unicos = (xs, n, max) => [...new Set(xs.map((x) => (typeof x === 'string' ? recorta(x, max) : '')).filter(Boolean))].slice(0, n);
     flujo.push({
       t: 'dia', dia: d, kind, ciudad: e.ciudad, empieza_en: desdeE ? desdeE.ciudad : e.ciudad, duerme_en: d < nDias ? e.ciudad : '', lugar: kind === 'llegada' ? `${e.ciudad} · llegada` : kind === 'regreso' ? 'regreso' : nombres[0] || e.ciudad,
       label: labelDia(d, fechaDia(d)), foto: fotoDia,
       // Día libre: dice "Día libre" y nada más (ni la IA le inventa un relato).
       kicker: tx.kicker || base.kicker, titulo: kind === 'libre' ? base.titulo : tx.titulo || base.titulo, relato: kind === 'libre' ? '' : tx.relato || base.relato,
       lugares, ruta, galeria, chips, momentos: conHora ? momentos : [],
+      no_incluye: kind === 'libre' ? [] : unicos(noIncDia, 6, 110), llevar: kind === 'libre' ? [] : unicos(llevarDia, 8, 90),
     });
     if (capDespues && kind !== 'regreso') abrirCapitulo();
     // el hotel aparece el día que llegas a cada ciudad
@@ -451,7 +466,7 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
     ciudades,
     flujo,
     final: { stats: `${nDias} ${nDias === 1 ? 'día' : 'días'} · ${paradas.length || nDestinos} ${(paradas.length || nDestinos) === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
-    incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length), no_incluye: recorta([sinHotel(p) && !hoteles.length ? 'Alojamiento' : '', noIncluyeDe(resto, servicioDe)].filter(Boolean).join(' · '), 300) },
+    incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length, fichaLinea), no_incluye: recorta([sinHotel(p) && !hoteles.length ? 'Alojamiento' : '', noIncluyeDe(resto, servicioDe, fichaLinea)].filter(Boolean).join(' · '), 600) },
     precio: { totalPP, totalGrupo: Math.round(t.venta_cent) / 100, ventaAdultos: t.venta_adultos_cent == null ? null : Math.round(t.venta_adultos_cent) / 100, ventaMenores: t.venta_menores_cent == null ? null : Math.round(t.venta_menores_cent) / 100, copy: '', filas, nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
   };
   return datos;
@@ -460,7 +475,8 @@ export function armarDatos({ vista, catalogo = { hoteles: [], servicios: [] }, w
 const lista4 = (v) => (Array.isArray(v) ? v.map((x) => recorta(x, 40)).filter(Boolean).slice(0, 4) : []);
 
 // "Qué incluye" desde el catálogo: lo que el cliente compra, sin netos ni notas internas.
-function incluyeDe(resto, servicioDe, hayHoteles) {
+// Sin "incluye" en el tarifario, el de la ficha de la web (lo que el cliente ve publicado).
+function incluyeDe(resto, servicioDe, hayHoteles, fichaLinea = () => null) {
   const items = [];
   if (hayHoteles) items.push({ title: 'Alojamiento con desayuno', detail: 'En habitación doble, según el detalle de cada ciudad.' });
   const vistos = new Set();
@@ -469,13 +485,25 @@ function incluyeDe(resto, servicioDe, hayHoteles) {
     const clave = s ? s.id : l.descripcion;
     if (vistos.has(clave)) continue;
     vistos.add(clave);
-    items.push({ title: recorta(String(l.descripcion).split(' · ')[0], 90), detail: recorta(s && s.incluye, 160) });
+    const f = !(s && s.incluye) && !esTraslado(l) && !esVuelo(l) ? fichaLinea(l) : null;
+    items.push({ title: recorta(String(l.descripcion).split(' · ')[0], 90), detail: recorta((s && s.incluye) || deJson(f && f.incluye, []).join(', '), 160) });
   }
   return items.slice(0, 8);
 }
-function noIncluyeDe(resto, servicioDe) {
-  const xs = [...new Set(resto.map((l) => (servicioDe(l) || {}).no_incluye).filter(Boolean))];
-  return xs.length ? recorta(xs.join(' · '), 300) : '';
+// Lo que no incluye cada tour: lo del tarifario o, si no tiene, lo de su ficha de la web ("City Tour Cusco: boleto turístico…").
+function noIncluyeDe(resto, servicioDe, fichaLinea = () => null) {
+  const xs = [], vistos = new Set();
+  for (const l of resto) {
+    const s = servicioDe(l);
+    const clave = s ? s.id : l.descripcion;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    if (s && s.no_incluye) { xs.push(s.no_incluye); continue; }
+    if (esTraslado(l) || esVuelo(l)) continue;
+    const f = fichaLinea(l), ni = deJson(f && f.no_incluye, []);
+    if (ni.length) xs.push(`${String(l.descripcion).split(' · ')[0].replace(/\s*\(.*\)\s*$/, '')}: ${ni.join(', ')}`);
+  }
+  return [...new Set(xs)].join(' · ');
 }
 
 // Texto base de un día (lo que queda si la IA no lo redactó): sale de la ficha de la web o es genérico.
@@ -520,7 +548,7 @@ export function datosParaIA(datos) {
     ciudades: datos.ciudades.map((c, i) => ({ tramo: i + 1, nombre: c.nombre, noches: c.noches, alojamiento: c.hotel })),
     dias: datos.flujo.filter((x) => x.t === 'dia').map((x) => ({
       dia: x.dia, tipo: x.kind, empieza_en: x.empieza_en || x.ciudad || '', duerme_en: x.duerme_en || '', se_hace: x.titulo, resumen: x.relato,
-      pasos: (x.momentos || []).map((m) => [m.time, [m.title, m.text].filter(Boolean).join(': ')].filter(Boolean).join(' · ')), incluye: x.chips || [],
+      pasos: (x.momentos || []).map((m) => [m.time, [m.title, m.text].filter(Boolean).join(': ')].filter(Boolean).join(' · ')), incluye: x.chips || [], no_incluye: x.no_incluye || [],
     })),
   };
 }

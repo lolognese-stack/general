@@ -201,7 +201,11 @@ export function renderPagina(d, opciones = {}) {
       const gal = (Array.isArray(it.galeria) ? it.galeria : []).filter((g) => g && /^https:\/\//.test(g.src || '')).slice(0, 4);
       const galeria = gal.length ? `<div class="gal gal--${gal.length}">${gal.map((g) => `<img src="${esc(g.src)}" alt="${esc(g.alt || it.titulo)}" loading="lazy">`).join('')}</div>` : '';
       const relato = it.sinRelato ? '' : txt(it.relato, 700);
-      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}</div></article>`;
+      // Lo que no incluye y qué llevar ese día (sale de la ficha de la web de cada tour).
+      const noInc = lista(it.no_incluye, 6, 110), llevar = lista(it.llevar, 8, 90);
+      const bloqueDx = (t, xs) => (xs.length ? `<div class="dx__b"><p class="tl__t">${t}</p><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+      const extra = noInc.length || llevar.length ? `<div class="dx">${bloqueDx('No incluye', noInc)}${bloqueDx('Qué llevar', llevar)}</div>` : '';
+      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
       const filas = (it.filas || []).filter((f) => f && f[1]);
