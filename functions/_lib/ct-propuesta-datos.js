@@ -4,7 +4,7 @@
 // cliente. Los textos los redacta la IA UNA vez a partir de la ficha publicada en la web (no inventa servicios, horarios ni
 // precios; el código descarta lo que se pase) y quedan guardados y editables en la vista previa.
 
-import { normalizar } from './tarifario.js';
+import { normalizar, HABITACIONES, habTxt } from './tarifario.js';
 import { sumarDias } from './cotizar.js';
 import { claudeJson } from './claude.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
@@ -20,7 +20,7 @@ export const FOTO_AVION = 'https://images.unsplash.com/photo-1436491865332-7a61a
 const MODELO_TEXTOS = 'claude-sonnet-5-5';
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const HAB = { SGL: 'simple', DBL: 'doble', TPL: 'triple' };
+const HAB = Object.fromEntries(HABITACIONES.map((h) => [h, habTxt(h)]));
 const pad2 = (n) => String(n).padStart(2, '0');
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 // Columnas JSON de la web: vienen como texto de la base o ya como objeto (pruebas, armado en memoria).
@@ -397,6 +397,7 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
       const fotos = fotosHotel(nombre);
       flujo.push({
         t: 'hotel', dia: d, ciudad: e.ciudad, nombre, noches, foto: fotos[0] || FOTO_HOTEL, galeria: fotos.slice(1),
+        descripcion: ha && ha.descripcion ? String(ha.descripcion).split('\n').filter(Boolean).slice(0, 6) : [],
         filas: [
           ['Estadía', `${noches} ${noches === 1 ? 'noche' : 'noches'}`],
           inicio ? ['Entrada · salida', `${corta(fechaDia(d))} → ${salida}`] : null,

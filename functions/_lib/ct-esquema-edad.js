@@ -7,6 +7,7 @@ const COLUMNAS = [
   ['ct_lineas', 'desglose', 'TEXT'], ['ct_lineas', 'aviso_edad', 'TEXT'],
   ['ct_web_productos', 'info', 'TEXT'],   // migración 083: horarios y qué llevar de cada ficha de la web
   ['ct_pedidos', 'plan', 'TEXT'], ['ct_servicios', 'termina_en', 'TEXT'], ['ct_hoteles', 'estrellas', 'INTEGER'],   // migración 084: Pre-pedido
+  ['ct_hoteles', 'descripcion', 'TEXT'],   // migración 085: lo que el cliente lee del hotel en la propuesta
 ];
 let listo = null;
 export function asegurarEsquemaEdad(env) {

@@ -5,7 +5,7 @@
 //              hoteles:   [{id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo, tarifas: [...]}] }
 // config   = { margen_pct, tc_pen_por_usd, recargo_tarjeta_pct, igv_pct, temporadas: [{temporada, desde_md, hasta_md}] }
 
-import { normalizar } from './tarifario.js';
+import { normalizar, HABITACIONES, habTxt, habPax } from './tarifario.js';
 import { reglaEdadDe, categoriaDe, tieneEdad } from './edades.js';
 
 export const sumarDias = (iso, n) => {
@@ -74,7 +74,7 @@ export function habitaciones(pax) {
 }
 
 export const diasDe = (duracion) => { const m = String(duracion || '').match(/(\d+)\s*D/i); return m ? Math.max(1, +m[1]) : 1; };
-const etiquetaHab = { SGL: 'simple', DBL: 'doble', TPL: 'triple' };
+const etiquetaHab = Object.fromEntries(HABITACIONES.map((h) => [h, habTxt(h)]));
 
 // Lo que paga cada viajero en un servicio, por edad. Devuelve { neto (centavos USD del grupo), desglose, aviso }.
 // Orden para cada menor: 1) tarifa cargada con edad_desde / edad_hasta (en monto, o en % del adulto con pct_adulto);
@@ -355,7 +355,7 @@ export function armarBorrador(pedido, catalogo) {
       for (const [hab, n] of Object.entries(rooms)) {
         lineas.push({
           dia: t.desde, orden: orden++, tipo: 'hotel', hotel_id: hotel ? hotel.id : null, habitacion: hab, unidades: n, cantidad: t.noches,
-          pasajeros: hab === 'SGL' ? n : hab === 'DBL' ? n * 2 : n * 3, fecha: llegada,
+          pasajeros: n * habPax(hab), fecha: llegada,
           descripcion: hotel ? `${hotel.nombre} · ${n} hab. ${etiquetaHab[hab]} × ${t.noches} noche${t.noches > 1 ? 's' : ''}` : `Hotel ${cat} en ${t.ciudad} (sin hotel cargado)`,
         });
       }

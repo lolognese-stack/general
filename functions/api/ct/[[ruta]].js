@@ -66,6 +66,8 @@ const soloEquipo = (rol) => (rol === 'cotizador' ? json({ error: 'Esto lo hace e
 const leerJson = async (request) => { try { return await request.json(); } catch { return {}; } };
 const ahora = "datetime('now')";
 const texto = (v, max = 2000) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s ? s.slice(0, max) : null; };
+// Igual que texto() pero conserva los saltos de línea (un párrafo por renglón).
+const textoLargo = (v, max = 2000) => { const s = String(v ?? '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); return s ? s.slice(0, max) : null; };
 
 async function existentes(env) {
   const [a, b] = await env.DB.batch([
@@ -81,7 +83,7 @@ async function getTarifario(env) {
     env.DB.prepare(`SELECT * FROM ct_servicios ORDER BY ciudad, nombre`),
     env.DB.prepare(`SELECT * FROM ct_tarifas ORDER BY servicio_id, temporada, pax_desde, vigente_desde`),
     env.DB.prepare(`SELECT * FROM ct_hoteles ORDER BY ciudad, CASE categoria WHEN 'economico' THEN 1 WHEN 'confort' THEN 2 ELSE 3 END, nombre`),
-    env.DB.prepare(`SELECT * FROM ct_hotel_tarifas ORDER BY hotel_id, CASE habitacion WHEN 'SGL' THEN 1 WHEN 'DBL' THEN 2 ELSE 3 END, temporada, vigente_desde`),
+    env.DB.prepare(`SELECT * FROM ct_hotel_tarifas ORDER BY hotel_id, CASE habitacion WHEN 'SGL' THEN 1 WHEN 'DBL' THEN 2 WHEN 'TPL' THEN 3 ELSE 4 END, habitacion, temporada, vigente_desde`),
   ]);
   const porServ = new Map(), porHotel = new Map();
   for (const x of t.results) (porServ.get(x.servicio_id) || porServ.set(x.servicio_id, []).get(x.servicio_id)).push(x);
@@ -131,7 +133,8 @@ function validarHotel(b) {
   if (!CATEGORIAS.includes(categoria)) errores.push('categoría no válida');
   const estrellas = b.estrellas === undefined || b.estrellas === null || b.estrellas === '' ? null : Number(b.estrellas);
   if (estrellas !== null && (!Number.isInteger(estrellas) || estrellas < 1 || estrellas > 5)) errores.push('estrellas: de 1 a 5 (o vacío)');
-  return { errores, d: { nombre, ciudad, categoria, estrellas, es_ilustrativo: b.es_ilustrativo ? 1 : 0, precio_es_venta: b.precio_es_venta ? 1 : 0, activo: b.activo === undefined ? 1 : (b.activo ? 1 : 0) } };
+  const descripcion = b.descripcion === undefined ? undefined : textoLargo(b.descripcion, 1500);
+  return { errores, d: { nombre, ciudad, categoria, estrellas, descripcion, es_ilustrativo: b.es_ilustrativo ? 1 : 0, precio_es_venta: b.precio_es_venta ? 1 : 0, activo: b.activo === undefined ? 1 : (b.activo ? 1 : 0) } };
 }
 
 async function guardarHotel(env, id, body) {
@@ -144,9 +147,11 @@ async function guardarHotel(env, id, body) {
   if (id) {
     const r = await env.DB.prepare(`UPDATE ct_hoteles SET clave=?, ciudad=?, categoria=?, nombre=?, es_ilustrativo=?, precio_es_venta=?, activo=?, estrellas=?, actualizado_en=${ahora} WHERE id=?`).bind(...vals, id).run();
     if (!r.meta.changes) return json({ error: 'No existe' }, 404);
+    if (d.descripcion !== undefined) await env.DB.prepare('UPDATE ct_hoteles SET descripcion = ? WHERE id = ?').bind(d.descripcion, id).run();
     return json({ ok: true, id });
   }
   const r = await env.DB.prepare(`INSERT INTO ct_hoteles (clave, ciudad, categoria, nombre, es_ilustrativo, precio_es_venta, activo, estrellas) VALUES (?,?,?,?,?,?,?,?)`).bind(...vals).run();
+  if (d.descripcion) await env.DB.prepare('UPDATE ct_hoteles SET descripcion = ? WHERE id = ?').bind(d.descripcion, r.meta.last_row_id).run();
   return json({ ok: true, id: r.meta.last_row_id });
 }
 

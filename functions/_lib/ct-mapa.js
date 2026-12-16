@@ -118,6 +118,9 @@ export const lugar = (id) => POR_ID.get(id) || null;
 // que los lugares: fijas, nunca de la web. Para sumar uno: las fotos en esa carpeta y una fila acá.
 const HOTELES = [
   { id: 'luz-garden', re: /\bluz garden\b/, n: 4 },   // Aguas Calientes (15/12/2026)
+  { id: 'auri', re: /\bauri\b/, n: 4 },   // Cusco, boutique (15/12/2026)
+  { id: 'polo-san-sebastian', re: /\bpolo san sebastian\b/, n: 4 },   // Cusco (15/12/2026)
+  { id: 'vista-machupicchu', re: /\bvista machu ?picchu\b/, n: 4 },   // Aguas Calientes (15/12/2026)
 ];
 export const fotosHotel = (nombre) => {
   const h = HOTELES.find((x) => x.re.test(norm(nombre)));

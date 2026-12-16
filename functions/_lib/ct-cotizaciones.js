@@ -1,6 +1,6 @@
 // Pedidos y cotizaciones del cotizador interno (la parte con base). El cálculo está en cotizar.js.
 import { json } from './auth.js';
-import { aCentavos, aFecha, CATEGORIAS, HABITACIONES } from './tarifario.js';
+import { aCentavos, aFecha, CATEGORIAS, HABITACIONES, habPax, habTxt } from './tarifario.js';
 import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe, nochesIncluidasDe, quitarNochesHotel, devolverNochesHotel } from './cotizar.js';
 import { armarItinerario, indexarReglas, lineasTraslados } from './ct-armado.js';
 import { elegirConIA } from './ct-armado-ia.js';
@@ -34,7 +34,7 @@ export async function cargarCatalogo(env) {
   const [s, t, h, ht] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id, web_dia, termina_en FROM ct_servicios`),
     env.DB.prepare(`SELECT * FROM ct_tarifas`),
-    env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo, estrellas FROM ct_hoteles`),
+    env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo, estrellas, descripcion FROM ct_hoteles`),
     env.DB.prepare(`SELECT * FROM ct_hotel_tarifas`),
   ]);
   const agrupar = (lista, campo) => { const m = new Map(); for (const x of lista) (m.get(x[campo]) || m.set(x[campo], []).get(x[campo])).push(x); return m; };
@@ -747,8 +747,8 @@ export async function agregarLinea(env, cotId, body, por) {
     const hab = HABITACIONES.includes(body.habitacion) ? body.habitacion : null;
     const noches = entero(body.noches, 1, 60), unidades = entero(body.unidades, 1, 30);
     if (!hab || !noches || !unidades) return json({ error: 'habitación, noches y cantidad de habitaciones' }, 400);
-    l = { ...base, tipo: 'hotel', hotel_id: h.id, habitacion: hab, cantidad: noches, unidades, pasajeros: unidades * ({ SGL: 1, DBL: 2, TPL: 3 }[hab]),
-      descripcion: `${h.nombre} · ${unidades} hab. ${{ SGL: 'simple', DBL: 'doble', TPL: 'triple' }[hab]} × ${noches} noche${noches > 1 ? 's' : ''}` };
+    l = { ...base, tipo: 'hotel', hotel_id: h.id, habitacion: hab, cantidad: noches, unidades, pasajeros: unidades * habPax(hab),
+      descripcion: `${h.nombre} · ${unidades} hab. ${habTxt(hab)} × ${noches} noche${noches > 1 ? 's' : ''}` };
   } else {
     const s = await env.DB.prepare(`SELECT id, nombre, tipo FROM ct_servicios WHERE id = ?`).bind(Number(body.servicio_id)).first();
     if (!s) return json({ error: 'El servicio no existe' }, 400);

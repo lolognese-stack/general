@@ -20773,7 +20773,7 @@ function agregarLineaDlg(dia) {
       <p class="nota" style="margin:0">Con "Otro" podés elegir uno del tarifario y toma su tarifa. Si no, queda marcado "falta el precio" hasta que lo cargues.</p></div>
     ${buscadorServicioHtml()}
     <div data-t="hotel" hidden><label>Hotel<select name="hotel_id">${opcionesHotel(null)}</select></label>
-      <div class="fila"><label>Habitación<select name="habitacion"><option>DBL</option><option>SGL</option><option>TPL</option></select></label><label>Habitaciones<input name="unidades" type="number" min="1" value="1"></label></div>
+      <div class="fila"><label>Habitación<select name="habitacion">${opcionesHab('DBL')}</select></label><label>Habitaciones<input name="unidades" type="number" min="1" value="1"></label></div>
       <label>Noches<input name="noches" type="number" min="1" value="1"></label></div>
     <div data-t="manual" hidden><label>Descripción<input name="descripcion" maxlength="200"></label>
       <div class="fila"><label>Neto total (USD)<input name="neto" inputmode="decimal"></label><label>Venta total (USD, vacío = con margen)<input name="venta" inputmode="decimal"></label></div></div>
@@ -20807,7 +20807,7 @@ function editarLineaDlg(l) {
     <div class="fila"><label>Día<input name="dia" type="number" min="1" value="${l.dia}"></label>
       ${hotel ? `<label>Noches<input name="noches" type="number" min="1" value="${l.cantidad}"></label>` : `<label>Pasajeros<input name="pasajeros" type="number" min="1" value="${l.pasajeros}"></label>`}</div>
     ${hotel ? `<label>Hotel<select name="hotel_id">${opcionesHotel(l.hotel_id)}</select></label>
-      <div class="fila"><label>Habitación<select name="habitacion">${['SGL', 'DBL', 'TPL'].map((h) => `<option ${h === l.habitacion ? 'selected' : ''}>${h}</option>`).join('')}</select></label>
+      <div class="fila"><label>Habitación<select name="habitacion">${opcionesHab(l.habitacion)}</select></label>
       <label>Habitaciones<input name="unidades" type="number" min="1" value="${l.unidades}"></label></div>` : ''}
     ${l.tipo === 'manual' ? `<label>Descripción<input name="descripcion" maxlength="200" value="${esc(l.descripcion)}"></label>` : ''}
     <div class="fila"><label>Horario<input name="horario" maxlength="60" value="${esc(l.horario || '')}" placeholder="08:00 a 13:00, según vuelo…"></label>
@@ -20917,7 +20917,7 @@ function editarTarifa(clase, padre, t) {
   const v = t || { moneda: 'USD', temporada: 'todas', pax_desde: 1, pax_hasta: null, habitacion: 'DBL', vigente_desde: hoy(), vigente_hasta: `${hoy().slice(0, 4)}-12-31`, es_ilustrativa: 0 };
   abrirDialogo(`<h3>${t ? 'Editar tarifa' : 'Nueva tarifa'}</h3><p class="nota" style="margin:0">${esc(padre.nombre)} · ${esc(padre.ciudad)}</p>
     ${clase === 'hotel'
-      ? `<label>Habitación<select name="habitacion">${['SGL', 'DBL', 'TPL'].map((h) => `<option ${h === v.habitacion ? 'selected' : ''}>${h}</option>`).join('')}</select></label>`
+      ? `<label>Habitación<select name="habitacion">${opcionesHab(v.habitacion)}</select></label>`
       : `<div class="fila"><label>Pasajeros desde<input name="pax_desde" type="number" min="1" step="1" required value="${esc(v.pax_desde)}"></label>
          <label>Pasajeros hasta<input name="pax_hasta" type="number" min="1" step="1" value="${esc(v.pax_hasta ?? '')}" placeholder="vacío = y más"></label></div>`}
     <div class="fila"><label>${padre.precio_es_venta ? 'Precio final (con ganancia)' : 'Precio neto'} ${clase === 'hotel' ? 'por habitación y noche' : 'por persona'}<input name="precio_neto" inputmode="decimal" required value="${t ? (t.neto_cent / 100).toFixed(2) : ''}"></label>
@@ -20961,6 +20961,9 @@ function engancharHistorial() {
 }
 
 // ---------- hoteles ----------
+// Tipos de habitación: igual que HAB en functions/_lib/tarifario.js (si cambia uno, cambiar el otro).
+const CT_HAB = { SGL: 'simple', DBL: 'doble', TPL: 'triple', MAT: 'matrimonial', KNG: 'king (cama de 3 plazas)', MTP: 'matrimonial con tina pequeña', MTG: 'matrimonial con tina grande', JAC: 'matrimonial con jacuzzi', MCA: 'matrimonial + cama adicional', CUA: 'cuádruple', FAM: 'familiar (5 personas)' };
+const opcionesHab = (sel) => Object.entries(CT_HAB).map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k} · ${n}</option>`).join('');
 function pintarHoteles() {
   const lista = datos.hoteles.filter(pasaFiltro);
   $('#ct-raiz').innerHTML = bannerPrueba() + barraFiltro(datos.hoteles, '<button class="prim" id="ct-nuevo-hotel" type="button">+ Hotel</button>') +
@@ -20970,7 +20973,7 @@ function pintarHoteles() {
         <div class="meta">${CATS[h.categoria]}${h.estrellas ? ' · ' + h.estrellas + '★' : ' · <span title="Sin estrellas: la propuesta no muestra la categoría de este hotel">sin estrellas</span>'} · precio por habitación y por noche${h.precio_es_venta ? ' · <span class="chip" title="El precio cargado ya incluye la ganancia: no se le suma margen. El neto (costo) todavía no se conoce.">precio final · neto sin definir</span>' : ''}</div></div>
         <div class="acc"><button class="chico" data-ed-hotel="${h.id}" type="button">Editar</button><button class="chico" data-nueva-htar="${h.id}" type="button">+ Tarifa</button></div></div>
       ${h.tarifas.length ? `<table class="t-resp"><thead><tr><th>Habitación</th><th>Temporada</th><th class="num">${h.precio_es_venta ? 'Precio final por noche' : 'Neto por noche'}</th><th>Vigencia</th><th></th></tr></thead><tbody>
-        ${h.tarifas.map((t) => `<tr><td data-t="Habitación">${t.habitacion} ${t.es_ilustrativa ? '<span class="prueba">PRUEBA</span>' : ''}</td><td data-t="Temporada">${TEMP[t.temporada]}</td>
+        ${h.tarifas.map((t) => `<tr><td data-t="Habitación" title="${esc(CT_HAB[t.habitacion] || '')}">${t.habitacion} <small>${esc(CT_HAB[t.habitacion] || '')}</small> ${t.es_ilustrativa ? '<span class="prueba">PRUEBA</span>' : ''}</td><td data-t="Temporada">${TEMP[t.temporada]}</td>
           <td data-t="Neto" class="num">${dinero(t.neto_cent, t.moneda)}</td><td data-t="Vigencia">${filaVigencia(t)}</td>
           <td class="num"><button class="link" data-ed-htar="${t.id}" type="button">Editar</button><button class="link" data-hist="hotel_tarifa:${t.id}" type="button">Historial</button><button class="link" data-del-htar="${t.id}" type="button">Borrar</button></td></tr>`).join('')}
       </tbody></table>` : '<p class="nota" style="padding:10px 14px;margin:0">Sin tarifas.</p>'}
@@ -20991,6 +20994,7 @@ function editarHotel(h) {
     <div class="fila"><label>Ciudad<input name="ciudad" required maxlength="60" value="${esc(v.ciudad)}" list="ct-ciudades"></label>
       <label>Nivel<select name="categoria">${Object.entries(CATS).map(([k, n]) => `<option value="${k}" ${k === v.categoria ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>Estrellas<select name="estrellas"><option value="">Sin dato</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${Number(v.estrellas) === n ? 'selected' : ''}>${n}★</option>`).join('')}</select></label></div>
+    <label>Descripción para el cliente (sale en la propuesta; un párrafo por renglón)<textarea name="descripcion" rows="5" maxlength="1500">${esc(v.descripcion || '')}</textarea></label>
     <p class="nota" style="margin:-4px 0 0">El Nivel (Básico, Intermedio, Lujo) es interno: elige qué hotel va según lo que pidió el cliente. En la propuesta el cliente ve las estrellas; sin estrellas, no se muestra la categoría.</p>
     <label class="check"><input type="checkbox" name="precio_es_venta" ${v.precio_es_venta ? 'checked' : ''}> La tarifa ya es precio de venta (sin margen)</label>
     <label class="check"><input type="checkbox" name="es_ilustrativo" ${v.es_ilustrativo ? 'checked' : ''}> Hotel de prueba (inventado)</label>
@@ -20998,7 +21002,7 @@ function editarHotel(h) {
     <datalist id="ct-ciudades">${[...new Set([...datos.servicios, ...datos.hoteles].map((x) => x.ciudad))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
     <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
     async (f) => {
-      await api(h ? `hoteles/${h.id}` : 'hoteles', { method: h ? 'PUT' : 'POST', body: { nombre: f.nombre.value, ciudad: f.ciudad.value, categoria: f.categoria.value, estrellas: f.estrellas.value ? Number(f.estrellas.value) : null, es_ilustrativo: f.es_ilustrativo.checked, precio_es_venta: f.precio_es_venta.checked, activo: h ? f.activo.checked : true } });
+      await api(h ? `hoteles/${h.id}` : 'hoteles', { method: h ? 'PUT' : 'POST', body: { nombre: f.nombre.value, ciudad: f.ciudad.value, categoria: f.categoria.value, estrellas: f.estrellas.value ? Number(f.estrellas.value) : null, descripcion: f.descripcion.value, es_ilustrativo: f.es_ilustrativo.checked, precio_es_venta: f.precio_es_venta.checked, activo: h ? f.activo.checked : true } });
       await cargarTarifario(); pintar(); toast('Hotel guardado');
     });
 }
@@ -21063,7 +21067,7 @@ function editarRuta(r) {
 const COLS = ['tipo', 'nombre', 'ciudad', 'categoria_hotel', 'habitacion', 'precio_neto', 'moneda', 'pax_desde', 'pax_hasta', 'temporada', 'vigente_desde', 'vigente_hasta', 'precio_es_venta', 'duracion', 'incluye', 'no_incluye', 'pax_min', 'es_ilustrativa', 'ganancia'];
 const AYUDA = {
   tipo: 'tour, traslado, tren, entrada, paquete u hotel', nombre: 'Nombre del servicio o del hotel', ciudad: 'Cusco, Lima, Puno, Aguas Calientes…',
-  categoria_hotel: 'Solo hoteles: economico, confort o premium', habitacion: 'Solo hoteles: SGL, DBL o TPL (precio por habitación y por noche)',
+  categoria_hotel: 'Solo hoteles: economico, confort o premium', habitacion: 'Solo hoteles: SGL, DBL, TPL, MAT (matrimonial), KNG, MTP, MTG, JAC, MCA, CUA o FAM (precio por habitación y por noche)',
   precio_neto: 'Servicios: por persona. Hoteles: por habitación y noche. Ej. 45 o 45,50', moneda: 'USD o PEN',
   pax_desde: 'Tramo de pasajeros: desde (vacío = 1)', pax_hasta: 'Tramo de pasajeros: hasta (vacío = y más, ej. 7+)', temporada: 'todas, alta o baja (vacío = todas)',
   vigente_desde: 'AAAA-MM-DD o DD/MM/AAAA', vigente_hasta: 'AAAA-MM-DD o DD/MM/AAAA', precio_es_venta: '"si" si el precio ya es de venta (lo opera o lo vende Luna Llena): no se le suma margen',
@@ -21087,7 +21091,7 @@ async function bajarPlantilla(formato) {
   X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([COLS, ...EJEMPLOS]), 'Ejemplos');
   X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Columna', 'Qué va'], ...COLS.map((c) => [c, AYUDA[c]]),
     [], ['Una fila = una tarifa. Varias filas con el mismo tipo, ciudad y nombre son el mismo servicio (un tramo de pasajeros o temporada cada una).'],
-    ['Los hoteles van con una fila por habitación (SGL, DBL, TPL).'], ['Se carga la hoja "Tarifas". La hoja "Ejemplos" no se carga.']]), 'Instrucciones');
+    ['Los hoteles van con una fila por habitación (SGL, DBL, TPL, MAT, CUA, FAM...).'], ['Se carga la hoja "Tarifas". La hoja "Ejemplos" no se carga.']]), 'Instrucciones');
   if (formato === 'csv') {
     const csv = X.utils.sheet_to_csv(X.utils.aoa_to_sheet([COLS, ...EJEMPLOS]));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = 'plantilla-tarifas-ejemplo.csv'; a.click();
