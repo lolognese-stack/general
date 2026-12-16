@@ -1141,7 +1141,7 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-plan-sem>.ag-block{margin-bottom:var(--s3)}
 /* Semana como tabla: un bloque por día (nombre a la izquierda) y cada pieza
    una fila con columnas alineadas. Sin bordes de tabla: separadores suaves. */
-.pz-plan-tabla{--pz-plan-cols:64px minmax(0,1fr) 124px 140px 118px 96px;margin-top:var(--s3)}
+.pz-plan-tabla{--pz-plan-cols:64px minmax(0,1fr) 124px 140px 118px 96px}
 .pz-plan-tabla-h{display:grid;grid-template-columns:112px minmax(0,1fr);padding:0 0 8px}
 .pz-plan-tabla-h>div{display:grid;grid-template-columns:var(--pz-plan-cols);gap:14px;padding:0 12px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
 .pz-plan .pz-cal-day.pz-plan-dia{display:grid;grid-template-columns:112px minmax(0,1fr);gap:0;min-height:0;padding:14px 0;border:none;border-top:1px solid var(--line-soft);border-radius:0;background:none;transition:background .15s ease}
@@ -5963,10 +5963,8 @@ function renderPlanificadorCalendario(lista){
         <div class="pz-plan-dia-body">${items.length ? items.map(pzPlanFilaHtml).join('') : '<div class="pz-plan-vacio">Soltá una idea acá</div>'}</div>
       </div>`;
     }).join('');
+    // Sin título: la semana ya está arriba, al lado de ‹ Hoy ›.
     return `<div class="ag-block" style="margin-bottom:var(--s3)">
-      <div class="pz-cal-head-row">
-        <h3 style="margin:0">${bucket.label} <span class="muted" style="font-weight:500;font-size:13px">${bucket.items.length} ${bucket.items.length === 1 ? 'pieza' : 'piezas'}</span></h3>
-      </div>
       <div class="pz-plan-tabla">
         <div class="pz-plan-tabla-h" aria-hidden="true"><span></span><div><span></span><span>Pieza</span><span>Formato</span><span class="pz-plan-col-ang">Ángulo</span><span>Estado</span><span class="pz-plan-col-met" style="text-align:right">Métricas</span></div></div>
         ${filas}
