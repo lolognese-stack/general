@@ -69,6 +69,15 @@ await test('sin soles en alguno que suma, no hay total en soles', () => {
   assert.equal(d.pagosDestino.totalUsd, 14.35);
 });
 
+await test('pagos_incluidos: lo que la cotización ya incluye (paquete con boleto) no se cobra allá', () => {
+  const pagos = [{ id: 1, lugar: 'montana-colores', concepto: 'A', usd_aprox: 8.6, en_total: 1 }, { id: 2, lugar: 'humantay', concepto: 'B', usd_aprox: 5.75, en_total: 1 }];
+  const flujo = [dia(1, { se_hace: ['Montaña de Colores'] }), dia(2, { se_hace: ['Laguna Humantay'] })];
+  const d = conPagosDestino({ flujo, pagos_incluidos: [1] }, pagos);
+  assert.deepEqual(d.flujo.map((x) => x.pagos.map((p) => p.id)), [[], [2]]);
+  assert.equal(d.pagosDestino.totalUsd, 5.75);
+  assert.equal(conPagosDestino({ flujo, pagos_incluidos: [1, 2] }, pagos).pagosDestino, null);
+});
+
 await test('montoTxt', () => {
   assert.equal(montoTxt({ monto_pen: 75, usd_aprox: 20.1 }), 'S/ 75.00 (~USD 20.10)');
   assert.equal(montoTxt({ usd_aprox: 2.3 }), '~USD 2.30');

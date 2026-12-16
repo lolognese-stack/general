@@ -78,7 +78,9 @@ function lugaresDelDia(x) {
 // viaje (el día que primero lo toca): el boleto del Valle Sagrado no se cobra dos veces si hay dos tours en el valle.
 export function conPagosDestino(datos, pagos) {
   const d = JSON.parse(JSON.stringify(datos || {}));
-  const activos = (pagos || []).filter((p) => p && p.activo !== 0);
+  // Los que la cotización ya incluye (pagos_incluidos, lo marca Opus por propuesta) no se cobran allá.
+  const incluidos = new Set((d.pagos_incluidos || []).map(Number));
+  const activos = (pagos || []).filter((p) => p && p.activo !== 0 && !incluidos.has(Number(p.id)));
   const usados = new Set();
   const lista = [];
   for (const x of d.flujo || []) {

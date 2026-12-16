@@ -9,6 +9,8 @@
 //            aclaraciones: [{ tipo, texto }],                recojo · altura · comidas · llevar · clima · reserva · otro
 //            fotos: ['machu-picchu-3', …] }]                 fotos del día, SOLO por id del banco (p-assets/fotos/<id>.webp)
 //   final: { titulo, nota }   incluye_copy   precio_copy
+//   pagos_incluidos: [3, 4]   ids de "Se paga en destino" que la cotización ya incluye (ej. un paquete con el boleto
+//                             turístico): no se muestran como "Se paga allá" en esta propuesta
 //
 // REGLAS que se validan acá (si algo no cumple, error con el motivo y no se guarda nada):
 //  - Sin montos en texto libre: lo que se paga allá va por ct_pagos_destino ("Se paga en destino"), los precios por la cotización.
@@ -92,6 +94,13 @@ export function aplicarTextosIA(datos, payload) {
     const ys = deUnLugarDelViaje(t, ctx, delViaje);
     if (ys.length) avisos.push(`${donde}: nombra ${ys.map((x) => x.nombre).join(', ')}: confirmá en la ficha que el tour pasa por ahí`);
   };
+
+  // ----- pagos que la cotización ya incluye -----
+  if (payload.pagos_incluidos != null) {
+    const xs = Array.isArray(payload.pagos_incluidos) ? payload.pagos_incluidos.map(Number) : [NaN];
+    if (xs.some((x) => !Number.isInteger(x) || x <= 0)) errores.push('pagos_incluidos: tiene que ser una lista de ids de "Se paga en destino"');
+    else d.pagos_incluidos = [...new Set(xs)];
+  }
 
   // ----- viaje y ciudades -----
   if (payload.recorrido != null) { const t = L(payload.recorrido, LARGOS.recorrido, 'recorrido'); sinAjenos(t, '', 'recorrido'); if (t !== undefined) d.recorrido = { ...(d.recorrido || {}), copy: t }; }

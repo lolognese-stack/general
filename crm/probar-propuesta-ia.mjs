@@ -74,6 +74,13 @@ await test('sin montos en texto libre (USD, S/, soles, dólares, $)', async () =
   assert.equal(ok.status, 200, JSON.stringify(ok.j));
 });
 
+await test('pagos_incluidos: lista de ids, si no es lista es error', () => {
+  const base = { flujo: [] };
+  assert.deepEqual(aplicarTextosIA(base, { pagos_incluidos: [3, 4, 4] }).datos.pagos_incluidos, [3, 4]);
+  assert.match(aplicarTextosIA(base, { pagos_incluidos: 'todos' }).errores.join(), /pagos_incluidos/);
+  assert.match(aplicarTextosIA(base, { pagos_incluidos: [0] }).errores.join(), /pagos_incluidos/);
+});
+
 await test('con un error no se guarda nada', async () => {
   const b = await base();
   const antes = b.fila().borrador_json;
