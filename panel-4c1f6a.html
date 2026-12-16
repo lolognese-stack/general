@@ -1142,7 +1142,19 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 /* Semana en dos filas: lunes a jueves arriba y viernes a domingo abajo; el
    octavo lugar es el detalle de la distribución. Cada pieza es una tarjeta con
    la portada grande arriba. Las barras apiladas van primero, arriba de todo. */
-.pz-plan-semana{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s5) var(--s3)}
+.pz-plan-semana{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--s5) var(--s3)}
+/* Con las ideas a la vista: lunes a miércoles más grandes arriba, jueves a
+   domingo más apretados abajo. Con las ideas ocultas: los siete en una fila. */
+.pz-plan-semana>.pz-plan-dia:nth-child(-n+3){grid-column:span 4}
+.pz-plan-semana>.pz-plan-dia:nth-child(n+4){grid-column:span 3}
+.pz-plan-semana>.pz-plan-dia:nth-child(n+4) .pz-plan-tema{font-size:14px}
+.pz-plan-semana>.pz-plan-dia:nth-child(n+4) .pz-plan-dia-n{font-size:16px}
+.pz-plan.sin-ideas .pz-plan-semana{grid-template-columns:repeat(7,minmax(0,1fr))}
+.pz-plan.sin-ideas .pz-plan-semana>.pz-plan-dia{grid-column:auto}
+.pz-plan-dia-f{white-space:nowrap}
+.pz-plan.sin-ideas .pz-plan-dia-n{font-size:16px}
+.pz-plan.sin-ideas .pz-plan-dia-f{font-size:13px}
+.pz-plan.sin-ideas .pz-plan-dia-h{gap:6px}
 .pz-plan .pz-cal-day.pz-plan-dia{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;padding:8px;border:none;border-radius:14px;background:none;transition:background .15s ease}
 .pz-plan .pz-cal-day.pz-plan-dia.dragover{background:var(--glacier-soft)}
 .pz-plan-dia-h{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 2px 8px;border-bottom:1px solid var(--line-soft)}
@@ -1169,12 +1181,19 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-plan-ang.vacio{color:var(--ink-3)}
 .pz-plan-pie .pz-m svg{width:13px;height:13px}
 .pz-plan-vacio{display:flex;align-items:center;justify-content:center;aspect-ratio:4/5;padding:16px;border:1.5px dashed var(--line);border-radius:12px;font-size:13.5px;color:var(--ink-3);text-align:center}
-.pz-plan-dist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s5);padding:2px 8px var(--s4);margin-bottom:var(--s3);border-bottom:1px solid var(--line-soft)}
-.pz-plan-dist h5,.pz-plan-det h5{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink-2)}
+.pz-plan-dist{padding:2px 8px var(--s3);margin-bottom:var(--s3);border-bottom:1px solid var(--line-soft)}
+.pz-plan-dist-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s5)}
+.pz-plan-dist h5{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink-2)}
+/* Detalle plegable: abrir o cerrar no cambia tonos ni opacidades. */
+.pz-plan-dist details{margin-top:10px}
+.pz-plan-dist summary{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;list-style:none}
+.pz-plan-dist summary::-webkit-details-marker{display:none}
+.pz-plan-dist summary svg{width:14px;height:14px;transition:transform .15s ease}
+.pz-plan-dist details[open] summary svg{transform:rotate(90deg)}
+.pz-plan-dist summary:focus-visible{outline:2px solid var(--glacier);outline-offset:2px;border-radius:6px}
+.pz-plan-dist details .pz-plan-dist-cols{margin-top:6px}
 .pz-plan-apilada{display:flex;gap:2px;height:14px;border-radius:999px;overflow:hidden;background:var(--surface-sunk)}
 .pz-plan-apilada i{display:block;height:100%;min-width:6px;background:var(--c)}
-.pz-plan-det{display:flex;flex-direction:column;gap:var(--s4);min-width:0;padding:8px}
-.pz-plan-det .pz-plan-dia-h{margin-bottom:-4px}
 .pz-plan-det-f{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:center;padding:3px 0;font-size:13.5px;color:var(--ink)}
 .pz-plan-det-f i{width:10px;height:10px;border-radius:3px;background:var(--c)}
 .pz-plan-det-f span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1187,6 +1206,21 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-plan-ideas{background:var(--surface);border:1px solid var(--line-soft);border-radius:14px;padding:0 var(--s4) var(--s4)}
 .pz-plan-ideas-h{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s3) 0;background:var(--surface);border-bottom:1px solid var(--line-soft);margin-bottom:var(--s3)}
 .pz-plan-ideas-h h3{margin:0;font-size:15px}
+.pz-plan-ocultar{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin-left:auto;order:1;padding:0;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface);color:var(--ink-2);cursor:pointer}
+.pz-plan-ideas-h .pz-filters{order:2}
+.pz-plan-ideas-h .hint,.pz-plan-ideas-h .hint-devolver{order:3}
+.pz-plan-ocultar:hover{color:var(--ink);border-color:var(--ink-3)}
+.pz-plan-ocultar:focus-visible,.pz-plan-riel:focus-visible{outline:2px solid var(--glacier);outline-offset:2px}
+.pz-plan-ocultar svg,.pz-plan-riel svg{width:18px;height:18px}
+.pz-plan.sin-ideas{grid-template-columns:minmax(0,1fr) 48px}
+.pz-plan-riel{position:sticky;top:0;display:flex;flex-direction:column;align-items:center;gap:10px;width:48px;height:calc(100dvh - 150px);padding:12px 0;border:1px solid var(--line-soft);border-radius:14px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.pz-plan-riel:hover{color:var(--ink);border-color:var(--ink-3)}
+.pz-plan-riel span{writing-mode:vertical-rl;transform:rotate(180deg)}
+.pz-plan-ideas.devolver,.pz-plan-riel.devolver{border:2px dashed var(--glacier);background:var(--glacier-soft)}
+.pz-plan-ideas.devolver .pz-plan-ideas-h{background:var(--glacier-soft)}
+.pz-plan-ideas-h .hint-devolver{display:none;flex-basis:100%;font-size:14px;font-weight:700;color:var(--ink)}
+.pz-plan-ideas.devolver .hint-devolver{display:block}
+.pz-plan-ideas.devolver .pz-plan-ideas-h .hint{display:none}
 .pz-plan-ideas-h .hint{font-size:12.5px;color:var(--ink-3);flex-basis:100%}
 .pz-plan-ideas-h .pz-filters{flex-wrap:wrap}
 .pz-plan-ideas-h input[type="search"]{border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink);font-size:13px;padding:7px 10px;min-height:36px;width:140px}
@@ -1198,10 +1232,17 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 @media (max-width:1100px){
   .pz-plan{grid-template-columns:1fr}
   .pz-plan-sem,.pz-plan-ideas{position:static;max-height:none;overflow:visible}
+  .pz-plan.sin-ideas{grid-template-columns:1fr}
+  .pz-plan-riel{position:static;flex-direction:row;justify-content:center;width:100%;height:auto;min-height:44px}
+  .pz-plan-riel span{writing-mode:horizontal-tb;transform:none}
+  .pz-plan-semana>.pz-plan-dia:nth-child(n){grid-column:span 4}
+  .pz-plan.sin-ideas .pz-plan-semana{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pz-plan.sin-ideas .pz-plan-semana>.pz-plan-dia{grid-column:auto}
 }
 @media (max-width:760px){
-  .pz-plan-semana{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .pz-plan-dist{grid-template-columns:1fr;gap:var(--s3)}
+  .pz-plan-semana,.pz-plan.sin-ideas .pz-plan-semana{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pz-plan-semana>.pz-plan-dia:nth-child(n){grid-column:auto}
+  .pz-plan-dist-cols{grid-template-columns:1fr;gap:var(--s3)}
 }
 @media (prefers-reduced-motion:reduce){.pz-plan-thumb,.pz-plan .pz-cal-day.pz-plan-dia{transition:none}}
 .pz-miniatura{display:block;width:100%;max-width:280px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:var(--surface-sunk);border:1px solid var(--line-soft)}
@@ -5813,28 +5854,29 @@ function pzPlanDistDatos(items){
   ];
   return dims.map(d => ({ ...d, entries: ordenar(d.entries).map(e => ({ ...e, pct: total ? Math.round(e.n / total * 100) : 0, c: e.sinDato ? gris : (d.color(e) || 'var(--ink-3)') })) }));
 }
+let pzPlanDetAbierto = false;   // se repinta con cada sync: se recuerda si estaba abierto
 function pzPlanDistHtml(items){
   if(!items.length) return '';
+  const datos = pzPlanDistDatos(items);
   return `<section class="pz-plan-dist" aria-label="Distribución de la semana">
-    ${pzPlanDistDatos(items).map(d => `<div>
+    <div class="pz-plan-dist-cols">
+    ${datos.map(d => `<div>
       <h5>${d.titulo}</h5>
       <div class="pz-plan-apilada" role="img" aria-label="${esc(d.titulo + ': ' + d.entries.map(e => e.label + ' ' + e.n).join(', '))}">
         ${d.entries.map(e => `<i style="--c:${e.c};flex:${e.n} 1 0" title="${esc(e.label)} · ${e.n} (${e.pct}%)"></i>`).join('')}
       </div>
     </div>`).join('')}
-  </section>`;
-}
-function pzPlanDetalleHtml(items){
-  const cuerpo = items.length
-    ? pzPlanDistDatos(items).map(d => `<div>
+    </div>
+    <details id="pz-plan-det"${pzPlanDetAbierto ? ' open' : ''}>
+      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Ver detalle · ${items.length} ${items.length === 1 ? 'pieza' : 'piezas'}</summary>
+      <div class="pz-plan-dist-cols">
+      ${datos.map(d => `<div>
         <h5>${d.titulo}</h5>
         ${d.entries.map(e => `<div class="pz-plan-det-f${e.sinDato ? ' sin' : ''}"><i style="--c:${e.c}"></i><span title="${esc(e.label)}">${esc(e.label)}</span><b>${e.n}<small>${e.pct}%</small></b></div>`).join('')}
-      </div>`).join('')
-    : '<div class="pz-plan-meta"><span class="vacio">Todavía no hay piezas esta semana.</span></div>';
-  return `<aside class="pz-plan-det" aria-label="Detalle de la distribución">
-    <div class="pz-plan-dia-h"><span class="pz-plan-dia-n">Distribución</span><span class="pz-plan-dia-f">${items.length} ${items.length === 1 ? 'pieza' : 'piezas'}</span></div>
-    ${cuerpo}
-  </aside>`;
+      </div>`).join('')}
+      </div>
+    </details>
+  </section>`;
 }
 
 function pzWireDistribuciones(root){
@@ -5974,10 +6016,10 @@ function renderPlanificadorCalendario(lista){
       </div>`;
     }).join('');
     // Sin título: la semana ya está arriba, al lado de ‹ Hoy ›. Barras arriba;
-    // lunes a jueves y viernes a domingo, con el detalle en el octavo lugar.
+    // lunes a miércoles y jueves a domingo (o los siete en fila sin ideas).
     return `<div class="ag-block" style="margin-bottom:var(--s3)">
       ${pzPlanDistHtml(bucket.items)}
-      <div class="pz-plan-semana">${dias}${pzPlanDetalleHtml(bucket.items)}</div>
+      <div class="pz-plan-semana">${dias}</div>
     </div>`;
   };
 
@@ -6064,7 +6106,7 @@ function renderPlanificadorCalendario(lista){
     ? `<div class="ag-empty">Sin piezas en este filtro.</div>`
     : `<div class="ag-empty">Sin piezas todavía.</div>`;
   el('pz-body').innerHTML = enPlan
-    ? `<div class="pz-plan"><section class="pz-plan-sem" aria-label="Semana">${html}</section>${pzPlanIdeasHtml()}</div>`
+    ? `<div class="pz-plan${pzPlanIdeasOcultas() ? ' sin-ideas' : ''}"><section class="pz-plan-sem" aria-label="Semana">${html}</section>${pzPlanIdeasOcultas() ? pzPlanRielHtml() : pzPlanIdeasHtml()}</div>`
     : html;
   pzWireBandeja(el('pz-body'));
   pzWireRows(el('pz-body'));
@@ -6076,6 +6118,7 @@ function renderPlanificadorCalendario(lista){
       arrastrando = true;
       b.classList.add('dragging');
       e.dataTransfer.setData('text/plain', b.dataset.id);
+      e.dataTransfer.setData('application/x-pieza', b.dataset.id);
       e.dataTransfer.effectAllowed = 'move';
     });
     b.addEventListener('dragend', () => { arrastrando = false; b.classList.remove('dragging'); });
@@ -7328,7 +7371,7 @@ async function idPasarAPieza(){
 // Planificador, se arma una idea nueva con su tema/hook/link/ángulo. Después
 // la pieza se borra del Planificador.
 const pzVolviendo = new Set();
-async function pzVolverAIdeas(id){
+async function pzVolverAIdeas(id, uso = ''){
   const p = piezas.find(x => x.id === id);
   if(!p || pzVolviendo.has(id)) return;
   pzVolviendo.add(id);
@@ -7345,7 +7388,7 @@ async function pzVolverAIdeas(id){
         origen: 'planificador',
       }) });
     }
-    idReemplazar(await api('/api/ideas/' + idea.id, { method:'PATCH', body:JSON.stringify({ pieza_id:null, uso:'' }) }));
+    idReemplazar(await api('/api/ideas/' + idea.id, { method:'PATCH', body:JSON.stringify({ pieza_id:null, uso }) }));
     await api('/api/piezas/' + id, { method:'DELETE' });
     const i = piezas.indexOf(p);
     if(i >= 0) piezas.splice(i, 1);
@@ -7427,6 +7470,39 @@ function pzBandejaLista(){
   ).slice(0, 200);
 }
 
+// Panel de ideas oculto (flecha): la semana entera en una fila. Queda guardado.
+function pzPlanIdeasOcultas(){ try{ return localStorage.getItem('pz_plan_sin_ideas') === '1'; }catch(e){ return false; } }
+function pzSetPlanIdeasOcultas(v){ try{ localStorage.setItem('pz_plan_sin_ideas', v ? '1' : '0'); }catch(e){} }
+function pzPlanRielHtml(){
+  return `<button type="button" class="pz-plan-riel" id="pz-plan-mostrar" title="Mostrar las ideas" aria-label="Mostrar las ideas">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <span>Ideas</span>
+  </button>`;
+}
+// Soltar una pieza de la semana en el panel de ideas: la pieza se borra y su
+// idea vuelve a "Para usar". Si ya tiene material en Drive o es un posteo
+// importado no vuelve: se perdería lo subido.
+function pzDevolverAIdeas(id){
+  const p = piezas.find(x => x.id === id);
+  if(!p) return;
+  if(p.tema === TEMA_SIN_ASOCIAR){ toast('Es un posteo importado de Instagram: no vuelve a Ideas.', { tipo:'error' }); return; }
+  if(p.drive_miniatura_id){ toast(`"${p.tema || 'Pieza'}" ya tiene material en Drive: no vuelve a Ideas.`, { tipo:'error' }); return; }
+  pzVolverAIdeas(id, 'usar');
+}
+function pzWireDevolver(zona){
+  const esPieza = (e) => [...(e.dataTransfer?.types || [])].includes('application/x-pieza');
+  zona.addEventListener('dragover', e => { if(!esPieza(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; zona.classList.add('devolver'); });
+  zona.addEventListener('dragleave', e => { if(!zona.contains(e.relatedTarget)) zona.classList.remove('devolver'); });
+  zona.addEventListener('drop', e => {
+    if(!esPieza(e)) return;
+    e.preventDefault();
+    zona.classList.remove('devolver');
+    arrastrando = false;
+    const id = Number(e.dataTransfer.getData('application/x-pieza'));
+    if(id) pzDevolverAIdeas(id);
+  });
+}
+
 function pzPlanBotonHtml(){
   const on = pzPlanActivo();
   return `<button type="button" class="pz-plan-btn" id="pz-plan-btn" aria-pressed="${on}" title="${on ? 'Volver al calendario normal' : 'Semana a la izquierda, ideas grandes a la derecha'}">
@@ -7447,6 +7523,7 @@ function pzPlanIdeasHtml(){
   return `<aside class="pz-plan-ideas" aria-label="Ideas para agendar">
     <div class="pz-plan-ideas-h">
       <h3>Ideas <span class="muted" style="font-weight:500">${lista.length}</span></h3>
+      <button type="button" class="pz-plan-ocultar" id="pz-plan-ocultar" title="Ocultar las ideas y ver la semana en una fila" aria-label="Ocultar las ideas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="cv-vswitch" id="pz-bandeja-flt">
         <button data-f="pendientes" aria-current="${pzBandeja.filtro==='pendientes'}">Para usar</button>
         <button data-f="todas" aria-current="${pzBandeja.filtro==='todas'}">Todas</button>
@@ -7466,15 +7543,28 @@ function pzPlanIdeasHtml(){
         </select>
         <input type="search" id="pz-bandeja-q" placeholder="Buscar…" value="${esc(pzBandeja.q)}" aria-label="Buscar idea">
       </div>
-      <span class="hint">Arrastrala al día de la semana donde va.</span>
+      <span class="hint">Arrastrala al día de la semana donde va. Para sacar una pieza de la semana, arrastrala acá.</span>
+      <span class="hint-devolver">Soltala acá y vuelve a Ideas</span>
     </div>
     ${lista.length ? `<div class="pz-plan-grid">${lista.map(tarjeta).join('')}</div>` : `<div class="ag-empty">${vacia}</div>`}
   </aside>`;
 }
 
 function pzWireBandeja(host){
+  const det = host.querySelector('#pz-plan-det');
+  if(det) det.addEventListener('toggle', () => { pzPlanDetAbierto = det.open; });
+  const sem = host.querySelector('.pz-plan-sem');
+  if(sem) sem.scrollTop = pzPlanSemScroll || 0;
+  const riel = host.querySelector('#pz-plan-mostrar');
+  if(riel){
+    riel.addEventListener('click', () => { pzSetPlanIdeasOcultas(false); pzPlanScroll = null; renderPlanificador(); });
+    pzWireDevolver(riel);
+  }
   const panel = host.querySelector('.pz-plan-ideas');
   if(!panel) return;
+  pzWireDevolver(panel);
+  const ocultar = host.querySelector('#pz-plan-ocultar');
+  if(ocultar) ocultar.addEventListener('click', () => { pzSetPlanIdeasOcultas(true); renderPlanificador(); });
   const refiltrar = () => { pzPlanScroll = null; renderPlanificador(); };
   host.querySelectorAll('#pz-bandeja-flt button').forEach(b => b.addEventListener('click', () => { pzBandeja.filtro = b.dataset.f; refiltrar(); }));
   [['pz-bandeja-formato','formato'], ['pz-bandeja-angulo','angulo'], ['pz-bandeja-orden','orden']].forEach(([id, k]) => {
@@ -7503,8 +7593,6 @@ function pzWireBandeja(host){
   panel.scrollTop = pzPlanScroll || 0;
   pzPlanScroll = panel.scrollTop;
   panel.addEventListener('scroll', () => { pzPlanScroll = panel.scrollTop; }, { passive:true });
-  const sem = host.querySelector('.pz-plan-sem');
-  if(sem) sem.scrollTop = pzPlanSemScroll || 0;
 }
 
 function idEliminar(){
