@@ -261,7 +261,7 @@ export function nochesIncluidasDe(s, l) {
 
 const nochesTxt = (desc, n) => String(desc || '').replace(/× \d+ noches?/, `× ${n} noche${n > 1 ? 's' : ''}`);
 // Una línea de hotel con otra cantidad de noches: el precio puesto a mano se reparte por noche (el de tarifario se recalcula solo).
-function hotelConNoches(h, dia, cant) {
+export function hotelConNoches(h, dia, cant) {
   const por = (c) => (c == null ? c : Math.round((c * cant) / Math.max(1, h.cantidad)));
   return { ...h, dia, cantidad: cant, fecha: h.fecha ? sumarDias(h.fecha, dia - h.dia) : h.fecha, descripcion: nochesTxt(h.descripcion, cant),
     neto_cent: h.pisado_neto ? por(h.neto_cent) : h.neto_cent, venta_cent: h.pisado_venta ? por(h.venta_cent) : h.venta_cent };

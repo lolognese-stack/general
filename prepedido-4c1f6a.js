@@ -380,10 +380,22 @@
     li.querySelectorAll('[data-hacer]').forEach((b) => b.addEventListener('click', () => accionTour(i, Number(b.dataset.tour), b.dataset.hacer)));
     li.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.acc === 'quitar') {
+        if (st.dias.length < 2) return;
+        // Un día con parte de un tour de varios días no se saca: primero se quita el tour.
+        const largo = d.tours.find((t) => t.parte) || d.tours.find((t) => !t.parte && !t.pendiente && (infoDe(t).dias || 1) > 1);
+        if (largo) {
+          const nom = largo.parte ? parteInfo(i, largo) : infoDe(largo).nombre;
+          avisar(`El día ${i + 1} tiene ${nom ? nom : 'un tour de varios días'}${largo.parte ? ` (día ${largo.parte} de ${largo.de})` : ''}. Quitá ese tour primero y después sacá el día.`, 'error');
+          return;
+        }
+        const ultimoQuitado = i === st.dias.length - 1;
         const quitado = st.dias.splice(i, 1)[0];
-        // Las partes de un tour largo que empezaba ese día se van con él.
-        for (const t of quitado.tours.filter((x) => !x.parte)) quitarPartes(i, infoDe(t).dias || 1);
         if (i === 0 && st.dias[0]) { st.dias[0].desde = 'Llegada'; st.dias[0].medio = null; }
+        // Si se va el último día, el nuevo último termina igual que él (Salida o Lima para el vuelo de regreso).
+        if (ultimoQuitado && st.dias.length) {
+          const u = st.dias[st.dias.length - 1];
+          if (esSalida(quitado.hasta) || /^lima$/i.test(quitado.hasta || '')) { u.hasta = quitado.hasta; u.medio = null; }
+        }
         if (st.dias[i]) st.dias[i].medio = null;
         cambio(); pintarDias();
         const x = document.querySelector(`#pp-dias .pp-dia[data-i="${Math.min(i, st.dias.length - 1)}"] .pp-hasta`);
@@ -616,8 +628,11 @@
   function pintarErrores() {
     if (!document.getElementById('pp-dias')) return;
     const bs = bloqueos();
+    // Al sacar un día, cambio() corre antes de repintar: la lista vieja tiene un día de más y ese se saltea
+    // (antes rompía acá y el día nunca se iba de la pantalla).
     document.querySelectorAll('#pp-dias .pp-dia').forEach((li) => {
       const i = Number(li.dataset.i);
+      if (!st.dias[i]) return;
       const mios = bs.filter((b) => b.dia === i && !b.ambar);
       const err = li.querySelector('.pp-dia-err');
       err.innerHTML = mios.map((b) => `<p>${ICO_OJO}<span>${esc(b.txt.replace(/^Día \d+:\s*/, ''))}</span></p>`).join('');

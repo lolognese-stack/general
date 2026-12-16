@@ -169,10 +169,10 @@ export async function publicarPropuesta(env, id, body, por) {
   let version = r.version;
   const changelog = parse(r.changelog, datos.changelog || []);
   if (r.estado === 'publicada') {
-    const texto = String(body.changelog || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-    if (!texto) return json({ error: 'Contá qué cambió (lo ve el cliente en la propuesta)' }, 400);
+    // La nota de qué cambió es opcional (el panel ya no la pide): sin texto solo sube la versión.
+    const texto = String((body && body.changelog) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
     version = r.version + 1;
-    changelog.push({ version, fecha: hoy, texto });
+    if (texto) changelog.push({ version, fecha: hoy, texto });
     datos.updatedAt = hoy;
   } else if (primera) {
     version = 1;

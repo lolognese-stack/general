@@ -2768,6 +2768,10 @@ dialog.pp-mp::backdrop{background:rgba(0,0,0,.45)}
 #view-cotizaciones table.xl .xl-mas{display:block;margin-top:2px;font-weight:400;font-size:1rem;line-height:1;padding:2px 0}
 #view-cotizaciones table.xl .xl-in{display:block;width:100%;height:30px;box-sizing:border-box;border:0;border-radius:0;background:transparent;padding:0 8px;font:inherit;color:var(--ink);margin:0;min-width:0}
 #view-cotizaciones table.xl select.xl-in{padding:0 4px;cursor:pointer}
+#view-cotizaciones table.xl .xl-vuelo{display:flex;flex-direction:column}
+#view-cotizaciones table.xl .xl-horas{display:flex;align-items:center;gap:2px;color:var(--ink-3);font-size:12px;min-width:150px}
+#view-cotizaciones table.xl .xl-in.xl-hora{flex:1 1 0;width:auto;min-width:0;padding:0 2px;font-size:12.5px}
+#view-cotizaciones table.xl .xl-in.xl-hora::-webkit-calendar-picker-indicator{display:none}
 #view-cotizaciones table.xl .xl-in:hover{background:var(--surface-sunk)}
 #view-cotizaciones table.xl .xl-in:focus{outline:2px solid var(--brand);outline-offset:-2px;background:var(--paper)}
 #view-cotizaciones table.xl .xl-num{text-align:right}
@@ -3035,6 +3039,13 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd .it-fecha{font-size:12.5px;font-weight:600;color:var(--ink-3)}
 #view-cotizaciones .pd .it-cab .it-duerme{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:12.5px;color:var(--ink-3)}
 #view-cotizaciones .pd .it-cab .it-mas,#view-cotizaciones .pd .dia-cab .it-mas{margin-left:auto}
+#view-cotizaciones .pd .it-cab .it-quitar-dia{color:var(--ink-3)}
+#view-cotizaciones #ct-fp input.ct-calc{background:var(--surface-2);color:var(--ink-2);cursor:default;border-style:dashed}
+#view-cotizaciones #ct-fp .ct-calc-nota{grid-column:1/-1;margin:0}
+#view-cotizaciones .pd .it-cab .it-quitar-dia:hover{color:var(--danger,#b42318)}
+#view-cotizaciones .pd .it-entre{display:flex;justify-content:center;margin:-4px 0}
+#view-cotizaciones #ct-raiz .pd .it-entre button{min-height:30px;padding:2px 12px;font-size:12px;border-style:dashed;background:transparent;color:var(--ink-3)}
+#view-cotizaciones #ct-raiz .pd .it-entre button:hover{color:var(--ink);background:var(--surface-2)}
 #view-cotizaciones .pd .it-item{grid-template-columns:84px 64px minmax(0,1fr) auto;gap:4px var(--s3);align-items:start;padding:12px var(--s4);border-top:1px solid var(--line-soft)}
 #view-cotizaciones .pd .it-item:first-of-type{border-top:0}
 #view-cotizaciones .pd .it-item.pad,#view-cotizaciones .pd .it-item.mov{grid-template-columns:24px 84px 64px minmax(0,1fr) auto;padding-left:8px}
@@ -3130,6 +3141,7 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd .it-item .ct-foto{width:64px;height:48px}
 #view-cotizaciones #ct-raiz .pd .it-acc button{min-height:40px;padding:6px 12px}
 #view-cotizaciones #ct-raiz .pd .it-cab .it-mas{min-height:40px;order:2}
+#view-cotizaciones #ct-raiz .pd .it-cab .it-quitar-dia{min-height:40px;order:2}
 #view-cotizaciones .pd .it-cab .it-duerme{order:3;flex-basis:100%}
 #view-cotizaciones .pd .it-acc{justify-content:flex-start;flex-wrap:wrap;margin-top:4px}
 #view-cotizaciones .pd #ct-fp.panel{padding:var(--s4)}
@@ -19428,25 +19440,33 @@ async function pintarFormPedido(p, pre = null, destino = null) {
   const v = p || pre || { pasajeros: 2, adultos: 2, menores: [], categoria_hotel: 'confort', destinos: [{ ciudad: 'Cusco', noches: 4 }], servicios: [] };
   const ciudades = [...new Set([...datos.servicios.filter((s) => s.activo), ...datos.hoteles.filter((h) => h.activo)].map((x) => x.ciudad))].sort((a, b) => a.localeCompare(b, 'es'));
   const activos = datos.servicios.filter((s) => s.activo && s.tarifas.length);
+  // Pedido que ya existe: los días, la salida y las noches por destino salen del Itinerario (ahí se agregan y sacan días).
+  const fijo = !!p;
+  const nDiasFijo = fijo ? Math.max(1, (p.destinos || []).reduce((s2, d) => s2 + (Number(d.noches) || 0), 0) + 1,
+    ...(cot && cot.pedido && cot.pedido.id === p.id ? cot.lineas.map((l) => l.dia || 0) : [])) : null;
+  const finDe = (ini, n) => ini ? new Date(Date.parse(ini + 'T12:00:00Z') + (n - 1) * 86400e3).toISOString().slice(0, 10) : '';
   (destino || $('#ct-raiz')).innerHTML = `${destino ? '' : `<div class="pd pd-form"><header class="pd-cab"><a class="pd-volver" href="${p ? '#/cotizaciones/pedido/' + p.id : '#/cotizaciones/pedidos'}">${ICO.atras}${p ? 'Volver al pedido' : 'Pedidos'}</a>
       <h2 class="pd-nombre">${p ? 'Editar pedido' : 'Nuevo pedido'}</h2></header>`}
-    <form id="ct-fp" class="panel"><h2>Datos del cliente</h2>${p && p.plan ? '<p class="nota" style="margin:0 0 10px"><b>Este pedido se armó desde el Pre-pedido.</b> Los días, destinos y tours se cambian con "Rearmar desde el Pre-pedido" (en la cotización): lo de abajo no cambia la cotización.</p>' : ''}
+    <form id="ct-fp" class="panel"><h2>Datos del cliente</h2>${p && p.plan ? '<p class="nota" style="margin:0 0 10px"><b>Este pedido se armó desde el Pre-pedido.</b> Los días se agregan y sacan en el Itinerario; los destinos y tours, con "Rearmar desde el Pre-pedido" (en la cotización). Lo de abajo no cambia la cotización.</p>' : ''}
       ${pre ? `<p class="nota" style="margin:0 0 10px">${pre.origen === 'web' ? 'Itinerario que armó el cliente en la web' : 'Leído del chat'}: revisa cada dato antes de crear.${(pre.faltan || []).length ? ` <b>Falta: ${esc(pre.faltan.join(', '))}.</b>` : ''}</p>` : ''}
       <div class="grid">
         <label>Nombre del cliente<input name="nombre" required maxlength="120" value="${esc(v.nombre)}"></label>
         <label>País<input name="pais" maxlength="60" value="${esc(v.pais)}"></label>
         ${camposViajeros(v)}
         <label>Llega<input name="fecha_inicio" type="date" value="${esc(v.fecha_inicio)}"></label>
-        <label>Se va<input name="fecha_fin" type="date" value="${esc(v.fecha_fin)}"></label>
-        <label>Días<input name="dias" type="number" min="1" max="90" value="${esc(v.dias)}"></label>
+        ${fijo ? `<label>Se va<input name="fecha_fin" type="date" readonly tabindex="-1" class="ct-calc" value="${esc(finDe(v.fecha_inicio, nDiasFijo) || v.fecha_fin || '')}"></label>
+        <label>Días<input name="dias" type="number" readonly tabindex="-1" class="ct-calc" value="${nDiasFijo}"></label>
+        <p class="nota ct-calc-nota">Días y salida salen del Itinerario: agregá o sacá días ahí (botones "Agregar un día acá" y "Sacar día").</p>`
+        : `<label>Se va<input name="fecha_fin" type="date" value="${esc(v.fecha_fin)}"></label>
+        <label>Días<input name="dias" type="number" min="1" max="90" value="${esc(v.dias)}"></label>`}
         <label class="check"><input type="checkbox" name="fecha_tentativa" ${v.fecha_tentativa ? 'checked' : ''}> Fecha tentativa (el cliente no dio una)</label>
         <label>Hotel<select name="categoria_hotel">${[['economico', 'Básico'], ['confort', 'Intermedio'], ['premium', 'Lujo'], ['sin_hotel', 'Sin hotel']].map(([k, n]) => `<option value="${k}" ${k === v.categoria_hotel ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       </div>
-      <h2>Paquete o tour de la web</h2><p class="nota">Cualquiera de los publicados en la web. Al elegirlo se cargan sus días y destinos, y la cotización sale con los días de su ficha y su precio publicado. Si después cambiás días o ciudades, se arma a medida.</p>
+      <h2>Paquete o tour de la web</h2><p class="nota">${fijo ? 'En un pedido ya armado, el paquete se cambia con "Rearmar desde el Pre-pedido". ' : ''}Cualquiera de los publicados en la web. Al elegirlo se cargan sus días y destinos, y la cotización sale con los días de su ficha y su precio publicado. Si después cambiás días o ciudades, se arma a medida.</p>
       <div class="barra"><input id="ct-paq-q" list="ct-paq-lista" placeholder="Escribí el nombre: Cusco Tradicional, Humantay…" autocomplete="off" style="flex:1;min-width:220px"><button type="button" class="link" id="ct-paq-quitar" hidden>Quitar paquete</button></div>
       <datalist id="ct-paq-lista"></datalist><p class="nota" id="ct-paq-msg" style="margin:4px 0 0"></p>
-      <h2>Destinos, en orden</h2><div id="ct-dests"></div>
-      <div class="barra"><button type="button" class="chico" id="ct-mas-dest">+ Destino</button><span class="nota" id="ct-cuenta-noches" style="margin:0"></span></div>
+      <h2>Destinos, en orden</h2>${fijo ? '<p class="nota">Las noches de cada destino cambian al agregar o sacar días en el Itinerario.</p>' : ''}<div id="ct-dests"></div>
+      <div class="barra">${fijo ? '' : '<button type="button" class="chico" id="ct-mas-dest">+ Destino</button>'}<span class="nota" id="ct-cuenta-noches" style="margin:0"></span></div>
       <datalist id="ct-ciudades-ped">${ciudades.map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
       <h2>Excursiones que pidió</h2><p class="nota">Cañón del Colca, Lago Titicaca… No suman noches: se ubican en un día libre de su ciudad (Arequipa, Puno…). Separadas por coma.</p>
       <input name="excursiones" maxlength="900" placeholder="Cañón del Colca (día 3), Lago Titicaca" value="${esc((v.excursiones || []).join(', '))}">
@@ -19463,9 +19483,11 @@ async function pintarFormPedido(p, pre = null, destino = null) {
     lugares: () => [...RAIZ().querySelectorAll('#ct-fp [name=d-ciudad]')].map((x) => x.value.trim()) });
   const filaDest = (d = { ciudad: '', noches: 1 }) => {
     const el = document.createElement('div'); el.className = 'barra dest';
-    el.innerHTML = `<input name="d-ciudad" list="ct-ciudades-ped" placeholder="Ciudad" value="${esc(d.ciudad)}" style="flex:1;min-width:140px">
+    el.innerHTML = fijo ? `<input name="d-ciudad" readonly tabindex="-1" class="ct-calc" value="${esc(d.ciudad)}" style="flex:1;min-width:140px">
+      <input name="d-noches" type="number" readonly tabindex="-1" class="ct-calc" value="${esc(d.noches)}" style="width:80px"> noches`
+      : `<input name="d-ciudad" list="ct-ciudades-ped" placeholder="Ciudad" value="${esc(d.ciudad)}" style="flex:1;min-width:140px">
       <input name="d-noches" type="number" min="0" max="60" value="${esc(d.noches)}" style="width:80px"> noches <button type="button" class="link">Quitar</button>`;
-    el.querySelector('.link').addEventListener('click', () => { el.remove(); actualizar(); });
+    if (!fijo) el.querySelector('.link').addEventListener('click', () => { el.remove(); actualizar(); });
     el.querySelectorAll('input').forEach((i) => i.addEventListener('input', actualizar));
     $('#ct-dests').appendChild(el);
   };
@@ -19475,8 +19497,9 @@ async function pintarFormPedido(p, pre = null, destino = null) {
   function actualizar() {
     const ds = destinos();
     const noches = ds.reduce((s, d) => s + d.noches, 0);
-    let txt = `${noches} noches, ${noches + 1} días.`;
-    if (f.fecha_inicio.value && f.fecha_fin.value) {
+    let txt = fijo ? `${nDiasFijo - 1} noches, ${nDiasFijo} días.` : `${noches} noches, ${noches + 1} días.`;
+    if (fijo) f.fecha_fin.value = finDe(f.fecha_inicio.value, nDiasFijo);
+    else if (f.fecha_inicio.value && f.fecha_fin.value) {
       const dias = Math.round((Date.parse(f.fecha_fin.value) - Date.parse(f.fecha_inicio.value)) / 86400e3) + 1;
       if (dias !== noches + 1) txt += ` <span class="err">Las fechas dan ${dias} días.</span>`;
     }
@@ -19489,7 +19512,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
     $('#ct-servs').innerHTML = lista.length ? porCiudad(lista, (s) => `<label class="check"><input type="checkbox" value="${s.id}" ${elegidos.has(s.id) ? 'checked' : ''}> ${esc(s.nombre)} <small class="nota" style="margin:0">${esc(s.duracion || '')}</small>${s.tarifas.every((t) => t.es_ilustrativa) ? ' <span class="prueba">PRUEBA</span>' : ''}</label>`) : '<p class="nota">Agregá destinos para ver sus servicios.</p>';
   }
   (v.destinos.length ? v.destinos : [{ ciudad: '', noches: 1 }]).forEach(filaDest);
-  $('#ct-mas-dest').addEventListener('click', () => { filaDest(); actualizar(); });
+  if ($('#ct-mas-dest')) $('#ct-mas-dest').addEventListener('click', () => { filaDest(); actualizar(); });
   // Paquete o tour de la web: la lista completa de lo publicado (no solo lo que está en el tarifario).
   let paqId = v.paquete_web_id || null, paquetes = [];
   const paqQ = $('#ct-paq-q'), paqMsg = $('#ct-paq-msg'), paqQuitar = $('#ct-paq-quitar');
@@ -19514,6 +19537,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
     const x = paquetes.find((y) => etiquetaPaq(y) === t) || paquetes.filter((y) => norm(y.nombre) === norm(t))[0];
     if (!x) return;
     paqId = x.id; paqQ.value = etiquetaPaq(x);
+    if (fijo) { pintarPaq(); return; }
     f.dias.value = x.dias;
     if (f.fecha_inicio.value) f.fecha_fin.value = new Date(Date.parse(f.fecha_inicio.value + 'T12:00:00Z') + (x.dias - 1) * 86400e3).toISOString().slice(0, 10);
     $('#ct-dests').innerHTML = '';
@@ -19523,7 +19547,7 @@ async function pintarFormPedido(p, pre = null, destino = null) {
   paqQ.addEventListener('change', elegirPaq);
   paqQ.addEventListener('input', () => { if (paquetes.some((y) => etiquetaPaq(y) === paqQ.value)) elegirPaq(); });
   paqQuitar.addEventListener('click', () => { paqId = null; paqQ.value = ''; pintarPaq(); });
-  f.fecha_inicio.addEventListener('change', () => { const x = paquetes.find((y) => y.id === paqId); if (x && f.fecha_inicio.value) f.fecha_fin.value = new Date(Date.parse(f.fecha_inicio.value + 'T12:00:00Z') + (x.dias - 1) * 86400e3).toISOString().slice(0, 10); actualizar(); });
+  f.fecha_inicio.addEventListener('change', () => { const x = paquetes.find((y) => y.id === paqId); if (!fijo && x && f.fecha_inicio.value) f.fecha_fin.value = new Date(Date.parse(f.fecha_inicio.value + 'T12:00:00Z') + (x.dias - 1) * 86400e3).toISOString().slice(0, 10); actualizar(); });
   f.fecha_inicio.addEventListener('change', actualizar); f.fecha_fin.addEventListener('change', actualizar);
   actualizar();
   f.addEventListener('submit', async (e) => {
@@ -19646,6 +19670,7 @@ const ICO = {
   ok: ico('<path d="M20 6 9 17l-5-5"/>', 14),
   alerta: ico('<path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3ZM12 9v4M12 17h.01"/>'),
   candado: ico('<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+  x: ico('<path d="M18 6 6 18M6 6l12 12"/>', 14),
 };
 const HOTEL_CAT = { economico: 'Básico', confort: 'Intermedio', premium: 'Lujo', sin_hotel: 'Sin hotel' };
 
@@ -19864,6 +19889,17 @@ function enlazarOrdenDia(lista, cotId) {
 
 // Si la foto no carga (link roto de la web), queda el recuadro "sin foto" en vez de un hueco.
 const fotoLinea = (l, url = l.foto) => url ? `<img class="ct-foto" src="${esc(url)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;ct-foto vacia&quot;>sin foto</span>'">` : `<span class="ct-foto vacia">${esc(TIPO_IT[l.tipo] || 'Actividad')}<br>sin foto</span>`;
+// Vuelo: "Avión Lima → Cusco", "Vuelo …" (igual que la propuesta). Llevan aerolínea y horas de salida y llegada.
+const esVueloLin = (l) => !!l && l.tipo !== 'hotel' && (/^(avi[oó]n|vuelo)\b/i.test(String(l.descripcion || '').trim()) || /\bavi[oó]n\s*$/i.test(String(l.descripcion || '').replace(/\s*\([^)]*\)\s*$/, '')));
+// Horas del vuelo: las guardadas o, en un vuelo viejo, las que se leen del horario escrito ("8:00 a 13:00").
+function horasVuelo(l) {
+  if (l.hora_salida || l.hora_llegada) return { sal: l.hora_salida || '', lleg: l.hora_llegada || '' };
+  const m = String(l.horario || '').match(/(\d{1,2}):(\d{2})\s*(?:a|-|–|—|→|hasta)\s*(\d{1,2}):(\d{2})/i);
+  const hh = (h, mm) => Number(h) < 24 && Number(mm) < 60 ? `${String(h).padStart(2, '0')}:${mm}` : '';
+  return m ? { sal: hh(m[1], m[2]), lleg: hh(m[3], m[4]) } : { sal: '', lleg: '' };
+}
+const horasVueloTxt = (l) => { const h = horasVuelo(l); return h.sal && h.lleg ? `${h.sal} → ${h.lleg}` : h.sal ? `Sale ${h.sal}` : h.lleg ? `Llega ${h.lleg}` : (l.horario || ''); };
+
 function itinerarioHtml(nDias, porDia, ed) {
   const p = cot.pedido, lineas = cot.lineas;
   const servicio = (id) => (datos && datos.servicios || []).find((x) => x.id === id);
@@ -19883,14 +19919,14 @@ function itinerarioHtml(nDias, porDia, ed) {
     const hotel = l.tipo === 'hotel';
     const sub = hotel
       ? `Check-in · ${l.unidades} ${esc(l.habitacion || '')} · ${l.cantidad} ${l.cantidad === 1 ? 'noche' : 'noches'} (hasta el día ${d + l.cantidad})`
-      : [TIPO_IT[l.tipo] || l.tipo, mod(l.modalidad), s && s.duracion ? s.duracion : '', `${l.pasajeros} pax`].filter(Boolean).map(esc).join(' · ');
+      : [esVueloLin(l) ? (l.aerolinea || 'Aerolínea sin cargar') : '', TIPO_IT[l.tipo] || l.tipo, mod(l.modalidad), s && s.duracion ? s.duracion : '', `${l.pasajeros} pax`].filter(Boolean).map(esc).join(' · ');
     const inc = !hotel && s && s.incluye ? `<span class="it-inc">Incluye: ${esc(s.incluye)}</span>` : '';
     const marcas = `${l.origen_precio === 'ilustrativa' ? ' <span class="prueba">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado">falta el precio</span>' : ' <span class="chip pisado">precio web sin confirmar</span>') : ''}`;
     const mov = ed && !hotel;
     return `<div class="it-item ${l.problema ? 'err' : ''} ${mov ? 'mov' : ed ? 'pad' : ''}" id="ct-it-${l.id}" data-lin="${l.id}">
       ${ed && !mov ? '<span aria-hidden="true"></span>' : ''}
       ${mov ? `<button type="button" class="it-asa" aria-label="Mover en el día (flechas arriba y abajo)" title="Arrastrá para cambiar el orden en el día"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>` : ''}
-      <div class="it-hora ${l.horario ? '' : 'vacia'}">${l.horario ? esc(l.horario) : (hotel ? 'Noche' : 'Sin horario')}</div>
+      <div class="it-hora ${l.horario || (esVueloLin(l) && horasVueloTxt(l)) ? '' : 'vacia'}">${esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : (hotel ? 'Noche' : 'Sin horario')}</div>
       ${fotoLinea(l)}
       <div class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${sub}</span>${inc}
         ${l.nota ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}</div>
@@ -19934,9 +19970,12 @@ function itinerarioHtml(nDias, porDia, ed) {
     html += `<section class="it-dia" id="ct-dia-${d}"><div class="it-cab"><span class="it-n">Día ${d}</span><span class="it-fecha">${diaTxt(fechaDe(d))}</span>
         ${dd ? `<span class="chip it-dest">${esc(dd.txt)}</span>` : ''}
         <span class="it-duerme">${duerme || duermeAct ? ICO.cama : ''}${duerme ? 'Duerme en ' + esc(duerme.descripcion) : duermeAct ? 'Duerme incluido en ' + esc(duermeAct.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? (p.categoria_hotel === 'sin_hotel' ? 'Aloja por su cuenta' : '<span class="err">Sin hotel cargado para esta noche</span>') : ''}</span>
-        ${ed ? `<button type="button" class="chico it-mas" data-mas="${d}">${ICO.mas}Agregar</button>` : ''}</div>
+        ${ed ? `<button type="button" class="chico it-mas" data-mas="${d}">${ICO.mas}Agregar</button>` : ''}
+        ${ed && nDias > 1 ? `<button type="button" class="chico it-quitar-dia" data-quitar-dia="${d}" title="Saca el día y lo que tiene cargado; los días siguientes se corren uno para atrás" aria-label="Sacar el día ${d}">${ICO.x}Sacar día</button>` : ''}</div>
       ${(sigue.get(d) || []).length ? `<div class="it-sigue">${sigue.get(d).map(itemSigue).join('')}</div>` : ''}
       ${ls.length ? `<div class="it-lista" data-dia="${d}">${ls.map((l) => item(l, d)).join('')}</div>` : (sigue.get(d) || []).length ? '' : '<div class="it-libre">Día libre</div>'}</section>`;
+    // Entre dos días de una misma actividad larga no se mete un día (el servidor lo rechaza).
+    if (ed && d < nDias && !(sigue.get(d + 1) || []).length) html += `<div class="it-entre"><button type="button" class="chico" data-ins-dia="${d}" title="Agrega un día vacío entre el día ${d} y el ${d + 1} (una noche más en la ciudad del día ${d})">${ICO.mas}Agregar un día acá</button></div>`;
   }
   const fuera = lineas.filter((l) => !l.dia || l.dia > nDias);
   if (fuera.length) html += `<p class="err">Fuera de los días del viaje: ${fuera.map((l) => `${esc(l.descripcion)} (día ${l.dia}) ${ed ? `<button type="button" class="link" data-ed-lin="${l.id}">Cambiar</button>` : ''}`).join(', ')}</p>`;
@@ -19986,12 +20025,16 @@ function excelHtml(nDias, porDia, ed) {
   const sel = (f) => ed
     ? `<select class="xl-in" data-cell="${f.l.id}:mod" data-col="mod" data-lin="${f.l.id}" aria-label="${esc(f.l.descripcion)} · servicio">${[['', ''], ['PRI', 'PRIVADO'], ['GRU', 'GRUPAL']].map(([k, n]) => `<option value="${k}" ${k === (f.l.modalidad || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>`
     : `<span class="xl-ro">${f.mod}</span>`;
+  // Vuelo: aerolínea y las dos horas con selector, en la misma celda del horario.
+  const xlVuelo = (f) => { const h = horasVuelo(f.l); return ed
+    ? `<div class="xl-vuelo">${inp(f, 'aer', f.l.aerolinea || '', 'xl-txt', 'maxlength="60" placeholder="Aerolínea"')}<span class="xl-horas">${inp(f, 'hsal', h.sal, 'xl-hora', 'type="time"')}<span aria-hidden="true">→</span>${inp(f, 'hlleg', h.lleg, 'xl-hora', 'type="time"')}</span></div>`
+    : `<span class="xl-ro">${esc([f.l.aerolinea, horasVueloTxt(f.l)].filter(Boolean).join(' · '))}</span>`; };
   const marca = (l) => `${l.pisado_neto || l.pisado_venta ? '<i class="xl-mano" title="Precio cambiado a mano"></i>' : ''}${l.origen_precio === 'ilustrativa' ? '<i class="xl-falta" title="Ilustración: hay que ponerle precio"></i>' : l.sin_confirmar ? '<i class="xl-falta" title="Precio sin confirmar"></i>' : ''}`;
   const filaHtml = (f, nCell) => `<tr class="${f.l.problema ? 'xl-err' : ''}" ${f.l.problema ? `title="${esc(f.l.problema)}"` : ''}>${nCell}
       <td>${inp(f, 'desc', f.l.descripcion, 'xl-txt')}</td>
       <td class="xl-gris">${esc(f.dur)}</td>
       <td>${f.hotel ? '' : sel(f)}</td>
-      <td>${f.hotel ? '' : inp(f, 'hora', f.l.horario || '', 'xl-txt', 'maxlength="60" placeholder="—"')}</td>
+      <td>${f.hotel ? '' : esVueloLin(f.l) ? xlVuelo(f) : inp(f, 'hora', f.l.horario || '', 'xl-txt', 'maxlength="60" placeholder="—"')}</td>
       <td class="xl-c">${f.div}</td>
       <td class="xl-n">${marca(f.l)}${inp(f, 'precio', xlNum(f.precio), 'xl-num', 'inputmode="decimal"')}</td>
       <td class="xl-n">${inp(f, 'gan', f.ganancia == null ? '' : xlNum(f.ganancia), 'xl-num', `inputmode="decimal" ${f.ganancia == null ? 'placeholder="sin definir"' : ''}`)}</td>
@@ -20058,6 +20101,8 @@ function enlazarExcel(c) {
     let body;
     if (k === 'desc') { if (!v.trim()) { toast('El itinerario no puede quedar vacío'); el.value = el.dataset.orig; return; } body = { descripcion: v.trim() }; }
     else if (k === 'hora') body = { horario: v.trim() };
+    else if (k === 'aer') body = { aerolinea: v.trim() };
+    else if (k === 'hsal' || k === 'hlleg') { const h = horasVuelo(l); body = { hora_salida: k === 'hsal' ? v : h.sal, hora_llegada: k === 'hlleg' ? v : h.lleg }; }
     else if (k === 'mod') { if ((l.modalidad || '') === v) return; body = { modalidad: v }; }
     else {
       const n = xlLeerMonto(v);
@@ -20436,7 +20481,7 @@ function dibujarCotizacion() {
   const fila = (l) => `<tr id="ct-lin-${l.id}" class="${l.problema ? 'fila-err' : ''}">
       <td class="full">${fotoLinea(l)}<b>${esc(l.descripcion)}</b> <span class="chip">${esc(l.tipo === 'hotel' ? 'hotel' : TIPOS[l.tipo] || l.tipo)}</span>
         ${l.origen_precio === 'ilustrativa' ? '<span class="prueba" title="La web no publica este destino: hay que armarlo y ponerle precio">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado" title="Lo pidió el cliente y no está en el tarifario: poné el precio con Editar">falta el precio</span>' : ' <span class="chip pisado" title="Precio publicado en la web, sin tarifa propia: confirmalo o corregilo antes de aprobar">precio web sin confirmar</span>') : l.origen_precio === 'web' && l.web_dia ? ' <span class="chip">de la web</span>' : ''}${l.pisado_neto || l.pisado_venta ? ' <span class="chip pisado" title="Precio cambiado a mano">a mano</span>' : ''}${l.precio_es_venta ? ' <span class="chip" title="Tarifa ya es precio de venta">propio</span>' : ''}
-        ${l.horario || l.modalidad ? `<div class="lin-sub">${[l.horario ? esc(l.horario) : '', l.modalidad ? (l.modalidad === 'PRI' ? 'Privado' : 'Grupal') : ''].filter(Boolean).join(' · ')}</div>` : ''}
+        ${l.horario || l.modalidad || (esVueloLin(l) && l.aerolinea) ? `<div class="lin-sub">${[esVueloLin(l) && l.aerolinea ? esc(l.aerolinea) : '', esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : '', l.modalidad ? (l.modalidad === 'PRI' ? 'Privado' : 'Grupal') : ''].filter(Boolean).join(' · ')}</div>` : ''}
         ${l.problema ? `<div class="err">${esc(l.problema)}</div>` : ''}${l.aviso_edad ? `<div class="nota" style="margin:0;color:#b45309">⚠ ${esc(l.aviso_edad)}</div>` : ''}${l.nota ? `<div class="nota" style="margin:0">${esc(l.nota)}</div>` : ''}</td>
       <td data-t="Pax">${l.tipo === 'hotel' ? `${l.unidades} ${l.habitacion} × ${l.cantidad} n` : l.pasajeros}${desgloseTxt(l) ? `<small class="nota" style="display:block;margin:0">${esc(desgloseTxt(l))}</small>` : ''}</td>
       <td data-t="Neto" class="num">${usd(l.neto_cent)}${l.tipo === 'hotel' && l.cantidad && l.unidades ? `<small class="nota" style="display:block;margin:0">${usd(Math.round(l.neto_cent / (l.cantidad * l.unidades)))} / hab. noche</small>` : ''}${l.moneda === 'PEN' && l.neto_unit_cent != null ? `<small class="nota" style="display:block;margin:0">S/ ${(l.neto_unit_cent / 100).toFixed(2)} c/u</small>` : ''}</td>
@@ -20601,6 +20646,21 @@ function dibujarCotizacion() {
     cot = await api(`cotizaciones/${c.id}`, { method: 'PUT', body: { usar_config_actual: true } }); toast('Recalculada con la configuración actual'); dibujarCotizacion();
   });
   RAIZ().querySelectorAll('[data-mas]').forEach((b) => b.addEventListener('click', () => agregarLineaDlg(Number(b.dataset.mas))));
+  // Itinerario: agregar un día vacío entre dos días o sacar un día. Los días y la salida del pedido salen de acá.
+  const cambiarDia = async (b, accion, dia) => {
+    if (!usuario()) { elegirSoy(); return; }
+    b.disabled = true;
+    try {
+      cot = await api(`cotizaciones/${c.id}/dias`, { method: 'POST', body: { accion, dia } });
+      if (ped && cot.pedido) ped.pedido = cot.pedido;
+      dibujarCotizacion();
+      const ir = document.getElementById('ct-dia-' + (accion === 'insertar' ? dia + 1 : Math.max(1, dia - 1)));
+      if (ir) ir.scrollIntoView({ block: 'start' });
+      if (cot.aviso_dias) alert(cot.aviso_dias); else toast(accion === 'insertar' ? `Día ${dia + 1} agregado` : `Día ${dia} sacado`);
+    } catch (x) { alert(x.message); b.disabled = false; }
+  };
+  RAIZ().querySelectorAll('[data-ins-dia]').forEach((b) => b.addEventListener('click', () => cambiarDia(b, 'insertar', Number(b.dataset.insDia))));
+  RAIZ().querySelectorAll('[data-quitar-dia]').forEach((b) => b.addEventListener('click', () => cambiarDia(b, 'quitar', Number(b.dataset.quitarDia))));
   // Itinerario: ↑ ↓ pasa la actividad al día anterior o siguiente (mismo PUT que Editar línea).
   RAIZ().querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
@@ -20877,6 +20937,7 @@ function editarLineaDlg(l) {
   if (!usuario()) { elegirSoy(); return; }
   const c = cot.cotizacion;
   const hotel = l.tipo === 'hotel';
+  const vuelo = esVueloLin(l), hv = vuelo ? horasVuelo(l) : null;
   abrirDialogo(`<h3>Editar línea</h3><p class="nota" style="margin:0">${esc(l.descripcion)}</p>
     <div class="fila"><label>Día<input name="dia" type="number" min="1" value="${l.dia}"></label>
       ${hotel ? `<label>Noches<input name="noches" type="number" min="1" value="${l.cantidad}"></label>` : `<label>Pasajeros<input name="pasajeros" type="number" min="1" value="${l.pasajeros}"></label>`}</div>
@@ -20884,7 +20945,11 @@ function editarLineaDlg(l) {
       <div class="fila"><label>Habitación<select name="habitacion">${opcionesHab(l.habitacion)}</select></label>
       <label>Habitaciones<input name="unidades" type="number" min="1" value="${l.unidades}"></label></div>` : ''}
     ${l.tipo === 'manual' ? `<label>Descripción<input name="descripcion" maxlength="200" value="${esc(l.descripcion)}"></label>` : ''}
-    <div class="fila"><label>Horario<input name="horario" maxlength="60" value="${esc(l.horario || '')}" placeholder="08:00 a 13:00, según vuelo…"></label>
+    ${vuelo ? `<label>Aerolínea<input name="aerolinea" maxlength="60" value="${esc(l.aerolinea || '')}" placeholder="LATAM, Sky, JetSMART…"></label>
+    <div class="fila"><label>Hora de salida<input name="hora_salida" type="time" value="${esc(hv.sal)}"></label>
+      <label>Hora de llegada<input name="hora_llegada" type="time" value="${esc(hv.lleg)}"></label></div>
+    ${!l.hora_salida && !l.hora_llegada && l.horario && !hv.sal && !hv.lleg ? `<p class="nota" style="margin:0">Horario escrito antes: "${esc(l.horario)}". Al poner las horas, se reemplaza.</p>` : ''}` : ''}
+    <div class="fila">${vuelo ? '' : `<label>Horario<input name="horario" maxlength="60" value="${esc(l.horario || '')}" placeholder="08:00 a 13:00, según vuelo…"></label>`}
       <label>Modalidad<select name="modalidad">${[['', '—'], ['PRI', 'PRI · privado'], ['GRU', 'GRU · grupal']].map(([k, n]) => `<option value="${k}" ${k === (l.modalidad || '') ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
     ${hotel ? `<div class="fila"><label>Neto por habitación y noche (USD)<input name="neto_noche" inputmode="decimal" value="${(l.neto_cent / 100 / Math.max(1, l.cantidad * l.unidades)).toFixed(2)}"></label>
       <p class="nota" style="margin:0;align-self:end">Se calcula solo: precio × noches × habitaciones = neto total. Si cambiás uno, se recalcula el otro.</p></div>` : ''}
@@ -20899,7 +20964,12 @@ function editarLineaDlg(l) {
       ${(l.pisado_neto || l.pisado_venta || l.margen_fijo != null) && l.tipo !== 'manual' ? '<button type="button" class="chico" id="ct-restaurar">Volver al tarifario</button>' : ''}
       <button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
     async (f) => {
-      const body = { dia: Number(f.dia.value), nota: f.nota.value, motivo: f.motivo.value, horario: f.horario.value, modalidad: f.modalidad.value };
+      const body = { dia: Number(f.dia.value), nota: f.nota.value, motivo: f.motivo.value, modalidad: f.modalidad.value };
+      if (vuelo) {
+        body.aerolinea = f.aerolinea.value;
+        // Solo se mandan las horas si cambiaron (un vuelo viejo con horario escrito lo conserva hasta que pongan horas).
+        if (f.hora_salida.value !== hv.sal || f.hora_llegada.value !== hv.lleg || l.hora_salida || l.hora_llegada) Object.assign(body, { hora_salida: f.hora_salida.value, hora_llegada: f.hora_llegada.value });
+      } else body.horario = f.horario.value;
       if (hotel) Object.assign(body, { noches: Number(f.noches.value), hotel_id: Number(f.hotel_id.value), habitacion: f.habitacion.value, unidades: Number(f.unidades.value) });
       else body.pasajeros = Number(f.pasajeros.value);
       if (l.tipo === 'manual') body.descripcion = f.descripcion.value;
@@ -21545,11 +21615,10 @@ async function mandarPropWa(p, btn, chat) {
 
 async function publicarProp(p) {
   if (!usuario()) { elegirSoy(); return; }
-  let changelog = '';
-  if (p.estado === 'publicada') { changelog = (prompt('¿Qué cambió en esta versión? Lo ve el cliente.') || '').trim(); if (!changelog) return; }
-  else if (!confirm('Publicar: se crea el link público, el lead pasa a "Propuesta enviada" y arrancan los seguimientos. ¿Seguir?')) return;
+  // Volver a publicar una propuesta ya publicada sube la versión sin preguntar qué cambió.
+  if (p.estado !== 'publicada' && !confirm('Publicar: se crea el link público, el lead pasa a "Propuesta enviada" y arrancan los seguimientos. ¿Seguir?')) return;
   try {
-    const r = await api(`propuestas/${p.id}/publicar`, { method: 'POST', body: { changelog } });
+    const r = await api(`propuestas/${p.id}/publicar`, { method: 'POST', body: {} });
     await pintarPropuesta();
     abrirDialogo(`<h3>Propuesta publicada · versión ${r.version}</h3><p class="nota" style="margin:0">Link para el cliente:</p>
       <input readonly value="${esc(r.link)}" onclick="this.select()">

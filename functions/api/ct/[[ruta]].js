@@ -31,7 +31,7 @@ import {
   TIPOS_SERVICIO, CATEGORIAS,
 } from '../../_lib/tarifario.js';
 import {
-  listarPedidos, pedidosDe, crearPedido, crearPedidoExcel, verPedido, editarPedido, borrarPedido, estadoPedido, rearmar, nuevaVersion,
+  listarPedidos, pedidosDe, crearPedido, cambiarDiasCotizacion, crearPedidoExcel, verPedido, editarPedido, borrarPedido, estadoPedido, rearmar, nuevaVersion,
   vistaCotizacion, editarCotizacion, agregarLinea, editarLinea, borrarLinea, cambiosCotizacion, chatDePedido, ordenarLineas,
   sugerirLibres, cargarRutas,
 } from '../../_lib/ct-cotizaciones.js';
@@ -453,6 +453,7 @@ export async function onRequest({ request, env, params }) {
       if (sub === 'lineas' && subId && m === 'PUT') return editarLinea(env, id, subId, body, por);
       if (sub === 'lineas' && subId && m === 'DELETE') return borrarLinea(env, id, subId, por);
       if (sub === 'orden' && m === 'POST') return ordenarLineas(env, id, body);
+      if (sub === 'dias' && m === 'POST') return cambiarDiasCotizacion(env, id, body, por);
       if (sub === 'nueva-version' && m === 'POST') return nuevaVersion(env, id, por);
       if (sub === 'cambios' && m === 'GET') return cambiosCotizacion(env, id);
       if (sub === 'revision' && m === 'POST') return soloEquipo(rol) || mandarARevision(env, id, body, por, { origen: new URL(request.url).origin });

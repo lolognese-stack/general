@@ -109,6 +109,8 @@ function lugaresDeTraslado(desc) {
 }
 
 const FLECHA = /(→|->)/;
+// Horas del vuelo para el cliente: "08:00 → 13:00" con las horas cargadas; si no, el horario escrito.
+const horasVuelo = (l) => (l.hora_salida && l.hora_llegada ? `${l.hora_salida} → ${l.hora_llegada}` : l.hora_salida ? `Sale ${l.hora_salida}` : l.hora_llegada ? `Llega ${l.hora_llegada}` : l.horario || '');
 // Vuelo: "Avión Lima → Cusco", "Vuelo …". Traslado: tipo traslado, o una línea a mano con flecha que no es de la web.
 const esVuelo = (l) => /^(avi[oó]n|vuelo)\b/i.test(String(l.descripcion || '').trim()) || /\bavi[oó]n\s*$/i.test(String(l.descripcion || '').replace(/\s*\([^)]*\)\s*$/, ''));
 const esTraslado = (l) => !esVuelo(l) && (l.tipo === 'traslado' || (l.tipo === 'manual' && !l.web_producto_id && FLECHA.test(l.descripcion || '')));
@@ -278,7 +280,7 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const bloqueVuelo = (l) => {
     const [a, b] = lugaresDeTraslado(l.descripcion);
     const pp = (Number(l.venta_cent) || 0) / pax / 100;
-    return { t: 'vuelo', dia: l.dia || 1, texto: a && b ? `Vuelo ${a} → ${b}` : limpiaDesc(l.descripcion), detalle: [l.horario, inicio ? corta(fechaDia(l.dia || 1)) : ''].filter(Boolean).join(' · '), foto: FOTO_AVION,
+    return { t: 'vuelo', dia: l.dia || 1, texto: a && b ? `Vuelo ${a} → ${b}` : limpiaDesc(l.descripcion), detalle: [l.aerolinea, horasVuelo(l), inicio ? corta(fechaDia(l.dia || 1)) : ''].filter(Boolean).join(' · '), foto: FOTO_AVION,
       precio: pp > 0 && t.modo !== 'paquete_web' ? `USD ${new Intl.NumberFormat('en-US').format(Math.round(pp))} p/p` : '' };
   };
   const esEstadia = (c) => estadias.some((e) => normalizar(e.ciudad) === normalizar(c));
