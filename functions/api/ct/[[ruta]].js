@@ -46,6 +46,8 @@ import { destinosDePaquete } from '../../_lib/ct-armado.js';
 import { leerTanda, vistaDiferencias, aplicarTanda, cerrarLectura, listaWeb, vincularServicios } from '../../_lib/ct-web.js';
 import { leerTexto } from '../../_lib/ct-importar.js';
 import { comoTarifa, comoHotelTarifa, registro, precioTxt, guardarTarifa } from '../../_lib/ct-tarifas.js';
+import { contextoPedido, metricasPropuestas } from '../../_lib/ia-contexto.js';
+import { listarPagos, guardarPago } from '../../_lib/pagos-destino.js';
 import { propuestaDePedido, generarPropuesta, verPropuesta, listarPropuestas, vistaPropuesta, editarPropuesta, refotografiarPropuesta, publicarPropuesta, retirarPropuesta, enviarPropuesta } from '../../_lib/ct-propuestas.js';
 
 const CONFIG = {
@@ -332,6 +334,8 @@ export async function onRequest({ request, env, params }) {
         return json({ ok: true });
       }
     }
+    // Métricas de las propuestas escritas por Opus (% de texto cambiado y preguntas del cliente después): tabla en Propuestas.
+    if (recurso === 'propuestas' && idTxt === 'metricas' && m0 === 'GET') return json({ propuestas: await metricasPropuestas(env) });
     if (recurso === 'pre-pedido') {
       const cuerpo = m0 === 'POST' ? await leerJson(request) : {};
       if (idTxt === 'datos' && m0 === 'GET') return json(await datosPrePedido(env));
@@ -418,9 +422,16 @@ export async function onRequest({ request, env, params }) {
       if (id && sub === 'rearmar' && m === 'POST') return rearmar(env, id, por, body);
       // Chat del cliente, solo lectura (también para el cotizador).
       if (id && sub === 'chat' && m === 'GET') return chatDePedido(env, id);
+      // "Exportar #N": lo mismo que recibe Opus por /api/ia (para mirarlo o pegarlo en otro chat).
+      if (id && sub === 'contexto' && m === 'GET') { const c = await contextoPedido(env, id); return c ? json(c) : json({ error: 'No existe' }, 404); }
       // Propuesta para el cliente: la generan, revisan, publican y mandan el equipo o Álvaro (cotizador).
       if (id && sub === 'propuesta' && m === 'GET') return propuestaDePedido(env, id);
       if (id && sub === 'propuesta' && m === 'POST') return generarPropuesta(env, id, por, { conIA: body.con_ia !== false, conservar: body.conservar_textos === true });
+    }
+    // Se paga en destino (tasas de ingreso): lo ve y lo corrige el equipo; Opus lo carga por /api/ia/pagos-destino.
+    if (recurso === 'pagos-destino') {
+      if (m === 'GET') return json({ pagos: await listarPagos(env, { todos: true }) });
+      if ((m === 'POST' && !id) || (m === 'PUT' && id)) { const r = await guardarPago(env, { ...body, id: id || undefined }, por); return r.errores ? json({ error: r.errores.join('; '), errores: r.errores }, 400) : json({ ok: true, id: r.id }); }
     }
     if (recurso === 'propuestas') {
       if (!id && m === 'GET') return listarPropuestas(env);

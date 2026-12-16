@@ -29,6 +29,7 @@ const SEPARADORES = new RegExp('[' + String.fromCharCode(0x2028, 0x2029) + ']', 
 const jsonEnScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(SEPARADORES, (c) => '\\u' + c.charCodeAt(0).toString(16));
 const pad2 = (n) => String(n).padStart(2, '0');
 const txt = (v, max = 700) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const TITULO_ACL = { recojo: 'Recojo', altura: 'Altura', comidas: 'Comidas', llevar: 'Llevar', clima: 'Clima', reserva: 'Para reservar' };
 const lista = (v, max = 8, len = 80) => (Array.isArray(v) ? v.map((x) => txt(x, len)).filter(Boolean).slice(0, max) : []);
 const usdR = (n) => `USD ${new Intl.NumberFormat('en-US').format(Math.round(n))}`;
 const usdD = (n) => 'USD ' + new Intl.NumberFormat('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
@@ -208,7 +209,10 @@ export function renderPagina(d, opciones = {}) {
       const noInc = lista(it.no_incluye, 6, 110), llevar = lista(it.llevar, 8, 90);
       const bloqueDx = (t, xs) => (xs.length ? `<div class="dx__b"><p class="tl__t">${t}</p><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
       const confirmar = lista(it.confirmar, 6, 110).map((x) => `${x}: tarifa a confirmar, no está sumada al total`);
-      const extra = noInc.length || llevar.length || confirmar.length ? `<div class="dx">${bloqueDx('Precio', confirmar)}${bloqueDx('No incluye', noInc)}${bloqueDx('Qué llevar', llevar)}</div>` : '';
+      // Lo que se paga allá (tasas de ingreso: ct_pagos_destino) y las aclaraciones del día (recojo, altura, comidas…).
+      const pagos = (Array.isArray(it.pagos) ? it.pagos : []).slice(0, 6).map((p) => `${txt(p && p.concepto, 100)}: ${txt(p && p.monto, 40)}${p && p.nota ? ` (${txt(p.nota, 80)})` : ''}`).filter((x) => !/^: /.test(x));
+      const acl = (Array.isArray(it.aclaraciones) ? it.aclaraciones : []).slice(0, 8).map((a) => (a && a.texto ? `${TITULO_ACL[a.tipo] && a.tipo !== 'otro' ? `${TITULO_ACL[a.tipo]}: ` : ''}${txt(a.texto, 260)}` : '')).filter(Boolean);
+      const extra = noInc.length || llevar.length || confirmar.length || pagos.length || acl.length ? `<div class="dx">${bloqueDx('Precio', confirmar)}${bloqueDx('Se paga allá', pagos)}${bloqueDx('Para tener en cuenta', acl)}${bloqueDx('No incluye', noInc)}${bloqueDx('Qué llevar', llevar)}</div>` : '';
       return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
@@ -250,6 +254,11 @@ export function renderPagina(d, opciones = {}) {
   const notaExtra = txt(d.precio && d.precio.nota, 400);
   const faltan = lista(d.precio && d.precio.aConfirmar, 20, 90);
   const notaFaltan = faltan.length ? ` Tarifa a confirmar, no sumada al total: ${esc(faltan.join(', '))}.` : '';
+  // "Lo que pagas allá": tasas de ingreso y boletos que no van en el precio (ct_pagos_destino), con el total aproximado por persona.
+  const pd = d.pagosDestino && Array.isArray(d.pagosDestino.items) ? d.pagosDestino : null;
+  const fmtM = (n, mon) => `${mon} ${new Intl.NumberFormat('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
+  const totalAlla = pd ? [Number(pd.totalPen) > 0 ? fmtM(pd.totalPen, 'S/') : '', Number(pd.totalUsd) > 0 ? `~${fmtM(pd.totalUsd, 'USD')}` : ''].filter(Boolean).join(' · ') : '';
+  const pagosAlla = pd && pd.items.length ? `<div class="alla rv"><h4>Lo que pagas allá</h4><p>Tasas de ingreso que no están en el precio: se pagan en el lugar. Son por persona y pueden cambiar.</p><ul>${pd.items.slice(0, 12).map((p) => `<li><span>${esc(txt(p.concepto, 100))}${p.nota ? `<small>${esc(txt(p.nota, 80))}</small>` : ''}${p.dia ? `<small>Día ${esc(String(p.dia))}</small>` : ''}</span><b>${esc(txt(p.monto, 40))}</b></li>`).join('')}</ul>${totalAlla ? `<div class="alla__t"><span>Total aproximado por persona</span><b>${esc(totalAlla)}</b></div>` : ''}</div>` : '';
   const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaFaltan}${notaExtra ? ' ' + esc(notaExtra) : ''}`;
   const conf = cfg.agencia.confianza || [];
   const confianzaInv = conf.length
@@ -413,6 +422,7 @@ export function renderPagina(d, opciones = {}) {
       ${conMenores
         ? `<div class="total rv"><div><span>Inversión total del grupo</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
         : `<div class="total rv"><div><span>Inversión total por pasajero</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? 'En habitación doble · ' : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
+      ${pagosAlla}
       ${vence('venta-vence venta-vence--precio rv')}
       ${riesgo}
       <p class="invest__note">${notaInv}</p>

@@ -379,6 +379,9 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
       // Día libre: dice "Día libre" y nada más (ni la IA le inventa un relato).
       kicker: tx.kicker || base.kicker, titulo: kind === 'libre' ? base.titulo : tx.titulo || base.titulo, relato: kind === 'libre' ? '' : tx.relato || base.relato,
       lugares, ruta, galeria, chips, momentos: conHora ? momentos : [],
+      // Lo que se hace ese día (nombres de la cotización, sin la redacción) y sus servicios: para unir "Se paga en destino" y
+      // para que la IA no nombre servicios que no están cotizados.
+      se_hace: nombres.slice(0, 8), servicios: [...new Set(acts.map((x) => x.l.servicio_id).filter(Boolean))],
       no_incluye: kind === 'libre' ? [] : unicos(noIncDia, 6, 110), llevar: kind === 'libre' ? [] : unicos(llevarDia, 8, 90),
       // Lo de ese día que todavía no tiene precio: el cliente lo ve marcado en el día, no solo en la lista de precios.
       confirmar: [...new Set(acts.filter((x) => aConfirmar(x.l)).map((x) => String(x.l.descripcion).split(' · ')[0]))],
@@ -645,6 +648,10 @@ const REGLAS = [
   [/^flujo\.\d+\.(titulo|kicker)$/, (v) => (v.trim() ? v.trim().slice(0, 120) : undefined)],
   [/^flujo\.\d+\.(relato|copy)$/, (v) => v.trim().slice(0, 700)],
   [/^flujo\.\d+\.foto$/, (v) => (URL_HTTPS.test(v) ? v : undefined)],
+  // Minuto a minuto y aclaraciones del día (los escribe Opus; se retocan a mano en la vista previa).
+  [/^flujo\.\d+\.momentos\.\d+\.time$/, (v) => v.trim().slice(0, 20)],
+  [/^flujo\.\d+\.momentos\.\d+\.(title|text)$/, (v) => v.trim().slice(0, 300)],
+  [/^flujo\.\d+\.aclaraciones\.\d+\.texto$/, (v) => v.trim().slice(0, 260)],
 ];
 
 // cambios = [{ ruta: 'flujo.3.relato', valor: '...' }]. Devuelve { datos, errores }; no toca el original.

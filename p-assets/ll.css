@@ -269,3 +269,13 @@ body{overflow-x:clip}
 .dx li{margin:4px 0}
 @media(min-width:720px){.dx{grid-template-columns:1fr 1fr}}
 .venta-confianza a,.foot a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+/* "Lo que pagas allá": tasas de ingreso que no van en el precio (ct_pagos_destino) */
+.alla{margin-top:28px;padding:22px 24px;border:1px solid var(--line);background:var(--bg)}
+.alla h4{margin:0;font:700 1.05rem/1.3 var(--head)}
+.alla>p{margin:6px 0 0;color:var(--muted);font-size:.9rem}
+.alla ul{list-style:none;margin:14px 0 0;padding:0}
+.alla li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line)}
+.alla li small{display:block;color:var(--muted);font-size:.8rem}
+.alla li b{white-space:nowrap;font-weight:600}
+.alla__t{display:flex;justify-content:space-between;gap:16px;margin-top:6px;padding-top:12px;border-top:2px solid var(--ink)}
+.alla__t b{white-space:nowrap}

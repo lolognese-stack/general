@@ -14,7 +14,7 @@ const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u03
 // los días, pasos y galerías no la toman (sin reservar, la de todo lugar que no es un detalle).
 // Archivos del banco con la misma imagen (dos lugares que usan la misma foto): cuentan como una sola para no repetir.
 const IGUALES = [['ausangate-2', 'siete-lagunas-2'], ['chinchero-1', 'lares-2'], ['puno-2', 'uros-2']];
-const clave = (u) => { const id = String(u).replace(/^.*\//, '').replace(/\.webp$/, ''); const g = IGUALES.find((x) => x.includes(id)); return g ? g[0] : id; };
+export const clave = (u) => { const id = String(u).replace(/^.*\//, '').replace(/\.webp$/, ''); const g = IGUALES.find((x) => x.includes(id)); return g ? g[0] : id; };
 
 export function registroFotos(reservar = null) {
   const usadas = new Set();

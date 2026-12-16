@@ -19,6 +19,8 @@ import { resumenPasajeros } from './propuesta-pasajeros.js';
 import { setterActivo, alWorker } from './setter.js';
 import { puenteActivo } from './puente.js';
 import { jidDeNumero, enviarWaweb } from './waweb.js';
+import { listarPagos, conPagosDestino } from './pagos-destino.js';
+import { cambioDeTexto } from './propuesta-ia.js';
 
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const ANTES_DE_ENVIADA = ['lead_nuevo', 'contactado', 'propuesta_pendiente'];
@@ -29,7 +31,7 @@ export async function configPlantilla(env) {
 }
 
 // La cotización de la propuesta: la aprobada más nueva; si no hay, la última que no quedó reemplazada.
-async function cotizacionDe(env, pedidoId) {
+export async function cotizacionDe(env, pedidoId) {
   return (await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE pedido_id = ? AND estado = 'aprobada' ORDER BY version DESC LIMIT 1`).bind(pedidoId).first())
     || (await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE pedido_id = ? AND estado != 'reemplazada' ORDER BY version DESC LIMIT 1`).bind(pedidoId).first());
 }
@@ -97,6 +99,8 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true, conse
       textos = 'ia'; modelo = r.modelo;
     } else aviso = `No se pudieron redactar los textos con IA (${r.error}). Quedaron los de la ficha de la web: se editan en la vista previa.`;
   }
+  // Lo que se paga en destino (tasas de ingreso): en cada día y en el bloque final (ct_pagos_destino).
+  datos = conPagosDestino(datos, await listarPagos(env));
   const ahora = new Date().toISOString();
   if (previa) {
     await env.DB.prepare(`UPDATE ct_propuestas SET cotizacion_id = ?, borrador_json = ?, textos = ?, modelo = ?, valid_until = ?, actualizada_en = ? WHERE id = ?`)
@@ -177,12 +181,16 @@ export async function publicarPropuesta(env, id, body, por) {
   }
   datos.version = version; datos.changelog = changelog; datos.status = 'enviada'; datos.slug = r.slug;
   const publicado = JSON.stringify(datos);
+  // Métrica de la propuesta escrita por Opus: cuánto texto cambió Lorenzo antes de publicar (sin umbral ni aviso).
+  const ia = parse(r.datos_ia_json, null);
+  const cambio = ia ? cambioDeTexto(ia, datos) : null;
   const ahora = new Date().toISOString();
   const link = `${PROPUESTAS_URL(env)}/${r.slug}/`;
   const p = vista.pedido;
   const sentencias = [
     env.DB.prepare(`UPDATE ct_propuestas SET estado = 'publicada', version = ?, datos_json = ?, borrador_json = ?, valid_until = ?, changelog = ?, publicada_por = ?, publicada_en = COALESCE(publicada_en, ?), actualizada_en = ? WHERE id = ?`)
       .bind(version, publicado, publicado, datos.validUntil, JSON.stringify(changelog), por, ahora, ahora, id),
+    ...(cambio ? [env.DB.prepare(`UPDATE ct_propuestas SET cambio_pct = ?, cambio_json = ? WHERE id = ?`).bind(cambio.pct, JSON.stringify(cambio.campos.slice(0, 40)), id)] : []),
     // el tracking reconoce el slug sin tener que pedir la página publicada
     env.DB.prepare(`INSERT INTO propuestas (slug, numero, cliente, valid_until) VALUES (?, ?, ?, ?) ON CONFLICT (slug) DO UPDATE SET numero = excluded.numero, cliente = excluded.cliente, valid_until = excluded.valid_until`)
       .bind(r.slug, datos.numero, datos.cliente, datos.validUntil),
