@@ -41,6 +41,7 @@ export const LUGARES = [
   L('valle-rojo', 'Valle Rojo', 'lugar', 2, null, /\bvalle rojo\b/, 'Montañas rojas junto a la Montaña de Colores.', { de: 'montana-colores' }),
   L('cuatrimotos', 'Cuatrimotos', 'detalle', 1, null, /\bcuatri ?motos?\b|\batv\b/),
   L('palccoyo', 'Palccoyo', 'lugar', 2, [-71.36, -13.96], /\bpalc+oyo\b/, 'Tres montañas de colores con una caminata corta.'),
+  L('quelccaya', 'Glaciar de Quelccaya', 'lugar', 3, [-70.82, -13.93], /\bquelc{1,2}a(y|ll)a\b/, 'Uno de los glaciares tropicales más grandes del mundo, a unos 5.000 metros.'),
   L('ausangate', 'Ausangate', 'lugar', 3, [-71.231, -13.789], /\bausangate\b/, 'El nevado más alto del Cusco, con lagunas y alpacas.'),
   L('siete-lagunas', 'Siete Lagunas', 'lugar', 2, [-71.24, -13.72], /\b(0?7|siete) lagunas\b|\bpacchanta\b/, 'Lagunas de distintos colores frente al Ausangate.'),
   L('huchuy-qosqo', 'Huchuy Qosqo', 'lugar', 2, [-71.935, -13.372], /\bhuchuy ?qos?qo\b/, 'Andenes y recintos incas sobre el Valle Sagrado.'),
