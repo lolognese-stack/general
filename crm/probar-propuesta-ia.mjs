@@ -179,6 +179,15 @@ await test('métrica: % de texto cambiado al publicar, por campo', async () => {
   assert.equal(m.j.propuestas[0].mensajes_despues, 2);
 });
 
+await test('plan B: el equipo pega el JSON de Opus (mismas validaciones); el cotizador no puede', async () => {
+  const b = pedidoIA();
+  const r = await b.ct('PUT', `pedidos/${b.pedido}/propuesta-ia`, { body: BUENO });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  assert.equal(b.s.prepare(`SELECT textos FROM ct_propuestas WHERE pedido_id = ?`).get(b.pedido).textos, 'ia');
+  assert.equal((await b.ct('PUT', `pedidos/${b.pedido}/propuesta-ia`, { body: { dias: [{ dia: 2, relato: 'Son 30 soles' }] } })).status, 400);
+  assert.equal((await b.ct('PUT', `pedidos/${b.pedido}/propuesta-ia`, { token: 'tok-cotizador', body: BUENO })).status, 403);
+});
+
 await test('cambioDeTexto: igual = 0, todo distinto = 100', () => {
   const a = { flujo: [{ t: 'dia', dia: 1, titulo: 'Hola mundo', relato: 'uno dos tres' }] };
   assert.equal(cambioDeTexto(a, a).pct, 0);

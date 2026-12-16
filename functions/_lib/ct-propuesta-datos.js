@@ -7,6 +7,7 @@
 import { normalizar, HABITACIONES, habTxt } from './tarifario.js';
 import { sumarDias } from './cotizar.js';
 import { claudeJson } from './claude.js';
+import { CRITERIO_PROPUESTAS } from './criterio-propuestas.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
 import { registroFotos, reservadasDe, fotografiarDia } from './ct-fotos.js';
 import { fotosDe, fotosHotel, lugar, lugaresDe, lugarDeCiudad, paradasDeActividad, paradasDe } from './ct-mapa.js';
@@ -17,6 +18,7 @@ export const FOTO_RESPALDO = 'https://lunallenatravel.vercel.app/assets/wp/2023/
 // Hoteles: el catálogo no tiene fotos propias; una habitación genérica antes que un paisaje de otro lugar.
 export const FOTO_HOTEL = 'https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=1600&q=80&auto=format&fit=crop';
 export const FOTO_AVION = 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=1600&q=80&auto=format&fit=crop';
+// Pasar a 'claude-opus-5-5' cuando Lorenzo lo decida (plan de propuestas con Opus, fase 9): es solo esta constante.
 const MODELO_TEXTOS = 'claude-sonnet-5-5';
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -565,6 +567,10 @@ CIUDADES: cada tramo es una estadía y puede haber dos en la misma ciudad (por e
 Si el viaje tiene una sola ciudad, no la presentes como "puerta de entrada" ni como punto de partida hacia otros destinos.
 Devuelve un texto para CADA día y CADA ciudad que te paso.`;
 
+// El criterio de la agencia (propuestas/CRITERIO.md + casos, generado en criterio-propuestas.js): el mismo que lee Opus en el
+// Proyecto. Acá solo se escriben los campos del esquema; el minuto a minuto y las aclaraciones los agrega Opus.
+const SISTEMA_CON_CRITERIO = `${SISTEMA}\n\nCRITERIO DE LA AGENCIA (úsalo para decidir qué decir; escribe SOLO los campos del esquema, sin montos)\n${CRITERIO_PROPUESTAS}`;
+
 export function datosParaIA(datos) {
   return {
     cliente: datos.cliente, viajeros: datos.viaje.pasajeros,
@@ -623,7 +629,7 @@ export function textosDeDatos(d) {
 export async function escribirTextos(env, datos) {
   try {
     const { datos: crudo, modelo } = await claudeJson(env, {
-      system: SISTEMA, user: JSON.stringify(datosParaIA(datos)), schema: ESQUEMA, maxTokens: 6000, modelo: MODELO_TEXTOS,
+      system: SISTEMA_CON_CRITERIO, user: JSON.stringify(datosParaIA(datos)), schema: ESQUEMA, maxTokens: 6000, modelo: MODELO_TEXTOS,
     });
     return { textos: validarTextos(crudo, datos), modelo };
   } catch (e) {
@@ -649,7 +655,7 @@ const REGLAS = [
   [/^flujo\.\d+\.(relato|copy)$/, (v) => v.trim().slice(0, 700)],
   [/^flujo\.\d+\.foto$/, (v) => (URL_HTTPS.test(v) ? v : undefined)],
   // Minuto a minuto y aclaraciones del día (los escribe Opus; se retocan a mano en la vista previa).
-  [/^flujo\.\d+\.momentos\.\d+\.time$/, (v) => v.trim().slice(0, 20)],
+  [/^flujo\.\d+\.momentos\.\d+\.time$/, (v) => v.trim().slice(0, 30)],
   [/^flujo\.\d+\.momentos\.\d+\.(title|text)$/, (v) => v.trim().slice(0, 300)],
   [/^flujo\.\d+\.aclaraciones\.\d+\.texto$/, (v) => v.trim().slice(0, 260)],
 ];

@@ -103,6 +103,10 @@ def pintar_panel(s):
     return s
 
 
+# El criterio de las propuestas (propuestas/CRITERIO.md + casos) entra al generador de textos del CRM: se regenera en cada deploy.
+if os.path.exists(os.path.join(AQUI, 'crm', 'generar-criterio.mjs')):
+    subprocess.run(['node', os.path.join(AQUI, 'crm', 'generar-criterio.mjs')], check=True)
+
 destino = tempfile.mkdtemp(prefix='crm-plantilla-demo-')
 shutil.rmtree(destino)
 shutil.copytree(AQUI, destino, ignore=shutil.ignore_patterns(

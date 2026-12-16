@@ -2901,6 +2901,7 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd-volver{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;margin-left:-6px;padding:4px 10px 4px 4px;border-radius:var(--radius-sm);font-size:12.5px;font-weight:600;color:var(--ink-3);text-decoration:none;transition:background-color .15s ease,color .15s ease}
 #view-cotizaciones .pd-volver:hover{color:var(--ink);background:var(--surface-sunk)}
 #view-cotizaciones .pd-tit{display:flex;align-items:center;gap:var(--s2) var(--s3);flex-wrap:wrap}
+#view-cotizaciones .pd-num,#view-cotizaciones .ped-num{color:var(--ink-3);font-weight:600;font-variant-numeric:tabular-nums}
 #view-cotizaciones .pd-nombre{margin:0;font-size:26px;line-height:1.15;font-weight:700;letter-spacing:-.02em;text-transform:none;color:var(--ink);overflow-wrap:anywhere}
 #view-cotizaciones .pd-esp{flex:1}
 #view-cotizaciones .pd-datos{list-style:none;margin:var(--s2) 0 0;padding:0;display:flex;flex-wrap:wrap;gap:var(--s3) var(--s6)}
@@ -7854,6 +7855,9 @@ function gsCoincide(valores, q){
 function gsBuscar(q){
   const t = q.toLowerCase();
   const res = [];
+  // "#34" (o "34" solo) = el pedido 34 de Cotizaciones: el número que se usa en el hilo del Proyecto de propuestas.
+  const nPed = q.trim().match(/^#\s*(\d{1,6})$/) || q.trim().match(/^(\d{1,6})$/);
+  if(nPed) res.push({ tipo:'pedido', grupo:'Pedidos', id:Number(nPed[1]), titulo:`Pedido #${nPed[1]}`, sub:'Abrir en Cotizaciones' });
   const tomar = (tipo, grupo, items, mapear) =>
     items.slice(0, 5).forEach(x => res.push({ tipo, grupo, id: x.id, ...mapear(x) }));
 
@@ -7933,6 +7937,7 @@ function gsAbrir(i){
   if(!r) return;
   gsCerrar();
   el('search').blur();
+  if(r.tipo === 'pedido'){ location.hash = '#/cotizaciones/pedido/' + r.id; return; }
   if(r.tipo === 'lead'){ irA('leads'); abrirDrawer(r.id); }
   else if(r.tipo === 'pieza'){ irA('planificador'); abrirDrawerPieza(r.id); }
   else if(r.tipo === 'historia'){
@@ -19307,8 +19312,8 @@ async function pintarPedidos() {
   const tarjeta = (p) => {
     const enRev = p.estado === 'en_revision';
     const h = horasDesde(p.pasado_en || p.estado_desde);
-    return `<a class="ped ${enRev && p.urgente ? 'urg' : ''}" href="#/cotizaciones/pedido/${p.id}">
-      <b>${esc(p.nombre)}</b>${enRev && p.urgente ? ' <span class="chip urg">URGENTE</span>' : ''}
+    return `<a class="ped ${enRev && p.urgente ? 'urg' : ''}" href="#/cotizaciones/pedido/${p.id}" data-id="${p.id}" data-nombre="${esc(String(p.nombre || '').toLowerCase())}">
+      <b><span class="ped-num">#${p.id}</span> ${esc(p.nombre)}</b>${enRev && p.urgente ? ' <span class="chip urg">URGENTE</span>' : ''}
       <small>${p.pasajeros} pax · ${p.fecha_inicio ? fecha(p.fecha_inicio) + (p.fecha_tentativa ? ' (tentativa)' : '') : 'sin fecha'}${p.pais ? ' · ' + esc(p.pais) : ''}</small>
       <small>${esc(p.destinos.map((d) => d.ciudad).join(' · '))}</small>
       ${p.total_venta_cent ? `<small><b>${usd(Math.round(p.total_venta_cent / p.pasajeros))}</b> p/p · v${p.version}</small>` : ''}
@@ -19317,6 +19322,7 @@ async function pintarPedidos() {
       <span class="hace ${enRev && h >= 24 ? 'tarde' : ''}" title="${enRev ? 'Desde que se le pasó a ' + REVISOR : 'Tiempo en este estado'}">${enRev ? 'esperando hace ' : 'hace '}${haceCuanto(p.pasado_en && enRev ? p.pasado_en : p.estado_desde)}</span></a>`;
   };
   $('#ct-raiz').innerHTML = `<div class="barra">${esCotizador() ? '<p class="nota" style="margin:0">Lo tuyo está en <b>Para cotizar</b>: urgentes arriba, después el que espera hace más. En rojo, más de 24 h.</p>' : '<button class="prim" type="button" id="ct-nuevo-ped">+ Pedido</button><button type="button" id="ct-pegar-chat" title="Pega la conversación con el cliente y la IA saca los datos del viaje">Pegar chat</button><button type="button" id="ct-pegar-excel" title="Sube o pega un presupuesto en Excel: entra como cotización con sus precios">Pegar / subir Excel</button>'}<span style="flex:1"></span>
+      <input type="search" id="ct-ped-q" placeholder="Buscar: nombre o #34" aria-label="Buscar pedido por nombre o número" autocomplete="off" style="max-width:220px">
       <label class="check"><input type="checkbox" id="ct-ver-cerr" ${verCerrados ? 'checked' : ''}> Ver cerrados y perdidos</label></div>
     <div class="tablero">${bandejas.map((b) => { const ps = ordenBandeja(b, j.pedidos.filter((p) => b.estados.includes(p.estado))); return `<section class="col ${b.mia ? 'mia' : ''}" data-bandeja="${b.k}"><h4>${b.n} <span>${ps.length}</span></h4>${ps.map(tarjeta).join('') || '<p class="nota">—</p>'}</section>`; }).join('')}</div>`;
   if ($('#ct-nuevo-ped')) {
@@ -19325,6 +19331,16 @@ async function pintarPedidos() {
     $('#ct-pegar-excel').addEventListener('click', () => irA('pegar-excel'));
   }
   $('#ct-ver-cerr').addEventListener('change', (e) => { verCerrados = e.target.checked; pintarPedidos(); });
+  // Buscar en el tablero: "#34" o "34" = ese pedido (si está cerrado, lo abre igual); texto = por nombre.
+  const q = $('#ct-ped-q');
+  q.addEventListener('input', () => {
+    const v = q.value.trim().toLowerCase(), n = (v.match(/^#?\s*(\d+)$/) || [])[1];
+    $('#ct-raiz').querySelectorAll('.ped').forEach((a) => { a.hidden = !!v && (n ? a.dataset.id !== n : !a.dataset.nombre.includes(v)); });
+  });
+  q.addEventListener('keydown', (e) => {
+    const n = (q.value.trim().match(/^#?\s*(\d+)$/) || [])[1];
+    if (e.key === 'Enter' && n) { e.preventDefault(); location.hash = '#/cotizaciones/pedido/' + n; }
+  });
 }
 
 function irA(h) { location.hash = '#/cotizaciones/' + h; }
@@ -19633,6 +19649,56 @@ const ICO = {
 };
 const HOTEL_CAT = { economico: 'Básico', confort: 'Intermedio', premium: 'Lujo', sin_hotel: 'Sin hotel' };
 
+// "Exportar #N": el contexto del pedido tal como lo recibe Opus (ia-contexto.js), para copiarlo o bajarlo como .md.
+function exportarContexto(id, md) {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'ct-export';
+  dlg.innerHTML = `<form method="dialog"><h3>Contexto del pedido #${id}</h3>
+    <p class="nota">Lo mismo que lee Opus con la llave del Proyecto. Sin pasaportes, nacimientos, netos ni márgenes.</p>
+    <textarea readonly rows="18" style="width:100%;font:12px/1.45 ui-monospace,monospace"></textarea>
+    <div class="ct-export-acc" style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="prim" data-a="copiar">Copiar</button><button type="button" data-a="bajar">Bajar .md</button><button value="cerrar">Cerrar</button></div></form>`;
+  document.body.appendChild(dlg);
+  dlg.querySelector('textarea').value = md;
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('click', async (e) => {
+    const a = e.target.closest('button[data-a]'); if (!a) return;
+    if (a.dataset.a === 'copiar') { try { await navigator.clipboard.writeText(md); toast('Copiado'); } catch { dlg.querySelector('textarea').select(); document.execCommand('copy'); toast('Copiado'); } }
+    if (a.dataset.a === 'bajar') { const u = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); const l = document.createElement('a'); l.href = u; l.download = `pedido-${id}.md`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+  });
+  dlg.showModal();
+}
+
+// Plan B del Proyecto de propuestas: Opus devuelve el JSON (propuestas/PROYECTO.md) y se pega acá. Mismas validaciones que la llave;
+// queda como borrador para revisar en la vista previa.
+function pegarDeOpus(id) {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'ct-export';
+  dlg.innerHTML = `<form method="dialog"><h3>Pegar de Opus · pedido #${id}</h3>
+    <p class="nota">Pegá el JSON de la propuesta que devolvió Opus. Queda como borrador: nada se publica.</p>
+    <textarea rows="16" style="width:100%;font:12px/1.45 ui-monospace,monospace" placeholder='{ "dias": [ … ] }'></textarea>
+    <ul class="ct-bloq" hidden></ul>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="prim" data-a="guardar">Guardar borrador</button><button value="cerrar">Cerrar</button></div></form>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('[data-a="guardar"]').addEventListener('click', async (e) => {
+    const b = e.currentTarget, ul = dlg.querySelector('.ct-bloq');
+    let cuerpo;
+    try { cuerpo = JSON.parse(dlg.querySelector('textarea').value.replace(/^```(json)?|```$/gm, '').trim()); } catch { ul.hidden = false; ul.innerHTML = '<li>No es un JSON válido.</li>'; return; }
+    b.disabled = true;
+    try {
+      const j = await api(`pedidos/${id}/propuesta-ia`, { method: 'PUT', body: cuerpo });
+      toast(j.avisos && j.avisos.length ? `Borrador guardado · ${j.avisos.length} aviso(s)` : 'Borrador guardado');
+      dlg.close(); pintarPedido(id);
+    } catch (x) {
+      ul.hidden = false;
+      const errs = (x.datos && x.datos.errores) || String(x.message).split('; ');
+      ul.innerHTML = errs.map((t) => `<li>${esc(t)}</li>`).join('');
+      b.disabled = false;
+    }
+  });
+  dlg.showModal();
+}
+
 // Cabecera del pedido: quién viaja, cuándo y por dónde, y en qué paso está. Debajo va la cotización (pestañas + resumen).
 function dibujarPedido() {
   const p = ped.pedido;
@@ -19643,10 +19709,12 @@ function dibujarPedido() {
     <header class="pd-cab">
       <a class="pd-volver" href="#/cotizaciones/pedidos">${ICO.atras}Pedidos</a>
       <div class="pd-tit">
-        <h2 class="pd-nombre">${esc(p.nombre)}</h2>
+        <h2 class="pd-nombre"><span class="pd-num">#${p.id}</span> ${esc(p.nombre)}</h2>
         ${p.urgente && !cerrado ? '<span class="pd-tag" data-tono="mal">Urgente</span>' : ''}
         ${p.estado === 'perdida' ? '<span class="pd-tag" data-tono="mal">Perdida</span>' : ''}
         <span class="pd-esp"></span>
+        <button type="button" id="ct-exportar" title="Lo que recibe Opus en el Proyecto de propuestas: para mirarlo o pegarlo en otro chat">Exportar #${p.id}</button>
+        ${esCotizador() ? '' : `<button type="button" id="ct-pegar-opus" title="Plan B: pegar el JSON de la propuesta que devolvió Opus (queda como borrador)">Pegar de Opus</button>`}
         <button type="button" id="ct-ir-chat">${ICO.chat}Ir al chat del cliente</button>
       </div>
       <ul class="pd-datos">
@@ -19660,6 +19728,12 @@ function dibujarPedido() {
     ${pasosHtml(p)}
     ${p.nota_pase && p.estado === 'en_revision' ? `<p class="pd-nota-pase"><b>Nota del equipo:</b> ${esc(p.nota_pase)}</p>` : ''}
     <div id="ct-cot"></div></div>`;
+  $('#ct-exportar').addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try { exportarContexto(p.id, (await api(`pedidos/${p.id}/contexto`)).markdown); } catch (x) { alert(x.message); }
+    b.disabled = false;
+  });
+  if ($('#ct-pegar-opus')) $('#ct-pegar-opus').addEventListener('click', () => pegarDeOpus(p.id));
   $('#ct-ir-chat').addEventListener('click', async (e) => {
     const b = e.currentTarget; b.disabled = true;
     try {
@@ -21338,9 +21412,10 @@ async function pintarPropuesta() {
           : sinChat ? 'Este pedido no tiene chat de WhatsApp: copiá el mensaje y mandalo desde WhatsApp Business.'
           : `El WhatsApp del QR está apagado: se abre WhatsApp con el mensaje escrito para ${esc(num)}, sin mandarlo.`}</small></div>
       <div class="ct-envio-acc">${puedeWa ? '<button type="button" class="prim grande" id="ct-prop-wa" title="Abre el chat del cliente con el mensaje escrito, sin mandarlo">Mandar por WhatsApp</button>' : ''}<button type="button" class="${puedeWa ? '' : 'prim '}grande" id="ct-prop-msj">Copiar mensaje</button></div></div>` : '';
-  caja.innerHTML = `<section class="pd-card pd-prop"><div class="pd-card-cab"><h3 class="pd-rot">Propuesta para el cliente</h3>
+  caja.innerHTML = `<section class="pd-card pd-prop"><div class="pd-card-cab"><h3 class="pd-rot">Propuesta para el cliente · #${ped.pedido.id}</h3>
       <span class="pd-tag" data-tono="${pub ? 'ok' : ''}">${ESTADO_PROP[p.estado] || p.estado}${pub ? ' · v' + p.version : ''}</span></div>
     ${p.textos === 'base' ? '<p class="meta"><span class="pd-tag" data-tono="ojo" title="La IA no redactó: quedaron los textos de la ficha de la web">textos de la ficha</span></p>' : ''}
+    ${p.textos === 'ia' && /opus/i.test(p.modelo || '') ? '<p class="meta">Borrador escrito por Opus en el Proyecto de propuestas: revisalo en la vista previa antes de publicar.</p>' : ''}
     <div class="meta">Vence el ${fecha(p.valid_until)}${pub ? ` · publicada ${peru(p.publicada_en)} por ${esc(p.publicada_por || '')}` : ''}</div>
     ${pub ? `<div class="pd-prop-link"><label for="ct-prop-link">Link de la propuesta</label>
       <div class="pd-prop-link-fila"><input readonly id="ct-prop-link" value="${esc(p.link)}" onclick="this.select()"><button type="button" class="prim chico" id="ct-prop-copiar">Copiar link</button><button type="button" class="chico" id="ct-prop-abrir">Abrir</button></div></div>`
@@ -21583,6 +21658,9 @@ function esqueleto() {
     <ul class="pp-avisos" id="pp-avisos"><li>Cargando…</li></ul>
     <h3>Propuestas</h3>
     <div id="pp-raiz"><div class="pp-vacio">Cargando…</div></div>
+    <h3>Escritas por Opus</h3>
+    <p class="pp-nota">Cuánto texto cambió Lorenzo antes de publicar y cuántas preguntas hizo el cliente después de recibirla. Sin umbral: sirve para ver si va mejorando.</p>
+    <div id="pp-ia"><div class="pp-vacio">Cargando…</div></div>
     <section class="pp-discord" id="pp-discord" hidden></section>`;
   $('#pp-recargar').addEventListener('click', cargar);
   $('#pp-leidos').addEventListener('click', async () => { await fetch('/api/propuestas-alertas', { method: 'POST', headers: { 'x-crm-token': tok() } }); cargar(); });
@@ -21594,7 +21672,7 @@ async function cargar() {
   if (!r.ok) { $('#pp-raiz').innerHTML = `<div class="pp-vacio">Error ${r.status}.</div>`; return; }
   const j = await r.json();
   const { base, propuestas } = j;
-  pintarAvisos(j); pintarDiscord(j);
+  pintarAvisos(j); pintarDiscord(j); pintarMetricasIA();
   if (!propuestas.length) { $('#pp-raiz').innerHTML = '<div class="pp-vacio">Todavía no hay propuestas registradas.</div>'; return; }
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
   $('#pp-raiz').onclick = (e) => { const b = e.target.closest('button[data-mp]'); if (b) verPasajeros(b.dataset.mp, b.dataset.cliente); };
@@ -21603,7 +21681,7 @@ async function cargar() {
     </tr></thead><tbody>${propuestas.map((p) => {
       const vencida = p.valid_until && p.valid_until < hoy;
       return `<tr>
-        <td><a href="${esc(base)}/${esc(p.slug)}/" target="_blank" rel="noopener">${esc(p.cliente || p.slug)}</a><small>${p.numero ? 'N° ' + esc(p.numero) + ' · ' : ''}${esc(p.slug)}</small></td>
+        <td>${(String(p.numero || '').match(/^CT-(\d+)-/) || [])[1] ? `<a class="pp-ped" href="#/cotizaciones/pedido/${String(p.numero).match(/^CT-(\d+)-/)[1]}" title="Abrir el pedido">#${String(p.numero).match(/^CT-(\d+)-/)[1]}</a> ` : ''}<a href="${esc(base)}/${esc(p.slug)}/" target="_blank" rel="noopener">${esc(p.cliente || p.slug)}</a><small>${p.numero ? 'N° ' + esc(p.numero) + ' · ' : ''}${esc(p.slug)}</small></td>
         <td data-t="Última apertura">${p.ultima_apertura ? `${fecha(p.ultima_apertura)}<small>${hace(p.ultima_apertura)}</small>` : '<span class="pp-alerta">No la abrió</span>'}</td>
         <td data-t="Visitas" class="num">${p.visitas || 0}</td>
         <td data-t="Vio la tarifa">${siNo(p.vio_tarifa)}</td>
@@ -21618,6 +21696,22 @@ async function cargar() {
         <td data-t="Vence">${p.valid_until ? `<span class="${vencida ? 'pp-alerta' : ''}">${p.valid_until.slice(8, 10)}/${p.valid_until.slice(5, 7)}${vencida ? ' (vencida)' : ''}</span>` : '—'}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
+}
+// Propuestas escritas por Opus: % de texto cambiado al publicar y preguntas del cliente después (GET /api/ct/propuestas/metricas).
+async function pintarMetricasIA() {
+  const caja = $('#pp-ia'); if (!caja) return;
+  let j;
+  try { const r = await fetch('/api/ct/propuestas/metricas', { headers: { 'x-crm-token': tok() || '' } }); if (!r.ok) throw new Error(r.status); j = await r.json(); }
+  catch (e) { caja.innerHTML = `<div class="pp-vacio">No se pudo cargar (${esc(String(e.message))}).</div>`; return; }
+  if (!j.propuestas.length) { caja.innerHTML = '<div class="pp-vacio">Todavía no hay propuestas escritas por Opus.</div>'; return; }
+  caja.innerHTML = `<div class="pp-tabla"><table><thead><tr><th>Pedido</th><th>Escrita</th><th>Estado</th><th class="num">Texto cambiado</th><th>Lo más cambiado</th><th class="num">Mensajes después</th><th class="num">Preguntas después</th></tr></thead><tbody>${j.propuestas.map((p) => `<tr>
+      <td><a href="#/cotizaciones/pedido/${p.pedido_id}">#${p.pedido_id}</a> ${esc(p.nombre)}</td>
+      <td data-t="Escrita">${p.escrita_en ? fecha(p.escrita_en) : '—'}<small>${esc(p.modelo || '')}</small></td>
+      <td data-t="Estado">${esc(p.estado)}${p.version ? ' · v' + p.version : ''}</td>
+      <td data-t="Texto cambiado" class="num">${p.cambio_pct == null ? '<span class="pp-no">sin publicar</span>' : `${p.cambio_pct}%`}</td>
+      <td data-t="Lo más cambiado">${(p.campos || []).slice(0, 3).map((c) => `${esc(c.campo)} (${c.pct}%)`).join(', ') || '—'}</td>
+      <td data-t="Mensajes después" class="num">${p.mensajes_despues ?? '—'}</td>
+      <td data-t="Preguntas después" class="num">${p.preguntas_despues ?? '—'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 // Datos de pasajeros que el cliente completó al final de su propuesta (entradas a Machu Picchu / tren), para copiarlos al emitir.
 const MP_CAMPOS = [['Procedencia', 'procedencia'], ['País', 'pais'], ['Tarifa', 'tarifa'], ['Tipo de documento', 'doc_tipo'], ['Nro. de documento', 'doc_numero'],

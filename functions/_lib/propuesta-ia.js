@@ -22,9 +22,10 @@ import { clave, esLogistica } from './ct-fotos.js';
 
 export const TIPOS_ACLARACION = ['recojo', 'altura', 'comidas', 'llevar', 'clima', 'reserva', 'otro'];
 export const TITULO_ACLARACION = { recojo: 'Recojo y punto de encuentro', altura: 'Altura y esfuerzo', comidas: 'Comidas', llevar: 'Qué llevar', clima: 'Clima', reserva: 'Para reservar', otro: 'Para tener en cuenta' };
-// Un monto escrito a mano (S/ 75, USD 20, 20 dólares, $ 30, 75 soles). Los horarios (08:30) y las alturas (4 200 m) no son montos.
-const MONTO = /\bUSD\b|US\$|\$\s?\d|\bS\/\.?\s?\d|\bPEN\b|\d[\d.,]*\s*(soles|d[oó]lares|usd|pen)\b|\b(soles|d[oó]lares)\b/i;
-const LARGOS = { recorrido: 300, kicker: 60, titulo: 90, relato: 700, linea: 200, copy: 300, paso_titulo: 90, paso_texto: 300, hora: 20, aclaracion: 260, final_titulo: 90, final_nota: 240, incluye_copy: 300, precio_copy: 240 };
+// Un monto escrito a mano (S/ 75, USD 20, 20 dólares, $ 30, 75 soles, cien soles). "Llevar efectivo en soles" no es un monto;
+// los horarios (08:30) y las alturas (4 200 m) tampoco.
+const MONTO = /\b(USD|US\$|PEN)\s?\d|\$\s?\d|\bS\/\.?\s?\d|\d[\d.,]*\s*(soles|d[oó]lares|usd|pen)\b|\b(diez|veinte|treinta|cuarenta|cincuenta|cien|doscientos|mil)\s+(soles|d[oó]lares)\b/i;
+const LARGOS = { recorrido: 300, kicker: 60, titulo: 90, relato: 700, linea: 200, copy: 300, paso_titulo: 90, paso_texto: 300, hora: 30, aclaracion: 260, final_titulo: 90, final_nota: 240, incluye_copy: 300, precio_copy: 240 };
 const POR_ID = new Map(LUGARES.map((x) => [x.id, x]));
 
 // Saca HTML y espacios de más; marca si tenía "¿"/"¡" (se sacan) o un monto (error).
@@ -174,7 +175,7 @@ function leerAclaraciones(xs, donde, L, sinAjenos, ctx, errores) {
     const tipo = TIPOS_ACLARACION.includes(a && a.tipo) ? a.tipo : 'otro';
     const t = L(a && a.texto, LARGOS.aclaracion, `${donde}.aclaraciones.${i + 1}`);
     sinAjenos(t, ctx, `${donde}.aclaraciones.${i + 1}`);
-    if (!t) errores.push(`${donde}.aclaraciones.${i + 1}: falta el texto`);
+    if (!t && !(a && typeof a.texto === 'string' && a.texto.trim())) errores.push(`${donde}.aclaraciones.${i + 1}: falta el texto`);
     return { tipo, texto: t || '' };
   }).filter((a) => a.texto);
 }
