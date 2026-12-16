@@ -1119,27 +1119,6 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-cal-dow{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);padding:0 8px}
 .pz-cal-mes-ini{border-left:3px solid var(--ink-3)}
 /* Bandeja de ideas arriba del calendario */
-.pz-bandeja{padding:var(--s3) var(--s4) !important}
-.pz-bandeja-h{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
-.pz-bandeja-h .hint{font-size:12.5px;color:var(--ink-3)}
-.pz-bandeja-orden{margin-left:auto}
-.pz-bandeja-h input[type="search"]{border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink);font-size:13px;padding:7px 10px;min-height:36px;width:200px}
-.pz-bandeja-toggle{display:inline-flex;align-items:center;gap:6px;border:none;background:none;font-size:15px;font-weight:700;color:var(--ink);cursor:pointer;padding:4px 0}
-.pz-bandeja-wrap{position:relative}
-.pz-bandeja-lista{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;padding:var(--s3) 2px 4px;scrollbar-width:thin}
-.pz-bandeja-flecha{position:absolute;top:calc(50% - 8px);transform:translateY(-50%);z-index:2;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lift);cursor:pointer}
-.pz-bandeja-flecha:hover{border-color:var(--ink-3);background:var(--surface-2)}
-.pz-bandeja-flecha[hidden]{display:none}
-.pz-bandeja-flecha.izq{left:-6px}
-.pz-bandeja-flecha.der{right:-6px}
-.pz-bandeja-idea{flex:none;width:150px;display:flex;flex-direction:column;gap:5px;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface-2);padding:6px;cursor:grab;transition:border-color .15s ease,transform .15s ease}
-.pz-bandeja-idea:hover{border-color:var(--glacier);transform:translateY(-1px)}
-.pz-bandeja-idea:active{cursor:grabbing}
-.pz-bandeja-idea.dragging{opacity:.45}
-.pz-bandeja-img{height:96px;border-radius:7px;background:var(--surface-sunk);overflow:hidden}
-.pz-bandeja-img img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-.pz-bandeja-t{font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.pz-bandeja-f{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:11px;color:var(--ink-3)}
 .pz-m{display:inline-flex;align-items:center;gap:3px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-2);white-space:nowrap}
 .pz-m svg{width:11px;height:11px;flex:none;opacity:.7}
 .pz-cal-piece-tema{font-size:11.5px;font-weight:600;color:var(--ink);line-height:1.3;overflow-wrap:anywhere}
@@ -1150,6 +1129,55 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-cal-piece-ang .ang-dot-inline{width:6px;height:6px;margin-right:4px}
 /* Miniatura de Drive (drive_miniatura_id, la escribe /subir-pieza) */
 .pz-cal-piece-mini{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:4px;background:var(--surface-sunk);margin-bottom:2px}
+/* Vista "Planificar semana": semana a la izquierda, ideas grandes a la derecha.
+   Cada lado tiene su scroll; la semana queda quieta mientras se recorren ideas. */
+.pz-plan-btn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+.pz-plan-btn:hover{color:var(--ink);border-color:var(--ink-3)}
+.pz-plan-btn[aria-pressed="true"]{background:var(--glacier);border-color:var(--glacier);color:var(--surface)}
+.pz-plan-btn:focus-visible{outline:2px solid var(--glacier);outline-offset:2px}
+.pz-periodo .pz-plan-btn{margin-left:auto}
+.pz-plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s4);align-items:start}
+.pz-plan-sem,.pz-plan-ideas{position:sticky;top:0;max-height:calc(100dvh - 150px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.pz-plan-sem>.ag-block{margin-bottom:var(--s3)}
+.pz-plan .pz-cal-grid{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0;gap:6px}
+.pz-plan .pz-cal-scroll{overflow:visible}
+.pz-plan .pz-cal-day{padding:6px;min-height:200px}
+.pz-plan .pz-cal-piece{padding:5px 6px}
+.pz-plan .pz-cal-piece-mini{aspect-ratio:auto;height:52px}
+.pz-plan .pz-cal-piece-tema{font-size:12px}
+.pz-plan .pz-dist{margin:0 0 var(--s2);border-top:none;padding-top:0}
+.pz-plan .pz-dist-donuts{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3);padding:var(--s2) 0 0}
+.pz-plan .pz-donut-wrap{flex-wrap:nowrap;align-items:flex-start;gap:var(--s2)}
+.pz-plan .pz-donut-wrap svg{width:64px;height:64px}
+.pz-plan .pz-donut-leg{min-width:0;gap:3px;font-size:11.5px}
+.pz-plan .pz-dd .pz-donut-leg{max-height:84px}
+.pz-plan .pz-dd h4{margin-bottom:6px}
+.pz-plan .id-media{aspect-ratio:1/1}
+.pz-plan .id-nums{font-size:15px;gap:14px;color:var(--ink-3)}
+.pz-plan .id-nums b{font-size:17px;color:var(--ink)}
+.pz-plan-ideas{background:var(--surface);border:1px solid var(--line-soft);border-radius:14px;padding:0 var(--s4) var(--s4)}
+.pz-plan-ideas-h{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s3) 0;background:var(--surface);border-bottom:1px solid var(--line-soft);margin-bottom:var(--s3)}
+.pz-plan-ideas-h h3{margin:0;font-size:15px}
+.pz-plan-ideas-h .hint{font-size:12.5px;color:var(--ink-3);flex-basis:100%}
+.pz-plan-ideas-h .pz-filters{flex-wrap:wrap}
+.pz-plan-ideas-h input[type="search"]{border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink);font-size:13px;padding:7px 10px;min-height:36px;width:140px}
+.pz-plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
+.pz-plan-idea{position:relative}
+.pz-plan-idea>.id-card{height:100%;cursor:grab}
+.pz-plan-idea img{pointer-events:none;-webkit-user-drag:none}
+.pz-plan-idea.dragging{opacity:.45}
+.pz-plan-dias{position:absolute;top:8px;left:8px;right:8px;z-index:2;display:flex;gap:4px;padding:4px;border-radius:10px;background:color-mix(in srgb,var(--surface) 92%,transparent);box-shadow:var(--shadow-lift);opacity:0;transform:translateY(-4px);transition:opacity .15s ease-out,transform .15s ease-out;pointer-events:none}
+.pz-plan-idea:hover .pz-plan-dias,.pz-plan-idea:focus-within .pz-plan-dias{opacity:1;transform:none;pointer-events:auto}
+.pz-plan-dias button{flex:1;min-width:0;height:34px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.pz-plan-dias button:hover,.pz-plan-dias button:focus-visible{background:var(--glacier);border-color:var(--glacier);color:var(--surface);outline:none}
+@media (hover:none){.pz-plan-dias{opacity:1;transform:none;pointer-events:auto}}
+@media (max-width:1100px){
+  .pz-plan{grid-template-columns:1fr}
+  .pz-plan-sem,.pz-plan-ideas{position:static;max-height:none;overflow:visible}
+  .pz-plan .pz-cal-scroll{overflow-x:auto}
+  .pz-plan .pz-cal-grid{grid-template-columns:repeat(7,minmax(120px,1fr));min-width:860px}
+}
+@media (prefers-reduced-motion:reduce){.pz-plan-dias{transition:none}}
 .pz-miniatura{display:block;width:100%;max-width:280px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:var(--surface-sunk);border:1px solid var(--line-soft)}
 
 /* Donuts de Performance -- círculo + leyenda con %, nunca el color solo */
@@ -5726,13 +5754,13 @@ function pzAgrupar(items, dimFn, sinDatoLabel, metaFn){
 // Planificador se repinta solo con cada sincronización.
 const pzDistAbiertas = new Set();
 
-function pzDistribucionesSemana(items, clave){
+function pzDistribucionesSemana(items, clave, abierta){
   const ordenar = (arr) => arr.slice().sort((x,y) => (x.sinDato ? 1 : 0) - (y.sinDato ? 1 : 0) || y.n - x.n);
   const gris = 'var(--ink-3)';
   const formato = ordenar(pzAgrupar(items, p => p.formato, 'Sin formato'));
   const tipo = ordenar(pzAgrupar(items, p => p.angulo_categoria, 'Sin tipo'));
   const angulo = ordenar(pzAgrupar(items, p => p.angulo_nombre, 'Sin ángulo', p => ({ angulo_id:p.angulo_id, categoria:p.angulo_categoria })));
-  return `<details class="pz-dist" data-clave="${esc(clave)}" ${pzDistAbiertas.has(clave) ? 'open' : ''}>
+  return `<details class="pz-dist" data-clave="${esc(clave)}" ${abierta || pzDistAbiertas.has(clave) ? 'open' : ''}>
     <summary><span>Distribución</span><span class="pz-dist-resumen">formato · tipo · ángulo</span></summary>
     <div class="pz-dist-donuts">
       ${pfDonutBlock('Formato', formato, e => e.sinDato ? gris : FORMATO_COLOR[e.label], true)}
@@ -5802,6 +5830,7 @@ function pzCalMasHtml(d, iso){
 }
 
 function renderPlanificadorCalendario(lista){
+  const enPlan = pzPlanActivo();
   const conFecha = lista.filter(p => p.fecha);
   const sinFecha = lista.filter(p => !p.fecha);
   // Se agrupa por semana real (lunes a domingo), no por "semana N del mes":
@@ -5845,16 +5874,18 @@ function renderPlanificadorCalendario(lista){
       // En un rango personalizado, los días de la semana que quedan afuera se ven apagados.
       const fuera = rango && (iso < rango.desde || iso > rango.hasta);
       return `<div class="pz-cal-day${fuera ? ' pz-cal-fuera' : ''}" data-fecha="${iso}">
-        <div class="pz-cal-day-head"><span>${nombreDia}</span>${pzCalMasHtml(d, iso)}<span>${d.getDate()}</span></div>
+        <div class="pz-cal-day-head"><span>${enPlan ? nombreDia.slice(0, 3) : nombreDia}</span>${pzCalMasHtml(d, iso)}<span>${d.getDate()}</span></div>
         <div class="pz-cal-day-body">${items.map(pzCalPiezaHtml).join('')}</div>
       </div>`;
     }).join('');
+    const dist = pzDistribucionesSemana(bucket.items, 'sem-' + pzFmtFecha(bucket.lunes), enPlan);
     return `<div class="ag-block" style="margin-bottom:var(--s3)">
       <div class="pz-cal-head-row">
         <h3 style="margin:0">${bucket.label}</h3>
       </div>
+      ${enPlan ? dist : ''}
       <div class="pz-cal-scroll"><div class="pz-cal-grid">${dias}</div></div>
-      ${pzDistribucionesSemana(bucket.items, 'sem-' + pzFmtFecha(bucket.lunes))}
+      ${enPlan ? '' : dist}
     </div>`;
   };
 
@@ -5915,9 +5946,12 @@ function renderPlanificadorCalendario(lista){
     : totalMes + keys.map(k => bloqueSemana(grp[k])).join('');
   if(sinFecha.length) html += bloqueSinFecha(sinFecha);
 
-  el('pz-body').innerHTML = pzBandejaHtml() + (html || (piezas.length
+  if(!html) html = piezas.length
     ? `<div class="ag-empty">Sin piezas en este filtro.</div>`
-    : `<div class="ag-empty">Sin piezas todavía.</div>`));
+    : `<div class="ag-empty">Sin piezas todavía.</div>`;
+  el('pz-body').innerHTML = enPlan
+    ? `<div class="pz-plan"><section class="pz-plan-sem" aria-label="Semana">${html}</section>${pzPlanIdeasHtml()}</div>`
+    : html;
   pzWireBandeja(el('pz-body'));
   pzWireRows(el('pz-body'));
   pzWireDistribuciones(el('pz-body'));
@@ -7257,115 +7291,115 @@ async function pzSoltarIdea(ideaId, fecha){
   }
 }
 
-// Bandeja de ideas arriba del calendario, para arrastrarlas a un día.
-let pzBandeja = { filtro:'pendientes', q:'', orden:'recientes', formato:'' };
-// Posición horizontal de la tira. El Planificador se repinta entero cada vez
-// que llegan datos (ideas, piezas, sync) y la tira nacía de nuevo en 0: por eso
-// al deslizarla "volvía para atrás". Se guarda acá y se restaura al pintar.
-let pzBandejaX = 0;
-const PZ_FLECHA_SVG = (d) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-function pzBandejaAbierta(){ try{ return localStorage.getItem('pz_bandeja') !== '0'; }catch(e){ return true; } }
+// Vista "Planificar semana": la semana a la izquierda y las ideas grandes a la
+// derecha (la misma tarjeta que la pestaña Ideas), para arrastrarlas a un día
+// o mandarlas con los botones L M M J V S D. Solo existe en Semana; el estado
+// prendido/apagado queda en localStorage.
+let pzBandeja = { filtro:'pendientes', q:'', orden:'recientes', formato:'', angulo:'' };
+// El Planificador se repinta entero cada vez que llegan datos (ideas, piezas,
+// sync): sin esto el panel de ideas volvía arriba solo. null = se acaba de
+// cambiar un filtro, arranca desde el principio.
+let pzPlanScroll = 0;
+const PZ_DIAS_CORTOS = ['L','M','M','J','V','S','D'];
+const PZ_DIAS_LARGOS = ['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+function pzPlanificar(){ try{ return localStorage.getItem('pz_planificar') === '1'; }catch(e){ return false; } }
+function pzSetPlanificar(v){ try{ localStorage.setItem('pz_planificar', v ? '1' : '0'); }catch(e){} }
+function pzPlanActivo(){ return pzVista === 'calendario' && pzPlanificar() && pzFiltro.periodoTipo === 'semana' && !!pzFiltro.periodo; }
 
 function pzBandejaLista(){
-  // idListaFiltrada ya deja afuera las ideas que son pieza: arrastrar una
-  // la saca de la bandeja (y de Ideas) al toque.
-  return idListaFiltrada({ q: pzBandeja.q, orden: pzBandeja.orden, formato: pzBandeja.formato }).filter(i =>
-    i.uso !== 'usado' && (pzBandeja.filtro === 'todas' || i.uso === 'usar')
-  ).slice(0, 60);
+  // Las que ya son pieza (agendadas o en el planificador) no van: agendar
+  // una la saca del panel al toque.
+  return idListaFiltrada({ q: pzBandeja.q, orden: pzBandeja.orden, formato: pzBandeja.formato, angulo: pzBandeja.angulo }).filter(i =>
+    i.uso !== 'usado' && !idPiezaDe(i) && (pzBandeja.filtro === 'todas' || i.uso === 'usar')
+  ).slice(0, 200);
 }
 
-function pzBandejaHtml(){
-  if(!ideasCargado){ cargarIdeas(); return ''; }
-  const abierta = pzBandejaAbierta();
-  const lista = abierta ? pzBandejaLista() : [];
-  const tarjeta = (i) => `
-      <div class="pz-bandeja-idea" draggable="true" data-idea="${i.id}" title="${esc(i.texto || i.aplicacion || '')}" tabindex="0">
-        <div class="pz-bandeja-img">${i.foto_v ? `<img src="/api/foto-idea/${i.id}?v=${i.foto_v}" alt="" loading="lazy" draggable="false">` : ''}</div>
-        <span class="pz-bandeja-t">${esc((i.tipo === 'audio' ? 'Audio: ' + idAudioTexto(i) : (i.texto || i.aplicacion || i.transcripcion || 'Idea')).slice(0, 80))}</span>
-        ${i.formato || i.views != null || i.comentarios != null ? `<span class="pz-bandeja-f">${i.formato ? `<span>${esc(idFormatos(i.formato).join(' · '))}</span>` : ''}${pzMetricasHtml(i.views, i.comentarios)}</span>` : ''}
-      </div>`;
+function pzPlanBotonHtml(){
+  const on = pzPlanActivo();
+  return `<button type="button" class="pz-plan-btn" id="pz-plan-btn" aria-pressed="${on}" title="${on ? 'Volver al calendario normal' : 'Semana a la izquierda, ideas grandes a la derecha'}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M15.5 9h2.5M15.5 13h2.5"/></svg>
+    ${on ? 'Salir de planificar' : 'Planificar semana'}
+  </button>`;
+}
+
+function pzPlanIdeasHtml(){
+  if(!ideasCargado){ cargarIdeas(); return `<aside class="pz-plan-ideas"><div class="ag-empty">Cargando ideas…</div></aside>`; }
+  const lista = pzBandejaLista();
+  const lunes = pzLunesDe(new Date(pzFiltro.periodo + 'T12:00:00'));
+  const dias = PZ_DIAS_CORTOS.map((c, k) => {
+    const d = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + k);
+    return `<button type="button" data-fecha="${pzFmtFecha(d)}" aria-label="Agendar el ${PZ_DIAS_LARGOS[k]} ${d.getDate()}" title="${PZ_DIAS_LARGOS[k]} ${d.getDate()}">${c}</button>`;
+  }).join('');
+  const tarjeta = (i) => `<div class="pz-plan-idea" draggable="true" data-idea="${i.id}">
+      <div class="pz-plan-dias" role="group" aria-label="Agendar en un día de esta semana">${dias}</div>
+      ${idCardHtml(i)}
+    </div>`;
   const vacia = pzBandeja.filtro === 'pendientes'
     ? 'No quedan ideas "Para usar" sin agendar. Marcalas en la pestaña Ideas, o mirá Todas.'
     : 'Ninguna idea con ese filtro o búsqueda.';
-  return `<div class="ag-block pz-bandeja" style="margin-bottom:var(--s3)">
-    <div class="pz-bandeja-h">
-      <button type="button" class="pz-bandeja-toggle" id="pz-bandeja-toggle" aria-expanded="${abierta}">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${abierta ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6'}"/></svg>
-        Ideas
-      </button>
-      ${abierta ? `<span class="hint">Arrastrá una idea a un día y queda como pieza.</span>
+  return `<aside class="pz-plan-ideas" aria-label="Ideas para agendar">
+    <div class="pz-plan-ideas-h">
+      <h3>Ideas <span class="muted" style="font-weight:500">${lista.length}</span></h3>
       <div class="cv-vswitch" id="pz-bandeja-flt">
         <button data-f="pendientes" aria-current="${pzBandeja.filtro==='pendientes'}">Para usar</button>
         <button data-f="todas" aria-current="${pzBandeja.filtro==='todas'}">Todas</button>
       </div>
-      <div class="pz-filters pz-bandeja-orden">
+      <div class="pz-filters">
         <select id="pz-bandeja-formato" aria-label="Filtrar ideas por formato">
           <option value="">Formato: todos</option>
           ${idOpcionesFormato(pzBandeja.formato, ideas.map(i => i.formato))}
+        </select>
+        <select id="pz-bandeja-angulo" aria-label="Filtrar ideas por ángulo">
+          <option value="">Ángulo: todos</option>
+          ${idOpcionesAngulo(pzBandeja.angulo)}
         </select>
         <select id="pz-bandeja-orden" aria-label="Ordenar ideas">
           ${[['recientes','Más recientes'],['views','Más visitas'],['likes','Más likes'],['comentarios','Más comentarios'],['valoradas','Mejor puntuadas']].map(([v,l]) =>
             `<option value="${v}" ${pzBandeja.orden===v?'selected':''}>${l}</option>`).join('')}
         </select>
+        <input type="search" id="pz-bandeja-q" placeholder="Buscar…" value="${esc(pzBandeja.q)}" aria-label="Buscar idea">
       </div>
-      <input type="search" id="pz-bandeja-q" placeholder="Buscar idea…" value="${esc(pzBandeja.q)}" aria-label="Buscar idea">` : ''}
+      <span class="hint">Arrastrala a un día, o pasá el mouse y tocá el día.</span>
     </div>
-    ${!abierta ? '' : lista.length ? `<div class="pz-bandeja-wrap">
-      <button type="button" class="pz-bandeja-flecha izq" data-dir="-1" aria-label="Ver ideas anteriores" title="Anteriores" hidden>${PZ_FLECHA_SVG('M15 6l-6 6 6 6')}</button>
-      <div class="pz-bandeja-lista">${lista.map(tarjeta).join('')}</div>
-      <button type="button" class="pz-bandeja-flecha der" data-dir="1" aria-label="Ver más ideas" title="Siguientes" hidden>${PZ_FLECHA_SVG('M9 6l6 6-6 6')}</button>
-    </div>` : `<div class="ag-empty">${vacia}</div>`}
-  </div>`;
+    ${lista.length ? `<div class="pz-plan-grid">${lista.map(tarjeta).join('')}</div>` : `<div class="ag-empty">${vacia}</div>`}
+  </aside>`;
 }
 
 function pzWireBandeja(host){
-  const t = el('pz-bandeja-toggle');
-  if(!t) return;
-  t.addEventListener('click', () => {
-    try{ localStorage.setItem('pz_bandeja', pzBandejaAbierta() ? '0' : '1'); }catch(e){}
-    renderPlanificador();
+  const panel = host.querySelector('.pz-plan-ideas');
+  if(!panel) return;
+  const refiltrar = () => { pzPlanScroll = null; renderPlanificador(); };
+  host.querySelectorAll('#pz-bandeja-flt button').forEach(b => b.addEventListener('click', () => { pzBandeja.filtro = b.dataset.f; refiltrar(); }));
+  [['pz-bandeja-formato','formato'], ['pz-bandeja-angulo','angulo'], ['pz-bandeja-orden','orden']].forEach(([id, k]) => {
+    const s = el(id);
+    if(s) s.addEventListener('change', () => { pzBandeja[k] = s.value; refiltrar(); });
   });
-  host.querySelectorAll('#pz-bandeja-flt button').forEach(b => b.addEventListener('click', () => { pzBandeja.filtro = b.dataset.f; pzBandejaX = null; renderPlanificador(); }));
-  const fmt = el('pz-bandeja-formato');
-  if(fmt) fmt.addEventListener('change', () => { pzBandeja.formato = fmt.value; pzBandejaX = null; renderPlanificador(); });
-  const ord = el('pz-bandeja-orden');
-  if(ord) ord.addEventListener('change', () => { pzBandeja.orden = ord.value; pzBandejaX = null; renderPlanificador(); });
   const q = el('pz-bandeja-q');
   if(q) q.addEventListener('input', () => {
     pzBandeja.q = q.value;
-    pzBandejaX = null;
     clearTimeout(q._t);
-    q._t = setTimeout(() => { renderPlanificador(); const n = el('pz-bandeja-q'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200);
+    q._t = setTimeout(() => { refiltrar(); const n = el('pz-bandeja-q'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200);
   });
-  host.querySelectorAll('.pz-bandeja-idea').forEach(c => {
-    c.addEventListener('click', () => abrirDrawerIdea(Number(c.dataset.idea)));
-    c.addEventListener('keydown', e => { if(e.key === 'Enter') abrirDrawerIdea(Number(c.dataset.idea)); });
+  panel.querySelectorAll('.pz-plan-idea').forEach(c => {
+    const id = Number(c.dataset.idea);
+    const card = c.querySelector('.id-card');
+    card.addEventListener('click', () => abrirDrawerIdea(id));
+    card.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); abrirDrawerIdea(id); } });
+    c.querySelectorAll('.pz-plan-dias button').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      pzSoltarIdea(id, b.dataset.fecha);
+    }));
     c.addEventListener('dragstart', e => {
       arrastrando = true;
       c.classList.add('dragging');
-      e.dataTransfer.setData('text/plain', 'idea:' + c.dataset.idea);
+      e.dataTransfer.setData('text/plain', 'idea:' + id);
       e.dataTransfer.effectAllowed = 'copy';
     });
     c.addEventListener('dragend', () => { arrastrando = false; c.classList.remove('dragging'); });
   });
-
-  // Flechas: cada toque corre la tira ~80% de lo visible (varias ideas a la
-  // vez). Se esconden en los extremos.
-  const tira = host.querySelector('.pz-bandeja-lista');
-  if(!tira) return;
-  const izq = host.querySelector('.pz-bandeja-flecha.izq'), der = host.querySelector('.pz-bandeja-flecha.der');
-  const actualizar = () => {
-    const max = tira.scrollWidth - tira.clientWidth;
-    izq.hidden = tira.scrollLeft <= 2;
-    der.hidden = tira.scrollLeft >= max - 2;
-  };
-  tira.scrollLeft = pzBandejaX || 0;
-  pzBandejaX = tira.scrollLeft;
-  tira.addEventListener('scroll', () => { pzBandejaX = tira.scrollLeft; actualizar(); }, { passive:true });
-  host.querySelectorAll('.pz-bandeja-flecha').forEach(b => b.addEventListener('click', () => {
-    tira.scrollBy({ left: Number(b.dataset.dir) * Math.max(160, tira.clientWidth * 0.8), behavior:'smooth' });
-  }));
-  actualizar();
+  panel.scrollTop = pzPlanScroll || 0;
+  pzPlanScroll = panel.scrollTop;
+  panel.addEventListener('scroll', () => { pzPlanScroll = panel.scrollTop; }, { passive:true });
 }
 
 function idEliminar(){
@@ -7765,10 +7799,16 @@ function renderPlanificador(){
   // El Kanban se rearma entero en cada refresco (y al cambiar un estado): se
   // anota dónde estaba cada scroll para devolverlo y que no salte arriba.
   pzKbScroll = pzKbAnotarScroll();
-  // Antes de tirar el DOM viejo, se anota hasta dónde estaba deslizada la tira
-  // de ideas (null = se acaba de cambiar el filtro, arranca desde el principio).
-  const tiraViva = document.querySelector('.pz-bandeja-lista');
-  if(tiraViva && pzBandejaX !== null) pzBandejaX = tiraViva.scrollLeft;
+  // Antes de tirar el DOM viejo, se anota hasta dónde estaba scrolleado el
+  // panel de ideas (null = se acaba de cambiar un filtro, arranca arriba).
+  const panelVivo = document.querySelector('.pz-plan-ideas');
+  if(panelVivo && pzPlanScroll !== null) pzPlanScroll = panelVivo.scrollTop;
+  // Planificar solo existe en Semana: si quedó prendido y se entra con otro
+  // período (link, recarga), se reencuadra en la semana de hoy.
+  if(pzVista === 'calendario' && pzPlanificar() && (pzFiltro.periodoTipo !== 'semana' || !pzFiltro.periodo)){
+    pzFiltro.periodoTipo = 'semana';
+    pzFiltro.periodo = pzFmtFecha(pzLunesDe(new Date()));
+  }
   if(pzVista === 'ideas'){ renderPlanificadorIdeas(); return; }
   if(pzVista === 'filtro'){ renderPlanificadorFiltro(); return; }
   const lista = pzFilteredList();
@@ -7800,7 +7840,8 @@ function renderPlanificador(){
         <label>Desde <input type="date" id="pz-rango-desde" value="${pzRango().desde}"></label>
         <label>Hasta <input type="date" id="pz-rango-hasta" value="${pzRango().hasta}"></label>
       </div>` : ''}
-    </div>` : ''}
+      ${pzVista === 'calendario' ? pzPlanBotonHtml() : ''}
+    </div>` : pzVista === 'calendario' ? `<div class="pz-periodo ag-sec-h" style="justify-content:flex-start">${pzPlanBotonHtml()}</div>` : ''}
     <div id="pz-body"></div>`;
 
   if(pzVista === 'tabla') renderPlanificadorTabla(lista);
@@ -7814,6 +7855,7 @@ function renderPlanificador(){
     el('pz-periodo-tipo').querySelectorAll('button').forEach(b => {
       b.addEventListener('click', () => {
         const t = b.dataset.t;
+        if(t !== 'semana' && pzPlanificar()) pzSetPlanificar(false);
         if(t === 'todo'){ pzFiltro.periodoTipo = 'todo'; pzFiltro.periodo = ''; renderPlanificador(); return; }
         if(pzFiltro.periodoTipo === t && pzFiltro.periodo) return;
         if(t === 'rango'){
@@ -7831,6 +7873,21 @@ function renderPlanificador(){
           : pzFmtFecha(pzLunesDe(new Date()));
         renderPlanificador();
       });
+    });
+    const planBtn = el('pz-plan-btn');
+    if(planBtn) planBtn.addEventListener('click', () => {
+      const prender = !pzPlanActivo();
+      pzSetPlanificar(prender);
+      if(prender && (pzFiltro.periodoTipo !== 'semana' || !pzFiltro.periodo)){
+        // Semana de lo que se estaba mirando (mes o rango), o la de hoy.
+        const ref = pzRango() ? pzRango().desde : pzFiltro.periodoTipo === 'mes' && pzFiltro.periodo ? pzFiltro.periodo + '-01' : '';
+        const hoy = pzFmtFecha(new Date());
+        const base = ref && ref.slice(0, 7) === hoy.slice(0, 7) ? hoy : (ref || hoy);
+        pzFiltro.periodoTipo = 'semana';
+        pzFiltro.periodo = pzFmtFecha(pzLunesDe(new Date(base + 'T12:00:00')));
+      }
+      pzPlanScroll = null;
+      renderPlanificador();
     });
     el('view-planificador').querySelectorAll('.pz-periodo .pfc-nav button').forEach(b =>
       b.addEventListener('click', () => pzMoverPeriodo(Number(b.dataset.d))));
