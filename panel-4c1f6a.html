@@ -1136,15 +1136,38 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pz-plan-btn[aria-pressed="true"]{background:var(--glacier);border-color:var(--glacier);color:var(--surface)}
 .pz-plan-btn:focus-visible{outline:2px solid var(--glacier);outline-offset:2px}
 .pz-periodo .pz-plan-btn{margin-left:auto}
-.pz-plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s4);align-items:start}
+.pz-plan{display:grid;grid-template-columns:minmax(0,58fr) minmax(0,42fr);gap:var(--s4);align-items:start}
 .pz-plan-sem,.pz-plan-ideas{position:sticky;top:0;max-height:calc(100dvh - 150px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .pz-plan-sem>.ag-block{margin-bottom:var(--s3)}
-.pz-plan .pz-cal-grid{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0;gap:6px}
-.pz-plan .pz-cal-scroll{overflow:visible}
-.pz-plan .pz-cal-day{padding:6px;min-height:200px}
-.pz-plan .pz-cal-piece{padding:5px 6px}
-.pz-plan .pz-cal-piece-mini{aspect-ratio:auto;height:52px}
-.pz-plan .pz-cal-piece-tema{font-size:12px}
+/* Semana como tabla: un bloque por día (nombre a la izquierda) y cada pieza
+   una fila con columnas alineadas. Sin bordes de tabla: separadores suaves. */
+.pz-plan-tabla{--pz-plan-cols:40px minmax(0,1fr) 108px 124px 104px 76px;margin-top:var(--s2)}
+.pz-plan-tabla-h{display:grid;grid-template-columns:92px minmax(0,1fr);padding:0 0 6px}
+.pz-plan-tabla-h>div{display:grid;grid-template-columns:var(--pz-plan-cols);gap:10px;padding:0 10px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.pz-plan .pz-cal-day.pz-plan-dia{display:grid;grid-template-columns:92px minmax(0,1fr);gap:0;min-height:0;padding:10px 0;border:none;border-top:1px solid var(--line-soft);border-radius:0;background:none;transition:background .15s ease}
+.pz-plan .pz-cal-day.pz-plan-dia.dragover{background:var(--glacier-soft);border-radius:10px;border-top-color:transparent}
+.pz-plan-dia-h{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:4px 8px 0 2px}
+.pz-plan-dia-n{font-size:14px;font-weight:700;color:var(--ink)}
+.pz-plan-dia-f{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.pz-plan-dia.es-hoy .pz-plan-dia-n{color:var(--brand)}
+.pz-plan-dia.es-hoy .pz-plan-dia-f::after{content:" · hoy"}
+.pz-plan-dia-h .pz-cal-mas{margin:4px 0 0 -4px}
+.pz-plan-dia-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pz-plan .pz-cal-piece.pz-plan-fila,.pz-plan .pz-cal-piece.pz-plan-fila[data-estado]{display:grid;grid-template-columns:var(--pz-plan-cols);gap:10px;align-items:center;width:100%;padding:6px 10px;border:1px solid transparent;border-radius:10px;background:none;text-align:left;transition:background .15s ease,border-color .15s ease}
+.pz-plan .pz-cal-piece.pz-plan-fila:hover{background:var(--surface-2);border-color:var(--line-soft)}
+.pz-plan .pz-cal-piece.pz-plan-fila:focus-visible{outline:2px solid var(--glacier);outline-offset:1px}
+.pz-plan .pz-cal-piece.pz-plan-fila.pz-cal-importado{background:color-mix(in srgb,#F2C94C 16%,transparent);border:1px dashed #D9A81E}
+.pz-plan-thumb{width:40px;height:40px;border-radius:8px;background:var(--surface-sunk);overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.pz-plan-thumb svg{width:16px;height:16px;opacity:.45}
+.pz-plan-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.pz-plan-tema{font-size:13.5px;font-weight:600;line-height:1.35;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pz-plan-fila .pz-cal-imp-badge{display:block;width:max-content;margin-bottom:3px}
+.pz-plan-chip{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid var(--line-soft);background:var(--surface-2);color:var(--ink-2)}
+.pz-plan-chip.vacio{font-style:italic;font-weight:500;color:var(--ink-3);background:none;border-style:dashed}
+.pz-plan-ang{min-width:0;font-size:12px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pz-plan-ang.vacio{color:var(--ink-3)}
+.pz-plan-met{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 8px;font-size:12px}
+.pz-plan-vacio{display:flex;align-items:center;min-height:44px;padding:0 12px;border:1.5px dashed var(--line);border-radius:10px;font-size:12.5px;color:var(--ink-3)}
 .pz-plan .pz-dist{margin:0 0 var(--s2);border-top:none;padding-top:0}
 .pz-plan .pz-dist-donuts{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3);padding:var(--s2) 0 0}
 .pz-plan .pz-donut-wrap{flex-wrap:nowrap;align-items:flex-start;gap:var(--s2)}
@@ -1174,10 +1197,13 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 @media (max-width:1100px){
   .pz-plan{grid-template-columns:1fr}
   .pz-plan-sem,.pz-plan-ideas{position:static;max-height:none;overflow:visible}
-  .pz-plan .pz-cal-scroll{overflow-x:auto}
-  .pz-plan .pz-cal-grid{grid-template-columns:repeat(7,minmax(120px,1fr));min-width:860px}
 }
-@media (prefers-reduced-motion:reduce){.pz-plan-dias{transition:none}}
+@media (max-width:760px){
+  .pz-plan-tabla{--pz-plan-cols:44px minmax(0,1fr) 112px}
+  .pz-plan-ang,.pz-plan-met,.pz-plan-col-ang,.pz-plan-col-met{display:none !important}
+  .pz-plan .pz-cal-day.pz-plan-dia,.pz-plan-tabla-h{grid-template-columns:72px minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.pz-plan-dias,.pz-plan .pz-cal-piece.pz-plan-fila,.pz-plan .pz-cal-day.pz-plan-dia{transition:none}}
 .pz-miniatura{display:block;width:100%;max-width:280px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:var(--surface-sunk);border:1px solid var(--line-soft)}
 
 /* Donuts de Performance -- círculo + leyenda con %, nunca el color solo */
@@ -5824,6 +5850,29 @@ async function pzTraerFotosImportadas(lista){
   if(alguna && seccion === 'planificador' && pzVista === 'calendario') renderPlanificador();
 }
 
+// Fila de pieza en la semana de "Planificar": portada, tema, formato, ángulo,
+// estado y métricas en columnas. Mismas clases de la grilla (pz-cal-piece)
+// para que el click y el arrastre ya funcionen.
+const PZ_SIN_PORTADA_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>`;
+function pzPlanFilaHtml(p){
+  const imp = p.tema === TEMA_SIN_ASOCIAR;
+  const img = imp
+    ? (p.foto_v ? `/api/foto-pieza/${p.id}?v=${p.foto_v}` : '')
+    : (p.drive_miniatura_id ? pzMiniaturaUrl(p.drive_miniatura_id) : '');
+  const chip = (campo, v, vacio) => v
+    ? `<span class="pz-plan-chip" ${pzChipEstiloAttr(campo, v)}>${esc(v)}</span>`
+    : `<span class="pz-plan-chip vacio">${vacio}</span>`;
+  const met = pzMetricasHtml(p.views, p.comentarios);
+  return `<button type="button" class="pz-cal-piece pz-plan-fila${imp ? ' pz-cal-importado' : ''}" data-id="${p.id}" data-estado="${esc(p.estado || '')}" draggable="true"${imp ? ' title="Tocá para asociarlo a su pieza"' : ''}>
+    <span class="pz-plan-thumb">${img ? `<img src="${img}" alt="" loading="lazy" decoding="async" draggable="false" onerror="this.remove()">` : PZ_SIN_PORTADA_SVG}</span>
+    <span>${imp ? '<span class="pz-cal-imp-badge">Sin clasificar</span>' : `<span class="pz-plan-tema">${esc(p.tema)}</span>`}</span>
+    ${chip('formato', p.formato, 'Sin formato')}
+    <span class="pz-plan-ang${p.angulo_nombre ? '' : ' vacio'}">${p.angulo_nombre ? angPuntoHtml(p.angulo_nombre, p.angulo_categoria, p.angulo_id) : 'Sin ángulo'}</span>
+    ${chip('estado', p.estado, 'Sin estado')}
+    <span class="pz-plan-met">${met || '<span class="muted">–</span>'}</span>
+  </button>`;
+}
+
 function pzCalMasHtml(d, iso){
   const txt = `Nueva pieza el ${d.getDate()} de ${MESES[d.getMonth()]}`;
   return `<button type="button" class="pz-cal-mas" data-fecha="${iso}" title="${txt}" aria-label="${txt}">${PZ_MAS_SVG}</button>`;
@@ -5866,7 +5915,35 @@ function renderPlanificadorCalendario(lista){
   }
   const keys = Object.keys(grp).sort();
 
+  const tablaSemana = (bucket) => {
+    const hoy = pzFmtFecha(new Date());
+    const filas = DIAS.map((nombreDia, i) => {
+      const d = new Date(bucket.lunes.getFullYear(), bucket.lunes.getMonth(), bucket.lunes.getDate() + i);
+      const iso = pzFmtFecha(d);
+      const items = bucket.items.filter(p => p.fecha === iso);
+      return `<div class="pz-cal-day pz-plan-dia${iso === hoy ? ' es-hoy' : ''}" data-fecha="${iso}">
+        <div class="pz-plan-dia-h">
+          <span class="pz-plan-dia-n">${nombreDia.charAt(0) + nombreDia.slice(1).toLowerCase()}</span>
+          <span class="pz-plan-dia-f">${d.getDate()} ${MESES[d.getMonth()].slice(0, 3).toLowerCase()}</span>
+          ${pzCalMasHtml(d, iso)}
+        </div>
+        <div class="pz-plan-dia-body">${items.length ? items.map(pzPlanFilaHtml).join('') : '<div class="pz-plan-vacio">Soltá una idea acá</div>'}</div>
+      </div>`;
+    }).join('');
+    return `<div class="ag-block" style="margin-bottom:var(--s3)">
+      <div class="pz-cal-head-row">
+        <h3 style="margin:0">${bucket.label} <span class="muted" style="font-weight:500;font-size:13px">${bucket.items.length} ${bucket.items.length === 1 ? 'pieza' : 'piezas'}</span></h3>
+      </div>
+      ${pzDistribucionesSemana(bucket.items, 'sem-' + pzFmtFecha(bucket.lunes), true)}
+      <div class="pz-plan-tabla">
+        <div class="pz-plan-tabla-h" aria-hidden="true"><span></span><div><span></span><span>Pieza</span><span>Formato</span><span class="pz-plan-col-ang">Ángulo</span><span>Estado</span><span class="pz-plan-col-met" style="text-align:right">Métricas</span></div></div>
+        ${filas}
+      </div>
+    </div>`;
+  };
+
   const bloqueSemana = (bucket) => {
+    if(enPlan) return tablaSemana(bucket);
     const dias = DIAS.map((nombreDia, i) => {
       const d = new Date(bucket.lunes.getFullYear(), bucket.lunes.getMonth(), bucket.lunes.getDate() + i);
       const iso = pzFmtFecha(d);
@@ -5874,18 +5951,16 @@ function renderPlanificadorCalendario(lista){
       // En un rango personalizado, los días de la semana que quedan afuera se ven apagados.
       const fuera = rango && (iso < rango.desde || iso > rango.hasta);
       return `<div class="pz-cal-day${fuera ? ' pz-cal-fuera' : ''}" data-fecha="${iso}">
-        <div class="pz-cal-day-head"><span>${enPlan ? nombreDia.slice(0, 3) : nombreDia}</span>${pzCalMasHtml(d, iso)}<span>${d.getDate()}</span></div>
+        <div class="pz-cal-day-head"><span>${nombreDia}</span>${pzCalMasHtml(d, iso)}<span>${d.getDate()}</span></div>
         <div class="pz-cal-day-body">${items.map(pzCalPiezaHtml).join('')}</div>
       </div>`;
     }).join('');
-    const dist = pzDistribucionesSemana(bucket.items, 'sem-' + pzFmtFecha(bucket.lunes), enPlan);
     return `<div class="ag-block" style="margin-bottom:var(--s3)">
       <div class="pz-cal-head-row">
         <h3 style="margin:0">${bucket.label}</h3>
       </div>
-      ${enPlan ? dist : ''}
       <div class="pz-cal-scroll"><div class="pz-cal-grid">${dias}</div></div>
-      ${enPlan ? '' : dist}
+      ${pzDistribucionesSemana(bucket.items, 'sem-' + pzFmtFecha(bucket.lunes))}
     </div>`;
   };
 
