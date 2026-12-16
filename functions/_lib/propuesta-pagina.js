@@ -13,6 +13,9 @@
 
 import { CONFIG_PROPUESTA } from './propuesta-config.js';
 import { EQUIPO, WEB, URL_TRIPADVISOR } from './propuesta-confianza.js';
+
+// Razón social y RUC con botón Copiar + link a la consulta de SUNAT (página Contacto de la web).
+const VERIFICAR_RUC = `${WEB}/contacto/#empresa`;
 import { detectarMachuPicchu, queEmitimos, seccionPasajeros } from './propuesta-pasajeros.js';
 import { viajerosTxt } from './edades.js';
 import { recorridoHtml, paradasDe, fotoSegura } from './ct-mapa.js';
@@ -250,7 +253,7 @@ export function renderPagina(d, opciones = {}) {
   const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaFaltan}${notaExtra ? ' ' + esc(notaExtra) : ''}`;
   const conf = cfg.agencia.confianza || [];
   const confianzaInv = conf.length
-    ? `\n      <ul class="venta-confianza rv">${conf.map((c) => `<li>${c.icono && ICONOS[c.icono] ? ICONOS[c.icono] : `<b>${esc(c.cifra)}</b>`}<span>${esc(c.texto.replace(/\{(\w+)\}/g, (m, k) => cfg.agencia[k] ?? m))}</span></li>`).join('')}</ul>`
+    ? `\n      <ul class="venta-confianza rv">${conf.map((c) => `<li>${c.icono && ICONOS[c.icono] ? ICONOS[c.icono] : `<b>${esc(c.cifra)}</b>`}<span>${esc(c.texto.replace(/\{(\w+)\}/g, (m, k) => cfg.agencia[k] ?? m))}${c.texto.includes('{ruc}') ? ` · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a>` : ''}</span></li>`).join('')}</ul>`
     : '';
   const riesgo = `<div class="venta-riesgo rv">
         <div class="venta-riesgo__item">${ICONOS.escudo}<div><b>Cancelación</b><p>${cancelaBreve}</p><a href="${esc(terminos)}">Ver términos y condiciones</a></div></div>
@@ -421,7 +424,7 @@ export function renderPagina(d, opciones = {}) {
     ${faqHtml}${pasajerosHtml}
   </main>
 
-  <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a></div></footer>
+  <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
   <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b></div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> <a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a></div></aside>
   <script src="${crm}/p-assets/ll.js"></script>

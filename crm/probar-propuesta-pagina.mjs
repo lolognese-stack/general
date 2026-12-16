@@ -20,7 +20,12 @@ const clonar = (o) => JSON.parse(JSON.stringify(o));
 const pagina = (d = ulises, o = {}) => renderPagina(d, { slug: 'ulises-b69ed5', hoy: '2026-11-13', formularioMP: false, ...o });
 
 await test('con los datos de Ulises da el mismo esqueleto que la página publicada', () => {
-  const nuevo = esqueleto(pagina());
+  // El link "Verificar en SUNAT" (confianza y pie, 16/12/2026) es posterior a la página publicada: se saca antes de comparar.
+  const sinRuc = pagina()
+    .replace(/ · <a href="[^"]*\/contacto\/#empresa"[^>]*>Verificar en SUNAT<\/a>/g, '')
+    .replace(/<br>[^<]*· RUC \d+(?=<\/div><\/footer>)/, '');
+  assert.equal((pagina().match(/Verificar en SUNAT/g) || []).length, 2, 'link a SUNAT en confianza y en el pie');
+  const nuevo = esqueleto(sinRuc);
   let i = 0;
   while (i < nuevo.length && i < esqPublicada.length && nuevo[i] === esqPublicada[i]) i++;
   assert.equal(nuevo.length, esqPublicada.length, `largo ${nuevo.length} vs ${esqPublicada.length}; primera diferencia en ${i}: nuevo=${nuevo.slice(i - 2, i + 3)} publicada=${esqPublicada.slice(i - 2, i + 3)}`);

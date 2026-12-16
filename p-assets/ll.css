@@ -268,3 +268,4 @@ body{overflow-x:clip}
 .dx ul{margin:10px 0 0;padding:0 0 0 18px;color:var(--ink-2);font-size:.95rem}
 .dx li{margin:4px 0}
 @media(min-width:720px){.dx{grid-template-columns:1fr 1fr}}
+.venta-confianza a,.foot a{color:inherit;text-decoration:underline;text-underline-offset:2px}
