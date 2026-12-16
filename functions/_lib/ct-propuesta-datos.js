@@ -201,9 +201,12 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   // Día de la ficha que muestra la línea: el suyo, o el de su servicio ("Machu Picchu desde Aguas Calientes" es el día 2 de un 2D/1N).
   const diaPropio = (l) => { if (l.web_dia) return l.web_dia; const s = servicioDe(l); return s && s.web_dia && (!l.web_producto_id || l.web_producto_id === s.web_id) ? s.web_dia : null; };
   // Actividades de varios días (2D/1N): la línea está en su primer día y sigue en los siguientes con su día de la ficha.
+  const unSoloDia = (s) => !!s && /full\s*day|d[ií]a\s+completo|medio\s+d[ií]a|half\s*day/i.test(String(s.duracion || ''));
   const diasDeLinea = (l) => {
     const s = servicioDe(l);
     if (diaPropio(l) || esTraslado(l) || esVuelo(l)) return 1;
+    // Un full day (o medio día) es un solo día aunque su ficha web venga en dos secciones (Ica: Paracas de mañana, Ica de tarde).
+    if (unSoloDia(s)) return 1;
     const m = String((s && s.duracion) || '').match(/(\d+)\s*D/i) || String(l.descripcion || '').match(/\b(\d+)\s*D\s*\/\s*\d+\s*N\b/i);
     if (m) return Math.max(1, Number(m[1]));
     const f = fichaLinea(l);
@@ -215,7 +218,7 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     const d0 = l.dia || 1;
     if (esVuelo(l)) { poner(vuelos, d0, { l }); continue; }
     const n = diasDeLinea(l);
-    for (let k = 1; k <= n && d0 + k - 1 <= nDias; k++) poner(porDia, d0 + k - 1, { l, parte: diaPropio(l) || k, de: diaPropio(l) ? 1 : n });
+    for (let k = 1; k <= n && d0 + k - 1 <= nDias; k++) poner(porDia, d0 + k - 1, { l, parte: diaPropio(l) || k, de: diaPropio(l) ? 1 : n, todaLaFicha: !diaPropio(l) && unSoloDia(servicioDe(l)) });
   }
 
   // ----- ciudades (estadías) -----
@@ -307,7 +310,7 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     const partes = acts.map((x) => {
       const f = fichaLinea(x.l), dd = diaFicha(f, x.parte), nombre = String(x.l.descripcion).split(' · ')[0];
       const titulo = f && f.tipo === 'paquete' && dd && dd.titulo ? dd.titulo : x.de > 1 ? `${nombre} · día ${x.parte} de ${x.de}` : nombre;
-      let pasos = turnoTarde(pasosDe(dd), { llegada: d === 1, horario: x.l.horario });
+      let pasos = turnoTarde(x.todaLaFicha && f && (f.dias_detalle || []).length > 1 ? [...f.dias_detalle].sort((u, v) => Number(u.dia) - Number(v.dia)).flatMap(pasosDe) : pasosDe(dd), { llegada: d === 1, horario: x.l.horario });
       // El tren a Aguas Calientes sale de Ollantaytambo: el Valle Sagrado de ese día termina ahí (sin Pisac después ni regreso).
       if (cambia && esAguas(e.ciudad) && x.parte === 1 && x.de === 1) { const k = pasos.findIndex((m) => /ollanta/i.test(m.titulo || (m.texto || ''))); if (k > 0) pasos = pasos.slice(0, k + 1); }
       // Si esa noche no vuelve a la ciudad de salida, el tour se corta antes del regreso.
