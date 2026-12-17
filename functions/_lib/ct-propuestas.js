@@ -23,7 +23,7 @@ import { listarPagos, conPagosDestino } from './pagos-destino.js';
 import { cambioDeTexto } from './propuesta-ia.js';
 
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
-const ANTES_DE_ENVIADA = ['lead_nuevo', 'contactado', 'propuesta_pendiente'];
+const ANTES_DE_ENVIADA = ['lead_nuevo', 'curioso', 'contactado', 'propuesta_pendiente'];
 
 export async function configPlantilla(env) {
   const f = await env.DB.prepare(`SELECT valor FROM propuestas_config WHERE clave = 'plantilla'`).first().catch(() => null);

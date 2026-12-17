@@ -387,6 +387,8 @@ button,input,select,textarea{font:inherit;color:inherit}
   padding:1px 7px;border-radius:20px;border:1px solid var(--line-soft);
 }
 .lane-body{padding:var(--s2);display:flex;flex-direction:column;gap:var(--s2);overflow-y:auto;min-height:64px}
+.lane-mas{border:1px dashed var(--line);background:transparent;color:var(--ink-2);font:inherit;font-size:12.5px;font-weight:600;padding:9px;border-radius:var(--radius-sm,8px);cursor:pointer}
+.lane-mas:hover{color:var(--ink);border-color:var(--ink-3)}
 .lane.dragover{border-color:var(--glacier);background:var(--glacier-soft)}
 
 .card{
@@ -1307,6 +1309,23 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pf2-spark{margin:var(--s3) calc(var(--s4) * -1) 0;line-height:0}
 .pf2-spark svg{display:block;width:100%;height:72px}
 .pf2-empty{padding:var(--s5);text-align:center;color:var(--ink-3);font-size:13px}
+/* Performance · Informe */
+.inf{display:flex;flex-direction:column;gap:var(--s4)}
+.inf-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:var(--s4) var(--s5);box-shadow:var(--shadow);min-width:0}
+.inf-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--s4)}
+.inf-concl ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.5}
+.inf-sube{color:var(--si);font-weight:700;white-space:nowrap}.inf-baja{color:var(--danger);font-weight:700;white-space:nowrap}.inf-igual{color:var(--ink-3);white-space:nowrap}
+.inf-tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--surface-sunk);color:var(--ink-2);white-space:nowrap}
+.inf-tag.mas{background:var(--si-bg);color:var(--si)}.inf-tag.deja,.inf-tag.falla{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
+.inf-tag.probar{background:var(--masomenos-bg);color:var(--masomenos)}
+.inf-pieza{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line-soft);padding:12px 0;cursor:pointer;color:inherit;font:inherit}
+.inf-pieza:first-of-type{border-top:none;padding-top:0}
+.inf-pieza:hover .inf-pieza-t{text-decoration:underline}
+.inf-pieza-t{font-weight:700;font-size:14px}.inf-pieza-m{font-size:12px;color:var(--ink-3)}
+.inf-pieza-n{font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}.inf-pieza-p{font-size:13px;line-height:1.45}
+.inf-dest{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:13px;margin-bottom:12px}
+.inf-tabla td.n,.inf-tabla th.n{text-align:right;font-variant-numeric:tabular-nums}
+.inf-combo{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:13.5px;line-height:1.45}
 
 /* Donas del conteo de contenido -- anillo fino con el total en el centro,
    mismo lenguaje que las tarjetas de métrica. La de ángulo va ancha (tiene
@@ -3464,7 +3483,7 @@ body.pp-abierto{overflow:hidden}
       </button>
       <button data-seccion="planificador">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M3 7l3-4h4l-2 4M13 7l3-4h4l-2 4"/></svg>
-        <span>Planificador Contenido</span>
+        <span>Contenido</span>
       </button>
       <button data-seccion="historias" hidden>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="4.5"/></svg>
@@ -3518,6 +3537,10 @@ body.pp-abierto{overflow:hidden}
         <button type="button" data-grupo="cotizaciones">Cotizaciones</button>
         <button type="button" data-grupo="propuestas">Propuestas</button>
       </nav>
+      <nav class="subtabs grupo-tabs" id="cn-grupo" aria-label="Contenido" hidden>
+        <button type="button" data-grupo="planificador">Contenido</button>
+        <button type="button" data-grupo="performance">Performance</button>
+      </nav>
       <nav class="subtabs grupo-tabs" id="cv-grupo" aria-label="Setting" hidden>
         <button type="button" data-grupo="conversacion">Setting</button>
         <button type="button" id="subtab-agendas" data-grupo="agendas">Agendas &amp; Setteo</button>
@@ -3534,7 +3557,6 @@ body.pp-abierto{overflow:hidden}
         <button type="button" data-ib="setter">Setter IA<span class="tally" id="ib-tab-setter-tally"></span></button>
       </nav>
       <nav class="subtabs" id="es-tabs" aria-label="Estadísticas" hidden>
-        <button type="button" data-es="performance">Performance</button>
         <button type="button" data-es="formulario">Formulario</button>
         <button type="button" data-es="web">Web</button>
         <button type="button" data-es="anuncios">Anuncios</button>
@@ -3806,6 +3828,7 @@ body.pp-abierto{overflow:hidden}
       <div class="field"><label for="f-etapa">Etapa</label>
         <select id="f-etapa">
           <option value="lead_nuevo">Lead nuevo</option>
+          <option value="curioso">Curiosos</option>
           <option value="contactado">Contactado</option>
           <option value="propuesta_pendiente">Propuesta pendiente</option>
           <option value="propuesta_enviada">Propuesta enviada</option>
@@ -4127,6 +4150,8 @@ body.pp-abierto{overflow:hidden}
 
 const ETAPAS = [
   { key:'lead_nuevo',          label:'Lead nuevo',          color:'var(--curioso)' },
+  // Curiosos (16/12/2026): preguntan sin intención de viajar pronto. Mover un lead acá lo marca Curioso.
+  { key:'curioso',             label:'Curiosos',            color:'#A39E99' },
   { key:'contactado',          label:'Contactado',          color:'var(--glacier)' },
   { key:'propuesta_pendiente', label:'Propuesta pendiente', color:'var(--masomenos)' },
   { key:'propuesta_enviada',   label:'Propuesta enviada',   color:'#7C5CD6' },
@@ -4516,7 +4541,7 @@ let obRol = null;        // 'admin' | 'cliente' -- solo para mostrar u ocultar; 
 let obData = null;       // respuesta de /api/objetivos
 let obVista = 'resumen'; // resumen | config | semana | weekly
 let obSemanaN = null;    // semana elegida en Carga/Weekly
-let pfVista = 'contenido'; // contenido | ranking | leads | detalle | cuenta | calendario
+let pfVista = 'informe';   // informe | contenido | ranking | leads | detalle | cuenta | calendario
 let pfVistaTabla = 'contenido'; // última sub-pestaña de Tabla, para volver desde Calendario
 let pfCal = { modo:'mes', ancla:'' }; // semana | mes | todo · ancla = YYYY-MM-DD dentro del período
 const pfFotoPedida = new Set(); // piezas a las que ya se les pidió la foto en esta sesión
@@ -4787,9 +4812,11 @@ function renderLeads(){
    botón no se ve (clase nav-hija) mientras la madre esté en el menú. Si la madre no está (por ejemplo
    Inbox sin WhatsApp), la hija vuelve a verse sola en el menú. */
 function menuGrupos(){
-  return { inbox:['leads'], op:['op','ventas','equipo'], cotizaciones:['cotizaciones','propuestas'], conversacion:['conversacion','agendas'] };
+  return { inbox:['leads'], op:['op','ventas','equipo'], cotizaciones:['cotizaciones','propuestas'], conversacion:['conversacion','agendas'], planificador:['planificador','performance'] };
 }
-function navBotonDe(s){ return document.querySelector(`.nav [data-seccion="${s === 'agendas' ? 'leads' : s}"]`); }
+// Secciones sin botón propio en el menú: se ven si se ve el de la sección que las contiene.
+function navSinBoton(s){ return { agendas:'leads', performance:'planificador', historias:'planificador' }[s]; }
+function navBotonDe(s){ return document.querySelector(`.nav [data-seccion="${navSinBoton(s) || s}"]`); }
 function navVisible(s){ const b = navBotonDe(s); return !!b && !b.hidden; }
 function madreDe(s){
   for(const [m, hs] of Object.entries(menuGrupos())) if(m !== s && hs.includes(s) && navVisible(m)) return m;
@@ -4798,22 +4825,23 @@ function madreDe(s){
 function pintarMenuGrupos(){
   for(const [m, hs] of Object.entries(menuGrupos())){
     const mv = navVisible(m);
-    hs.forEach(h => { if(h === m || h === 'agendas') return; const b = navBotonDe(h); if(b) b.classList.toggle('nav-hija', mv); });
+    hs.forEach(h => { if(h === m || navSinBoton(h)) return; const b = navBotonDe(h); if(b) b.classList.toggle('nav-hija', mv); });
   }
+  const sec = seccion === 'historias' ? 'planificador' : seccion;   // Historias es una vista de Contenido
   document.querySelectorAll('[data-grupo]').forEach(b => {
     b.hidden = !navVisible(b.dataset.grupo);
-    b.setAttribute('aria-current', String(b.dataset.grupo === seccion));
+    b.setAttribute('aria-current', String(b.dataset.grupo === sec));
   });
   const lb = document.querySelector('#ib-tabs [data-ib="leads"]'); if(lb) lb.hidden = !navVisible('leads');
   // En el menú se marca la madre: Estadísticas para sus pestañas, Planificador para Historias, Inbox
   // para Setter IA y WhatsApp, y la de cada grupo de arriba. Va acá (y no solo en irA) porque el
   // Inbox se prende después de cargar.
-  const madre = ['performance', 'formulario', 'web', 'anuncios'].includes(seccion) ? 'estadisticas' : seccion === 'historias' ? 'planificador' : (seccion === 'setter' || seccion === 'whatsapp') ? 'inbox' : (madreDe(seccion) || (seccion === 'agendas' ? 'leads' : seccion));
+  const madre = ['formulario', 'web', 'anuncios'].includes(seccion) ? 'estadisticas' : seccion === 'historias' ? 'planificador' : (seccion === 'setter' || seccion === 'whatsapp') ? 'inbox' : (madreDe(seccion) || (seccion === 'agendas' ? 'leads' : seccion));
   document.querySelectorAll('.nav [data-seccion]').forEach(b => { const v = String(b.dataset.seccion === madre); if(b.getAttribute('aria-current') !== v) b.setAttribute('aria-current', v); });
   el('ib-tabs').hidden = !(seccion === 'inbox' || seccion === 'setter' || seccion === 'whatsapp' || (seccion === 'leads' && madreDe('leads') === 'inbox'));
-  [['op-grupo','op'], ['ct-grupo','cotizaciones'], ['cv-grupo','conversacion']].forEach(([id, m]) => {
+  [['op-grupo','op'], ['ct-grupo','cotizaciones'], ['cv-grupo','conversacion'], ['cn-grupo','planificador']].forEach(([id, m]) => {
     const nav = el(id); if(!nav) return;
-    const dentro = (seccion === m || madreDe(seccion) === m) && navVisible(m);
+    const dentro = (sec === m || madreDe(sec) === m) && navVisible(m);
     nav.hidden = !dentro || [...nav.querySelectorAll('[data-grupo]')].filter(b => !b.hidden).length < 2;
   });
   // El contador del chat del equipo sube a Operación mientras Equipo esté adentro.
@@ -4823,8 +4851,8 @@ function pintarMenuGrupos(){
 }
 
 function irA(nuevaSeccion){
-  // Estadísticas es solo el botón del menú: abre Performance.
-  if(nuevaSeccion === 'estadisticas') nuevaSeccion = 'performance';
+  // Estadísticas es solo el botón del menú: abre Formulario (Performance pasó a Contenido).
+  if(nuevaSeccion === 'estadisticas') nuevaSeccion = 'formulario';
   // El rol cotizador (Álvaro) ve Cotizaciones y el Inbox: el resto de la API no le responde.
   if(window.crmRol === 'cotizador' && nuevaSeccion !== 'inbox' && nuevaSeccion !== 'whatsapp' && nuevaSeccion !== 'op' && nuevaSeccion !== 'equipo') nuevaSeccion = 'cotizaciones';
   if(window.crmRol === 'operativo' && nuevaSeccion !== 'equipo') nuevaSeccion = 'op';
@@ -4840,7 +4868,7 @@ function irA(nuevaSeccion){
   // Historias vive como pestaña de Planificador y Setter IA como pestaña de
   // Inbox: en el menú se marca la sección madre. Performance, Formulario, Web
   // y Anuncios son pestañas de Estadísticas.
-  const esStats = ['performance', 'formulario', 'web', 'anuncios'].includes(seccion);
+  const esStats = ['formulario', 'web', 'anuncios'].includes(seccion);   // Performance pasó a Contenido
   el('es-tabs').hidden = !esStats;
   el('es-tabs').querySelectorAll('button[data-es]').forEach(b => b.setAttribute('aria-current', String(b.dataset.es === seccion)));
   pintarMenuGrupos();   // marca la sección madre en el menú y muestra las pestañas de su grupo
@@ -4887,9 +4915,9 @@ function irA(nuevaSeccion){
   if(seccion === 'agendas')      el('view-title').textContent = 'Agendas & Setteo';
   if(seccion === 'anuncios')     el('view-title').textContent = 'Estadísticas';
   if(seccion === 'conversacion') el('view-title').textContent = 'Setting';
-  if(seccion === 'planificador') el('view-title').textContent = 'Planificador Contenido';
-  if(seccion === 'historias')    el('view-title').textContent = 'Planificador Contenido';
-  if(seccion === 'performance')  el('view-title').textContent = 'Estadísticas';
+  if(seccion === 'planificador') el('view-title').textContent = 'Contenido';
+  if(seccion === 'historias')    el('view-title').textContent = 'Contenido';
+  if(seccion === 'performance')  el('view-title').textContent = 'Performance';
   if(seccion === 'objetivos')    el('view-title').textContent = 'Objetivos';
   if(seccion === 'objetivos') cargarObjetivos();
   if(seccion === 'web'){ el('view-title').textContent = 'Estadísticas'; if(!wbCargado) cargarWeb(); }
@@ -5032,7 +5060,7 @@ function parseHash(){
     }
     return;
   }
-  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
+  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|informe|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
   if(!m) return;
   // Agendas & Setteo es la cuarta vista de Leads; #/agendas sigue andando.
   if(m[1] === 'leads' && m[2] === 'agendas'){ m[1] = 'agendas'; m[2] = undefined; }
@@ -5082,16 +5110,22 @@ function renderKpis(lista){
   const propuestas = lista.filter(l => l.etapa === 'propuesta_enviada').length;
   const calientes = lista.filter(l => l.calificado === 'si').length;
   const ganados = lista.filter(l => l.etapa === 'ganado').length;
+  // Curiosos sobre el total de leads: marcados Curioso o en la etapa Curiosos. No curiosos = el
+  // resto, incluidos los sin calificar (no quiere decir calificados).
+  const curiosos = lista.filter(l => l.calificado === 'curioso' || l.etapa === 'curioso').length;
+  const pctDe = n => total ? Math.round(n * 100 / total) + '%' : '—';
 
   el('kpis').innerHTML = [
     ['Leads', total, ''],
     ['Sin contactar', sinContactar, sinContactar > 0 ? 'warn' : ''],
+    ['Curiosos', pctDe(curiosos), '', `${curiosos} de ${total}`],
+    ['No curiosos', pctDe(total - curiosos), '', `${total - curiosos} de ${total} · no son calificados`],
     ['Propuestas', propuestas, 'brand'],
     ['Calificados "sí"', calientes, 'si'],
     ['Ganados', ganados, 'si'],
-  ].map(([label, val, tone]) => `
+  ].map(([label, val, tone, sub]) => `
     <div class="kpi"${tone ? ` data-tone="${tone}"` : ''}>
-      <dt>${label}</dt><dd>${val}</dd>
+      <dt>${label}</dt><dd>${val}</dd>${sub ? `<span class="kpi-sub">${esc(sub)}</span>` : ''}
     </div>`).join('');
 }
 
@@ -5107,6 +5141,11 @@ function porScoreDesc(a, b){ return (b.score || 0) - (a.score || 0); }
 
 let ldOrden = '';  // '' = más recientes | 'score'
 
+// Columnas que se cortan: muestran LANE_LIMITE tarjetas y al final un botón que
+// estira la columna para abajo. Contactado era larguísima (16/12/2026).
+const LANE_LIMITE = 8;
+const LANES_CORTAS = ['contactado', 'curioso'];
+const laneAbierta = new Set();
 function renderBoard(lista, campo){
   const grupos = campo === 'etapa' ? ETAPAS : CALIFICACIONES;
   // Calificación siempre va por score; el pipeline, si se eligió.
@@ -5115,6 +5154,7 @@ function renderBoard(lista, campo){
   el('lead-body').innerHTML = `<div class="board">` + grupos.map(g => {
     let items = lista.filter(l => (l[campo] || null) === g.key);
     if(porScore) items = items.slice().sort(porScoreDesc);
+    const corta = campo === 'etapa' && LANES_CORTAS.includes(g.key) && !laneAbierta.has(g.key) && items.length > LANE_LIMITE;
     return `
       <section class="lane" data-drop="${g.key ?? ''}" data-campo="${campo}">
         <div class="lane-head">
@@ -5123,12 +5163,16 @@ function renderBoard(lista, campo){
           <span class="lane-count">${items.length}</span>
         </div>
         <div class="lane-body">
-          ${items.map(cardHtml).join('') ||
+          ${(corta ? items.slice(0, LANE_LIMITE) : items).map(cardHtml).join('') ||
             `<p class="lane-empty">Nada acá todavía.</p>`}
+          ${corta ? `<button type="button" class="lane-mas" data-lane-mas="${g.key}">Ver ${items.length - LANE_LIMITE} más</button>`
+            : campo === 'etapa' && LANES_CORTAS.includes(g.key) && items.length > LANE_LIMITE ? `<button type="button" class="lane-mas" data-lane-menos="${g.key}">Ver menos</button>` : ''}
         </div>
       </section>`;
   }).join('') + `</div>`;
 
+  el('lead-body').querySelectorAll('[data-lane-mas]').forEach(b => b.addEventListener('click', () => { laneAbierta.add(b.dataset.laneMas); render(); }));
+  el('lead-body').querySelectorAll('[data-lane-menos]').forEach(b => b.addEventListener('click', () => { laneAbierta.delete(b.dataset.laneMenos); render(); }));
   wireBoard();
 }
 
@@ -7733,24 +7777,37 @@ function pzToolbarIzqHtml(idBoton, textoBoton){
   return `<div class="pz-toolbar-left">
     <button type="button" class="btn btn-primary" id="${idBoton}">${PZ_MAS_SVG}${textoBoton}</button>
     <div class="cv-vswitch" id="pz-vswitch">
-      <button data-v="tabla" aria-current="${pzVista==='tabla'}">Tabla</button>
-      <button data-v="calendario" aria-current="${pzVista==='calendario'}">Calendario</button>
+      <button data-v="calendario" aria-current="${pzVista==='calendario' || pzVista==='tabla'}">Calendario</button>
       <button data-v="kanban" aria-current="${pzVista==='kanban'}">Kanban</button>
       <button data-v="matriz" aria-current="${pzVista==='matriz'}">Matriz de Ángulos</button>
-      <button data-v="filtro" aria-current="${pzVista==='filtro'}">Filtro</button>
-      <button data-v="ideas" aria-current="${pzVista==='ideas'}">Ideas</button>
+      <button data-v="ideas" aria-current="${pzVista==='ideas' || pzVista==='filtro'}">Ideas</button>
       <button data-v="historias" aria-current="false">Historias</button>
     </div>
+    ${pzSubSwitchHtml()}
   </div>`;
+}
+
+// Tabla vive dentro de Calendario y Filtro dentro de Ideas: un segundo selector
+// chico al lado del principal. El botón principal vuelve a la última que se usó.
+const PZ_SUBVISTAS = { calendario:[['calendario','Calendario'], ['tabla','Tabla']], ideas:[['ideas','Ideas'], ['filtro','Filtro']] };
+const pzUltimaSub = { calendario:'calendario', ideas:'ideas' };
+function pzMadreVista(v){ return v === 'tabla' ? 'calendario' : v === 'filtro' ? 'ideas' : v; }
+function pzSubSwitchHtml(){
+  const subs = PZ_SUBVISTAS[pzMadreVista(pzVista)];
+  if(!subs) return '';
+  pzUltimaSub[pzMadreVista(pzVista)] = pzVista;
+  return `<div class="cv-vswitch pz-subswitch" id="pz-subswitch">${subs.map(([v, t]) => `<button data-v="${v}" aria-current="${pzVista === v}">${t}</button>`).join('')}</div>`;
 }
 
 function pzWireVswitch(){
   el('pz-vswitch').querySelectorAll('button').forEach(b => {
     b.addEventListener('click', () => {
       if(b.dataset.v === 'historias'){ irA('historias'); return; }
-      pzVista = b.dataset.v; renderPlanificador();
+      pzVista = pzUltimaSub[b.dataset.v] || b.dataset.v; renderPlanificador();
     });
   });
+  const sub = el('pz-subswitch');
+  if(sub) sub.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { pzVista = b.dataset.v; renderPlanificador(); }));
 }
 
 /* ---------------- Filtro (CSV de Instagram, antes de Ideas) ----------------
@@ -9953,10 +10010,9 @@ function renderHistorias(){
           Nueva secuencia
         </button>
         <div class="cv-vswitch" id="hs-vswitch">
-          <button data-v="tabla">Tabla</button>
           <button data-v="calendario">Calendario</button>
+          <button data-v="kanban">Kanban</button>
           <button data-v="matriz">Matriz de Ángulos</button>
-          <button data-v="filtro">Filtro</button>
           <button data-v="ideas">Ideas</button>
           <button data-v="historias" aria-current="true">Historias</button>
         </div>
@@ -9969,7 +10025,7 @@ function renderHistorias(){
     <div id="hs-body">${cuerpo}</div>`;
   el('hs-vswitch').querySelectorAll('button[data-v]').forEach(b => b.addEventListener('click', () => {
     if(b.dataset.v === 'historias') return;
-    pzVista = b.dataset.v; irA('planificador');
+    pzVista = pzUltimaSub[b.dataset.v] || b.dataset.v; irA('planificador');
   }));
 
   sincronizarHash();
@@ -12067,8 +12123,257 @@ function renderAnuncios(forzar){
   anWire();
 }
 
+/* ---------------- Performance · Informe ----------------
+   La vista para sacar conclusiones (16/12/2026): cinco frases arriba, las
+   ganadoras y perdedoras del período contra tu propio promedio, qué ángulos
+   repetir o dejar y qué combinación gana. Reglas fijas sobre el diagnóstico de
+   cada pieza (pfDiagnostico): sin IA ni costo.
+   - Puntaje de una pieza: promedio de log2(valor / mediana de su grupo) en
+     views, comentarios por view y guardados+compartidos, cada uno entre ×1/8 y ×8.
+     0 = como siempre; +1 = el doble; -1 = la mitad. Traer leads suma 0,3.
+   - Ángulos y combinaciones miran 90 días hasta el fin del período: en una
+     semana casi nunca hay dos piezas del mismo grupo, y con una sola no se juzga. */
+const INF_VENTANA_DIAS = 90;
+const INF_MIN_PIEZAS = 2;
+const INF_NO_EVALUABLE = ['sindato', 'nueva', 'sinbase'];
+const INF_DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+let pfInformeIniciado = false;
+
+function infSumarDias(fecha, n){
+  const d = new Date(fecha + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return pzFmtFecha(d);
+}
+
+// Piezas del período elegido y del anterior equivalente (para las flechas).
+function infPeriodos(){
+  const subidas = piezas.filter(p => p.estado === 'Subido' && p.fecha);
+  const t = pfPeriodo.tipo;
+  if(t === 'semana' || t === 'mes'){
+    const campo = t === 'mes' ? 'claveMes' : 'claveSemana';
+    const ops = pfPeriodoOpciones(t);
+    const i = ops.findIndex(([k]) => k === pfPeriodo.clave);
+    const prev = i > 0 ? ops[i - 1] : null;
+    const de = clave => subidas.filter(p => pzSemanaInfo(p.fecha)[campo] === clave);
+    const actual = de(pfPeriodo.clave);
+    const fechas = actual.map(p => p.fecha).sort();
+    return {
+      actual, previa: prev ? de(prev[0]) : null,
+      nombre: (ops[i] || [, 'el período'])[1], nombrePrevio: prev ? prev[1] : '',
+      hasta: fechas[fechas.length - 1] || pzFmtFecha(new Date()),
+    };
+  }
+  if(t === 'rango' && pfPeriodo.desde && pfPeriodo.hasta){
+    const { desde, hasta } = pfPeriodo;
+    const largo = Math.round((new Date(hasta + 'T12:00:00') - new Date(desde + 'T12:00:00')) / 864e5) + 1;
+    const pHasta = infSumarDias(desde, -1), pDesde = infSumarDias(desde, -largo);
+    return {
+      actual: subidas.filter(p => p.fecha >= desde && p.fecha <= hasta),
+      previa: subidas.filter(p => p.fecha >= pDesde && p.fecha <= pHasta),
+      nombre: `${fechaCorta(desde)} – ${fechaCorta(hasta)}`, nombrePrevio: `los ${largo} días anteriores`, hasta,
+    };
+  }
+  const fechas = subidas.map(p => p.fecha).sort();
+  return { actual: subidas, previa: null, nombre: 'todo el historial', nombrePrevio: '', hasta: fechas[fechas.length - 1] || pzFmtFecha(new Date()) };
+}
+
+// Primera vez que se abre el Informe con "Todo": la última semana que ya tiene
+// piezas con métricas maduras (la de hoy suele estar vacía o sin datos).
+function infElegirSemanaInicial(){
+  if(pfInformeIniciado) return;
+  pfInformeIniciado = true;
+  if(pfPeriodo.tipo !== 'total') return;
+  const tope = infSumarDias(pzFmtFecha(new Date()), -PF_MADURA_DIAS);
+  const ult = piezas.filter(p => p.estado === 'Subido' && p.fecha && p.fecha <= tope && p.views !== null && p.views !== undefined && p.views !== '')
+    .map(p => p.fecha).sort().pop();
+  pfPeriodo = { ...pfPeriodo, tipo:'semana', clave: pzSemanaInfo(ult || pzFmtFecha(new Date())).claveSemana };
+}
+
+function infPuntaje(d){
+  if(!d || INF_NO_EVALUABLE.includes(d.falla)) return null;
+  const r = (v, m) => (v === null || m === null || !(m > 0)) ? null : Math.log2(Math.min(8, Math.max(1/8, (v || 1e-9) / m)));
+  const rs = [r(d.v.views, d.base.views), r(d.v.cta, d.base.cta), r(d.v.valor, d.base.valor)].filter(x => x !== null);
+  if(!rs.length) return null;
+  return rs.reduce((a, b) => a + b, 0) / rs.length + (d.v.leads > 0 ? 0.3 : 0);
+}
+function infVeces(v, m){
+  if(v === null || m === null || !(m > 0)) return null;
+  const x = v / m;
+  return x.toLocaleString('es-AR', { maximumFractionDigits: x < 10 ? 1 : 0 }) + '×';
+}
+function infFlecha(a, b, { invertir = false } = {}){
+  if(b === null || b === undefined) return '';
+  if(!b) return a ? ' <span class="inf-sube">nuevo</span>' : '';
+  const d = (a - b) / b;
+  if(Math.abs(d) < 0.05) return ' <span class="inf-igual">= igual</span>';
+  const bien = invertir ? d < 0 : d > 0;
+  return ` <span class="${bien ? 'inf-sube' : 'inf-baja'}">${d > 0 ? '↑' : '↓'} ${Math.round(Math.abs(d) * 100)}%</span>`;
+}
+const infNombre = p => p.tema || p.angulo_nombre || 'Pieza sin nombre';
+// «Ángulo» sin duplicar comillas: hay ángulos que ya se llaman "Así, entre comillas".
+const infCita = k => /^["«“]/.test(String(k).trim()) ? esc(k) : `«${esc(k)}»`;
+const infSuma = (xs, f) => xs.reduce((a, p) => a + (+f(p) || 0), 0);
+
+function infTotales(lista){
+  return {
+    n: lista.length,
+    views: infSuma(lista, p => p.views),
+    com: Math.round(pfComPropios(infSuma(lista, p => p.comentarios))),
+    leads: infSuma(lista, p => p.etiqueta_manychat ? p.leads_n : 0),
+  };
+}
+
+// Ángulos o una dimensión cualquiera, en la ventana de 90 días.
+function infGrupos(ventana, diag, clave){
+  const m = new Map();
+  ventana.forEach(p => {
+    const k = clave(p); if(!k) return;
+    const d = diag.get(p.id); const s = infPuntaje(d);
+    if(!m.has(k)) m.set(k, { k, piezas: [], puntajes: [], views: [], cta: [], com: 0, leads: 0 });
+    const g = m.get(k);
+    g.piezas.push(p);
+    if(s !== null) g.puntajes.push(s);
+    if(d && d.v.views !== null) g.views.push(d.v.views);
+    if(d && d.v.cta !== null) g.cta.push(d.v.cta);
+    g.com += pfComPropios(+p.comentarios || 0);
+    g.leads += p.etiqueta_manychat ? (+p.leads_n || 0) : 0;
+  });
+  return [...m.values()].map(g => ({
+    ...g, n: g.piezas.length,
+    puntaje: g.puntajes.length ? mediana(g.puntajes) : null,
+    medViews: g.views.length ? mediana(g.views) : null,
+    medCta: g.cta.length ? mediana(g.cta) : null,
+  }));
+}
+function infVeredicto(g){
+  if(g.n < INF_MIN_PIEZAS) return ['una', 'Una sola pieza: probá otra'];
+  if(g.puntajes.length < INF_MIN_PIEZAS) return ['una', 'Faltan métricas para juzgar'];
+  if(g.puntaje >= 0.35) return ['mas', 'Hacé más'];
+  if(g.puntaje <= -0.5) return ['deja', 'Dejá'];
+  return ['probar', 'Probá de nuevo'];
+}
+
+function infPiezaHtml(d, tipo){
+  const p = d.p, v = d.v, b = d.base;
+  let porque;
+  if(tipo === 'gana'){
+    const motivos = [
+      infVeces(v.views, b.views) && v.views / b.views >= 1.2 ? `views ${infVeces(v.views, b.views)} tu promedio` : '',
+      infVeces(v.cta, b.cta) && v.cta / b.cta >= 1.2 ? `comentarios por view ${infVeces(v.cta, b.cta)}` : '',
+      infVeces(v.valor, b.valor) && v.valor / b.valor >= 1.2 ? `la guardan y comparten ${infVeces(v.valor, b.valor)}` : '',
+      v.leads > 0 ? `trajo ${v.leads} lead${v.leads === 1 ? '' : 's'}` : '',
+    ].filter(Boolean);
+    porque = motivos.length ? 'Ganó por ' + motivos.join(', ') + '.' : 'Por encima de tu promedio en todo.';
+    if(d.falla !== 'sana' && PF_FALLAS[d.falla]) porque += ` Ojo, flojeó en ${PF_FALLAS[d.falla].nombre.toLowerCase()}.`;
+  }else{
+    const f = PF_FALLAS[d.falla];
+    porque = f && d.falla !== 'sana'
+      ? `Se cayó en <b>${esc(f.nombre)}</b>: ${esc(f.accion)}`
+      : `Quedó debajo de tu promedio (views ${infVeces(v.views, b.views) || '—'}, comentarios por view ${infVeces(v.cta, b.cta) || '—'}) sin una etapa que se caiga sola.`;
+  }
+  return `<button type="button" class="inf-pieza" data-inf-pieza="${p.id}">
+    <span class="inf-pieza-t">${esc(infNombre(p))}</span>
+    <span class="inf-pieza-m">${[p.fecha ? fechaCorta(p.fecha) : '', p.formato, p.angulo_nombre].filter(Boolean).map(esc).join(' · ')}</span>
+    <span class="inf-pieza-n"><b>${num(v.views)}</b> views · <b>${num(Math.round(v.personas || 0))}</b> comentarios${v.leads !== null ? ` · <b>${v.leads}</b> leads` : ''}</span>
+    <span class="inf-pieza-p">${tipo === 'gana' ? esc(porque) : porque}</span>
+  </button>`;
+}
+
+function pfInformeHtml(){
+  const per = infPeriodos();
+  const diag = pfDiagnostico();
+  const evaluadas = per.actual.map(p => ({ d: diag.get(p.id), s: infPuntaje(diag.get(p.id)) })).filter(x => x.s !== null);
+  const sinDato = per.actual.filter(p => { const d = diag.get(p.id); return !d || d.falla === 'sindato'; }).length;
+  const nuevas = per.actual.filter(p => { const d = diag.get(p.id); return d && d.falla === 'nueva'; }).length;
+  const desde90 = infSumarDias(per.hasta, -INF_VENTANA_DIAS);
+  const ventana = piezas.filter(p => p.estado === 'Subido' && p.fecha && p.fecha > desde90 && p.fecha <= per.hasta);
+  const angulos = infGrupos(ventana, diag, p => p.angulo_nombre).sort((a, b) => (b.puntaje ?? -9) - (a.puntaje ?? -9) || b.n - a.n);
+  const juzgados = angulos.filter(g => g.puntajes.length >= INF_MIN_PIEZAS);
+  const tA = infTotales(per.actual), tP = per.previa ? infTotales(per.previa) : null;
+  const vs = tP ? ` vs ${esc(per.nombrePrevio)}` : '';
+
+  if(!per.actual.length) return `<div class="pf2-empty">No hay piezas subidas en ${esc(per.nombre)}. Elegí otra semana arriba.</div>`;
+
+  // --- Conclusiones en 5 frases ---
+  const frases = [];
+  frases.push(`Publicaste <b>${tA.n}</b> pieza${tA.n === 1 ? '' : 's'}: <b>${num(tA.views)}</b> views${infFlecha(tA.views, tP && tP.views)} y <b>${num(tA.com)}</b> comentarios${infFlecha(tA.com, tP && tP.com)}${vs}.`);
+  frases.push(`Trajeron <b>${tA.leads}</b> lead${tA.leads === 1 ? '' : 's'}${infFlecha(tA.leads, tP && tP.leads)}${tA.leads ? '' : '. Revisá que cada pieza tenga su etiqueta de ManyChat'}.`);
+  const mas = juzgados.find(g => infVeredicto(g)[0] === 'mas');
+  const mejor = evaluadas.slice().sort((a, b) => b.s - a.s)[0];
+  frases.push(mas
+    ? `<span class="inf-tag mas">Hacé más</span> ${infCita(mas.k)}: ${mas.n} piezas en 90 días, ${infVeces(Math.pow(2, mas.puntaje), 1)} tu promedio.`
+    : mejor && mejor.s > 0 ? `<span class="inf-tag mas">Repetí</span> lo de ${infCita(infNombre(mejor.d.p))}${mejor.d.p.angulo_nombre ? ` (ángulo ${esc(mejor.d.p.angulo_nombre)})` : ''}: todavía ningún ángulo gana con ${INF_MIN_PIEZAS} o más piezas.`
+    : `Todavía ningún ángulo gana con ${INF_MIN_PIEZAS} o más piezas: probá repetir uno con otro gancho.`);
+  const deja = juzgados.slice().reverse().find(g => infVeredicto(g)[0] === 'deja');
+  if(deja) frases.push(`<span class="inf-tag deja">Dejá</span> ${infCita(deja.k)}: ${deja.n} piezas en 90 días y todas rinden por debajo (${infVeces(Math.pow(2, deja.puntaje), 1)} tu promedio).`);
+  const fallas = {};
+  evaluadas.forEach(({ d }) => { if(d.falla !== 'sana' && PF_FALLAS[d.falla]) fallas[d.falla] = (fallas[d.falla] || 0) + 1; });
+  const peor = Object.entries(fallas).sort((a, b) => b[1] - a[1])[0];
+  frases.push(peor
+    ? `<span class="inf-tag falla">Falló en</span> ${esc(PF_FALLAS[peor[0]].nombre)} (${peor[1]} de ${evaluadas.length} piezas): ${esc(PF_FALLAS[peor[0]].accion)}`
+    : evaluadas.length ? 'Ninguna pieza se cayó fuerte en una etapa: mantené el ritmo y subí la vara.' : '');
+  if(sinDato) frases.push(`<span class="inf-tag falla">Faltan datos</span> ${sinDato} pieza${sinDato === 1 ? '' : 's'} sin views cargadas: el informe no las cuenta.`);
+  if(nuevas) frases.push(`${nuevas} pieza${nuevas === 1 ? ' tiene' : 's tienen'} menos de ${PF_MADURA_DIAS} días: todavía no se juzga${nuevas === 1 ? '' : 'n'}.`);
+
+  // --- Ganadoras y perdedoras ---
+  const orden = evaluadas.slice().sort((a, b) => b.s - a.s);
+  const ganan = orden.filter(x => x.s > 0).slice(0, 3);
+  const pierden = orden.filter(x => x.s < 0 && !ganan.includes(x)).reverse().slice(0, 3);
+
+  // --- Qué combinación gana ---
+  const franja = h => { const x = parseInt(String(h || '').slice(0, 2), 10); return isNaN(x) ? '' : x < 12 ? 'mañana' : x < 18 ? 'tarde' : 'noche'; };
+  const dims = [
+    ['Formato', p => p.formato],
+    ['Destino', p => p.lugar],
+    ['Día', p => INF_DIAS[new Date(p.fecha + 'T12:00:00').getDay()]],
+    ['Horario', p => franja(p.hora_publicacion)],
+  ];
+  const combo = dims.map(([nombre, f]) => {
+    const gs = infGrupos(ventana, diag, f).filter(g => g.n >= INF_MIN_PIEZAS);
+    if(gs.length < 2) return `<li><b>${nombre}:</b> <span class="hint">${gs.length ? `solo ${infCita(gs[0].k)} tiene ${INF_MIN_PIEZAS} o más piezas; falta variar para comparar` : 'pocas piezas para comparar'}.</span></li>`;
+    const porViews = gs.filter(g => g.medViews !== null).sort((a, b) => b.medViews - a.medViews);
+    const porCta = gs.filter(g => g.medCta !== null).sort((a, b) => b.medCta - a.medCta);
+    const v1 = porViews[0], v2 = porViews[porViews.length - 1], c1 = porCta[0];
+    return `<li><b>${nombre}:</b> más views con <b>${esc(v1.k)}</b> (mediana ${num(Math.round(v1.medViews))}, ${v1.n} piezas${v2 && v2 !== v1 && v2.medViews && v1.medViews / v2.medViews >= 1.2 ? `; ${infVeces(v1.medViews, v2.medViews)} que ${esc(v2.k)}` : ''})${c1 ? ` · más comentarios por view con <b>${esc(c1.k)}</b> (${pct(c1.medCta)})` : ''}.</li>`;
+  }).join('');
+
+  return `
+  <div class="inf">
+    <div class="inf-card inf-concl">
+      <div class="pf2-dhead">Conclusiones · ${esc(per.nombre)}</div>
+      <ol>${frases.filter(Boolean).map(f => `<li>${f}</li>`).join('')}</ol>
+    </div>
+    <div class="inf-2">
+      <div class="inf-card"><div class="pf2-dhead">Las que mejor anduvieron</div>
+        ${ganan.length ? ganan.map(x => infPiezaHtml(x.d, 'gana')).join('') : '<p class="hint">Ninguna pieza del período quedó arriba de tu promedio.</p>'}</div>
+      <div class="inf-card"><div class="pf2-dhead">Las que peor anduvieron</div>
+        ${pierden.length ? pierden.map(x => infPiezaHtml(x.d, 'pierde')).join('') : '<p class="hint">Ninguna pieza del período quedó debajo de tu promedio.</p>'}</div>
+    </div>
+    <div class="inf-card">
+      <div class="pf2-dhead">Ángulos · últimos ${INF_VENTANA_DIAS} días hasta ${esc(fechaCorta(per.hasta))}</div>
+      ${angulos.length ? `<div class="inf-dest">
+        ${(() => { const c = angulos.slice().sort((a, b) => b.com - a.com)[0]; const v = angulos.filter(g => g.medViews !== null).sort((a, b) => b.medViews - a.medViews)[0];
+          return `<span>Más comentarios: <b>${esc(c.k)}</b> (${num(Math.round(c.com))} en ${c.n} pieza${c.n === 1 ? '' : 's'})</span>${v ? `<span>Más views: <b>${esc(v.k)}</b> (mediana ${num(Math.round(v.medViews))})</span>` : ''}`; })()}
+      </div>
+      <div class="table-wrap"><table class="inf-tabla"><thead><tr><th>Ángulo</th><th class="n">Piezas</th><th class="n">Views (mediana)</th><th class="n">Comentarios</th><th class="n">Leads</th><th class="n">vs tu promedio</th><th>Qué hacer</th></tr></thead><tbody>
+        ${angulos.slice(0, 15).map(g => { const [k, t] = infVeredicto(g); return `<tr><td class="strong">${esc(g.k)}</td><td class="n">${g.n}</td><td class="n">${g.medViews !== null ? num(Math.round(g.medViews)) : '—'}</td><td class="n">${num(Math.round(g.com))}</td><td class="n">${g.leads}</td><td class="n">${g.puntaje !== null ? infVeces(Math.pow(2, g.puntaje), 1) : '—'}</td><td><span class="inf-tag ${k}">${t}</span></td></tr>`; }).join('')}
+      </tbody></table></div>
+      <p class="hint">"vs tu promedio" junta views, comentarios por view y guardados: 1× es lo de siempre, 2× el doble. Se juzga con ${INF_MIN_PIEZAS} o más piezas.</p>` : '<p class="hint">Ninguna pieza de estos días tiene ángulo asignado.</p>'}
+    </div>
+    <div class="inf-card">
+      <div class="pf2-dhead">Qué combinación gana · últimos ${INF_VENTANA_DIAS} días</div>
+      <ul class="inf-combo">${combo}</ul>
+    </div>
+  </div>`;
+}
+
+function pfInformeWire(host){
+  host.querySelectorAll('[data-inf-pieza]').forEach(b => b.addEventListener('click', () => abrirDrawerPieza(Number(b.dataset.infPieza))));
+}
+
 function renderPerformance(){
   if(pfVista === 'calendario') return renderPfCalendario();
+  if(pfVista === 'informe') infElegirSemanaInicial();
   pfVistaTabla = pfVista;
   const lista = pfPiezasEnPeriodo();
   const subidas = lista.filter(p => p.estado === 'Subido');
@@ -12138,7 +12443,7 @@ function renderPerformance(){
   const necesitaPeriodo = pfVista !== 'cuenta';
 
   const bloques = {
-    contenido: bloqueContenido, acumulado: bloqueAcumulado,
+    informe: pfInformeHtml, contenido: bloqueContenido, acumulado: bloqueAcumulado,
     leads: bloqueLeads, detalle: bloqueDetalle, cuenta: bloqueCuenta,
   };
 
@@ -12146,6 +12451,7 @@ function renderPerformance(){
     <div class="ag-sec-h">
       ${pfModoSwitchHtml()}
       <div class="cv-vswitch" id="pf-vista-switch">
+        <button data-v="informe" aria-current="${pfVista==='informe'}">Informe</button>
         <button data-v="contenido" aria-current="${pfVista==='contenido'}">Contenido</button>
         <button data-v="acumulado" aria-current="${pfVista==='acumulado'}">Acumulado</button>
         <button data-v="leads" aria-current="${pfVista==='leads'}">Leads</button>
@@ -12173,6 +12479,7 @@ function renderPerformance(){
     ${(bloques[pfVista] || bloqueContenido)()}`;
 
   pzWireRows(el('view-performance'));
+  pfInformeWire(el('view-performance'));
   pfWireModo();
   pzSinAsociarWire(el('view-performance'));
 
@@ -12953,9 +13260,11 @@ function wireBoard(){
       if(!lead || (lead[campo] || null) === valor) return;
 
       lead[campo] = valor;   // pintado optimista
+      const cambios = { [campo]: valor };
+      if(campo === 'etapa' && valor === 'curioso'){ lead.calificado = 'curioso'; cambios.calificado = 'curioso'; }
       render();
       try{
-        await api('/api/leads/' + id, { method:'PATCH', body:JSON.stringify({ [campo]: valor }) });
+        await api('/api/leads/' + id, { method:'PATCH', body:JSON.stringify(cambios) });
       }catch{
         load();              // falló: volvemos a la verdad del servidor
       }
@@ -14521,6 +14830,12 @@ el('scrim').addEventListener('click', cerrarDrawer);
 el('save-btn').addEventListener('click', guardar);
 el('delete-btn').addEventListener('click', eliminar);
 el('f-etapa').addEventListener('change', pintarMotivoPerdido);
+// Etapa Curiosos en la ficha: marca también la calificación Curioso (se ve en los botones).
+el('f-etapa').addEventListener('change', () => {
+  if(el('f-etapa').value !== 'curioso') return;
+  calSeleccionada = 'curioso';
+  document.querySelectorAll('.cal-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cal === 'curioso')));
+});
 // Seguidor = escribió por DM de "nuevo seguidor" -- pisa etiqueta y ángulo
 // siempre, misma regla que en Agendas (agInlinePatch).
 el('f-medio_agenda').addEventListener('change', e => {

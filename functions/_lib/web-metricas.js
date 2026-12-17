@@ -39,7 +39,7 @@ const VENDIDA = "v.estado IN ('sena_pagada', 'confirmada', 'pagada', 'finalizada
 const UNE = (x) => `(l.codigo_web = ${x}.codigo OR (${x}.manychat_id IS NOT NULL AND l.manychat_id = ${x}.manychat_id))`;
 const IDENTIFICADA = (x) => `(${x}.codigo IS NOT NULL OR ${x}.manychat_id IS NOT NULL)`;
 // Lead que la agencia ya trabajó (le mandó algo o lo siguió).
-const AVANZO = "l.etapa NOT IN ('lead_nuevo', 'perdido')";
+const AVANZO = "l.etapa NOT IN ('lead_nuevo', 'curioso', 'perdido')";   // Curiosos (16/12/2026) no cuenta como avance
 
 async function todas(db, sql, ...binds) {
   const { results } = await db.prepare(sql).bind(...binds).all();
