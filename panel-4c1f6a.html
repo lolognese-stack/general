@@ -20718,7 +20718,10 @@ function dibujarPedido() {
     const b = e.currentTarget; b.disabled = true;
     try {
       const j = await api(`pedidos/${p.id}/chat`);
-      if (j.conversacion_id) location.hash = '#/inbox?c=' + j.conversacion_id;
+      // Pestaña WhatsApp del CRM (QR): por el chat del lead o, si no hay, por su número. El Inbox (Kapso) queda de respaldo.
+      if (j.jid) location.hash = '#/whatsapp?c=' + encodeURIComponent(j.jid);
+      else if (j.numero) location.hash = '#/whatsapp?numero=' + j.numero;
+      else if (j.conversacion_id) location.hash = '#/inbox?c=' + j.conversacion_id;
       else { toast('Este pedido no está atado a un chat de WhatsApp'); b.disabled = false; }
     } catch (x) { alert(x.message); b.disabled = false; }
   });
