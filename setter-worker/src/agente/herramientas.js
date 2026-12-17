@@ -191,7 +191,7 @@ const EJECUTAR = {
   },
 
   // El chat pasa a esperar a una persona, pero la IA lee una respuesta más:
-  // la de "¿tiene alguna consulta sobre el servicio?" (ver turno.js).
+  // el primero que llegue después de derivar (ver NOTA_ESCUCHA en turno.js).
   async derivar_a_asesora(ctx, { motivo, resumen }) {
     if (ctx.lead.ia_estado === 'derivado') return 'Ya está derivado: no hace falta volver a derivar.';
     await ctx.db.prepare('UPDATE wa_conversaciones SET espera_persona = 1, actualizado_en = ? WHERE id = ?').bind(ctx.ahora, ctx.conv.id).run();

@@ -46,13 +46,13 @@ async function chat(textoLead = 'Hola') {
 }
 
 describe('horario nocturno', () => {
-  it('la noche va de 21 a 9 y, con SETTER_SOLO_NOCHE, se suma al fin de semana', () => {
+  it('la noche va de 21 a 8 y, con SETTER_SOLO_NOCHE, se suma al fin de semana', () => {
     expect(noche(new Date('2026-11-03T23:59:00Z'))).toBeNull();                          // 20:59
     expect(noche(new Date('2026-11-04T00:00:00Z'))).toBe('2026-11-04T00:00:00.000Z');     // 21:00
-    expect(noche(new Date('2026-11-04T11:59:00Z'))).toBe('2026-11-04T00:00:00.000Z');     // 08:59 del día siguiente
-    expect(noche(new Date('2026-11-04T12:00:00Z'))).toBeNull();                          // 09:00
+    expect(noche(new Date('2026-11-04T10:59:00Z'))).toBe('2026-11-04T00:00:00.000Z');     // 07:59 del día siguiente
+    expect(noche(new Date('2026-11-04T11:00:00Z'))).toBeNull();                          // 08:00
     expect(fueraDeHorario({}, NOCHE)).toBeNull();
-    expect(fueraDeHorario({ SETTER_SOLO_NOCHE: '1' }, NOCHE)).toEqual({ desde: '2026-11-04T00:00:00.000Z', hasta: 'mañana' });
+    expect(fueraDeHorario({ SETTER_SOLO_NOCHE: '1' }, NOCHE)).toEqual({ desde: '2026-11-04T00:00:00.000Z', hasta: 'mañana', hora: 8, cuando: 'mañana' });
     expect(fueraDeHorario({ SETTER_SOLO_NOCHE: '1' }, '2026-11-01T15:00:00Z').hasta).toBe('lunes');   // domingo
   });
 
@@ -66,7 +66,7 @@ describe('horario nocturno', () => {
 
   it('de noche retoma el chat que el equipo atendió de día y se presenta hasta mañana', async () => {
     const conv = await chat('Hola, quiero ir a Cusco');
-    await webhookFirmado(exports.default, payloadEcho({ texto: 'Hola! Para cuántas personas?' }));
+    await webhookFirmado(exports.default, payloadEcho({ texto: 'Hola! Para cuántas personas?', en: MEDIODIA }));
     expect(await uno('SELECT ia_activa, ia_pausa_motivo FROM wa_conversaciones WHERE id = ?', conv.id)).toEqual({ ia_activa: 0, ia_pausa_motivo: 'asesora_respondio' });
     await webhookFirmado(exports.default, payloadMensaje({ texto: 'Somos 2', id: 'wamid.L2', en: new Date(Date.now() + 60e3).toISOString() }));
 
@@ -78,6 +78,17 @@ describe('horario nocturno', () => {
     expect(sys).toContain('Sofía, la asistente virtual de Luna Llena');
     expect(await uno('SELECT ia_activa FROM wa_conversaciones WHERE id = ?', conv.id)).toEqual({ ia_activa: 1 });
     expect(await uno(`SELECT count(*) AS n FROM setter_eventos WHERE tipo = 'reanuda'`)).toEqual({ n: 1 });
+  });
+
+  it('de noche no retoma si una persona del equipo le escribió hace poco', async () => {
+    const conv = await chat('Hola, quiero ir a Cusco');
+    const hace = (min) => new Date(Date.parse(NOCHE) - min * 60e3).toISOString();
+    await webhookFirmado(exports.default, payloadEcho({ texto: 'Hola! Para cuántas personas?', en: hace(30) }));
+    await webhookFirmado(exports.default, payloadMensaje({ texto: 'Somos 2', id: 'wamid.L2', en: hace(5) }));
+    const claude = claudeFalso([]);
+    expect(await correrTurno(soloNoche, canalDe(env), conv.id, { claude, dormir: async () => {}, ahora: () => NOCHE })).toBe('pausada_persona_reciente');
+    expect(claude.pedidos).toHaveLength(0);
+    expect(await uno('SELECT ia_activa FROM wa_conversaciones WHERE id = ?', conv.id)).toEqual({ ia_activa: 0 });
   });
 
   it('de noche no retoma lo derivado', async () => {
