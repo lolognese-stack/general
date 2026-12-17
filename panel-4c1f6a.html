@@ -2755,6 +2755,9 @@ dialog.pp-mp::backdrop{background:rgba(0,0,0,.45)}
 @media(max-width:760px){#view-propuestas thead{display:none}#view-propuestas table,#view-propuestas tbody,#view-propuestas tr,#view-propuestas td{display:block;width:100%}#view-propuestas tr{border-bottom:1px solid var(--line);padding:10px 0}#view-propuestas td{border:0;padding:4px 14px;display:flex;justify-content:space-between;gap:12px}#view-propuestas td:before{content:attr(data-t);color:var(--muted);font-size:.78rem;text-transform:uppercase}#view-propuestas td:first-child{display:block}#view-propuestas td:first-child:before{content:none}}
 .ct-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:10px 16px;border-radius:var(--radius-sm);font-size:13px;z-index:400}
 #view-cotizaciones #ct-raiz button.link, #view-cotizaciones dialog button.link{border:0;background:none;padding:2px 4px;color:var(--brand-ink);text-decoration:underline;font-size:.85rem}
+#view-cotizaciones dialog button.ct-tacho{margin-right:auto;width:38px;height:38px;min-height:0;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:none;color:var(--danger);cursor:pointer;transition:background-color .15s ease}
+#view-cotizaciones dialog button.ct-tacho:hover{background:color-mix(in srgb,var(--danger) 10%,transparent)}
+#view-cotizaciones dialog button.ct-tacho:disabled{opacity:.5;cursor:default}
 #view-cotizaciones #ct-raiz button:disabled, #view-cotizaciones dialog button:disabled{opacity:.45;cursor:not-allowed}
 #view-cotizaciones .nota{color:var(--muted);font-size:.85rem;margin:0 0 14px}
 #view-cotizaciones .banner{background:var(--err-bg);border:2px solid var(--err);color:var(--err);padding:12px 14px;margin-bottom:16px;font-weight:600}
@@ -21610,7 +21613,7 @@ function editarLineaDlg(l) {
     <label>Nota interna<input name="nota" maxlength="500" value="${esc(l.nota)}"></label>
     <label>Motivo del cambio de precio (queda registrado)<input name="motivo" maxlength="200"></label>
     <div class="pie">
-      <button type="button" class="link err" id="ct-borrar-lin" style="margin-right:auto">Borrar línea</button>
+      <button type="button" class="ct-tacho" id="ct-borrar-lin" title="Borrar línea" aria-label="Borrar línea"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
       ${(l.pisado_neto || l.pisado_venta || l.margen_fijo != null) && l.tipo !== 'manual' ? '<button type="button" class="chico" id="ct-restaurar">Volver al tarifario</button>' : ''}
       <button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
     async (f) => {
@@ -21647,8 +21650,9 @@ function editarLineaDlg(l) {
     ff.noches.addEventListener('input', alCambiarCantidad); ff.unidades.addEventListener('input', alCambiarCantidad);
   }
   $('#ct-borrar-lin').addEventListener('click', async () => {
-    if (!await preguntarBorrar('¿Borrar esta línea?')) return;
-    try { cot = await api(`cotizaciones/${c.id}/lineas/${l.id}`, { method: 'DELETE' }); $('#ct-dlg').close(); dibujarCotizacion(); toast('Línea borrada'); } catch (x) { $('#ct-dlg-msg').textContent = x.message; }
+    // Sin confirmar (pedido de Lorenzo, 17/12): la basurita borra directo.
+    $('#ct-borrar-lin').disabled = true;
+    try { cot = await api(`cotizaciones/${c.id}/lineas/${l.id}`, { method: 'DELETE' }); $('#ct-dlg').close(); dibujarCotizacion(); toast('Línea borrada'); } catch (x) { $('#ct-dlg-msg').textContent = x.message; $('#ct-borrar-lin').disabled = false; }
   });
   if ($('#ct-restaurar')) $('#ct-restaurar').addEventListener('click', async () => {
     try { cot = await api(`cotizaciones/${c.id}/lineas/${l.id}`, { method: 'PUT', body: { restaurar: true, motivo: $('#ct-dlg-f').motivo.value } }); $('#ct-dlg').close(); dibujarCotizacion(); toast('Precio según tarifario'); } catch (x) { $('#ct-dlg-msg').textContent = x.message; }

@@ -1,6 +1,5 @@
-// Prueba en navegador de "Borrar línea" en el pedido, con el estilo nuevo prendido y apagado.
-// La confirmación del estilo nuevo ("Mantener para borrar") tiene que verse y poder usarse
-// encima del diálogo de la línea, que es un <dialog> modal.
+// Prueba en navegador de la basurita del diálogo de la línea del pedido: un clic borra la línea,
+// sin confirmar (pedido de Lorenzo, 17/12/2026), con el estilo nuevo prendido y apagado.
 // Uso: node crm/banco/navegar-borrar-linea.mjs <carpeta-de-capturas> [carpeta-del-panel]
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -21,6 +20,7 @@ const puppeteer = require('puppeteer-core');
 const navegador = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 const errores = [];
+const confirms = [];
 let n = 0;
 const foto = (pg, nombre) => pg.screenshot({ path: path.join(salida, 'bl-' + nombre + '.png') });
 let p;
@@ -37,65 +37,38 @@ async function pagina(estiloNuevo) {
   const pg = await (await navegador.createBrowserContext()).newPage();
   await pg.setViewport({ width: 1440, height: 900 });
   pg.on('pageerror', (e) => errores.push(e.message));
-  pg.on('dialog', (d) => { console.log('  confirm nativo:', d.message()); d.accept(); });
+  pg.on('dialog', (d) => { confirms.push(d.message()); d.dismiss(); });
   await pg.evaluateOnNewDocument((on) => { try { localStorage.setItem('crm_token', 'tok-admin'); localStorage.setItem('ct_usuario', 'Lorenzo'); localStorage.setItem('estilo_nuevo', on ? '1' : '0'); } catch (e) {} }, estiloNuevo);
   await pg.goto(`${base}/panel-4c1f6a.html#/cotizaciones/pedido/1`, { waitUntil: 'networkidle2' });
   await pg.waitForSelector('[data-ed-lin]', { timeout: 15000 });
   return pg;
 }
-// Abre el diálogo de la primera línea visible y toca "Borrar línea".
-async function abrirYBorrar(pg) {
+// Abre el diálogo de la primera línea visible y toca la basurita una vez.
+async function borrarUna(pg, nombreFoto) {
   await pg.waitForSelector('[data-ed-lin]', { visible: true });
   const visibles = await pg.$$eval('[data-ed-lin]', (bs) => bs.map((x, i) => (x.offsetParent ? i : -1)).filter((i) => i >= 0));
   await (await pg.$$('[data-ed-lin]'))[visibles[0]].click();
   await pg.waitForSelector('#ct-dlg[open] #ct-borrar-lin', { visible: true });
+  if (nombreFoto) await foto(pg, nombreFoto);
+  const antes = await lineas();
   await pg.click('#ct-borrar-lin');
+  await pg.waitForFunction(() => !document.querySelector('#ct-dlg[open]'), { timeout: 5000 });
   await pausa(300);
+  assert.equal(await lineas(), antes - 1, 'no se borró la línea');
+  assert.equal(await pg.$('.mv-dlg-fondo'), null, 'apareció una confirmación');
+  assert.deepEqual(confirms, [], 'apareció un confirm nativo');
 }
 
-await paso('estilo nuevo: la confirmación queda arriba del diálogo y se puede mantener', async () => {
+await paso('estilo nuevo: la basurita borra con un clic, sin confirmar', async () => {
   p = await pagina(true);
   assert.ok(await p.evaluate(() => document.documentElement.classList.contains('estilo-nuevo')));
-  const antes = await lineas();
-  await abrirYBorrar(p);
-  await p.waitForSelector('.mv-mantener', { timeout: 3000 });
-  await foto(p, 'confirmacion');
-  // Lo que hay en el centro del botón tiene que ser el botón mismo (no tapado por el <dialog> modal).
-  const arriba = await p.$eval('.mv-mantener', (b) => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(e && b.contains(e)); });
-  assert.ok(arriba, 'el botón "Mantener para borrar" está tapado por el diálogo de la línea');
-  const r = await p.$eval('.mv-mantener', (b) => { const x = b.getBoundingClientRect(); return { x: x.left + x.width / 2, y: x.top + x.height / 2 }; });
-  await p.mouse.move(r.x, r.y); await p.mouse.down(); await pausa(1400); await p.mouse.up();
-  await p.waitForFunction(() => !document.querySelector('#ct-dlg[open]'), { timeout: 5000 });
-  await pausa(400);
-  assert.equal(await lineas(), antes - 1, 'no se borró la línea');
-  assert.equal(await p.$('.mv-dlg-fondo'), null, 'la confirmación quedó en pantalla');
+  await borrarUna(p, 'dialogo-nuevo');
   await foto(p, 'despues');
 });
 
-await paso('estilo nuevo: Cancelar deja el diálogo de la línea abierto y usable', async () => {
-  const antes = await lineas();
-  await abrirYBorrar(p);
-  await p.waitForSelector('.mv-no', { visible: true });
-  await p.click('.mv-no');
-  await pausa(300);
-  assert.equal(await lineas(), antes);
-  assert.ok(await p.$('#ct-dlg[open]'), 'Cancelar cerró también el diálogo de la línea');
-  assert.equal(await p.$('.mv-dlg-fondo'), null);
-  // Escape en la confirmación tampoco cierra el diálogo de la línea.
-  await p.click('#ct-borrar-lin'); await p.waitForSelector('.mv-no', { visible: true });
-  await p.keyboard.press('Escape'); await pausa(300);
-  assert.ok(await p.$('#ct-dlg[open]'), 'Escape cerró también el diálogo de la línea');
-  assert.equal(await p.$('.mv-dlg-fondo'), null);
-  assert.equal(await lineas(), antes);
-});
-
-await paso('estilo viejo: confirm de siempre', async () => {
-  const pv = await pagina(false);
-  const antes = await lineas();
-  await abrirYBorrar(pv);
-  await pv.waitForFunction(() => !document.querySelector('#ct-dlg[open]'), { timeout: 5000 });
-  await pausa(300);
-  assert.equal(await lineas(), antes - 1);
+await paso('estilo viejo: igual, un clic y listo', async () => {
+  p = await pagina(false);
+  await borrarUna(p, 'dialogo-viejo');
 });
 
 await navegador.close();
