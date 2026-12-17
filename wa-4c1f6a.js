@@ -339,7 +339,7 @@
     const v = $('wa-ver-qr'); if (v) v.onclick = () => { verQr = !verQr; pintarEstado(); };
     const r = $('wa-reconectar'); if (r) r.onclick = async () => { try { await api('estado', { body: { accion: 'reconectar' } }); aviso('Reconectando…'); setTimeout(cargarEstado, 2500); } catch (e) { aviso(e.message, true); } };
     const s = $('wa-salir'); if (s) s.onclick = async () => {
-      if (!confirm('¿Desvincular el CRM del WhatsApp de Luna Llena? Para volver a usar esta pestaña hay que escanear el QR de nuevo. El Inbox de Kapso sigue andando.')) return;
+      if (!await preguntar('¿Desvincular el CRM del WhatsApp de Luna Llena? Para volver a usar esta pestaña hay que escanear el QR de nuevo. El Inbox de Kapso sigue andando.')) return;
       try { await api('estado', { body: { accion: 'salir' } }); aviso('Desvinculado'); setTimeout(cargarEstado, 2500); } catch (e) { aviso(e.message, true); }
     };
     if (puedeEscribir() !== pieEscribible) pintarPie();
@@ -594,7 +594,7 @@
         const b = e.target.closest('[data-calif]'); if (!b) return;
         const nuevo = b.dataset.calif;
         cerrarPop();
-        if (!confirm(`¿Cambiar la calificación de ${nombreChat(c)} de "${califLbl(cal)}" a "${califLbl(nuevo)}"? La IA ya no la va a cambiar.`)) return;
+        if (!await preguntar(`¿Cambiar la calificación de ${nombreChat(c)} de "${califLbl(cal)}" a "${califLbl(nuevo)}"? La IA ya no la va a cambiar.`)) return;
         try {
           await api('lead', { body: { jid: c.jid, accion: 'calificacion', ia_calificacion: nuevo } });
           // El sondeo pudo haber cambiado el objeto del chat mientras tanto: se toca el que está en la lista ahora.

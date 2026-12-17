@@ -263,7 +263,7 @@
       const id = e.target.value || null;
       if (!id) { st.viaje.paquete_web_id = null; cambio(); return; }
       const hayTours = st.dias.some((d) => d.tours.length);
-      if (hayTours && !confirm('¿Cargar los días del paquete? Reemplaza los días y tours que hay ahora.')) { e.target.value = st.viaje.paquete_web_id || ''; return; }
+      if (hayTours && !await preguntar('¿Cargar los días del paquete? Reemplaza los días y tours que hay ahora.')) { e.target.value = st.viaje.paquete_web_id || ''; return; }
       try {
         const r = await api('pre-pedido/precarga', { body: { paquete_web_id: id, categoria_hotel: st.viaje.hoteles ? st.viaje.nivel : 'sin_hotel' } });
         if (!st) return;

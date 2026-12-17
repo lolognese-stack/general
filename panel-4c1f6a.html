@@ -3397,6 +3397,8 @@ body.pp-abierto{overflow:hidden}
 }
 @media (prefers-reduced-motion:reduce){.pp,.pp *{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="estilo-nuevo-4c1f6a.css">
+<script>try{if(localStorage.getItem('estilo_nuevo')==='1')document.documentElement.classList.add('estilo-nuevo')}catch(e){}</script>
 </head>
 <body>
 
@@ -3482,6 +3484,10 @@ body.pp-abierto{overflow:hidden}
     </nav>
 
     <div class="rail-foot">
+      <button class="btn btn-ghost estilo-sw" id="estilo-btn" type="button" aria-pressed="false" title="Probar el estilo nuevo (solo en este aparato)">
+        <i class="estilo-sw-pista" aria-hidden="true"></i>
+        <span>Estilo nuevo</span>
+      </button>
       <button class="btn btn-ghost" id="theme-btn" aria-label="Cambiar tema">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>
         <span>Tema</span>
@@ -4096,6 +4102,7 @@ body.pp-abierto{overflow:hidden}
 <script src="wa-4c1f6a.js"></script>
 <script src="prepedido-4c1f6a.js"></script>
 <script src="equipo-4c1f6a.js"></script>
+<script src="movimiento-4c1f6a.js"></script>
 <script>
 'use strict';
 
@@ -7267,7 +7274,7 @@ async function idTranscribir(){
   if(!idDraft || !idDraft.id) return;
   idLeerCampos();
   const guardada = (ideas.find(x => x.id === idDraft.id) || {}).transcripcion || '';
-  if(idDraft.transcripcion && idDraft.transcripcion !== guardada && !confirm('Lo que escribiste en Transcripción se va a reemplazar. ¿Seguir?')) return;
+  if(idDraft.transcripcion && idDraft.transcripcion !== guardada && !await preguntar('Lo que escribiste en Transcripción se va a reemplazar. ¿Seguir?')) return;
   const b = el('id-transcribir');
   b.disabled = true;
   b.textContent = 'Transcribiendo…';
@@ -13460,7 +13467,7 @@ function pzInspHtml(idea, url, esIg, cargando){
   });
   const b = el('pz-insp-transcribir');
   if(b) b.addEventListener('click', async () => {
-    if(ta.value.trim() && ta.value.trim() !== (idea.transcripcion || '') && !confirm('Lo que escribiste se va a reemplazar. ¿Seguir?')) return;
+    if(ta.value.trim() && ta.value.trim() !== (idea.transcripcion || '') && !await preguntar('Lo que escribiste se va a reemplazar. ¿Seguir?')) return;
     b.disabled = true; b.textContent = 'Transcribiendo…';
     el('pz-insp-estado').textContent = 'Unos 20 segundos.';
     try{
@@ -14067,7 +14074,7 @@ function renderObSemana(){
   if(cerrarBtn) cerrarBtn.addEventListener('click', () => obCerrarSemana(s.numero));
   const reabrirBtn = el('ob-reabrir');
   if(reabrirBtn) reabrirBtn.addEventListener('click', async () => {
-    if(!confirm(`Reabrir la semana ${s.numero}: los números vuelven a calcularse en vivo y se pierde la foto del cierre. ¿Seguir?`)) return;
+    if(!await preguntar(`Reabrir la semana ${s.numero}: los números vuelven a calcularse en vivo y se pierde la foto del cierre. ¿Seguir?`)) return;
     try{ await api('/api/objetivos/semanas/' + s.numero + '/cerrar', { method:'DELETE' }); await recargarObjetivos(); }
     catch(err){ if(err.message !== 'unauthorized') toast('No se pudo reabrir: ' + err.message, { tipo:'error' }); }
   });
@@ -14077,7 +14084,7 @@ async function obCerrarSemana(n){
   const s = obData.semanas.find(x => x.numero === n);
   const faltan = OB_METRICAS_ADMIN.filter(([k]) => s.objetivo[k] != null && s.real[k] == null).map(m => m[1]);
   const aviso = faltan.length ? `\n\nOjo: sin dato en ${faltan.join(', ')}.` : '';
-  if(!confirm(`Cerrar la semana ${n}: los números quedan congelados tal como están ahora. Después, cualquier corrección queda como nota.${aviso}\n\n¿Cerrar?`)) return;
+  if(!await preguntar(`Cerrar la semana ${n}: los números quedan congelados tal como están ahora. Después, cualquier corrección queda como nota.${aviso}\n\n¿Cerrar?`)) return;
   try{ await api('/api/objetivos/semanas/' + n + '/cerrar', { method:'POST' }); await recargarObjetivos(); }
   catch(err){ if(err.message !== 'unauthorized') toast('No se pudo cerrar: ' + err.message, { tipo:'error' }); }
 }
@@ -14270,7 +14277,7 @@ function renderObConfig(){
   el('ob-mail-enviar').addEventListener('click', async () => {
     const mails = el('ob-mail').value.trim();
     if(!mails){ toast('Primero cargá el mail del cliente y guardá.', { tipo:'error' }); return; }
-    if(!confirm('Mandar el reporte de la última semana cerrada a: ' + mails + '\n\n¿Enviar?')) return;
+    if(!await preguntar('Mandar el reporte de la última semana cerrada a: ' + mails + '\n\n¿Enviar?')) return;
     try{
       const r = await api('/api/objetivos/reporte', { method:'POST', body: JSON.stringify({ forzar: true }) });
       toast('Mandado. Semana ' + r.semana + ' a ' + r.a.join(', '), { tipo:'ok' });
@@ -15127,7 +15134,7 @@ async function wbManychatRevisar(){
     if(r.error){ toast('ManyChat: ' + r.error, { tipo:'error' }); return; }
     const faltan = [...(r.faltan_tags || []), ...(r.faltan_campos || [])];
     if(!faltan.length){ toast('ManyChat: tags y campos listos', { tipo:'ok' }); return; }
-    if(!confirm('Faltan en ManyChat: ' + faltan.join(', ') + '.\n¿Crearlos ahora?')) return;
+    if(!await preguntar('Faltan en ManyChat: ' + faltan.join(', ') + '.\n¿Crearlos ahora?')) return;
     const c = await api('/api/manychat-preparar', { method:'POST', body:'{}' });
     toast('Creados en ManyChat: ' + (c.creados || []).join(', '), { tipo:'ok' });
   }catch(e){
@@ -15450,12 +15457,12 @@ function czEventosModo(){
 function czEventosChat(){
   el('cz-chat-txt').addEventListener('input', e => { czChat.borrador = e.target.value; });
   el('cz-chat-txt').addEventListener('keydown', e => { if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)) czInterpretar(); });
-  el('cz-root').addEventListener('click', e => {
+  el('cz-root').addEventListener('click', async e => {
     if(e.target.id === 'cz-chat-btn') return czInterpretar();
     const b = e.target.closest('[data-acc]');
     if(!b) return;
     if(b.dataset.acc === 'copiar') czCopiar();
-    if(b.dataset.acc === 'chat-nuevo'){ if(!confirm('¿Empezar con otro cliente? Se borra lo que entendió de esta conversación.')) return; czChat = { estado:null, mensajes:0, res:null, borrador:'' }; renderCotizador(true); }
+    if(b.dataset.acc === 'chat-nuevo'){ if(!await preguntar('¿Empezar con otro cliente? Se borra lo que entendió de esta conversación.')) return; czChat = { estado:null, mensajes:0, res:null, borrador:'' }; renderCotizador(true); }
     if(b.dataset.acc === 'chat-form') czChatAlFormulario();
   });
 }
@@ -15623,7 +15630,7 @@ function czEventos(){
     if(t.dataset.it !== undefined){ czForm.items[Number(t.dataset.it)][t.dataset.k] = t.value; czGuardar(); return; }
     if(t.id === 'cz-q') czSugerencias();
   });
-  root.addEventListener('click', e => {
+  root.addEventListener('click', async e => {
     const add = e.target.closest('[data-add]');
     if(add){ czAgregar(add.dataset.add); return; }
     const b = e.target.closest('[data-acc]');
@@ -15633,7 +15640,7 @@ function czEventos(){
       if(a === 'vj-menos'){ czForm.viajeros.splice(i, 1); czPintarViajeros(); }
       if(a === 'it-menos'){ czForm.items.splice(i, 1); czPintarItems(); }
       if(a === 'nac-todos'){ const n = (czForm.viajeros.find(v => v.nacionalidad.trim()) || {}).nacionalidad || ''; czForm.viajeros.forEach(v => v.nacionalidad = n); czPintarViajeros(); }
-      if(a === 'limpiar'){ if(!confirm('¿Borrar el formulario y el resultado?')) return; czForm = CZ_VACIO(); czRes = null; czMed = CZ_MED_VACIO(); czMedRes = null; czGuardar(); czMedGuardar(); renderCotizador(true); return; }
+      if(a === 'limpiar'){ if(!await preguntar('¿Borrar el formulario y el resultado?')) return; czForm = CZ_VACIO(); czRes = null; czMed = CZ_MED_VACIO(); czMedRes = null; czGuardar(); czMedGuardar(); renderCotizador(true); return; }
       if(a === 'copiar') czCopiar();
       czGuardar();
       return;
@@ -16483,7 +16490,7 @@ function czEventosPropuesta(){
     if(t.dataset.ar === 'c_slug') t.parentElement.querySelector('[data-ar="c_otra"]').hidden = t.value !== 'otra';
     if(t.dataset.ar === 'e_slug') t.parentElement.querySelector('[data-ar="e_otra"]').hidden = t.value !== 'otra';
   });
-  root.addEventListener('click', e => {
+  root.addEventListener('click', async e => {
     const t = e.target;
     const tipo = t.closest('[data-artipo]');
     if(tipo){ czAr.tipo = tipo.dataset.artipo; if(el('cz-ar-txt')) czAr.texto = el('cz-ar-txt').value; renderCotizador(true); return; }
@@ -16500,7 +16507,7 @@ function czEventosPropuesta(){
     if(t.id === 'cz-ar-volver'){ czAr.cot = czArRecolectar(); czAr.paso = 'pegar'; renderCotizador(true); return; }
     if(t.id === 'cz-ar-armar') return czArArmar();
     if(t.id === 'cz-ar-editar'){ czAr.paso = 'revisar'; renderCotizador(true); return; }
-    if(t.id === 'cz-ar-otra'){ if(!confirm('¿Armar otra propuesta? Se borra esta vista previa.')) return; czAr = CZ_AR_VACIO(); renderCotizador(true); return; }
+    if(t.id === 'cz-ar-otra'){ if(!await preguntar('¿Armar otra propuesta? Se borra esta vista previa.')) return; czAr = CZ_AR_VACIO(); renderCotizador(true); return; }
     if(t.id === 'cz-ar-bajar') return czArBajar();
     if(t.id === 'cz-ar-abrir'){ const u = URL.createObjectURL(new Blob([czAr.res.html], { type:'text/html;charset=utf-8' })); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60000); return; }
     if(t.id === 'cz-ar-copiarhtml'){ navigator.clipboard.writeText(czAr.res.html).then(() => toast('HTML copiado')).catch(() => {}); return; }
@@ -17060,7 +17067,7 @@ async function ibSegAccion(accion, sg){
   if(ibSegOcupado) return;
   const ta = el('ib-seg-txt');
   if(accion === 'enviar' && ta && /\[(?:Nombre|novedad real|lugar)\]/i.test(ta.value)){ ta.focus(); return; }
-  if(accion === 'perdida' && !confirm('¿Marcar esta propuesta como perdida? Se frenan los seguimientos (se puede retomar).')) return;
+  if(accion === 'perdida' && !await preguntar('¿Marcar esta propuesta como perdida? Se frenan los seguimientos (se puede retomar).')) return;
   ibSegOcupado = true;
   box.querySelectorAll('button').forEach(x => { x.disabled = true; });
   try{
@@ -17576,12 +17583,12 @@ function ibPintarHilo(){
       document.addEventListener('click', fuera, true); document.addEventListener('keydown', esc_);
       const p = pop.querySelector('button'); if(p) p.focus();
     });
-    pop.addEventListener('click', e => {
+    pop.addEventListener('click', async e => {
       const b = e.target.closest('[data-calif]'); if(!b) return;
       const antes = d.lead.ia_calificacion || '', nuevo = b.dataset.calif;
       cerrar();
       const arch = nuevo === 'curioso' || nuevo === 'no_califica';
-      if(!confirm(`¿Cambiar la calificación de ${nombre} de "${ibCalifLbl(antes)}" a "${ibCalifLbl(nuevo)}"? La IA ya no la va a cambiar.${arch ? '\n\nEl chat pasa a Archivados.' : ''}`)) return;
+      if(!await preguntar(`¿Cambiar la calificación de ${nombre} de "${ibCalifLbl(antes)}" a "${ibCalifLbl(nuevo)}"? La IA ya no la va a cambiar.${arch ? '\n\nEl chat pasa a Archivados.' : ''}`)) return;
       ibAccion({ accion:'calificacion', ia_calificacion: nuevo });
       if(arch) toast('Pasó a Archivados', { ms: 3000 });
     });
@@ -17785,7 +17792,7 @@ async function ibEnviar(){
 
 // Eliminar contacto: borra el chat y sus mensajes del Inbox (no se puede deshacer). Un lead con datos queda en Leads.
 async function ibBorrarContacto(c, nombre){
-  if(!confirm(`Eliminar a ${nombre} (+${c.wa_id}) del Inbox.\n\nSe borran el chat y todos sus mensajes en el CRM, y no se puede deshacer. En el WhatsApp del cliente no cambia nada; si vuelve a escribir, entra como chat nuevo.\n\n¿Eliminar?`)) return;
+  if(!await preguntarBorrar(`Eliminar a ${nombre} (+${c.wa_id}) del Inbox.\n\nSe borran el chat y todos sus mensajes en el CRM, y no se puede deshacer. En el WhatsApp del cliente no cambia nada; si vuelve a escribir, entra como chat nuevo.\n\n¿Eliminar?`)) return;
   try{
     const r = await api(`/api/setter/conversaciones/${c.id}`, { method:'DELETE' });
     ibSel = null; ibHilo = null;
@@ -18534,9 +18541,9 @@ function renderSetter(forzar){
     </div>
     <div id="st-body"></div>
   </div>`;
-  el('st-vistas').addEventListener('click', e => {
+  el('st-vistas').addEventListener('click', async e => {
     const b = e.target.closest('[data-v]'); if(!b || b.dataset.v === stVista) return;
-    if(stDirty() && !confirm('Hay cambios sin guardar en el prompt. ¿Salir igual?')) return;
+    if(stDirty() && !await preguntar('Hay cambios sin guardar en el prompt. ¿Salir igual?')) return;
     stVista = b.dataset.v; location.hash = '#/setter/' + stVista;
   });
   if(stVista === 'agentes') stPintarAgentesVista();
@@ -18588,7 +18595,7 @@ function stPintarLista(){
 
 async function stAbrir(id, { forzar = false } = {}){
   if(!forzar && id === stSel) return;
-  if(!forzar && stDirty() && !confirm('Hay cambios sin guardar en el prompt. ¿Descartarlos?')) return;
+  if(!forzar && stDirty() && !await preguntar('Hay cambios sin guardar en el prompt. ¿Descartarlos?')) return;
   stSel = id;
   stPrueba = { ...stPrueba, mensajes:[], agente_activo:null };
   stAsis = { chat:[], cargando:false };
@@ -18746,14 +18753,14 @@ function stTabHistorial(p){
       ${v.nota_cambio ? `<small>${esc(v.nota_cambio)}</small>` : ''}
       <div><button type="button" class="btn btn-ghost btn-sm" data-ver="${v.id}">Ver en el editor</button>${stDatos.admin && v !== pub ? `<button type="button" class="btn btn-ghost btn-sm" data-volver="${v.id}">Volver a esta</button>` : ''}</div>
     </div>`).join('') : `<p class="hint">Sin versiones todavía.</p>`;
-  p.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => {
+  p.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', async () => {
     const v = stVersiones.find(x => x.id === Number(b.dataset.ver));
-    if(stDirty() && !confirm('Hay cambios sin guardar. ¿Reemplazarlos?')) return;
+    if(stDirty() && !await preguntar('Hay cambios sin guardar. ¿Reemplazarlos?')) return;
     el('st-ed').value = v.texto; stPintarPie();
   }));
   p.querySelectorAll('[data-volver]').forEach(b => b.addEventListener('click', async () => {
     const v = stVersiones.find(x => x.id === Number(b.dataset.volver));
-    if(!confirm(`Publicar de nuevo la v${v.version}? Queda como una versión nueva y pasa a ser la activa.`)) return;
+    if(!await preguntar(`Publicar de nuevo la v${v.version}? Queda como una versión nueva y pasa a ser la activa.`)) return;
     try{
       await api(`/api/setter/agentes/${stSel}/prompts`, { method:'POST', body: JSON.stringify({ desde_id: v.id }) });
       stDatos = await api('/api/setter/agentes');
@@ -19219,7 +19226,7 @@ async function stPintarSimulador(){
     try{ await api('/api/setter/simulador', { method:'POST', body: JSON.stringify({ accion:'horario', valor: e.target.value }) }); stSim.datos.horario = e.target.value; }catch(err){ alert(err.message); }
   });
   if(el('st-sim-borrar')) el('st-sim-borrar').addEventListener('click', async () => {
-    if(!confirm('¿Borrar todos los chats de prueba, sus leads y sus sugerencias pendientes?')) return;
+    if(!await preguntarBorrar('¿Borrar todos los chats de prueba, sus leads y sus sugerencias pendientes?')) return;
     try{ await api('/api/setter/simulador', { method:'POST', body: JSON.stringify({ accion:'borrar' }) }); stSim.sel = null; stSim.wa = null; stSim.datos = null; stSug = null; stPintarSimulador(); }
     catch(e){ alert(e.message); }
   });
@@ -19257,7 +19264,7 @@ function stPintarAjustes(){
       ${ad ? `<button type="button" class="btn btn-primary btn-sm" id="st-aj-guardar">Guardar</button>` : ''}</div>
   </div>`;
   el('st-kill').addEventListener('click', async () => {
-    if(!kill && !confirm('¿Apagar la IA en todos los chats?')) return;
+    if(!kill && !await preguntar('¿Apagar la IA en todos los chats?')) return;
     try{ await api('/api/setter/config', { method:'PATCH', body: JSON.stringify({ kill_switch: !kill }) }); stDatos = await api('/api/setter/agentes'); renderSetter(true); }
     catch(e){ alert(e.message); }
   });
@@ -20851,7 +20858,7 @@ function dibujarCotizacion() {
   RAIZ().querySelectorAll('[data-elegir-var]').forEach((b) => b.addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
     const v = par.find((x) => x.id === Number(b.dataset.elegirVar));
-    if (!confirm(`¿Seguir con la variante ${v.variante}? La otra queda reemplazada.`)) return;
+    if (!await preguntar(`¿Seguir con la variante ${v.variante}? La otra queda reemplazada.`)) return;
     try { await api(`cotizaciones/${v.id}/elegir-variante`, { method: 'POST' }); cotElegida = v.id; toast('Variante ' + v.variante + ' elegida'); pintarPedido(ped.pedido.id); } catch (x) { alert(x.message); }
   }));
   RAIZ().querySelectorAll('[name=ct-pmodo]').forEach((r) => r.addEventListener('change', async () => {
@@ -20860,7 +20867,7 @@ function dibujarCotizacion() {
   }));
   if ($('#ct-conf-paq')) $('#ct-conf-paq').addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
-    if (!confirm(`¿Confirmás ${usd(t.paquete_web_cent)} como precio del paquete? Es el precio publicado en la web.`)) return;
+    if (!await preguntar(`¿Confirmás ${usd(t.paquete_web_cent)} como precio del paquete? Es el precio publicado en la web.`)) return;
     try { cot = await api(`cotizaciones/${c.id}`, { method: 'PUT', body: { confirmar_paquete_web: true } }); toast('Precio del paquete confirmado'); dibujarCotizacion(); } catch (x) { alert(x.message); }
   });
   RAIZ().querySelectorAll('[data-conf-lin]').forEach((b) => b.addEventListener('click', async () => {
@@ -20876,7 +20883,7 @@ function dibujarCotizacion() {
   if ($('#ct-ver-falta')) $('#ct-ver-falta').addEventListener('click', () => { const x = $('#ct-falta'); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   if ($('#ct-nueva-v')) $('#ct-nueva-v').addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
-    if (!confirm('¿Crear la versión ' + (c.version + 1) + '? Copia esta cotización y la deja editable.')) return;
+    if (!await preguntar('¿Crear la versión ' + (c.version + 1) + '? Copia esta cotización y la deja editable.')) return;
     try { const r = await api(`cotizaciones/${c.id}/nueva-version`, { method: 'POST' }); cotElegida = r.cotizacion_id; pintarPedido(ped.pedido.id); } catch (x) { alert(x.message); }
   });
   if ($('#ct-cambios-cot')) $('#ct-cambios-cot').addEventListener('click', async () => {
@@ -21060,7 +21067,7 @@ async function sugerirDiasLibres() {
 }
 async function rearmarCot() {
   if (!usuario()) { elegirSoy(); return; }
-  if (!confirm('¿Volver a armar el borrador desde los datos del pedido? Se pierden las líneas y los precios puestos a mano de esta versión.')) return;
+  if (!await preguntar('¿Volver a armar el borrador desde los datos del pedido? Se pierden las líneas y los precios puestos a mano de esta versión.')) return;
   try { const r = await api(`pedidos/${ped.pedido.id}/rearmar`, { method: 'POST' }); cotElegida = r.cotizacion_id; toast('Borrador rearmado'); pintarPedido(ped.pedido.id); } catch (x) { alert(x.message); }
 }
 
@@ -21240,7 +21247,7 @@ function editarLineaDlg(l) {
     ff.noches.addEventListener('input', alCambiarCantidad); ff.unidades.addEventListener('input', alCambiarCantidad);
   }
   $('#ct-borrar-lin').addEventListener('click', async () => {
-    if (!confirm('¿Borrar esta línea?')) return;
+    if (!await preguntarBorrar('¿Borrar esta línea?')) return;
     try { cot = await api(`cotizaciones/${c.id}/lineas/${l.id}`, { method: 'DELETE' }); $('#ct-dlg').close(); dibujarCotizacion(); toast('Línea borrada'); } catch (x) { $('#ct-dlg-msg').textContent = x.message; }
   });
   if ($('#ct-restaurar')) $('#ct-restaurar').addEventListener('click', async () => {
@@ -21334,7 +21341,7 @@ function editarTarifa(clase, padre, t) {
 
 async function borrarTarifa(ruta, id) {
   if (!usuario()) { elegirSoy(); return; }
-  if (!confirm('¿Borrar esta tarifa? Queda en el registro de cambios.')) return;
+  if (!await preguntarBorrar('¿Borrar esta tarifa? Queda en el registro de cambios.')) return;
   try { await api(`${ruta}/${id}`, { method: 'DELETE' }); await cargarTarifario(); pintar(); toast('Tarifa borrada'); } catch (e) { alert(e.message); }
 }
 
@@ -21420,7 +21427,7 @@ async function pintarRutas() {
   RAIZ().querySelectorAll('[data-del-ruta]').forEach((b) => b.addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
     const r = rutas.find((x) => x.id === Number(b.dataset.delRuta));
-    if (!confirm(`¿Borrar la ruta ${r.desde} ↔ ${r.hasta}? Los pedidos nuevos van a pedir que elijas el medio a mano.`)) return;
+    if (!await preguntarBorrar(`¿Borrar la ruta ${r.desde} ↔ ${r.hasta}? Los pedidos nuevos van a pedir que elijas el medio a mano.`)) return;
     try { await api(`rutas/${r.id}`, { method: 'DELETE' }); toast('Ruta borrada'); pintarRutas(); } catch (x) { alert(x.message); }
   }));
 }
@@ -21552,7 +21559,7 @@ function pintarVista() {
 async function aplicar() {
   if (!usuario()) { elegirSoy(); return; }
   const reemp = $('#ct-reemp').checked;
-  if (!confirm(`¿Cargar ${imp.resumen.total} tarifas${reemp ? ' y borrar TODAS las tarifas de prueba' : ''}?`)) return;
+  if (!await preguntar(`¿Cargar ${imp.resumen.total} tarifas${reemp ? ' y borrar TODAS las tarifas de prueba' : ''}?`)) return;
   $('#ct-aplicar').disabled = true;
   try {
     await api('importar', { method: 'POST', body: { filas: imp.crudas, aplicar: true, reemplazar_ilustrativas: reemp, fuente: $('#ct-fuente').value } });
@@ -21753,10 +21760,10 @@ async function pintarPropuesta() {
   const pb = caja.querySelector('#ct-prop-pub'); if (pb) pb.addEventListener('click', () => publicarProp(p));
   const wa = caja.querySelector('#ct-prop-wa'); if (wa) wa.addEventListener('click', () => mandarPropWa(p, wa, chat));
   const mj = caja.querySelector('#ct-prop-msj'); if (mj) mj.addEventListener('click', () => copiarMensajeProp(p, mj));
-  const rg = caja.querySelector('#ct-prop-regen'); if (rg) rg.addEventListener('click', () => { if (confirm('Vuelve a armar la propuesta con la cotización de ahora y pisa los textos que editaste. ¿Seguir?')) generarProp(); });
+  const rg = caja.querySelector('#ct-prop-regen'); if (rg) rg.addEventListener('click', async () => { if (await preguntar('Vuelve a armar la propuesta con la cotización de ahora y pisa los textos que editaste. ¿Seguir?')) generarProp(); });
   const rt = caja.querySelector('#ct-prop-retirar');
   if (rt) rt.addEventListener('click', async () => {
-    if (!confirm('Retirar la propuesta: el link deja de funcionar para el cliente. ¿Seguir?')) return;
+    if (!await preguntar('Retirar la propuesta: el link deja de funcionar para el cliente. ¿Seguir?')) return;
     try { await api(`propuestas/${p.id}/retirar`, { method: 'POST', body: {} }); toast('Propuesta retirada'); pintarPropuesta(); } catch (x) { alert(x.message); }
   });
 }
@@ -21793,7 +21800,7 @@ async function copiarTexto(t) {
 async function copiarMensajeProp(p, btn) {
   if (!usuario()) { elegirSoy(); return; }
   const nueva = p.estado !== 'publicada';
-  if (nueva && !confirm(`${AVISO_PUBLICAR} y te copio el mensaje para pegarlo en WhatsApp Business. ¿Seguir?`)) return;
+  if (nueva && !await preguntar(`${AVISO_PUBLICAR} y te copio el mensaje para pegarlo en WhatsApp Business. ¿Seguir?`)) return;
   // Ya publicada: se copia en el mismo clic (sin esperar al servidor, así el navegador deja usar el portapapeles).
   if (!nueva) {
     const texto = mensajeProp(p.link);
@@ -21834,7 +21841,7 @@ function mensajeProp(link) {
 async function mandarPropWa(p, btn, chat) {
   if (!usuario()) { elegirSoy(); return; }
   const nueva = p.estado !== 'publicada';
-  if (nueva && !confirm(`${AVISO_PUBLICAR} y te abro el chat del cliente con el mensaje escrito, sin mandarlo. ¿Seguir?`)) return;
+  if (nueva && !await preguntar(`${AVISO_PUBLICAR} y te abro el chat del cliente con el mensaje escrito, sin mandarlo. ¿Seguir?`)) return;
   if (!chat) chat = await api(`pedidos/${ped.pedido.id}/chat`).catch(() => null);
   const numero = String((chat && (chat.numero || chat.wa_id)) || '').replace(/\D/g, '');
   if (!numero) { alert('Este pedido no tiene número de WhatsApp: usá "Copiar mensaje".'); return; }
@@ -21859,7 +21866,7 @@ async function mandarPropWa(p, btn, chat) {
 async function publicarProp(p) {
   if (!usuario()) { elegirSoy(); return; }
   // Volver a publicar una propuesta ya publicada sube la versión sin preguntar qué cambió.
-  if (p.estado !== 'publicada' && !confirm('Publicar: se crea el link público, el lead pasa a "Propuesta enviada" y arrancan los seguimientos. ¿Seguir?')) return;
+  if (p.estado !== 'publicada' && !await preguntar('Publicar: se crea el link público, el lead pasa a "Propuesta enviada" y arrancan los seguimientos. ¿Seguir?')) return;
   try {
     const r = await api(`propuestas/${p.id}/publicar`, { method: 'POST', body: {} });
     await pintarPropuesta();

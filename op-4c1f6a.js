@@ -288,7 +288,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     try { const f = await api('ventas/desde-cotizacion', { body: o }); aviso('Venta creada'); ir('venta/' + f.venta.id + '/guia'); }
     catch (e) {
       if (e.datos && e.datos.venta_id) return ir('venta/' + e.datos.venta_id);
-      if (e.datos && e.datos.no_aprobada && confirm('La cotización no está aprobada. ¿Crear la venta igual?')) { try { const f = await api('ventas/desde-cotizacion', { body: { ...o, forzar: true } }); ir('venta/' + f.venta.id + '/guia'); } catch (e2) { falla(e2); } return; }
+      if (e.datos && e.datos.no_aprobada && await preguntar('La cotización no está aprobada. ¿Crear la venta igual?')) { try { const f = await api('ventas/desde-cotizacion', { body: { ...o, forzar: true } }); ir('venta/' + f.venta.id + '/guia'); } catch (e2) { falla(e2); } return; }
       falla(e);
     }
   }
@@ -462,7 +462,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
           ['nombre_completo', 'nacionalidad', 'doc_numero', 'fecha_nacimiento', 'sexo', 'doc_tipo'].forEach((k) => { if (d[k]) { const el = card.querySelector(`[name="${k}"]`); if (el) el.value = d[k]; } });
           if (d.vence && d.vence < sumarDias(v.fecha_inicio || hoyISO(), 180)) aviso(`Ojo: el documento vence el ${fc(d.vence)} (menos de 6 meses después de viajar)`, true);
           else aviso('Listo: revisa y guarda');
-          if (confirm('¿Guardar también la foto del documento en los archivos de la venta (identidad)?')) await api(`ventas/${v.id}/archivos`, { body: { ...a, categoria: 'identidad', tipo: d.doc_tipo || 'pasaporte', viajero_orden: Number(x.dataset.ia), vence: d.vence } });
+          if (await preguntar('¿Guardar también la foto del documento en los archivos de la venta (identidad)?')) await api(`ventas/${v.id}/archivos`, { body: { ...a, categoria: 'identidad', tipo: d.doc_tipo || 'pasaporte', viajero_orden: Number(x.dataset.ia), vence: d.vence } });
         } catch (e) { falla(e); }
       };
     });
@@ -528,7 +528,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     on('#op-cancelar', async () => { const o = await modal('Cancelar la venta', `${campo('Motivo', inp('motivo', '', 'required'))}${campo('Retenido por Luna Llena (USD)', inp('retenido', '0'), `Pagado hasta hoy: ${money(p.pagado)}. Penalidades de proveedores + gestión.`)}${v.lead_id ? campo('De lo que queda, a favor del cliente para otro viaje (USD)', inp('a_saldo', '0'), 'El resto se devuelve como reembolso.') : '<p class="op-mut">Para dejarle saldo a favor, la venta tiene que estar unida a un cliente (Editar datos).</p>'}`, { ok: 'Cancelar venta' }); if (!o) return; try { recargar(await api(`ventas/${v.id}/cancelar`, { body: { motivo: o.motivo, retenido_centavos: aCent(o.retenido) || 0, a_saldo_centavos: aCent(o.a_saldo) || 0 } })); } catch (e) { falla(e); } });
     on('#op-afavor', async () => { const o = await modal('Dejar a favor del cliente', `${campo('Monto (USD)', inp('monto', deCent(Math.max(0, p.pagado - (v.retenido_centavos || 0))), 'required'))}${campo('Motivo', inp('motivo', 'Saldo de la cancelación'))}`); if (!o) return; try { recargar(await api(`ventas/${v.id}/saldo-favor`, { body: { monto_centavos: aCent(o.monto), motivo: o.motivo } })); aviso('Guardado a favor del cliente'); } catch (e) { falla(e); } });
     s.querySelectorAll('[data-bcargo]').forEach((x) => { x.onclick = async () => { try { recargar(await api('cargos/' + x.dataset.bcargo, { method: 'DELETE' })); } catch (e) { falla(e); } }; });
-    s.querySelectorAll('[data-anular]').forEach((x) => { x.onclick = async () => { if (!confirm('¿Anular este pago? El recibo queda anulado y el saldo vuelve.')) return; try { recargar(await api(`pagos/${x.dataset.anular}/anular`, { body: {} })); } catch (e) { falla(e); } }; });
+    s.querySelectorAll('[data-anular]').forEach((x) => { x.onclick = async () => { if (!await preguntar('¿Anular este pago? El recibo queda anulado y el saldo vuelve.')) return; try { recargar(await api(`pagos/${x.dataset.anular}/anular`, { body: {} })); } catch (e) { falla(e); } }; });
     s.querySelectorAll('[data-conf]').forEach((x) => { x.onclick = async () => { try { await api(`pagos/${x.dataset.conf}/conforme`, { body: {} }); recargar(await api('ventas/' + v.id)); } catch (e) { falla(e); } }; });
     s.querySelectorAll('[data-rec]').forEach((x) => { x.onclick = () => docRecibo(f, f.pagos.find((z) => z.id === Number(x.dataset.rec))); });
     s.querySelectorAll('[data-arch]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); abrirArchivo(x.dataset.arch); }; });
@@ -541,7 +541,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const cuotas = f.cuotas.map((c) => ({ fecha: o['f' + c.n], monto_centavos: aCent(o['m' + c.n]) })).filter((c) => c.monto_centavos > 0);
     if (o.fnueva && aCent(o.mnueva) > 0) cuotas.push({ fecha: o.fnueva, monto_centavos: aCent(o.mnueva) });
     const suma = cuotas.reduce((a, c) => a + c.monto_centavos, 0);
-    if (suma !== f.plata.total && !confirm(`Las cuotas suman ${money(suma)} y el total es ${money(f.plata.total)}. ¿Guardar igual?`)) return;
+    if (suma !== f.plata.total && !await preguntar(`Las cuotas suman ${money(suma)} y el total es ${money(f.plata.total)}. ¿Guardar igual?`)) return;
     try { recargar(await api(`ventas/${f.venta.id}/cuotas`, { body: { cuotas } })); } catch (e) { falla(e); }
   }
   async function registrarPago(f, tipo) {
@@ -668,7 +668,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
         ${Object.keys(cats).map((c) => { const xs = f.archivos.filter((a) => a.categoria === c); return xs.length ? `<h4>${cats[c]}</h4>${xs.map((a) => `<div class="op-fila"><span><a href="#" data-arch="${a.id}">${esc(a.tipo || a.nombre)}</a> <small class="op-mut">${esc(a.nombre)}${a.viajero_orden ? ' · viajero ' + a.viajero_orden : ' · todo el grupo'}${a.vence ? ' · vence ' + fc(a.vence) : ''}</small></span>${esOp() ? '' : `<small><button class="btn btn-sm btn-ghost" data-barch="${a.id}">Quitar</button></small>`}</div>`).join('')}` : ''; }).join('') || '<div class="op-vacio">Sin archivos.</div>'}</div>`;
     const on = (id, fn) => { const x = s.querySelector(id); if (x) x.onclick = fn; };
     s.querySelectorAll('[data-l]').forEach((x) => { x.onclick = async () => {
-      if (x.dataset.l === 'viaje' && noConf && !confirm(`Hay ${noConf} reservas sin confirmar: el cliente las verá como "en proceso". ¿Activar igual?`)) return;
+      if (x.dataset.l === 'viaje' && noConf && !await preguntar(`Hay ${noConf} reservas sin confirmar: el cliente las verá como "en proceso". ¿Activar igual?`)) return;
       try { recargar(await api(`ventas/${v.id}/link`, { body: { accion: x.dataset.l } })); aviso('Listo'); } catch (e) { falla(e); } }; });
     on('#op-copiar', () => { navigator.clipboard.writeText(f.link).then(() => aviso('Link copiado')); });
     on('#op-enviar-link', async () => {
@@ -699,7 +699,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       try { const a = await leerArchivo(o.archivo); recargar(await api(`ventas/${v.id}/archivos`, { body: { ...a, categoria: o.categoria, tipo: o.tipo, viajero_orden: o.viajero_orden, vence: o.vence } })); aviso('Subido'); } catch (e) { falla(e); }
     });
     s.querySelectorAll('[data-arch]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); abrirArchivo(x.dataset.arch); }; });
-    s.querySelectorAll('[data-barch]').forEach((x) => { x.onclick = async () => { if (!confirm('¿Quitar el archivo?')) return; try { await api('archivos/' + x.dataset.barch, { method: 'DELETE' }); recargar(await api('ventas/' + v.id)); } catch (e) { falla(e); } }; });
+    s.querySelectorAll('[data-barch]').forEach((x) => { x.onclick = async () => { if (!await preguntarBorrar('¿Quitar el archivo?')) return; try { await api('archivos/' + x.dataset.barch, { method: 'DELETE' }); recargar(await api('ventas/' + v.id)); } catch (e) { falla(e); } }; });
   }
 
   // ----- Dinero: costo cotizado vs real, facturas de proveedores, liquidación -----
@@ -917,7 +917,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     });
     if (!o) return false;
     try {
-      if (o._borrar) { if (!confirm('¿Borrar el gasto?')) return false; await api('gastos/' + g.id, { method: 'DELETE' }); return true; }
+      if (o._borrar) { if (!await preguntarBorrar('¿Borrar el gasto?')) return false; await api('gastos/' + g.id, { method: 'DELETE' }); return true; }
       const prov = provs.find((p) => p.nombre === o.proveedor_nombre);
       const body = { ...o, proveedor_id: prov ? prov.id : null, total_cent: aCent(o.total), igv_cent: o.igv === '' ? null : aCent(o.igv), servicio_id: o.servicio_id || null };
       body.reparto = String(o.reparto || '').split(/\r?\n/).map((l) => l.split('|').map((x) => x.trim())).filter((c) => c[0]).map((c) => ({ venta_id: c[0], servicio_id: Number(c[1]) || null, usd_cent: aCent(c[2]) || 0 }));
@@ -925,7 +925,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       if (o.archivo) body.archivo = await leerArchivo(o.archivo, 1800);
       const dlg = document.querySelector('dialog.op-dlg'); if (!body.archivo && dlg && dlg._archivo) body.archivo = dlg._archivo;
       try { await api('gastos' + (g.id ? '/' + g.id : ''), { method: g.id ? 'PATCH' : 'POST', body }); }
-      catch (e) { if (e.datos && e.datos.repetida && confirm(e.message + '. ¿Guardar igual?')) await api('gastos' + (g.id ? '/' + g.id : ''), { method: g.id ? 'PATCH' : 'POST', body: { ...body, forzar: true } }); else throw e; }
+      catch (e) { if (e.datos && e.datos.repetida && await preguntar(e.message + '. ¿Guardar igual?')) await api('gastos' + (g.id ? '/' + g.id : ''), { method: g.id ? 'PATCH' : 'POST', body: { ...body, forzar: true } }); else throw e; }
       aviso('Gasto guardado'); return true;
     } catch (e) { falla(e); return false; }
   }
@@ -991,7 +991,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       };
       try { cfg = { ...cfg, ...(await api('config', { method: 'PUT', body })) }; aviso('Ajustes guardados'); } catch (er) { falla(er); }
     };
-    b.querySelector('#op-ics-ren').onclick = async () => { if (!confirm('El enlace anterior deja de funcionar. ¿Renovar?')) return; try { await api('config', { method: 'PUT', body: { renovar_ics: true } }); vistaAjustes(b); } catch (e) { falla(e); } };
+    b.querySelector('#op-ics-ren').onclick = async () => { if (!await preguntar('El enlace anterior deja de funcionar. ¿Renovar?')) return; try { await api('config', { method: 'PUT', body: { renovar_ics: true } }); vistaAjustes(b); } catch (e) { falla(e); } };
   }
 
   // ---------- documentos nuevos ----------
@@ -1092,7 +1092,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       if (!o) return;
       try { const body = { destino: o.destino, titulo: o.titulo, url: o.url, portada: !!o.portada }; if (o.archivo) body.archivo = await leerArchivo(o.archivo, 1800); await api('fotos', { body }); vistaBiblioteca(b); } catch (e) { falla(e); }
     };
-    b.querySelectorAll('[data-bf]').forEach((x) => { x.onclick = async () => { if (!confirm('¿Quitar la foto?')) return; try { await api('fotos/' + x.dataset.bf, { method: 'DELETE' }); vistaBiblioteca(b); } catch (e) { falla(e); } }; });
+    b.querySelectorAll('[data-bf]').forEach((x) => { x.onclick = async () => { if (!await preguntarBorrar('¿Quitar la foto?')) return; try { await api('fotos/' + x.dataset.bf, { method: 'DELETE' }); vistaBiblioteca(b); } catch (e) { falla(e); } }; });
   }
 
   // ---------- AYUDA: manual del equipo ----------

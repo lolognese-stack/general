@@ -10,6 +10,16 @@
   Referrer-Policy: no-referrer
   Cache-Control: no-store
 
+/estilo-nuevo-4c1f6a.css
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/movimiento-4c1f6a.js
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
 /contenido-4c1f6a.js
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer

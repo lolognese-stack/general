@@ -218,6 +218,7 @@
       <button type="button" data-a="avisos">${ICO.avisos}<span>Notificaciones</span></button>
       <button type="button" data-a="recargar">${ICO.recargar}<span>Recargar</span></button>
       <button type="button" data-a="tema">${ICO.tema}<span>Tema claro / oscuro</span></button>
+      <button type="button" data-a="estilo" data-estilo-sw aria-pressed="${document.documentElement.classList.contains('estilo-nuevo')}"><i class="estilo-sw-pista" aria-hidden="true" style="flex:none;margin:0 -5px"></i><span>Estilo nuevo</span></button>
       <div class="fila"><span style="width:20px;text-align:center;color:${conectado ? 'var(--si,#1E7B4F)' : 'var(--danger,#C0392B)'}">●</span><small>${conectado ? 'Conectado' : 'Sin conexión'}${sync && sync !== '—' ? ' · actualizado ' + sync.replace(/</g, '&lt;') : ''}</small></div>`;
     document.body.appendChild(d);
     const cerrar = () => { d.close(); d.remove(); };
@@ -227,6 +228,7 @@
     d.querySelector('[data-a="avisos"]').onclick = () => { cerrar(); abrir(); };
     d.querySelector('[data-a="recargar"]').onclick = () => { cerrar(); const r = document.getElementById('reload-btn'); if (r) r.click(); else location.reload(); };
     d.querySelector('[data-a="tema"]').onclick = () => { cerrar(); const t = document.getElementById('theme-btn'); if (t) t.click(); };
+    d.querySelector('[data-a="estilo"]').onclick = () => setTimeout(cerrar, 350); // movimiento-4c1f6a.js cambia el estilo; se ve el interruptor moverse y se cierra
     d.showModal();
   }
 
