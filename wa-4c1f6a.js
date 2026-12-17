@@ -650,7 +650,7 @@
       if (m.tipo === 'imagen') cuerpo += `<button type="button" class="wa-img" data-media="${k}" data-ver="1">${url ? `<img src="${url}" alt="Foto">` : '<span class="wa-cargar">Ver foto</span>'}</button>`;
       else if (m.tipo === 'sticker') cuerpo += `<span class="wa-stk" data-media="${k}" data-auto="1">${url ? `<img src="${url}" alt="Sticker">` : '<span class="wa-cargar">Sticker</span>'}</span>`;
       else if (m.tipo === 'video') cuerpo += `<div class="wa-img">${url ? `<video src="${url}" controls preload="metadata"></video>` : `<button type="button" class="wa-cargar" data-media="${k}">▶ Ver video ${seg(m.media_seg)}</button>`}</div>`;
-      else if (m.tipo === 'audio') cuerpo += `<div class="wa-audio">${url ? `<audio src="${url}" controls autoplay></audio>` : `<button type="button" class="wa-cargar" data-media="${k}">▶ Escuchar audio ${seg(m.media_seg)}</button>`}</div>`;
+      else if (m.tipo === 'audio') cuerpo += `<div class="wa-audio">${url ? `<audio src="${url}" controls preload="metadata"></audio>` : `<button type="button" class="wa-cargar" data-media="${k}">▶ Escuchar audio ${seg(m.media_seg)}</button>`}</div>`;
       else if (m.tipo === 'documento') cuerpo += `<button type="button" class="wa-doc" data-media="${k}" data-bajar="1"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span>${esc(m.media_nombre || 'Documento')}</span></button>`;
       else if (m.tipo === 'ubicacion') cuerpo += `<a class="wa-doc" href="https://maps.google.com/?q=${encodeURIComponent(m.media_nombre || '')}" target="_blank" rel="noopener">📍 <span>${esc(m.texto || 'Ver ubicación')}</span></a>`;
       if (m.texto && m.tipo !== 'ubicacion') cuerpo += `<div class="wa-txt">${m.tipo === 'contacto' ? '👤 ' : ''}${formato(m.texto)}</div>`;
@@ -674,7 +674,11 @@
       html += burbuja(m, prev);
       prev = m;
     }
+    // Los audios ya cargados se conservan tal cual (mismo elemento): si no, cada repintado los cortaba o los volvía a arrancar.
+    const audios = new Map();
+    h.querySelectorAll('.wa-msj audio').forEach((au) => { const id = au.closest('.wa-msj').id; if (id) audios.set(id, au); });
     h.innerHTML = html;
+    audios.forEach((au, id) => { const nuevo = document.getElementById(id); const lugar = nuevo && nuevo.querySelector('audio'); if (lugar && lugar.src === au.src) lugar.replaceWith(au); });
     rellenarNombreLead();
     h.querySelectorAll('[data-auto]').forEach((n) => cargarMedia(n.dataset.media, n));
     if (!o.mantener || abajo) h.scrollTop = h.scrollHeight;
@@ -699,7 +703,11 @@
     const m = msjs.find((x) => x.jid === jid && x.id === id);
     if (accion === 'bajar') { const a = document.createElement('a'); a.href = url; a.download = (m && m.media_nombre) || 'archivo'; a.click(); return; }
     const n = $('wam-' + id);
-    if (n && m) { const tmp = document.createElement('div'); tmp.innerHTML = burbuja(m, null); n.replaceWith(tmp.firstElementChild); }
+    if (n && m) {
+      const tmp = document.createElement('div'); tmp.innerHTML = burbuja(m, null); const nueva = tmp.firstElementChild; n.replaceWith(nueva);
+      // Se reproduce solo el audio que se acaba de pedir con «Escuchar audio», una vez.
+      const au = m.tipo === 'audio' && nueva.querySelector('audio'); if (au) au.play().catch(() => {});
+    }
   }
 
   function clicHilo(e) {
