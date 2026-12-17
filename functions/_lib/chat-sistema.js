@@ -127,17 +127,7 @@ async function diario(env, forzar) {
       mas: Math.max(0, vencidos.length - 15), url: '#/op/hoy', url_txt: 'Abrir Operación' });
     n++;
   }
-  // Servicios de hoy: un solo mensaje en #operación. Sin montos: lo leen guías y choferes.
-  const op = await canalDe(env, 'operacion');
-  const { results: ss } = await env.DB.prepare(`SELECT s.hora, s.descripcion, s.punto_recojo, s.guia, s.chofer, v.nombre, v.adultos + v.menores AS pax
-    FROM venta_servicios s JOIN ventas v ON v.id = s.venta_id WHERE s.fecha = ? AND s.estado <> 'cancelado' AND v.estado <> 'cancelada' AND s.del_pasajero = 0
-    ORDER BY COALESCE(s.hora, '99'), s.id`).bind(hoy).all();
-  if (op && ss.length) {
-    await publicar(env, op, null, { clase: 'servicios', etiqueta: 'Servicios de hoy', titulo: `${ss.length} ${ss.length === 1 ? 'servicio' : 'servicios'}`,
-      lineas: ss.slice(0, 25).map((s) => ({ t: `${s.hora || '—'} ${corto(s.descripcion, 50)} · ${s.nombre}, ${s.pax} pax${[s.guia, s.chofer].filter(Boolean).length ? ' · ' + [s.guia, s.chofer].filter(Boolean).join(' y ') : ''}${s.punto_recojo ? ' · ' + corto(s.punto_recojo, 40) : ''}` })),
-      mas: Math.max(0, ss.length - 25), url: '#/op/hoy', url_txt: 'Abrir Operación' });
-    n++;
-  }
+  // Servicios del día en #operación: se sacó el 16/12/2026 junto con lo de operar en destino.
   return n;
 }
 

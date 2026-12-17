@@ -112,19 +112,7 @@ export async function avisosDiario(env, { forzar = false } = {}) {
     const total = vencidos.reduce((a, v) => a + v.plata.vencido, 0);
     avisos.push({ tipo: 'cobros', titulo: `${vencidos.length} cobro${vencidos.length === 1 ? '' : 's'} vencido${vencidos.length === 1 ? '' : 's'} · ${formatoMonto(total)}`, texto: vencidos.slice(0, 4).map((v) => `${v.nombre} ${formatoMonto(v.plata.vencido)}`).join(' · '), url: `${APP}#/op/hoy`, tag: 'cobros-' + hoy });
   }
-  // Servicios de hoy: resumen al equipo y a cada guía / chofer los suyos.
-  const { results: ss } = await env.DB.prepare(`SELECT s.hora, s.descripcion, s.punto_recojo, s.guia, s.chofer, v.nombre, v.adultos + v.menores AS pax
-    FROM venta_servicios s JOIN ventas v ON v.id = s.venta_id WHERE s.fecha = ? AND s.estado <> 'cancelado' AND v.estado <> 'cancelada' AND s.del_pasajero = 0
-    ORDER BY COALESCE(s.hora, '99'), s.id`).bind(hoy).all();
-  const linea = (s) => `${s.hora || '—'} ${corto(s.descripcion, 40)} (${s.nombre}, ${s.pax} pax)${s.punto_recojo ? ' · ' + corto(s.punto_recojo, 30) : ''}`;
-  if (ss.length) {
-    avisos.push({ tipo: 'servicios', roles: ['admin', 'cliente', 'cotizador'], titulo: `Hoy: ${ss.length} servicio${ss.length === 1 ? '' : 's'}`, texto: ss.slice(0, 4).map(linea).join(' · '), url: `${APP}#/op/hoy`, tag: 'serv-' + hoy });
-    const gente = new Set(ss.flatMap((s) => [s.guia, s.chofer]).filter(Boolean));
-    for (const p of gente) {
-      const mios = ss.filter((s) => s.guia === p || s.chofer === p);
-      avisos.push({ tipo: 'servicios', roles: ['operativo'], usuario: p, titulo: `${p}, hoy tienes ${mios.length} servicio${mios.length === 1 ? '' : 's'}`, texto: mios.slice(0, 4).map(linea).join(' · '), url: `${APP}#/op/hoy`, tag: 'serv-' + hoy });
-    }
-  }
+  // Servicios del día: se sacó el 16/12/2026 junto con lo de operar en destino.
   return avisos;
 }
 

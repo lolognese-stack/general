@@ -81,7 +81,7 @@ await test('lead caliente: se anuncia una sola vez, en su conversación y en #ge
   assert.equal((await b.chat('Wilber', 'GET', 'sync?rev=0')).d.cambios.some((m) => JSON.stringify(m).includes('Quiroga')), false, 'los guías no ven leads');
 });
 
-await test('diario de las 8: cobros vencidos solo en #administración; servicios del día en #operación y sin montos', async () => {
+await test('diario de las 8: cobros vencidos solo en #administración; sin resumen de servicios y sin montos', async () => {
   const b = await armar();
   const hoy = hoyLima();
   b.DB.sqlite.prepare(`INSERT INTO ventas (id, origen, producto_slug, producto_nombre, fecha_inicio, total_centavos, sena_centavos, nombre, email, estado, adultos, menores, creado_en, actualizado_en)
@@ -94,8 +94,7 @@ await test('diario de las 8: cobros vencidos solo en #administración; servicios
   assert.equal(adm.length, 1); assert.equal(adm[0].datos.clase, 'cobro_vencido');
   assert.match(adm[0].datos.titulo, /1 cobro vencido · /); assert.match(adm[0].datos.lineas[0].t, /Grupo Méndez · /); assert.equal(adm[0].datos.lineas[0].url, '#/op/venta/v-mendez/cobros');
   const ops = await b.msjs('Wilber', 'operacion');
-  assert.equal(ops.length, 1); assert.equal(ops[0].datos.clase, 'servicios');
-  assert.match(ops[0].datos.lineas[0].t, /06:30 Traslado aeropuerto · Grupo Méndez, 4 pax · Wilber y Edgar · Hotel Sol/);
+  assert.equal(ops.length, 0, 'el resumen de servicios del día ya no sale (16/12/2026: se sacó lo de operar en destino)');
   // La plata no le llega a Álvaro ni a los guías por ningún lado.
   for (const p of ['Álvaro', 'Wilber']) {
     const todo = JSON.stringify((await b.chat(p, 'GET', 'sync?rev=0')).d);

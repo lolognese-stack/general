@@ -1,6 +1,8 @@
 /* Operación: posventa y plata (ideas del manual de Hub de Viajes, código propio).
    Sección del panel #/op/<pestaña> y #/op/venta/<id>[/<pestaña>]. Habla solo con /api/op/*.
-   El rol 'operativo' (guías y choferes) ve Hoy, Ventas y Calendario, sin montos. */
+   El rol 'operativo' (guías y choferes) ve Hoy, Ventas y Calendario, sin montos.
+   Lo de operar en destino (servicios del día, hojas, guía, chofer, punto de recojo, cartel y
+   recordatorio antes del viaje) se sacó de la pantalla el 16/12/2026: las columnas siguen en la base. */
 (function () {
   'use strict';
   const R = () => document.getElementById('view-op');
@@ -142,12 +144,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
 
   // ---------- esqueleto ----------
   const TABS = [['hoy', 'Hoy'], ['ventas', 'Ventas'], ['calendario', 'Calendario'], ['propuestas', 'Propuestas'], ['clientes', 'Clientes'], ['finanzas', 'Finanzas'], ['numeros', 'Cómo voy'], ['biblioteca', 'Biblioteca'], ['ajustes', 'Ajustes'], ['ayuda', 'Ayuda']];
-  const tabsVisibles = () => (esOp() ? TABS.filter(([k]) => ['hoy', 'ventas', 'calendario', 'ayuda'].includes(k)) : rol() === 'cotizador' ? TABS.filter(([k]) => !['finanzas', 'numeros', 'ajustes'].includes(k)) : TABS);
+  // Ayuda vive dentro de Ajustes (selector Ajustes | Ayuda). Quien no tiene Ajustes (guías, cotizador) la sigue viendo como pestaña.
+  const tabsBase = () => (esOp() ? TABS.filter(([k]) => ['hoy', 'ventas', 'calendario', 'ayuda'].includes(k)) : rol() === 'cotizador' ? TABS.filter(([k]) => !['finanzas', 'numeros', 'ajustes'].includes(k)) : TABS);
+  const conAjustes = () => tabsBase().some(([k]) => k === 'ajustes');
+  const tabsVisibles = () => (conAjustes() ? tabsBase().filter(([k]) => k !== 'ayuda') : tabsBase());
+  const selectorAjustes = (k) => (conAjustes() ? `<div class="cv-vswitch op-ajsw">${[['ajustes', 'Ajustes'], ['ayuda', 'Ayuda']].map(([v, t]) => `<button type="button" data-op-ir="${v}" aria-current="${v === k}">${t}</button>`).join('')}</div>` : '');
+  const conectarSelector = (b) => b.querySelectorAll('[data-op-ir]').forEach((x) => { x.onclick = () => ir(x.dataset.opIr); });
   function esqueleto() {
     R().innerHTML = `<style>${CSS}</style><div class="op-tabs" id="op-tabs"></div><div id="op-quien"></div><div id="op-body"><div class="ag-empty">Cargando…</div></div>`;
   }
   function pintarTabs() {
-    const t = ruta.venta ? 'ventas' : ruta.tab;
+    const t = ruta.venta ? 'ventas' : ruta.tab === 'ayuda' && conAjustes() ? 'ajustes' : ruta.tab;
     document.getElementById('op-tabs').innerHTML = tabsVisibles().map(([k, n]) => `<a href="#/op/${k}" aria-current="${k === t}">${n}</a>`).join('');
     const q = document.getElementById('op-quien');
     q.innerHTML = usuario() ? '' : `<div class="op-aviso">¿Quién eres en este dispositivo? <select id="op-soy"><option value="">Elegir…</option>${((cfg && cfg.equipo) || []).concat((cfg && cfg.guias) || [], (cfg && cfg.choferes) || []).map((n) => `<option>${esc(n)}</option>`).join('')}<option value="__otro">Otro…</option></select> <small>Queda en el historial de cada cambio.</small></div>`;
@@ -159,7 +166,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     if (!document.getElementById('op-body')) esqueleto();
     if (!cfg) { try { cfg = await api('config'); } catch (e) { cfg = { equipo: [] }; } }
     if (window.equipo) { try { await window.equipo.arrancarFondo(); } catch (e) {} }   // para saber si el viaje lleva la pestaña Conversación
-    if (!tabsVisibles().some(([k]) => k === ruta.tab)) ruta.tab = 'hoy';
+    if (!tabsVisibles().some(([k]) => k === ruta.tab) && !(ruta.tab === 'ayuda' && conAjustes())) ruta.tab = 'hoy';
     pintarTabs();
     const b = document.getElementById('op-body');
     try {
@@ -181,20 +188,12 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const d = await api('hoy');
     const lista = (titulo, items, fila, vacio = 'Nada por aquí', tono = '') => `<div class="op-card ${tono}"><div class="op-card-h"><b>${titulo}</b><span class="op-n">${items.length}</span></div>${items.length ? items.map(fila).join('') : `<div class="op-vacio">${vacio}</div>`}</div>`;
     const lv = (v, extra = '') => `<a class="op-fila" href="#/op/venta/${v.id}"><span>${esc(v.nombre)}${extra}</span><small>${esc(v.producto_nombre || v.texto || '')}</small></a>`;
-    const servs = (f) => d.servicios.filter((s) => s.fecha === f);
-    const filaServ = (s) => `<a class="op-fila" href="#/op/venta/${s.venta_id}/servicios"><span><b class="op-hora">${esc(s.hora || (s.tipo === 'hotel' ? 'check-in' : '—'))}</b> ${ICON[s.tipo] || ''} ${esc(s.descripcion)}</span><small>${esc(s.cliente)} · ${s.adultos + s.menores} pax${s.punto_recojo ? ' · ' + esc(s.punto_recojo) : ''}${s.guia ? ' · Guía ' + esc(s.guia) : ''}${s.chofer ? ' · Chofer ' + esc(s.chofer) : ''} <i class="op-est ${s.estado}">${EST_SERV[s.estado]}</i></small></a>`;
     b.innerHTML = `
       <div class="op-hdr"><h2>Hoy · ${fc(d.hoy)}</h2><div class="op-acc">
-        <button class="btn btn-sm btn-ghost" id="op-hoja-hoy">Hoja del día</button><button class="btn btn-sm btn-ghost" id="op-hoja-man">Hoja de mañana</button>
         ${esOp() ? '' : '<button class="btn btn-sm btn-primary" id="op-tarea">+ Tarea</button>'}</div></div>
       <div class="op-grid">
         ${lista('Salen hoy', d.salen, (v) => lv(v, ` · ${v.adultos + v.menores} pax`))}
-        ${lista('En destino', d.en_destino, (v) => lv(v, ` · vuelve ${fc(v.fecha_fin)}`))}
         ${lista('Regresan hoy', d.regresan, (v) => lv(v))}
-      </div>
-      <div class="op-grid op-grid2">
-        ${lista('Servicios de hoy', servs(d.hoy), filaServ, 'No hay servicios hoy')}
-        ${lista('Servicios de mañana', servs(sumarDias(d.hoy, 1)), filaServ, 'No hay servicios mañana')}
       </div>
       ${d.tareas.length ? `<div class="op-grid op-grid1">${lista('Tareas', d.tareas, (t) => `<div class="op-fila"><span><i class="op-prio ${t.prioridad}"></i>${esc(t.titulo)}${t.venta_id ? ` · <a href="#/op/venta/${t.venta_id}">${esc(t.venta_cliente || 'venta')}</a>` : ''}</span><small>${esc(t.para)}${t.vence ? ' · vence ' + fc(t.vence) : ''}${t.nota ? ' · ' + esc(t.nota) : ''} <button class="btn btn-sm btn-ghost" data-tarea="${t.id}">Hecha</button></small></div>`)}</div>` : ''}
       <div class="op-grid">
@@ -210,7 +209,6 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
         ${esOp() ? '' : lista('Propuestas sin respuesta (+3 días)', d.propuestas_abiertas, (p) => `<a class="op-fila" href="#/cotizaciones/pedido/${p.pedido_id}"><span>${esc(p.nombre)}</span><small>${p.aperturas ? `la abrió ${p.aperturas} ${p.aperturas === 1 ? 'vez' : 'veces'}, última ${fc(p.ultima_apertura)}` : 'sin abrir'}${p.valid_until && p.ultima_apertura && p.ultima_apertura.slice(0, 10) > p.valid_until ? ' · <b>la abrió después de vencer</b>' : ''}</small></a>`)}
         ${esOp() ? '' : lista('Leads sin tocar (+7 días)', d.leads_quietos, (l) => `<a class="op-fila" href="#/leads/pipeline?q=${encodeURIComponent(l.nombre)}"><span>${esc(l.nombre)}</span><small>${esc(l.etapa.replace(/_/g, ' '))} · último movimiento ${fc(l.actualizado_en)}</small></a>`)}
         ${esOp() || !d.aceptadas ? '' : lista('Aceptaron la propuesta', d.aceptadas, (p) => `<a class="op-fila" href="#/op/propuestas"><span><b>${esc(p.nombre)}</b></span><small>${fc(p.aceptada_en)}${p.eleccion && p.eleccion.total_cent ? ' · ' + money(p.eleccion.total_cent) : ''} · crear la venta</small></a>`, 'Nadie aceptó todavía', d.aceptadas.length ? 'ambar' : '')}
-        ${!d.recordatorios ? '' : lista('Recordatorio antes del viaje (3 días)', d.recordatorios, (v) => lv({ ...v, producto_nombre: 'sale ' + fc(v.fecha_inicio) + ' · falta el recordatorio' }), 'Todos avisados')}
         ${esOp() || !d.comisiones ? '' : lista('Comisiones por pagar', d.comisiones, (v) => lv({ ...v, producto_nombre: `${esc(v.intermediario || '')} · ${v.comision_pct}% = ${money(Math.round(v.total_centavos * v.comision_pct / 100))}` }), 'Sin comisiones pendientes')}
         ${esOp() || !d.biblioteca ? '' : `<a class="op-card ${d.biblioteca.vencidas || d.biblioteca.sin_tarifa ? 'ambar' : ''}" href="#/op/biblioteca" style="text-decoration:none;color:inherit"><div class="op-card-h"><b>Biblioteca</b><span class="op-n">${d.biblioteca.total}</span></div><div class="op-vacio">${d.biblioteca.total ? `${d.biblioteca.vencidas} con la tarifa vencida · ${d.biblioteca.por_vencer} vencen en 30 días · ${d.biblioteca.sin_tarifa} sin tarifa` : 'Tarifas al día ✓'}</div></a>`}
         ${lista('Cumpleaños (7 días)', d.cumples, (c) => `<div class="op-fila"><span>🎂 ${esc(c.nombre)}</span><small>${c.en_dias === 0 ? '<b>hoy</b>' : 'en ' + c.en_dias + ' días'} ${c.whatsapp && !c.saludado ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" data-saludo="${c.id}" href="${waUrl(c.whatsapp, msg('cumple', { nombre: c.nombre.split(' ')[0] }))}">Saludar</a>` : c.saludado ? '✓ saludado' : ''}</small></div>`, 'Nadie cumple esta semana')}
@@ -221,9 +219,6 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       try { sessionStorage.setItem('op_avisado', '1'); } catch (e) {}
       if (urg.length) aviso('Hoy: ' + urg.join(' · '), d.cobros_vencidos.length > 0 || d.corregir.length > 0);
     }
-    const hoja = (f) => hojaDelDia(f);
-    b.querySelector('#op-hoja-hoy').onclick = () => hoja(d.hoy);
-    b.querySelector('#op-hoja-man').onclick = () => hoja(sumarDias(d.hoy, 1));
     const bt = b.querySelector('#op-tarea'); if (bt) bt.onclick = () => nuevaTarea();
     b.querySelectorAll('[data-tarea]').forEach((x) => x.onclick = async () => { const nota = prompt('Nota (opcional)') ?? null; if (nota === null) return; try { await api(`tareas/${x.dataset.tarea}/cerrar`, { body: { nota } }); vistaHoy(b); } catch (e) { falla(e); } });
     b.querySelectorAll('[data-saludo]').forEach((x) => x.addEventListener('click', () => api(`clientes/${x.dataset.saludo}/saludado`, { body: {} }).catch(() => {})));
@@ -237,15 +232,6 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       <div class="op-2">${campo('Repetir cada (días)', inp('repetir_dias', '', 'type="number" min="0"'))}${campo('Hasta', inp('repetir_hasta', '', 'type="date"'))}</div>`);
     if (!o) return;
     try { await api('tareas', { body: { ...o, venta_id: ventaId || null } }); aviso('Tarea creada'); mostrar(); } catch (e) { falla(e); }
-  }
-  async function hojaDelDia(f) {
-    try {
-      const d = await api('hoja?fecha=' + f);
-      const grupos = {};
-      d.servicios.forEach((s) => { const k = [s.guia && 'Guía: ' + s.guia, s.chofer && 'Chofer: ' + s.chofer].filter(Boolean).join(' · ') || 'Sin asignar'; (grupos[k] = grupos[k] || []).push(s); });
-      const cuerpo = cabeceraDoc('Hoja de servicios', fc(f)) + (d.servicios.length ? Object.keys(grupos).map((k) => `<h2>${esc(k)}</h2><table><tr><th>Hora</th><th>Servicio</th><th>Pasajeros</th><th>Recojo / hotel</th><th>Contacto</th><th>Código</th></tr>${grupos[k].map((s) => `<tr><td><b>${esc(s.hora || '—')}</b></td><td>${esc(s.descripcion)}<br><span class="muted">${esc(s.detalle || '')} ${s.modalidad ? '· ' + esc(s.modalidad) : ''}</span></td><td><b>${esc(s.cliente)}</b> (${s.adultos + s.menores})<br><span class="muted">${esc(s.viajeros || '')}</span></td><td>${esc(s.punto_recojo || s.hotel || '—')}</td><td>${esc(s.whatsapp || '')}</td><td>${esc(s.codigo || '')}</td></tr>`).join('')}</table>`).join('') : '<p>No hay servicios ese día.</p>') + `<div class="pie">Generado ${new Date().toLocaleString('es-PE')} · Luna Llena Travel</div>`;
-      imprimir('Hoja ' + f, cuerpo, { horizontal: true });
-    } catch (e) { falla(e); }
   }
 
   // ---------- VENTAS (lista) ----------
@@ -376,7 +362,6 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       ['El cliente confirma sus datos', !!v.cliente_confirmo_en, v.cliente_confirmo_en ? 'Confirmó el ' + fc(v.cliente_confirmo_en) : 'Lo hace desde su link con un botón', null],
       ['Comprar y confirmar las reservas', f.servicios.length > 0 && noConf === 0, f.servicios.length ? (noConf ? `Faltan ${noConf} de ${f.servicios.length}` : 'Todas confirmadas') : 'No hay servicios cargados', ['Ir a servicios', () => ir(`venta/${v.id}/servicios`)]],
       ['Enviar el Travel Book', !!v.travel_enviado_en, v.travel_enviado_en ? 'Enviado el ' + fc(v.travel_enviado_en) : v.travel_activo_en ? 'Activo, falta avisar al cliente' : 'Se activa cuando todo está confirmado', esOp() ? null : ['Documentos', () => ir(`venta/${v.id}/documentos`)]],
-      ['Durante el viaje', fin < hoy, v.fecha_inicio > hoy ? 'Todavía no sale' : fin >= hoy ? 'En destino ahora' : 'Ya volvió', ['Hoja de servicios', () => hojaVenta(f)]],
       ['Cerrar: facturas, liquidación y reseña', !!v.liquidada_en, v.liquidada_en ? 'Liquidada el ' + fc(v.liquidada_en) : 'Carga las facturas de proveedores y liquida', esOp() ? null : ['Dinero', () => ir(`venta/${v.id}/dinero`)]],
     ];
     const actual = pasos.findIndex((x) => x[1] === false);
@@ -391,12 +376,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       <td>${ICON[x.tipo] || ''} <b>${esc(x.descripcion)}</b>${x.detalle ? `<br><small class="op-mut">${esc(x.detalle)}</small>` : ''}${x.del_pasajero ? ' <span class="op-chip">lo compró el pasajero</span>' : ''}${x.nota ? `<br><small class="op-mut">📝 ${esc(x.nota)}</small>` : ''}</td>
       <td>${esc(x.proveedor_nombre || '')}${!esOp() && x.costo_cent != null ? `<br><small class="op-mut">costo ${money(x.costo_cent)}${x.pagar_antes ? ' · pagar antes del ' + fc(x.pagar_antes) : ''}</small>` : ''}</td>
       <td><select data-sid="${x.id}" data-k="estado" class="op-est-sel ${x.estado}">${Object.entries(EST_SERV).map(([k, n]) => `<option value="${k}"${k === x.estado ? ' selected' : ''}>${n}</option>`).join('')}</select><br><input data-sid="${x.id}" data-k="codigo" value="${esc(x.codigo || '')}" placeholder="código" size="10"></td>
-      <td><input data-sid="${x.id}" data-k="guia" value="${esc(x.guia || '')}" placeholder="guía" size="10" list="op-dl-guias"><br><input data-sid="${x.id}" data-k="chofer" value="${esc(x.chofer || '')}" placeholder="chofer" size="10" list="op-dl-chof"></td>
       <td><button class="btn btn-sm btn-ghost" data-ed="${x.id}">Editar</button></td></tr>`).join('');
     s.innerHTML = `<div class="op-hdr"><h3>Servicios y reservas</h3><div class="op-acc">${esOp() ? '' : '<button class="btn btn-sm btn-ghost" id="op-vuelo">+ Vuelo del pasajero</button><button class="btn btn-sm btn-primary" id="op-add-s">+ Servicio</button>'}</div></div>
       <p class="op-mut">Cada servicio pasa de Pendiente (no se pidió) a Reservado (se pidió) a Confirmado (el proveedor confirmó, con código). Se guarda solo al cambiar.</p>
-      ${f.servicios.length ? `<div class="op-tabla-w"><table class="op-tabla op-serv"><thead><tr><th>Fecha / hora</th><th>Servicio</th><th>Proveedor</th><th>Estado / código</th><th>Guía / chofer</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<div class="ag-empty">No hay servicios cargados.</div>'}
-      <datalist id="op-dl-guias">${(cfg.guias || []).map((g) => `<option>${esc(g)}</option>`).join('')}</datalist><datalist id="op-dl-chof">${(cfg.choferes || []).map((g) => `<option>${esc(g)}</option>`).join('')}</datalist>`;
+      ${f.servicios.length ? `<div class="op-tabla-w"><table class="op-tabla op-serv"><thead><tr><th>Fecha / hora</th><th>Servicio</th><th>Proveedor</th><th>Estado / código</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<div class="ag-empty">No hay servicios cargados.</div>'}`;
     s.querySelectorAll('[data-sid]').forEach((x) => {
       x.onchange = async () => {
         try { recargar(await api('servicios/' + x.dataset.sid, { method: 'PATCH', body: { [x.dataset.k]: x.value } })); aviso('Guardado'); } catch (e) { falla(e); }
@@ -414,12 +397,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       ${campo('Qué es', inp('descripcion', x.descripcion || '', 'required placeholder="Ej: Machu Picchu full day · Tren Vistadome"'))}
       ${campo('Detalle', inp('detalle', x.detalle || '', 'placeholder="Clase, coche y asiento, habitación, vuelo LA2204…"'))}
       <div class="op-3">${campo('Fecha', inp('fecha', x.fecha || '', 'type="date"'))}${campo('Hora', inp('hora', x.hora || '', 'type="time"'))}${campo(x.tipo === 'hotel' ? 'Check-out' : 'Hasta', inp('fecha_fin', x.fecha_fin || '', 'type="date"'))}</div>
-      <div class="op-3">${campo('Código de reserva', inp('codigo', x.codigo || ''))}${campo('Guía', inp('guia', x.guia || '', 'list="op-dl-guias2"'))}${campo('Chofer', inp('chofer', x.chofer || '', 'list="op-dl-chof2"'))}</div>
-      ${campo('Punto de recojo', inp('punto_recojo', x.punto_recojo || '', 'placeholder="Hotel, aeropuerto, estación…"'))}
+      ${campo('Código de reserva', inp('codigo', x.codigo || ''))}
       ${esOp() ? '' : `<div class="op-3">${campo('Proveedor', sel('proveedor_id', [['', '—']].concat(provs.map((p) => [p.id, p.nombre])), x.proveedor_id || ''))}${campo('Costo (USD)', inp('costo', deCent(x.costo_cent)))}${campo('Pagar al proveedor antes de', inp('pagar_antes', x.pagar_antes || '', 'type="date"'))}</div>`}
       ${campo('Nota', inp('nota', x.nota || ''))}
       <label class="op-check"><input type="checkbox" name="del_pasajero" ${x.del_pasajero ? 'checked' : ''}> Lo compró el pasajero (sale en su itinerario, no suma ni lleva proveedor)</label>
-      <datalist id="op-dl-guias2">${(cfg.guias || []).map((g) => `<option>${esc(g)}</option>`).join('')}</datalist><datalist id="op-dl-chof2">${(cfg.choferes || []).map((g) => `<option>${esc(g)}</option>`).join('')}</datalist>
       ${x.id && !esOp() ? '<label class="op-check rojo"><input type="checkbox" name="_borrar"> Quitar este servicio</label>' : ''}`);
     if (!o) return;
     try {
@@ -617,22 +598,6 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       ${!total && (cfg.cuentas || []).length ? `<h2>Dónde pagar</h2>${cfg.cuentas.map((c) => `<div class="box">${esc(c.banco || c.nombre || '')} · ${esc(c.moneda || '')} · ${esc(c.numero || '')}${c.cci ? ' · CCI ' + esc(c.cci) : ''}${c.titular ? ' · ' + esc(c.titular) : ''}</div>`).join('')}` : ''}
       ${total ? '<p>Dejamos constancia de que el cliente pagó el total de su viaje. ¡Gracias por viajar con Luna Llena Travel!</p>' : ''}`);
   }
-  function docCartel(f) {
-    const v = f.venta;
-    const texto = prompt('Texto del cartel (una línea por renglón: usa | para cortar)', (f.viajeros[0] && f.viajeros[0].nombre_completo) || v.nombre);
-    if (texto === null) return;
-    imprimir('Cartel', `<div style="height:170mm;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center">
-      <div class="marca" style="position:absolute;top:14mm;left:14mm;font:700 26px Fraunces,serif">Luna <span style="color:#FF7A00">Llena</span> Travel</div>
-      ${texto.split('|').map((l) => `<div style="font:800 ${Math.max(40, 110 - l.length * 2)}px Inter,Arial;text-transform:uppercase;line-height:1.05">${esc(l.trim())}</div>`).join('')}
-      <div style="font:700 30px Inter;margin-top:16px;color:#FF7A00">${v.adultos + v.menores} PAX</div></div>`, { horizontal: true });
-  }
-  function hojaVenta(f) {
-    const v = f.venta;
-    imprimir('Servicios', cabeceraDoc('Programa de servicios', `${esc(v.nombre)} · ${v.adultos + v.menores} pax · ${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''}`) +
-      `<table><tr><th>Fecha</th><th>Hora</th><th>Servicio</th><th>Recojo</th><th>Guía / chofer</th><th>Código</th><th>Estado</th></tr>${f.servicios.filter((s) => s.estado !== 'cancelado').map((s) => `<tr><td>${fc(s.fecha)}</td><td>${esc(s.hora || '')}</td><td>${esc(s.descripcion)}<br><span class="muted">${esc(s.detalle || '')}</span></td><td>${esc(s.punto_recojo || '')}</td><td>${esc([s.guia, s.chofer].filter(Boolean).join(' / '))}</td><td>${esc(s.codigo || '')}</td><td>${EST_SERV[s.estado]}</td></tr>`).join('')}</table>
-      <h2>Viajeros</h2><table>${f.viajeros.map((w) => `<tr><td>${w.orden}. ${esc(w.nombre_completo || '')}</td><td>${esc(w.nacionalidad || '')}</td><td>${esc(w.doc_tipo || '')} ${esc(w.doc_numero || '')}</td></tr>`).join('')}</table>
-      ${v.whatsapp ? `<p>Contacto del cliente: ${esc(v.whatsapp)}</p>` : ''}`, { horizontal: true });
-  }
   async function abrirArchivo(id) {
     try {
       const r = await fetch('/api/op/archivos/' + id, { headers: { 'x-crm-token': token() } });
@@ -658,8 +623,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
           <button class="btn btn-sm btn-primary" id="op-enviar-link">Enviar por WhatsApp</button>${v.link_etapa === 'viaje' && !v.travel_enviado_en ? '<button class="btn btn-sm btn-ghost" data-l="enviado">Ya lo envié</button>' : ''}
         </div></div>`}
       <div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>Para mandar o imprimir</b></div><div class="op-botonera">
-        <button class="btn btn-sm btn-ghost" id="op-d-servicios">Programa de servicios</button><button class="btn btn-sm btn-ghost" id="op-d-cartel">Cartel de recojo</button>
-        <button class="btn btn-sm btn-ghost" id="op-d-record">Recordatorio antes del viaje (WhatsApp)${v.recordatorio_en ? ' ✓' : ''}</button>${f.servicios.some((x) => x.tipo === 'hotel') ? '<button class="btn btn-sm btn-ghost" id="op-d-voucher">Voucher de hotel</button>' : ''}${esOp() ? '' : `<button class="btn btn-sm btn-ghost" id="op-d-pagos">Estado de pagos</button><button class="btn btn-sm btn-ghost" id="op-d-resena">Pedir reseña (WhatsApp)</button>${v.intermediario && v.comision_pct ? '<button class="btn btn-sm btn-ghost" id="op-d-comision">Recibo de comisión</button>' : ''}`}</div>
+        ${f.servicios.some((x) => x.tipo === 'hotel') ? '<button class="btn btn-sm btn-ghost" id="op-d-voucher">Voucher de hotel</button>' : ''}${esOp() ? '' : `<button class="btn btn-sm btn-ghost" id="op-d-pagos">Estado de pagos</button><button class="btn btn-sm btn-ghost" id="op-d-resena">Pedir reseña (WhatsApp)</button>${v.intermediario && v.comision_pct ? '<button class="btn btn-sm btn-ghost" id="op-d-comision">Recibo de comisión</button>' : ''}`}</div>
         ${v.resena_en ? `<div class="op-aviso ok">Reseña: ${'★'.repeat(v.resena_estrellas)} ${esc(v.resena_texto || '')}</div>` : ''}</div>
       ${esOp() ? '' : `<div class="op-card"><div class="op-card-h"><b>Factura o boleta emitida</b></div>${(() => { const fa = v.factura_json ? JSON.parse(v.factura_json) : null; return fa ? `<p>${esc(fa.tipo)} ${esc(fa.serie || '')}-${esc(fa.numero || '')} · ${fc(fa.fecha)}${fa.ruc ? ' · RUC ' + esc(fa.ruc) : ''} ${esc(fa.razon_social || '')}</p><button class="btn btn-sm btn-ghost" id="op-fact-q">Quitar anotación</button>` : '<p class="op-mut">Emítela desde aquí con Nubefact (si está conectado) o, si la emitiste en otro lado, anota cuál fue.</p><button class="btn btn-sm btn-primary" id="op-fact-e">Emitir comprobante electrónico</button><button class="btn btn-sm btn-ghost" id="op-fact">Anotar factura emitida</button>'; })()}
         ${v.comprobante_json ? (() => { const c = JSON.parse(v.comprobante_json); return `<p class="op-mut">Electrónica${c.sunat === true ? ' · aceptada por SUNAT' : c.sunat === false ? ' · <span class="rojo">SUNAT no la aceptó todavía</span>' : ''}${c.pdf ? ` · <a href="${esc(c.pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}</p>`; })() : ''}</div>`}</div>
@@ -677,13 +641,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       await enviarWa(v, t, v.link_etapa === 'viaje' ? 'travel' : 'confirmacion');
       try { recargar(await api('ventas/' + v.id)); } catch (e) {}
     });
-    on('#op-d-servicios', () => hojaVenta(f)); on('#op-d-cartel', () => docCartel(f)); on('#op-d-pagos', () => docEstadoPagos(f));
+    on('#op-d-pagos', () => docEstadoPagos(f));
     on('#op-d-voucher', () => docVoucherHotel(f)); on('#op-d-comision', () => docComision(f));
     on('#op-fact-e', () => emitirComprobante(f));
-    on('#op-d-record', () => {
-      const ss = f.servicios.filter((x) => x.estado === 'confirmado' || x.del_pasajero).map((x) => `• ${fc(x.fecha)}${x.hora ? ' ' + x.hora : ''} — ${x.descripcion}${x.punto_recojo ? ' (recojo: ' + x.punto_recojo + ')' : ''}`).join('\n');
-      enviarWa(v, msg('recordatorio', { nombre, servicios: ss || '(sin fechas registradas)', link: f.link || '', viaje: v.producto_nombre }), 'recordatorio').then(() => api('ventas/' + v.id).then(recargar).catch(() => {}));
-    });
     on('#op-d-resena', async () => {
       await enviarWa(v, msg('resena', { nombre, link: f.link || '', viaje: v.producto_nombre }), 'resena');
       try { recargar(await api('ventas/' + v.id)); } catch (e) {}
@@ -752,16 +712,15 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const ant = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); const sig = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
     b.innerHTML = `<div class="op-hdr"><h2>${MESES_L[m - 1]} ${y}</h2><div class="op-acc"><button class="btn btn-sm btn-ghost" data-mes="${ant}">←</button><button class="btn btn-sm btn-ghost" data-mes="${hoyISO().slice(0, 7)}">Hoy</button><button class="btn btn-sm btn-ghost" data-mes="${sig}">→</button>${cfg.ics_token ? '<button class="btn btn-sm btn-ghost" id="op-ics">En mi Google Calendar</button>' : ''}</div></div>
       <div class="op-cal"><div class="op-cal-h">${['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map((x) => `<span>${x}</span>`).join('')}</div><div class="op-cal-g">${celdas}</div></div>
-      <div class="op-card"><div class="op-card-h"><b>${fc(sel)}</b><button class="btn btn-sm btn-ghost" id="op-hoja-sel">Hoja de servicios del día</button></div>
+      <div class="op-card"><div class="op-card-h"><b>${fc(sel)}</b></div>
         ${e.sal.map((v) => `<a class="op-fila" href="#/op/venta/${v.id}"><span>✈ Sale ${esc(v.nombre)} (${v.adultos + v.menores})</span><small>${esc(v.producto_nombre)}</small></a>`).join('')}
         ${e.reg.map((v) => `<a class="op-fila" href="#/op/venta/${v.id}"><span>⇦ Regresa ${esc(v.nombre)}</span><small>${esc(v.producto_nombre)}</small></a>`).join('')}
-        ${e.serv.map((s) => `<a class="op-fila" href="#/op/venta/${s.venta_id}/servicios"><span><b class="op-hora">${esc(s.hora || '—')}</b> ${ICON[s.tipo] || ''} ${esc(s.descripcion)}</span><small>${esc(s.cliente)}${s.guia ? ' · ' + esc(s.guia) : ''}${s.chofer ? ' · ' + esc(s.chofer) : ''} <i class="op-est ${s.estado}">${EST_SERV[s.estado]}</i></small></a>`).join('')}
+        ${e.serv.map((s) => `<a class="op-fila" href="#/op/venta/${s.venta_id}/servicios"><span><b class="op-hora">${esc(s.hora || '—')}</b> ${ICON[s.tipo] || ''} ${esc(s.descripcion)}</span><small>${esc(s.cliente)} <i class="op-est ${s.estado}">${EST_SERV[s.estado]}</i></small></a>`).join('')}
         ${e.tar.map((t) => `<div class="op-fila"><span>☑ ${esc(t.titulo)}</span><small>${esc(t.para)}</small></div>`).join('')}
         ${e.cuo.map((c) => `<a class="op-fila" href="#/op/venta/${c.venta_id}/cobros"><span>$ Cuota de ${esc(c.nombre)}</span><small>${money(c.monto_centavos)}</small></a>`).join('')}
         ${!e.sal.length && !e.reg.length && !e.serv.length && !e.tar.length && !e.cuo.length ? '<div class="op-vacio">Día libre.</div>' : ''}</div>`;
     b.querySelectorAll('[data-mes]').forEach((x) => { x.onclick = () => { estado.mesCal = x.dataset.mes; estado.diaCal = ''; vistaCalendario(b).catch(falla); }; });
     b.querySelectorAll('[data-f]').forEach((x) => { x.onclick = () => { estado.diaCal = x.dataset.f; vistaCalendario(b).catch(falla); }; });
-    b.querySelector('#op-hoja-sel').onclick = () => hojaDelDia(sel);
     const bi = b.querySelector('#op-ics'); if (bi) bi.onclick = () => {
       const url = `${location.origin}/api/op/ics?k=${cfg.ics_token}`;
       modal('Tu calendario en el celular', `<p>Copia este enlace privado y agrégalo en Google Calendar: <b>Otros calendarios → + → Desde URL</b>. En iPhone: Ajustes → Calendario → Cuentas → Añadir calendario suscrito.</p><div class="op-link"><input readonly value="${esc(url)}" onclick="this.select()"></div><p class="op-mut">Salen las salidas y cada servicio con su hora, guía y chofer. Google tarda unas horas en actualizar. Quien tenga el enlace ve el calendario: si se filtra, renuévalo en Ajustes.</p>`, { ok: null });
@@ -960,9 +919,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   async function vistaAjustes(b) {
     cfg = await api('config');
     const lista = (a) => (a || []).join('\n');
-    b.innerHTML = `<div class="op-hdr"><h2>Ajustes de Operación</h2></div>
+    b.innerHTML = `${selectorAjustes('ajustes')}<div class="op-hdr"><h2>Ajustes de Operación</h2></div>
       <form id="op-cfg" class="op-card"><div class="op-grid op-grid4">${campo('Seña por defecto %', inp('sena_pct', cfg.sena_pct, 'type="number" min="0" max="100"'))}${campo('Recargo tarjeta %', inp('recargo_tarjeta_pct', cfg.recargo_tarjeta_pct, 'type="number" step="0.1"'))}${campo('IGV %', inp('igv_pct', cfg.igv_pct, 'type="number"'))}${campo('Tipo de cambio S/ por US$', inp('tc', cfg.tc, 'type="number" step="0.01"'))}</div>
-        <div class="op-grid op-grid3">${campo('Medios de pago / pasarelas (uno por línea)', `<textarea name="pasarelas" rows="7">${esc(lista(cfg.pasarelas))}</textarea>`, 'Cualquier pasarela nueva se agrega aquí.')}${campo('Equipo de ventas (uno por línea)', `<textarea name="equipo" rows="7">${esc(lista(cfg.equipo))}</textarea>`)}${campo('Guías y choferes (uno por línea, "Chofer: nombre" para choferes)', `<textarea name="guias" rows="7">${esc(lista((cfg.guias || []).concat((cfg.choferes || []).map((c) => 'Chofer: ' + c))))}</textarea>`)}</div>
+        <div class="op-grid op-grid3">${campo('Medios de pago / pasarelas (uno por línea)', `<textarea name="pasarelas" rows="7">${esc(lista(cfg.pasarelas))}</textarea>`, 'Cualquier pasarela nueva se agrega aquí.')}${campo('Equipo de ventas (uno por línea)', `<textarea name="equipo" rows="7">${esc(lista(cfg.equipo))}</textarea>`)}</div>
         ${campo('Cuentas para cobrar (una por línea: Banco | Moneda | Número | CCI | Titular)', `<textarea name="cuentas" rows="4">${esc((cfg.cuentas || []).map((c) => [c.banco, c.moneda, c.numero, c.cci, c.titular].map((x) => x || '').join(' | ')).join('\n'))}</textarea>`, 'Salen en el link del cliente y en el estado de pagos mientras quede saldo.')}
         <div class="op-grid op-grid3">${campo('Asistencia: nombre', inp('as_nombre', cfg.asistencia.nombre || ''))}${campo('Asistencia: WhatsApp', inp('as_tel', cfg.asistencia.telefono || ''))}${campo('Asistencia: texto', inp('as_texto', cfg.asistencia.texto || ''))}</div>
         ${campo('Condiciones del servicio (salen en el link del cliente)', `<textarea name="condiciones" rows="6">${esc(cfg.condiciones || '')}</textarea>`)}
@@ -971,23 +930,22 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
         <div class="op-grid op-grid4">${campo('Serie de facturas', inp('f_serie_factura', (cfg.factura || {}).serie_factura || 'F001'))}${campo('Serie de boletas', inp('f_serie_boleta', (cfg.factura || {}).serie_boleta || 'B001'))}${campo('IGV de lo que vendes', sel('f_tipo_igv', [['exportacion', 'Exportación de servicios (turista extranjero)'], ['gravado', 'Gravado 18%'], ['exonerado', 'Exonerado']], (cfg.factura || {}).tipo_igv || 'exportacion'))}${campo('Último número usado', inp('f_ultimo', (cfg.factura || {}).ultimo_factura || 0, 'type="number" min="0"'), 'Facturas. Las boletas siguen su propio número.')}</div>
         <p class="op-mut">La ruta y el token de Nubefact no van aquí: se cargan como secretos del CRM (NUBEFACT_URL y NUBEFACT_TOKEN). Hasta entonces el botón "Emitir" avisa y se sigue anotando a mano. Confirma con tu contador el tipo de IGV.</p>
         <h4>Mensajes de WhatsApp</h4><p class="op-mut">Vacío = el texto de fábrica. Puedes usar {nombre}, {viaje}, {link}, {monto}, {fecha} y {servicios}.</p>
-        ${Object.entries(MSJ).map(([k, [t, def]]) => campo(t, `<textarea name="m_${k}" rows="3" placeholder="${esc(def)}">${esc((cfg.mensajes || {})[k] || '')}</textarea>`)).join('')}
+        ${Object.entries(MSJ).filter(([k]) => k !== 'recordatorio').map(([k, [t, def]]) => campo(t, `<textarea name="m_${k}" rows="3" placeholder="${esc(def)}">${esc((cfg.mensajes || {})[k] || '')}</textarea>`)).join('')}
         <button class="btn btn-primary">Guardar</button></form>
-      <div class="op-card"><div class="op-card-h"><b>Calendario en el celular</b></div><p class="op-mut">Enlace privado para Google Calendar o iPhone con salidas y servicios.</p><div class="op-link"><input readonly value="${esc(location.origin + '/api/op/ics?k=' + (cfg.ics_token || ''))}" onclick="this.select()"><button class="btn btn-sm btn-ghost" id="op-ics-ren">Renovar enlace</button></div></div>
-      <div class="op-card"><div class="op-card-h"><b>Acceso para guías y choferes</b></div><p class="op-mut">Entran al mismo panel con el token de operación (lo tiene Lorenzo) y ven Hoy, Ventas y Calendario sin ningún monto. Cada uno elige su nombre en su celular y ve sus servicios en el calendario.</p></div>`;
+      <div class="op-card"><div class="op-card-h"><b>Calendario en el celular</b></div><p class="op-mut">Enlace privado para Google Calendar o iPhone con salidas y servicios.</p><div class="op-link"><input readonly value="${esc(location.origin + '/api/op/ics?k=' + (cfg.ics_token || ''))}" onclick="this.select()"><button class="btn btn-sm btn-ghost" id="op-ics-ren">Renovar enlace</button></div></div>`;
+    conectarSelector(b);
     b.querySelector('#op-cfg').onsubmit = async (e) => {
       e.preventDefault();
       const fd = Object.fromEntries(new FormData(e.target));
       const lin = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
-      const gl = lin(fd.guias);
       const body = {
         sena_pct: fd.sena_pct, recargo_tarjeta_pct: fd.recargo_tarjeta_pct, igv_pct: fd.igv_pct, tc: fd.tc, pasarelas: lin(fd.pasarelas), equipo: lin(fd.equipo),
-        guias: gl.filter((x) => !/^chofer:/i.test(x)), choferes: gl.filter((x) => /^chofer:/i.test(x)).map((x) => x.replace(/^chofer:\s*/i, '')),
+        guias: cfg.guias || [], choferes: cfg.choferes || [],
         cuentas: lin(fd.cuentas).map((l) => { const [banco, moneda, numero, cci, titular] = l.split('|').map((x) => x.trim()); return { banco, moneda, numero, cci, titular }; }),
         asistencia: { nombre: fd.as_nombre, telefono: fd.as_tel, texto: fd.as_texto }, condiciones: fd.condiciones,
         etiquetas: lin(fd.etiquetas), descuento_nino_pct: fd.descuento_nino_pct || 0,
         factura: { ...(cfg.factura || {}), serie_factura: fd.f_serie_factura, serie_boleta: fd.f_serie_boleta, tipo_igv: fd.f_tipo_igv, ultimo_factura: Number(fd.f_ultimo) || 0 },
-        mensajes: Object.fromEntries(Object.keys(MSJ).map((k) => [k, String(fd['m_' + k] || '').trim()]).filter(([, x]) => x)),
+        mensajes: Object.fromEntries(Object.keys(MSJ).map((k) => [k, ('m_' + k) in fd ? String(fd['m_' + k] || '').trim() : String((cfg.mensajes || {})[k] || '')]).filter(([, x]) => x)),
       };
       try { cfg = { ...cfg, ...(await api('config', { method: 'PUT', body })) }; aviso('Ajustes guardados'); } catch (er) { falla(er); }
     };
@@ -1097,8 +1055,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
 
   // ---------- AYUDA: manual del equipo ----------
   const MANUAL = [
-    ['Empezar', 'Tu día en Hoy', 'Hoy junta lo que pide atención: quién sale, quién está en destino, quién vuelve, servicios de hoy y mañana, cobros vencidos, reservas por confirmar, quién aceptó la propuesta, recordatorios y cumpleaños. Cada fila te lleva a la venta.'],
-    ['Empezar', 'Quién soy en este dispositivo', 'La primera vez elige tu nombre arriba: queda en el historial de cada cambio. Guías y choferes entran con el token de operación y no ven montos.'],
+    ['Empezar', 'Tu día en Hoy', 'Hoy junta lo que pide atención: quién sale, quién vuelve, cobros vencidos, reservas por confirmar, quién aceptó la propuesta y cumpleaños. Cada fila te lleva a la venta.'],
+    ['Empezar', 'Quién soy en este dispositivo', 'La primera vez elige tu nombre arriba: queda en el historial de cada cambio.'],
     ['Vender', 'Opcionales y hoteles en la propuesta', 'En Propuestas toca "Opcionales y hoteles". Carga hasta 4 hoteles (el primero va incluido, los otros con lo que suman por persona) y opcionales con precio de adulto, niño e infante. El cliente los ve en su link, elige y toca "Acepto la propuesta". Te llega el aviso en Hoy.'],
     ['Vender', 'Tarifas para peruanos, CAN y extranjeros', 'En el tarifario cada tarifa puede ser para todos o solo para peruanos, Comunidad Andina o extranjeros. La cotización elige sola según el país del pedido; si no hay una específica usa la de "Todos".'],
     ['Vender', 'Confirmar la venta', 'En Ventas › "+ Venta desde cotización" (o en Propuestas › "Crear venta"). Elige modalidad (seña + saldo, total o cuotas), la seña (50 % por defecto) y el asesor. Cada línea pasa a ser un servicio Pendiente y lo que eligió el cliente entra aparte.'],
@@ -1106,12 +1064,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     ['Cobrar', 'Link de pago y recargo', 'Cobros › Link de pago calcula cuánto cobrar con el recargo de tarjeta. Generas el link en tu pasarela por ese monto, lo pegas y se manda por WhatsApp.'],
     ['Cobrar', 'Saldo a favor', 'Si cancela y no se le devuelve todo, en la cancelación pon cuánto queda a favor (o "Dejar a favor del cliente"). En su próxima venta se usa con el medio "Saldo a favor".'],
     ['Cobrar', 'Cancelar una venta', 'Cobros › Cancelar la venta: motivo, cuánto retienes y cuánto queda a favor. Lo que se devuelve se registra como reembolso.'],
-    ['Operar', 'Servicios y reservas', 'Cada servicio pasa de Pendiente (no se pidió) a Reservado (se pidió) a Confirmado (con código). Asigna guía, chofer, hora y punto de recojo. Se guarda al cambiar.'],
+    ['Operar', 'Servicios y reservas', 'Cada servicio pasa de Pendiente (no se pidió) a Reservado (se pidió) a Confirmado (con código). Se guarda al cambiar.'],
     ['Operar', 'Viajeros y pasaportes', 'Viajeros › "Leer pasaporte con IA" llena los datos desde la foto; revisa antes de guardar. Para grupos usa "Importar lista" pegando desde Excel. "Datos para emitir" baja un CSV para trenes y entradas.'],
-    ['Operar', 'Hoja del día y cartel', 'En Hoy: Hoja del día (por guía y chofer) para imprimir o mandar. En Documentos: cartel de recojo para el aeropuerto, programa de servicios y voucher de hotel.'],
     ['Cliente', 'Un solo link', 'El link de la propuesta cambia de etapa: Confirmación (el cliente toca "Confirmo") y después Travel Book (itinerario con el estado de cada reserva, documentos, avance de pago y reseña). Se maneja en Documentos.'],
     ['Cliente', 'Mensajes de WhatsApp', 'Los botones de enviar mandan por el WhatsApp de Luna Llena si el chat está abierto (o por WhatsApp Web si está conectado). Si no se puede, se abre WhatsApp con el texto listo. Los textos se editan en Ajustes › Mensajes.'],
-    ['Cliente', 'Recordatorio antes del viaje', 'Documentos › Recordatorio: manda los servicios confirmados con horarios. En Hoy aparecen las salidas de los próximos 3 días que no lo recibieron.'],
     ['Cliente', 'Clientes, duplicados y cumpleaños', 'Clientes junta a todos con lo que compraron. Toca el nombre para ver su ficha (viajes, propuestas, saldo). "Posibles duplicados" une repetidos. "Importar" trae una lista desde Excel.'],
     ['Plata', 'Facturas de proveedores', 'Finanzas › "+ Gasto o factura" (o desde la venta en Dinero). "Leer factura con IA" llena los datos. Si una factura cubre varios servicios o ventas, repártela. "Duplicar" carga otra parecida.'],
     ['Plata', 'Comisión de un intermediario', 'En Editar datos pon quién trajo la venta y el %. En Documentos sale el recibo de comisión y en Hoy las comisiones por pagar cuando el viaje terminó.'],
@@ -1126,7 +1082,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       const grupos = [...new Set(xs.map((m) => m[0]))];
       b.querySelector('#op-man').innerHTML = grupos.map((g) => `<h4>${esc(g)}</h4>${xs.filter((m) => m[0] === g).map((m) => `<details class="op-card"><summary><b>${esc(m[1])}</b></summary><p>${esc(m[2])}</p></details>`).join('')}`).join('') || '<div class="op-vacio">No encontré nada con eso.</div>';
     };
-    b.innerHTML = `<div class="op-hdr"><h2>Ayuda</h2><input class="op-q" id="op-mq" placeholder="¿Cómo hago…?"></div><div id="op-man"></div>`;
+    b.innerHTML = `${selectorAjustes('ayuda')}<div class="op-hdr"><h2>Ayuda</h2><input class="op-q" id="op-mq" placeholder="¿Cómo hago…?"></div><div id="op-man"></div>`;
+    conectarSelector(b);
     b.querySelector('#op-mq').oninput = (e) => pintar(e.target.value);
     pintar('');
   }
@@ -1137,6 +1094,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
 #view-op .op-tabs,#view-op .op-subtabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:14px}
 #view-op .op-tabs a,#view-op .op-subtabs a{padding:8px 12px;color:var(--ink-2);text-decoration:none;border-bottom:2px solid transparent;font-weight:600;font-size:14px}
 #view-op .op-tabs a[aria-current="true"],#view-op .op-subtabs a[aria-current="true"]{color:var(--ink);border-color:var(--brand)}
+#view-op .op-ajsw{margin:0 0 12px}
 #view-op .op-hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 12px}#view-op .op-hdr h2,#view-op .op-hdr h3{margin:0}
 #view-op .op-acc{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #view-op .op-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:12px}
