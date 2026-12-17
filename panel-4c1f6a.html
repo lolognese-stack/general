@@ -2409,20 +2409,22 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 .ib-item[data-color="compro"] .ib-estado,.ib-item[data-color="cotizado"] .ib-estado,.ib-item[data-color="nuevo"] .ib-estado{color:var(--ink-2)}
 .ib-item[data-color="cotizado"]::after{border-left-style:dashed}
 /* Alerta: solo la línea (sin teñir el chat): más gruesa, del color de la alerta y latiendo. */
-.ib-item[data-alerta]::after{border-left-width:4px;border-left-color:var(--ib-a);animation:ib-alerta-l 1.6s ease-in-out infinite}
+.ib-item[data-alerta]::after{border-left-width:4px;border-left-color:var(--ib-a);filter:drop-shadow(0 0 2px var(--ib-a));animation:ib-alerta-l 1.6s ease-in-out infinite}
 .ib-item[data-alerta="rojo"]::after{animation-duration:.9s}
-@keyframes ib-alerta-l{0%,100%{opacity:1;filter:drop-shadow(0 0 0 transparent)}50%{opacity:.5;filter:drop-shadow(0 0 4px var(--ib-a))}}
+/* El latido anima solo la opacidad: animar sombras o filtros repinta en cada cuadro y con varias alertas
+   la PC queda trabajando sin parar aunque nadie toque nada. */
+@keyframes ib-alerta-l{0%,100%{opacity:1}50%{opacity:.5}}
 .ib-alerta-tag{display:inline-flex;align-items:center;gap:4px;color:var(--ib-a);font-weight:700}
 [data-alerta="ambar"] .ib-alerta-tag{color:color-mix(in srgb,#F59E0B 70%,var(--ink))}
 .ib-alerta-tag svg{animation:ib-reloj 1.6s ease-in-out infinite;transform-origin:50% 50%}
-@keyframes ib-alerta{0%,100%{box-shadow:0 0 0 0 transparent;opacity:1}50%{box-shadow:0 0 10px 3px color-mix(in srgb,var(--ib-a) 55%,transparent);opacity:.55}}
+@keyframes ib-alerta{0%,100%{opacity:1}50%{opacity:.55}}
 @keyframes ib-reloj{0%,70%,100%{transform:rotate(0)}76%{transform:rotate(-14deg)}84%{transform:rotate(12deg)}92%{transform:rotate(-6deg)}}
 @media (prefers-reduced-motion:reduce){.ib-item[data-alerta]::after,.ib-alerta-tag svg,.card[data-alerta]::before{animation:none}}
 .ib-lista .ib-item{padding-left:20px}
 
 /* Pipeline: la franja de la tarjeta usa el mismo color del lead. */
 .card[data-color]::before{background:var(--ib-c)}
-.card[data-alerta]::before{width:4px;background:var(--ib-a);animation:ib-alerta 1.6s ease-in-out infinite}
+.card[data-alerta]::before{width:4px;background:var(--ib-a);box-shadow:0 0 8px 2px color-mix(in srgb,var(--ib-a) 40%,transparent);animation:ib-alerta 1.6s ease-in-out infinite}
 .chip-estado{display:inline-flex;align-items:center;gap:5px}
 .chip-estado::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ib-c)}
 
@@ -3422,7 +3424,7 @@ body.pp-abierto{overflow:hidden}
 @media (prefers-reduced-motion:reduce){.pp,.pp *{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="estilo-nuevo-4c1f6a.css">
-<script>try{if(localStorage.getItem('estilo_nuevo')==='1')document.documentElement.classList.add('estilo-nuevo')}catch(e){}</script>
+<script>try{if(localStorage.getItem('estilo_nuevo')!=='0')document.documentElement.classList.add('estilo-nuevo')}catch(e){}</script>
 </head>
 <body>
 
@@ -4604,12 +4606,24 @@ async function api(path, opts = {}){
 
 /* ---------------- carga ---------------- */
 
-async function load(){
+// Firma de lo último que llegó: si el polling trae exactamente lo mismo, no se vuelve a dibujar la
+// sección entera (era lo que tenía a la compu trabajando cada 8 s sin que nada cambiara). Igual se
+// repinta una vez por minuto, por lo que depende de la hora (alertas de 23/48 h, "hace X").
+let leadsFirma = '', leadsPintadoEn = 0, leadsCargadoEn = 0;
+async function load(opts){
+  const delPolling = opts && opts.polling;
+  // Ventana minimizada o pestaña tapada: no se pide nada; al volver se pone al día (ver visibilitychange).
+  if(delPolling && document.visibilityState !== 'visible') return;
   try{
-    leads = sinPendientes(await api('/api/leads'), 'lead');
+    const nuevos = sinPendientes(await api('/api/leads'), 'lead');
+    leadsCargadoEn = Date.now();
+    const firma = JSON.stringify(nuevos);
+    const igual = delPolling && firma === leadsFirma && firma === JSON.stringify(leads) && Date.now() - leadsPintadoEn < 60000;
+    leads = nuevos;
+    leadsFirma = firma;
     el('sync-dot').dataset.state = 'ok';
     el('sync-text').textContent = new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
-    render();
+    if(!igual){ render(); leadsPintadoEn = Date.now(); }
     // Ventas no viaja con el polling de 8 s: cada 30 s y solo mirando la sección.
     if(seccion === 'ventas' && !vtDrawerAbierto && document.visibilityState === 'visible' && Date.now() - vtUltimaCarga > 30000) cargarVentas();
   }catch(e){
@@ -14011,8 +14025,12 @@ function toggleTema(){
 
 function startPolling(){
   if(pollHandle) clearInterval(pollHandle);
-  pollHandle = setInterval(load, 8000);
+  pollHandle = setInterval(() => load({ polling:true }), 8000);
 }
+// Al volver a la ventana: ponerse al día enseguida si el polling estuvo frenado.
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && pollHandle && Date.now() - leadsCargadoEn > 8000) load();
+});
 
 function entrar(){
   const v = el('token-input').value.trim();
@@ -17175,7 +17193,9 @@ async function setterInit(){
   el('nav-setter').hidden = true;   // Setter IA es una pestaña dentro de Inbox
   if(!ibActivo){ if(seccion === 'inbox' || seccion === 'setter') irA(window.crmRol === 'cotizador' ? 'cotizaciones' : 'leads'); return; }
   ibPulso();
-  setInterval(ibPulso, 6000);
+  // Cada 6 s a la vista; minimizado, cada 30 s (sigue sonando si entra un urgente, sin gastar de más).
+  let ibPulsoN = 0;
+  setInterval(() => { if(document.visibilityState === 'visible' || ++ibPulsoN % 5 === 0) ibPulso(); }, 6000);
   if(window.wa) window.wa.arrancarFondo();   // pestaña WhatsApp (QR): solo si el CRM tiene el puente
   // El navegador no deja sonar sin un gesto previo del usuario.
   document.addEventListener('pointerdown', () => {
