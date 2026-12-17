@@ -404,6 +404,9 @@
   animation:mv-dlg-in .45s var(--resorte-suave);font-family:Inter,system-ui,-apple-system,sans-serif}
 .mv-dlg.mv-sale{animation:mv-dlg-out .18s ease forwards}
 .mv-dlg-fondo.mv-sale{animation:mv-desaparece .2s ease forwards}
+/* La ventanita es un <dialog> modal (para quedar arriba de otros <dialog>): sin los estilos de fábrica */
+dialog.mv-dlg-fondo{margin:0;border:0;width:auto;height:auto;max-width:none;max-height:none;color:inherit}
+dialog.mv-dlg-fondo::backdrop{background:transparent}
 @keyframes mv-dlg-in{from{opacity:0;transform:translateY(10px) scale(.95)}to{opacity:1;transform:none}}
 @keyframes mv-dlg-out{to{opacity:0;transform:scale(.97)}}
 @keyframes mv-desaparece{to{opacity:0}}

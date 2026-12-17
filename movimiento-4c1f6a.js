@@ -119,6 +119,10 @@
     if (!el || !el.closest) return null;
     const f = el.closest(FILA);
     if (!f || f.closest('.mv-dlg')) return null;
+    // Tocado dentro de un <dialog> (ej. "Borrar línea" del pedido): la fila tiene que estar en ese diálogo,
+    // si no se achicaba lo que hubiera detrás.
+    const d = el.closest('dialog');
+    if (d && !d.contains(f)) return null;
     const r = f.getBoundingClientRect();
     return r.height > 0 && r.height < innerHeight * 0.6 ? f : null;
   };
@@ -132,7 +136,9 @@
     const borrar = !!opts.borrar;
     return new Promise((resolver) => {
       const antesFoco = document.activeElement;
-      const fondo = document.createElement('div');
+      // Es un <dialog> modal para quedar en la capa de arriba: si se pregunta desde otro <dialog>
+      // abierto con showModal() (ej. "Borrar línea" del pedido), un <div> quedaba tapado y sin poder tocarse.
+      const fondo = document.createElement('dialog');
       fondo.className = 'mv-dlg-fondo';
       fondo.innerHTML = `<div class="mv-dlg" role="alertdialog" aria-modal="true" aria-describedby="mv-dlg-txt">
         <div class="mv-dlg-ic${borrar ? ' borrar' : ''}">${borrar ? IC_BORRAR : IC_PREG}</div>
@@ -145,6 +151,7 @@
         </div></div>`;
       fondo.querySelector('#mv-dlg-txt').textContent = msg;
       document.body.appendChild(fondo);
+      try { fondo.showModal(); } catch (e) { fondo.setAttribute('open', ''); }
       const dlg = fondo.querySelector('.mv-dlg');
       const si = fondo.querySelector('.mv-si'), no = fondo.querySelector('.mv-no');
       let listo = false;
@@ -152,8 +159,11 @@
         if (listo) return; listo = true;
         document.removeEventListener('keydown', teclas, true);
         dlg.classList.add('mv-sale'); fondo.classList.add('mv-sale');
-        setTimeout(() => fondo.remove(), 200);
-        if (antesFoco && antesFoco.focus && !v) try { antesFoco.focus({ preventScroll: true }); } catch (e) {}
+        setTimeout(() => {
+          try { fondo.close(); } catch (e) {}
+          fondo.remove();
+          if (antesFoco && antesFoco.focus && !v && antesFoco.isConnected) try { antesFoco.focus({ preventScroll: true }); } catch (e) {}
+        }, 200);
         if (v && borrar && origen) colapsar(origen);
         resolver(v);
       };
@@ -163,6 +173,7 @@
         else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === si ? no : si).focus(); }
       };
       document.addEventListener('keydown', teclas, true);
+      fondo.addEventListener('cancel', (e) => { e.preventDefault(); cerrar(false); });
       fondo.addEventListener('pointerdown', (e) => { if (e.target === fondo) cerrar(false); });
       no.addEventListener('click', () => cerrar(false));
       if (!borrar) {
