@@ -71,6 +71,33 @@ await paso('estilo viejo: igual, un clic y listo', async () => {
   await borrarUna(p, 'dialogo-viejo');
 });
 
+// Sacar día sí lleva fricción: mantener apretado en el mismo botón (barra que se llena), sin ventana.
+for (const estilo of [true, false]) {
+  await paso(`sacar día (${estilo ? 'estilo nuevo' : 'estilo viejo'}): clic corto no saca, mantener sí; queda a la izquierda de Agregar`, async () => {
+    p = await pagina(estilo);
+    const dias = () => p.$$eval('.it-dia', (x) => x.length);
+    const antes = await dias();
+    const sel = '.it-dia:last-of-type [data-quitar-dia]';
+    await p.waitForSelector(sel, { visible: true });
+    const [rq, rm] = await p.$eval('.it-dia:last-of-type .it-cab', (cab) => [cab.querySelector('[data-quitar-dia]'), cab.querySelector('[data-mas]')].map((b) => b.getBoundingClientRect().left));
+    assert.ok(rq < rm, 'Sacar día tiene que quedar a la izquierda de Agregar');
+    await p.$eval(sel, (b) => b.scrollIntoView({ block: 'center' }));
+    const centro = await p.$eval(sel, (b) => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    // Clic corto: no pasa nada y el botón avisa.
+    await p.mouse.move(centro.x, centro.y); await p.mouse.down(); await pausa(150); await p.mouse.up(); await pausa(250);
+    assert.equal(await dias(), antes, 'un clic corto sacó el día');
+    assert.match(await p.$eval(sel, (b) => b.textContent), /Mantené apretado/);
+    assert.equal(await p.$('.mv-dlg-fondo'), null, 'se abrió una ventana');
+    // Mantener: la barra se llena y saca el día.
+    await p.mouse.down(); await pausa(500);
+    if (estilo) await foto(p, 'sacar-dia-llenando');
+    await pausa(900); await p.mouse.up();
+    await p.waitForFunction((n) => document.querySelectorAll('.it-dia').length === n - 1, { timeout: 5000 }, antes);
+    assert.equal(await p.$('.mv-dlg-fondo'), null, 'se abrió una ventana');
+    assert.deepEqual(confirms, [], 'apareció un confirm nativo');
+  });
+}
+
 await navegador.close();
 if (errores.length) { console.error('errores en la página:', errores); process.exit(1); }
 console.log(`${n} pasos ok`);

@@ -3166,7 +3166,14 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd .it-fecha{font-size:12.5px;font-weight:600;color:var(--ink-3)}
 #view-cotizaciones .pd .it-cab .it-duerme{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:12.5px;color:var(--ink-3)}
 #view-cotizaciones .pd .it-cab .it-mas,#view-cotizaciones .pd .dia-cab .it-mas{margin-left:auto}
-#view-cotizaciones .pd .it-cab .it-quitar-dia{color:var(--ink-3)}
+#view-cotizaciones .pd .it-cab .it-quitar-dia{color:var(--ink-3);margin-left:auto}
+#view-cotizaciones .pd .it-cab .it-quitar-dia+.it-mas{margin-left:0}
+/* Mantener apretado para confirmar, en el mismo botón: la barra roja se llena de izquierda a derecha */
+#view-cotizaciones .mantener{position:relative;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none}
+#view-cotizaciones .mantener::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--danger,#b42318) 22%,transparent);transform-origin:left;transform:scaleX(0);transition:transform .25s ease;pointer-events:none}
+#view-cotizaciones .mantener.apretado::before{transform:scaleX(1);transition:transform var(--mant,1.1s) linear}
+#view-cotizaciones .mantener.apretado,#view-cotizaciones .mantener.avisando{color:var(--danger,#b42318)}
+#view-cotizaciones .mantener>*{position:relative}
 #view-cotizaciones #ct-fp input.ct-calc{background:var(--surface-2);color:var(--ink-2);cursor:default;border-style:dashed}
 #view-cotizaciones #ct-fp .ct-calc-nota{grid-column:1/-1;margin:0}
 #view-cotizaciones .pd .it-cab .it-quitar-dia:hover{color:var(--danger,#b42318)}
@@ -19785,6 +19792,38 @@ let filtro = { ciudad: '', q: '', inactivos: false };
 let imp = null;            // estado del importador
 
 function toast(t) { const d = document.createElement('div'); d.className = 'ct-toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+// Mantener apretado para confirmar, en el mismo botón (sin ventana aparte): mientras se aprieta, una barra
+// se llena (clase .apretado, CSS .mantener); al completarse corre accion(). Si se suelta antes, no pasa nada
+// y el texto del botón (su <span>) dice "Mantené apretado" un momento.
+function mantenerParaConfirmar(b, accion, ms = 1100) {
+  b.classList.add('mantener'); b.style.setProperty('--mant', ms + 'ms');
+  const span = b.querySelector('span'), txt = span ? span.textContent : '';
+  let timer = null, aviso = null;
+  const avisar = () => {
+    if (!span) return;
+    span.textContent = 'Mantené apretado'; b.classList.add('avisando');
+    clearTimeout(aviso); aviso = setTimeout(() => { span.textContent = txt; b.classList.remove('avisando'); }, 1600);
+  };
+  const empezar = (e) => {
+    if (b.disabled || timer) return;
+    if (e && e.type === 'pointerdown') { if (e.button !== 0) return; try { b.setPointerCapture(e.pointerId); } catch (x) {} }
+    b.classList.add('apretado');
+    timer = setTimeout(() => {
+      timer = null; b.classList.remove('apretado');
+      clearTimeout(aviso); if (span) span.textContent = txt; b.classList.remove('avisando');
+      if (navigator.vibrate) try { navigator.vibrate(18); } catch (x) {}
+      accion();
+    }, ms);
+  };
+  const soltar = () => { if (!timer) return; clearTimeout(timer); timer = null; b.classList.remove('apretado'); avisar(); };
+  b.addEventListener('pointerdown', empezar);
+  b.addEventListener('pointerup', soltar);
+  b.addEventListener('pointercancel', soltar);
+  b.addEventListener('lostpointercapture', soltar);
+  b.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); empezar(e); } });
+  b.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') soltar(); });
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 
 async function api(ruta, opt = {}) {
   const r = await fetch('/api/ct/' + ruta, {
@@ -20623,8 +20662,8 @@ function itinerarioHtml(nDias, porDia, ed) {
     html += `<section class="it-dia" id="ct-dia-${d}"><div class="it-cab"><span class="it-n">Día ${d}</span><span class="it-fecha">${diaTxt(fechaDe(d))}</span>
         ${dd ? `<span class="chip it-dest">${esc(dd.txt)}</span>` : ''}
         <span class="it-duerme">${duerme || duermeAct ? ICO.cama : ''}${duerme ? 'Duerme en ' + esc(duerme.descripcion) : duermeAct ? 'Duerme incluido en ' + esc(duermeAct.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? (p.categoria_hotel === 'sin_hotel' ? 'Aloja por su cuenta' : '<span class="err">Sin hotel cargado para esta noche</span>') : ''}</span>
-        ${ed ? `<button type="button" class="chico it-mas" data-mas="${d}">${ICO.mas}Agregar</button>` : ''}
-        ${ed && nDias > 1 ? `<button type="button" class="chico it-quitar-dia" data-quitar-dia="${d}" title="Saca el día y lo que tiene cargado; los días siguientes se corren uno para atrás" aria-label="Sacar el día ${d}">${ICO.x}Sacar día</button>` : ''}</div>
+        ${ed && nDias > 1 ? `<button type="button" class="chico it-quitar-dia" data-quitar-dia="${d}" title="Mantené apretado para sacar el día y lo que tiene cargado; los días siguientes se corren uno para atrás" aria-label="Sacar el día ${d} (mantener apretado)">${ICO.x}<span>Sacar día</span></button>` : ''}
+        ${ed ? `<button type="button" class="chico it-mas" data-mas="${d}">${ICO.mas}Agregar</button>` : ''}</div>
       ${(sigue.get(d) || []).length ? `<div class="it-sigue">${sigue.get(d).map(itemSigue).join('')}</div>` : ''}
       ${ls.length ? `<div class="it-lista" data-dia="${d}">${ls.map((l) => item(l, d)).join('')}</div>` : (sigue.get(d) || []).length ? '' : '<div class="it-libre">Día libre</div>'}</section>`;
     // Entre dos días de una misma actividad larga no se mete un día (el servidor lo rechaza).
@@ -21313,7 +21352,8 @@ function dibujarCotizacion() {
     } catch (x) { alert(x.message); b.disabled = false; }
   };
   RAIZ().querySelectorAll('[data-ins-dia]').forEach((b) => b.addEventListener('click', () => cambiarDia(b, 'insertar', Number(b.dataset.insDia))));
-  RAIZ().querySelectorAll('[data-quitar-dia]').forEach((b) => b.addEventListener('click', () => cambiarDia(b, 'quitar', Number(b.dataset.quitarDia))));
+  // Sacar día lleva fricción (pedido de Lorenzo, 17/12): mantener apretado en el mismo botón, sin ventana.
+  RAIZ().querySelectorAll('[data-quitar-dia]').forEach((b) => mantenerParaConfirmar(b, () => cambiarDia(b, 'quitar', Number(b.dataset.quitarDia))));
   // Itinerario: ↑ ↓ pasa la actividad al día anterior o siguiente (mismo PUT que Editar línea).
   RAIZ().querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
