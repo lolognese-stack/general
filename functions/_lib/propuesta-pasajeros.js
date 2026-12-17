@@ -453,7 +453,7 @@ const CLIENTE = String.raw`
 
 const ICONO_RELOJ = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 
-// ctx: { slug, personas, sena, pago, terminos: { url, version }, logos (html de los medios de pago), waPago, vencida, vista, mp, api, inicio }
+// ctx: { slug, personas, sena, pago, okCuerpo (opcional: reemplaza el texto de la seña del aviso final), terminos: { url, version }, logos (html de los medios de pago), waPago, vencida, vista, mp, api, inicio }
 export function seccionPasajeros(d, ctx) {
   const { slug, personas, sena, pago, terminos, logos, waPago, vencida, vista, mp, inicio } = ctx;
   const emitimos = queEmitimos(mp);
@@ -493,9 +493,9 @@ export function seccionPasajeros(d, ctx) {
       </ul>
       <div class="pm__ok" id="pm-ok" hidden tabindex="-1">
         <h3 data-pm-ok-nuevo>Recibimos tus datos ✓</h3><h3 data-pm-ok-previo hidden>Ya tenemos tus datos ✓ <small>(enviados el <span data-pm-fecha></span>)</small></h3>
-        <p>Último paso: la seña del ${esc(pago['señaPorcentaje'])}%, <b>${esc(usdD(sena))}</b> en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}. Coordinamos contigo la forma de pago más cómoda desde tu país:</p>
+        ${ctx.okCuerpo || `<p>Último paso: la seña del ${esc(pago['señaPorcentaje'])}%, <b>${esc(usdD(sena))}</b> en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}. Coordinamos contigo la forma de pago más cómoda desde tu país:</p>
         ${logos}${pago.recargoTarjeta ? `<p class="venta-nota">Con tarjeta se suma un ${esc(pago.recargoTarjeta)}%.</p>` : ''}
-        <p><a class="pm__wa" href="${esc(waPago)}" target="_blank" rel="noreferrer" data-cta="pagar-sena">Coordinar el pago de la seña</a></p>
+        <p><a class="pm__wa" href="${esc(waPago)}" target="_blank" rel="noreferrer" data-cta="pagar-sena">Coordinar el pago de la seña</a></p>`}
         <p class="pm__chico">Confirmamos tu reserva en menos de 24 h. Si algo de lo que enviaste cambió, puedes volver a enviar el formulario de abajo: queda lo último.</p>
       </div>
       <form id="pm-form" novalidate>

@@ -11,6 +11,11 @@ import { onRequest as app } from '../../functions/api/app/[[ruta]].js';
 import { onRequest as ct } from '../../functions/api/ct/[[ruta]].js';
 import { onRequest as op } from '../../functions/api/op/[[ruta]].js';
 import { onRequestGet as yo } from '../../functions/api/yo.js';
+import { onRequestGet as leadsGet } from '../../functions/api/leads.js';
+import { onRequestGet as ventasGet } from '../../functions/api/ventas.js';
+import { onRequest as formularios } from '../../functions/api/formularios/[[ruta]].js';
+import { onRequestPost as formularioPasajeros } from '../../functions/api/formulario-pasajeros.js';
+import { onRequestGet as formularioPublico } from '../../functions/f/[token].js';
 import { revisar } from '../../functions/_lib/app-avisos.js';
 import { cargarReales } from './datos-reales.mjs';
 
@@ -22,6 +27,8 @@ export { TOKENS };
 // La base entera del CRM (schema + migraciones + tarifario de ejemplo), con un lead, un pedido con cotización y un viaje.
 const { DB, env } = baseCompleta();
 env.CHAT_ACTIVO = process.env.CHAT_ACTIVO ?? '1';
+// Clave de prueba para los datos cifrados de pasajeros (formulario de pasajeros, 17/12/2026).
+env.PASAPORTES_KEY = Buffer.alloc(32, 7).toString('base64');
 const interno = async (fn, zona, ruta, body, nombre = 'Lorenzo') => (await fn({ request: new Request(`http://x/api/${zona}/${ruta}`, { method: 'POST', headers: { 'x-crm-token': TOKENS.admin, 'x-crm-usuario': encodeURIComponent(nombre), 'content-type': 'application/json' }, body: JSON.stringify(body) }), env, params: { ruta: ruta.split('/') } })).json();
 const lead = Number(DB.sqlite.prepare(`INSERT INTO leads (nombre, creado_en, actualizado_en) VALUES ('Marta Roldán', '2026-12-01', '2026-12-01')`).run().lastInsertRowid);
 for (const [nombre, conFalta] of [['Familia Roldán', false], ['Pareja Ibáñez', true]]) {
@@ -59,8 +66,17 @@ http.createServer(async (req, res) => {
       else if (zona === 'yo') r = await yo({ request, env });
       else if (zona === 'ct') r = await ct({ request, env, params: { ruta: resto } });
       else if (zona === 'op') r = await op({ request, env, params: { ruta: resto } });
+      else if (zona === 'leads' && !resto.filter(Boolean).length && req.method === 'GET') r = await leadsGet({ request, env });
+      else if (zona === 'ventas' && !resto.filter(Boolean).length && req.method === 'GET') r = await ventasGet({ request, env });
+      else if (zona === 'formularios') r = await formularios({ request, env, params: { ruta: resto.filter(Boolean) } });
+      else if (zona === 'formulario-pasajeros') r = await formularioPasajeros({ request, env, waitUntil: () => {} });
       else r = Response.json(zona === 'setter' || zona === 'waweb' ? { activo: false, motivo: 'sin_secreto' } : []);
       res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json' });
+      return res.end(Buffer.from(await r.arrayBuffer()));
+    }
+    if (url.pathname.startsWith('/f/')) {
+      const r = await formularioPublico({ env, params: { token: url.pathname.split('/')[2] } });
+      res.writeHead(r.status, { 'content-type': r.headers.get('content-type') });
       return res.end(Buffer.from(await r.arrayBuffer()));
     }
     let archivo = decodeURIComponent(url.pathname);

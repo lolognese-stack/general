@@ -1859,6 +1859,26 @@ body.ob-weekly .view{padding:var(--s5) var(--s6)}
 .vt-plegar{width:26px;height:26px;margin-left:2px}
 .vt-card::before{background:var(--vt-c, var(--line))}
 .vt-card[data-alerta]::before{background:var(--danger)}
+/* Formulario completado (columna antes de Seña pagada) */
+.ff-card::before{background:var(--glacier)}
+.ff-card.ff-pend{opacity:.72}.ff-card.ff-pend::before{background:var(--line)}
+.ff-generar{width:100%;justify-content:center;margin-bottom:var(--s2)}
+.ff-pend-btn{display:flex;align-items:center;gap:6px;width:100%;margin:var(--s2) 0;padding:6px 4px;border:0;background:none;color:var(--ink-3);font:inherit;font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;cursor:pointer}
+.ff-pend-btn b{color:var(--ink-2)}.ff-pend-btn svg{margin-left:auto}
+dialog.pp-mp.ff-dlg{width:min(620px,96vw);background:var(--surface,#fff);color:var(--ink)}
+dialog.pp-mp.ff-dlg::backdrop{background:rgba(0,0,0,.45)}
+.ff-dlg .field{display:flex;flex-direction:column;gap:6px}
+.ff-dlg .field label{font-size:12px;font-weight:600;color:var(--ink-2)}
+.ff-dlg input,.ff-dlg textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface,#fff);color:var(--ink);font:inherit}
+.ff-dlg textarea{resize:vertical}
+.ff-2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+.ff-res{display:flex;flex-direction:column;gap:6px}
+.ff-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--ink-2);cursor:pointer}
+.ff-check input{width:auto;margin-top:3px}
+.ff-acc{display:flex;gap:var(--s2);flex-wrap:wrap}
+.ff-err{margin:0;padding:8px 12px;background:color-mix(in srgb,var(--danger) 10%,transparent);color:var(--danger);font-size:13px;border-radius:var(--radius-sm)}
+.ff-borrar{color:var(--danger)}
+@media(max-width:560px){.ff-2{grid-template-columns:1fr}}
 .vt-plata{display:flex;justify-content:space-between;gap:var(--s2);font-size:11.5px;color:var(--ink-3);margin-top:8px;font-variant-numeric:tabular-nums}
 .vt-plata b{color:var(--ink);font-weight:650}
 .vt-bar{height:5px;border-radius:99px;background:var(--surface-sunk);overflow:hidden;margin-top:4px}
@@ -8532,7 +8552,7 @@ function vtLinkPasaportes(v){
 
 async function cargarVentas(){
   try{
-    ventas = await api('/api/ventas');
+    [ventas] = await Promise.all([api('/api/ventas'), ffCargar()]);
     ventasCargado = true;
     vtUltimaCarga = Date.now();
     if(!obRol){ try{ obRol = (await api('/api/yo')).rol; }catch(e){} }
@@ -8694,7 +8714,250 @@ function vtRenderPipeline(lista){
         ${plegada ? '' : `<div class="lane-body">${items.map(vtCardHtml).join('') || `<p class="lane-empty">Nada acá todavía.</p>`}</div>`}
       </section>`;
   }).join('') + `</div>`;
+  const sena = el('vt-body').querySelector('[data-vt-drop="sena_pagada"]');
+  if(sena) sena.insertAdjacentHTML('beforebegin', ffLaneHtml());
   vtWireBoard();
+  ffWire(el('vt-body'));
+}
+
+/* --- Formulario completado (17/12/2026): columna del Pipeline antes de "Seña pagada" ---
+   Leads que completaron el formulario de pasajeros: el link de "Generar formulario", el del final de la
+   propuesta o "Ya mandó el pasaporte" por WhatsApp. Es la señal de que está cerca de comprar. No son ventas:
+   salen de /api/formularios (functions/_lib/formulario-pasajeros.js) y se van solos cuando el lead paga la seña. */
+let vtForms = [];
+let ffPendAbierta = false;
+const FF_ORIGEN = { link:'Link', manual:'Mandó el pasaporte', propuesta:'Propuesta' };
+const FF_TARIFA = { general:'General', estudiante:'Estudiante', menor:'Menor (3-17)', gratis:'Menor de 3 (gratis)' };
+const FF_PROC = { extranjero:'Extranjero', peruano:'Peruano', can:'Comunidad Andina', cusqueno:'Cusqueño', residente:'Residente extranjero' };
+const FF_DOC = { dni:'DNI', die:'Doc. de identidad extranjero', pasaporte:'Pasaporte', ce:'Carné de extranjería' };
+
+async function ffCargar(){
+  try{ vtForms = await api('/api/formularios'); }
+  catch(e){ if(e.message !== 'unauthorized') console.warn('No se pudieron cargar los formularios', e); }
+}
+function ffEtapa(k){ return (ETAPAS.find(e => e.key === k) || { label:'' }).label; }
+function ffVisibles(){
+  if(!busqueda) return vtForms;
+  const q = busqueda.toLowerCase();
+  return vtForms.filter(f => [f.lead && f.lead.nombre, f.lead && f.lead.whatsapp, f.lead && f.lead.destinos]
+    .some(x => (x || '').toString().toLowerCase().includes(q)));
+}
+function ffLaneHtml(){
+  const lista = ffVisibles();
+  const hechos = lista.filter(f => f.completado_en).sort((a, b) => String(b.completado_en).localeCompare(String(a.completado_en)));
+  const pend = lista.filter(f => !f.completado_en).sort((a, b) => String(b.creado_en).localeCompare(String(a.creado_en)));
+  return `
+      <section class="lane ff-lane" data-vt-drop="formulario">
+        <div class="lane-head">
+          <span class="lane-dot" style="background:var(--glacier)"></span>
+          <h2>Formulario completado</h2>
+          <span class="lane-count">${hechos.length}</span>
+        </div>
+        <div class="lane-body">
+          <button type="button" class="btn btn-ghost ff-generar">+ Generar formulario</button>
+          ${hechos.map(ffCardHtml).join('') || `<p class="lane-empty">Nadie lo completó todavía.</p>`}
+          ${pend.length ? `<button type="button" class="ff-pend-btn" aria-expanded="${ffPendAbierta}">Enviados sin completar <b>${pend.length}</b>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ffPendAbierta ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}"/></svg></button>
+          ${ffPendAbierta ? pend.map(ffCardHtml).join('') : ''}` : ''}
+        </div>
+      </section>`;
+}
+function ffCardHtml(f){
+  const l = f.lead || {};
+  const chips = [`<span class="chip">${esc(FF_ORIGEN[f.origen] || f.origen)}</span>`];
+  if(f.completado_en) chips.push(`<span class="chip" data-kind="fecha">Completó ${esc(vtHace(f.completado_en))}</span>`);
+  else chips.push(`<span class="chip" data-kind="fecha">${f.abierto_en ? 'Lo abrió ' + esc(vtHace(f.abierto_en)) : 'Sin abrir · enviado ' + esc(vtHace(f.creado_en))}</span>`);
+  if(f.viaje_inicio) chips.push(`<span class="chip" data-kind="fecha">Sale ${esc(fechaCorta(f.viaje_inicio))}</span>`);
+  const pax = f.pasajeros_enviados || f.personas;
+  return `
+    <article class="card ff-card${f.completado_en ? '' : ' ff-pend'}" data-ff-id="${esc(f.id)}" tabindex="0" role="button">
+      <div class="card-top">
+        <span class="card-name">${esc((l.nombre || 'Sin nombre').trim())}</span>
+        ${pax ? `<span class="card-pax">${pax} pax</span>` : ''}
+      </div>
+      ${l.destinos ? `<p class="card-dest">${esc(l.destinos)}</p>` : ''}
+      <div class="card-foot">${chips.join('')}</div>
+    </article>`;
+}
+function ffWire(body){
+  body.querySelectorAll('.ff-generar').forEach(b => b.addEventListener('click', () => ffGenerar()));
+  const pb = body.querySelector('.ff-pend-btn');
+  if(pb) pb.addEventListener('click', () => { ffPendAbierta = !ffPendAbierta; renderVentas(); });
+  body.querySelectorAll('.ff-card').forEach(c => {
+    const id = c.dataset.ffId;
+    c.addEventListener('click', () => ffAbrir(id));
+    c.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); ffAbrir(id); } });
+  });
+}
+
+function ffDialogo(titulo, cuerpo, pie){
+  const d = document.createElement('dialog');
+  d.className = 'pp-mp ff-dlg';
+  d.innerHTML = `<div class="pp-mp-in">
+    <div class="pp-mp-cab"><h3>${esc(titulo)}</h3><button type="button" class="icon-btn" data-ff-cerrar aria-label="Cerrar">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="pp-mp-cuerpo">${cuerpo}</div>
+    <div class="pp-mp-pie">${pie}</div></div>`;
+  document.body.appendChild(d);
+  d.addEventListener('close', () => d.remove());
+  d.addEventListener('click', e => { if(e.target === d) d.close(); });
+  d.querySelectorAll('[data-ff-cerrar]').forEach(b => b.addEventListener('click', () => d.close()));
+  d.showModal();
+  return d;
+}
+
+// Mensaje para el cliente: sin "¿" ni "¡" (regla de los mensajes de Luna Llena).
+function ffMensaje(lead, link){
+  const nombre = String((lead && lead.nombre) || '').trim().split(/\s+/)[0];
+  return `Hola${nombre && !nombre.startsWith('@') ? ' ' + nombre : ''}! Para reservar las entradas y el tren necesito los datos de cada viajero, tal como figuran en el pasaporte. Los completas acá en un par de minutos:\n${link}`;
+}
+async function ffCopiar(texto, que){
+  try{ await navigator.clipboard.writeText(texto); toast(que + ' copiado.', { tipo:'ok' }); }
+  catch(e){ toast('No pude copiar: selecciónalo y copia con Ctrl+C.', { tipo:'error' }); }
+}
+function ffLinkHtml(f, lead){
+  const msg = ffMensaje(lead, f.link);
+  const tel = String((lead && lead.whatsapp) || '').replace(/\D/g, '');
+  return `
+    <div class="field"><label>Mensaje para el cliente</label><textarea class="ff-msg" rows="5" readonly>${esc(msg)}</textarea></div>
+    <div class="field"><label>Link</label><input class="ff-link" readonly value="${esc(f.link)}"></div>
+    <div class="ff-acc">
+      <button type="button" class="btn btn-primary" data-ff-copiar-msg>Copiar mensaje</button>
+      <button type="button" class="btn btn-ghost" data-ff-copiar-link>Copiar link</button>
+      ${tel ? `<a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}">Abrir WhatsApp</a>` : ''}
+    </div>`;
+}
+function ffWireLink(d, f, lead){
+  const msg = ffMensaje(lead, f.link);
+  const b1 = d.querySelector('[data-ff-copiar-msg]'), b2 = d.querySelector('[data-ff-copiar-link]');
+  if(b1) b1.addEventListener('click', () => ffCopiar(msg, 'Mensaje'));
+  if(b2) b2.addEventListener('click', () => ffCopiar(f.link, 'Link'));
+  d.querySelectorAll('.ff-msg, .ff-link').forEach(x => x.addEventListener('focus', () => x.select()));
+}
+
+function ffGenerar(){
+  let elegido = null;
+  const d = ffDialogo('Generar formulario', `
+    <p class="pp-mp-nota">Crea el link del formulario de pasajeros para un lead. Cuando lo completa, pasa a "Formulario completado". Si ya te mandó la foto del pasaporte por WhatsApp, marca la casilla de abajo: queda completado sin mandarle nada.</p>
+    <div class="field"><label for="ff-q">Lead</label><input id="ff-q" type="search" placeholder="Buscar por nombre, Instagram, email o WhatsApp" autocomplete="off"></div>
+    <div id="ff-res" class="ff-res"></div>
+    <div class="ff-2">
+      <div class="field"><label for="ff-pax">Viajeros</label><input id="ff-pax" type="number" min="1" max="20" value="1"></div>
+      <div class="field"><label for="ff-fecha">Fecha de viaje (opcional)</label><input id="ff-fecha" type="date"></div>
+    </div>
+    <label class="ff-check"><input type="checkbox" id="ff-manual"> Ya me mandó el pasaporte por WhatsApp (marcar completado, sin link)</label>
+    <p class="ff-err" id="ff-err" role="alert" hidden></p>`,
+    `<button type="button" class="btn btn-ghost" data-ff-cerrar>Cancelar</button><button type="button" class="btn btn-primary" id="ff-ok" disabled>Generar link</button>`);
+  const q = d.querySelector('#ff-q'), res = d.querySelector('#ff-res'), ok = d.querySelector('#ff-ok'), man = d.querySelector('#ff-manual');
+  const pintar = () => {
+    if(elegido){
+      const l = leads.find(x => x.id === elegido) || {};
+      q.closest('.field').hidden = true;
+      res.innerHTML = `<div class="vt-lead-box"><span class="vt-mini"><span>${esc(leadNombre(l))}${l.destinos ? ' · ' + esc(l.destinos) : ''}</span><small>${esc(ffEtapa(l.etapa))}</small></span>
+        <button type="button" class="btn btn-ghost" data-ff-cambiar>Cambiar</button></div>`;
+      res.querySelector('[data-ff-cambiar]').addEventListener('click', () => { elegido = null; q.closest('.field').hidden = false; pintar(); q.focus(); });
+      ok.disabled = false;
+      return;
+    }
+    ok.disabled = true;
+    const t = (q.value || '').trim().toLowerCase();
+    const lista = (t ? leads.filter(l => [l.nombre, l.ig_username, l.email, l.whatsapp, l.destinos].some(x => (x || '').toString().toLowerCase().includes(t)))
+      : leads.slice().sort((a, b) => String(b.actualizado_en).localeCompare(String(a.actualizado_en)))).slice(0, 6);
+    res.innerHTML = lista.map(l => `<button type="button" class="vt-mini" data-ff-lead="${l.id}"><span>${esc(leadNombre(l))}${l.destinos ? ' · ' + esc(l.destinos) : ''}</span><small>${esc(ffEtapa(l.etapa))}</small></button>`).join('')
+      || `<p class="vt-motivo">Ningún lead coincide.</p>`;
+    res.querySelectorAll('[data-ff-lead]').forEach(b => b.addEventListener('click', () => {
+      elegido = Number(b.dataset.ffLead);
+      const l = leads.find(x => x.id === elegido);
+      if(l && l.personas) d.querySelector('#ff-pax').value = l.personas;
+      if(l && /^\d{4}-\d{2}-\d{2}$/.test(l.fecha_viaje || '')) d.querySelector('#ff-fecha').value = l.fecha_viaje;
+      pintar();
+    }));
+  };
+  q.addEventListener('input', pintar);
+  man.addEventListener('change', () => { ok.textContent = man.checked ? 'Marcar completado' : 'Generar link'; });
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    const err = d.querySelector('#ff-err'); err.hidden = true;
+    try{
+      const r = await api('/api/formularios', { method:'POST', body: JSON.stringify({
+        lead_id: elegido, personas: Number(d.querySelector('#ff-pax').value) || 1,
+        viaje_inicio: d.querySelector('#ff-fecha').value || null, manual: man.checked }) });
+      const lead = leads.find(x => x.id === elegido);
+      d.close();
+      await ffCargar();
+      if(seccion === 'ventas') renderVentas();
+      if(man.checked) toast('Listo: quedó en "Formulario completado".', { tipo:'ok' });
+      else ffMostrarLink(r.formulario, lead, r.reusado);
+    }catch(e){
+      ok.disabled = false;
+      if(e.message !== 'unauthorized'){ err.textContent = e.message; err.hidden = false; }
+    }
+  });
+  pintar();
+  q.focus();
+}
+
+function ffMostrarLink(f, lead, reusado){
+  const d = ffDialogo('Formulario listo', `
+    <p class="pp-mp-nota">${reusado ? 'Este lead ya tenía un link sin completar: es el mismo, con los datos actualizados.' : 'Mándale este link al cliente.'} Cuando lo complete, pasa solo a "Formulario completado" y te avisa por Discord.</p>
+    ${ffLinkHtml(f, lead)}`,
+    `<button type="button" class="btn btn-ghost" data-ff-cerrar>Cerrar</button>`);
+  ffWireLink(d, f, lead);
+}
+
+async function ffAbrir(id){
+  const item = vtForms.find(f => String(f.id) === String(id));
+  let det;
+  try{ det = await api('/api/formularios/' + encodeURIComponent(id)); }
+  catch(e){ if(e.message !== 'unauthorized') toast('No se pudo abrir: ' + e.message, { tipo:'error' }); return; }
+  const f = det.formulario;
+  const lead = (item && item.lead) || {};
+  const leadCargado = leads.find(l => l.id === (item && item.lead_id));
+  const pax = det.pasajeros || [];
+  const filas = (p) => [
+    ['Nombre', [p.nombre, p.apellido1, p.apellido2].filter(Boolean).join(' ')],
+    ['Documento', `${FF_DOC[p.doc_tipo] || p.doc_tipo || ''} ${p.doc_numero || '(borrado)'}`],
+    ['Nacimiento', p.nacimiento ? ffFechaLarga(p.nacimiento) : '(borrado)'],
+    ['Procedencia', `${FF_PROC[p.procedencia] || p.procedencia} · ${p.pais}`],
+    ['Tarifa', FF_TARIFA[p.tarifa] || p.tarifa],
+    ['Sexo', p.sexo === 'F' ? 'Femenino' : 'Masculino'],
+  ].concat(p.correo ? [['Correo', p.correo]] : []);
+  const estado = f.completado_en
+    ? `<b>${f.origen === 'manual' ? 'Marcado a mano: mandó el pasaporte por WhatsApp' : 'Completado'}</b> ${esc(vtHace(f.completado_en))}`
+    : `<b>Sin completar</b> · ${f.abierto_en ? 'abrió el link ' + esc(vtHace(f.abierto_en)) : 'todavía no abrió el link'}`;
+  const d = ffDialogo(`Formulario · ${(lead.nombre || 'Lead').trim()}`, `
+    <p class="pp-mp-nota">${estado}${f.viaje_inicio ? ` · viaja el ${esc(ffFechaLarga(f.viaje_inicio))}` : ''}${f.origen === 'propuesta' ? ' · enviado desde la propuesta' : ''}</p>
+    ${pax.length ? pax.map((p, i) => `<section class="pp-mp-pax"><header><b>Viajero ${i + 1}</b></header>
+      <dl>${filas(p).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      ${(p.avisos || []).map(a => `<p class="pp-mp-aviso">${esc(a)}</p>`).join('')}</section>`).join('')
+      : `<p class="pp-mp-nota">${f.origen === 'manual' ? 'Los datos los tienes en el chat de WhatsApp: cárgalos en la venta (Viajeros › Leer pasaporte con IA).' : 'Todavía no mandó datos.'}</p>`}
+    ${!f.completado_en && f.link ? ffLinkHtml(f, lead) : ''}`,
+    `${f.tipo !== 'propuesta' && f.origen !== 'propuesta' ? `<button type="button" class="btn btn-ghost ff-borrar" data-ff-borrar>Borrar</button>` : ''}
+     <span style="flex:1"></span>
+     ${!f.completado_en ? `<button type="button" class="btn btn-ghost" data-ff-mano>Ya mandó el pasaporte</button>` : ''}
+     ${leadCargado ? `<button type="button" class="btn btn-ghost" data-ff-lead>Ver lead</button><button type="button" class="btn btn-primary" data-ff-venta>Crear venta</button>` : ''}`);
+  if(!f.completado_en && f.link) ffWireLink(d, f, lead);
+  const bm = d.querySelector('[data-ff-mano]');
+  if(bm) bm.addEventListener('click', async () => {
+    bm.disabled = true;
+    try{ await api(`/api/formularios/${encodeURIComponent(f.id)}/completar`, { method:'POST', body:'{}' }); d.close(); await ffCargar(); renderVentas(); toast('Marcado como completado.', { tipo:'ok' }); }
+    catch(e){ bm.disabled = false; if(e.message !== 'unauthorized') toast(e.message, { tipo:'error' }); }
+  });
+  const bl = d.querySelector('[data-ff-lead]');
+  if(bl) bl.addEventListener('click', () => { d.close(); irA('leads'); abrirDrawer(leadCargado.id); });
+  const bv = d.querySelector('[data-ff-venta]');
+  if(bv) bv.addEventListener('click', () => { d.close(); vtNueva(leadCargado); });
+  const bb = d.querySelector('[data-ff-borrar]');
+  if(bb) bb.addEventListener('click', async () => {
+    if(!bb.dataset.seguro){ bb.dataset.seguro = '1'; bb.textContent = 'Tocar de nuevo: borra el link y los datos'; return; }
+    bb.disabled = true;
+    try{ await api('/api/formularios/' + encodeURIComponent(f.id), { method:'DELETE' }); d.close(); await ffCargar(); renderVentas(); toast('Formulario borrado.'); }
+    catch(e){ bb.disabled = false; if(e.message !== 'unauthorized') toast(e.message, { tipo:'error' }); }
+  });
+}
+function ffFechaLarga(f){
+  const d = new Date(String(f).slice(0, 10) + 'T12:00:00');
+  return isNaN(d) ? String(f) : d.toLocaleDateString('es-AR', { day:'numeric', month:'long', year:'numeric' });
 }
 
 function vtChipPasaportes(v){
