@@ -24,6 +24,14 @@ import { cambioDeTexto } from './propuesta-ia.js';
 
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const ANTES_DE_ENVIADA = ['lead_nuevo', 'curioso', 'contactado', 'propuesta_pendiente'];
+// Propuesta armada por la IA sin aprobar (migración 090): la página muestra el aviso y bloquea Reservar.
+// cuando: "hoy a las 9" / "el lunes a las 9", según el día en que se le mandó (o se armó).
+const iaDeFila = (r) => {
+  if (!r || !r.ia_pendiente) return null;
+  const t = Date.parse(r.ia_enviada_en || r.ia_armada_en || '') || Date.now();
+  const x = new Date(t - 5 * 3600e3);
+  return { pendiente: true, cuando: x.getUTCDay() === 0 || (x.getUTCDay() === 6 && x.getUTCHours() >= 21) ? 'el lunes a las 9' : 'a las 9' };
+};
 
 export async function configPlantilla(env) {
   const f = await env.DB.prepare(`SELECT valor FROM propuestas_config WHERE clave = 'plantilla'`).first().catch(() => null);
@@ -39,6 +47,7 @@ export async function cotizacionDe(env, pedidoId) {
 const resumenFila = (r) => ({
   id: r.id, pedido_id: r.pedido_id, cotizacion_id: r.cotizacion_id, slug: r.slug, estado: r.estado, version: r.version, valid_until: r.valid_until,
   textos: r.textos, creada_por: r.creada_por, creada_en: r.creada_en, actualizada_en: r.actualizada_en, publicada_por: r.publicada_por, publicada_en: r.publicada_en,
+  ia_pendiente: !!r.ia_pendiente, ia_enviada_en: r.ia_enviada_en || null, aprobada_por: r.aprobada_por || null, aprobada_en: r.aprobada_en || null,
 });
 
 // Números de prueba (setter_config.numeros_prueba, separados por coma): un pedido unido a ese chat o lead
@@ -76,7 +85,9 @@ export async function propuestaDePedido(env, pedidoId) {
 
 // Arma (o vuelve a armar) la propuesta del pedido. Los textos los escribe la IA una sola vez; quedan guardados y se editan en la vista previa.
 // conservar: rehace la propuesta con los textos que ya tenía (los de la IA y lo editado a mano) en vez de redactarlos de nuevo.
-export async function generarPropuesta(env, pedidoId, por, { conIA = true, conservar = false } = {}) {
+// effort: esfuerzo de Claude para los textos ('low' el equipo; 'medium' la propuesta que arma la IA sola).
+// alUsar(usage, modelo): para registrar los tokens (ia-armado.js).
+export async function generarPropuesta(env, pedidoId, por, { conIA = true, conservar = false, effort = 'low', alUsar = null } = {}) {
   const cot = await cotizacionDe(env, pedidoId);
   if (!cot) return json({ error: 'Este pedido todavía no tiene cotización' }, 409);
   const vista = await vistaCotizacion(env, cot.id);
@@ -93,7 +104,8 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true, conse
     datos = armarDatos({ vista, catalogo, web, hoy, numero, previo, textos: textosDeDatos(ant) });
     textos = previa.textos || 'base'; modelo = previa.modelo || null;
   } else if (conIA) {
-    const r = await escribirTextos(env, datos);
+    const r = await escribirTextos(env, datos, { effort });
+    if (alUsar && r.usage) await alUsar(r.usage, r.modelo);
     if (r.textos) {
       datos = armarDatos({ vista, catalogo, web, hoy, numero, previo, textos: r.textos });
       textos = 'ia'; modelo = r.modelo;
@@ -144,7 +156,7 @@ export async function vistaPropuesta(env, id, origen) {
   if (!r) return json({ error: 'No existe' }, 404);
   const { bloqueos, avisos } = await bloqueosDeFila(env, r);
   const banda = bandaDe(bloqueos, avisos);
-  const html = renderPagina(parse(r.borrador_json, {}), { slug: r.slug, cfg: await configPlantilla(env), vista: true, banda, crm: origen });
+  const html = renderPagina(parse(r.borrador_json, {}), { slug: r.slug, cfg: await configPlantilla(env), vista: true, banda, crm: origen, ia: iaDeFila(r) });
   return json({ html, banda, bloqueos });
 }
 
@@ -195,6 +207,9 @@ export async function publicarPropuesta(env, id, body, por) {
     env.DB.prepare(`INSERT INTO propuestas (slug, numero, cliente, valid_until) VALUES (?, ?, ?, ?) ON CONFLICT (slug) DO UPDATE SET numero = excluded.numero, cliente = excluded.cliente, valid_until = excluded.valid_until`)
       .bind(r.slug, datos.numero, datos.cliente, datos.validUntil),
   ];
+  // Propuesta armada por la IA que todavía no se le mandó: si la publica una persona, ya la revisó (cuenta como aprobada).
+  // La que la IA mandó sola de madrugada se aprueba con su botón, que además le avisa al cliente.
+  if (r.ia_pendiente && !r.ia_enviada_en && por !== 'IA') sentencias.push(env.DB.prepare(`UPDATE ct_propuestas SET ia_pendiente = 0, aprobada_por = ?, aprobada_en = ? WHERE id = ?`).bind(por, ahora, id));
   let etapa = null;
   const leadId = p.lead_id || r.lead_id;
   if (leadId) {
@@ -254,7 +269,7 @@ const noDisponible = (status = 404) => new Response(`<!doctype html><html lang="
 // origen = dónde vive este CRM (ll.css y ll.js se piden ahí): en producción llega por el rewrite de Vercel, así que es el dominio del CRM.
 export async function servirPropuesta(env, slug, { reservar = false, origen } = {}) {
   if (!SLUG_OK.test(slug) || slug.startsWith('_')) return noDisponible();
-  const r = await env.DB.prepare(`SELECT estado, datos_json, extras_json, eleccion_json FROM ct_propuestas WHERE slug = ?`).bind(slug).first();
+  const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE slug = ?`).bind(slug).first();
   if (!r || r.estado !== 'publicada' || !r.datos_json) return noDisponible();
   // La reserva online está apagada: /<slug>/reservar/ lleva a "Cómo reservar".
   if (reservar) return new Response(null, { status: 302, headers: { location: `/${slug}/#reserva`, 'cache-control': 'no-store' } });
@@ -262,7 +277,7 @@ export async function servirPropuesta(env, slug, { reservar = false, origen } = 
   const venta = await env.DB.prepare(`SELECT * FROM ventas WHERE propuesta_slug = ? AND estado <> 'cancelada' AND link_etapa <> 'propuesta' ORDER BY creado_en DESC LIMIT 1`).bind(slug).first().catch(() => null);
   if (venta && venta.link_token) return servirViaje(env, venta, { crm: origen });
   const d = parse(r.datos_json, {});
-  let html = renderPagina(d, { slug, cfg: await configPlantilla(env), crm: origen });
+  let html = renderPagina(d, { slug, cfg: await configPlantilla(env), crm: origen, ia: iaDeFila(r) });
   // Opcionales y hoteles a elegir: van antes de "Cómo reservar" (o al final si la plantilla cambia).
   const extras = parse(r.extras_json, null);
   if (extras) {

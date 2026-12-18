@@ -130,7 +130,10 @@ export async function revisar(env, { forzarDiario = false, fetchImpl } = {}) {
     if (Date.now() - ult >= 5 * 60000) { await guardar(env, 'ultimo_repaso_espera', Date.now()); await w.repasoEspera(env); }
     espera = await w.avisosEspera(env);
   } catch (e) { if (!/no such (table|column)/.test(String(e.message))) console.log('espera persona:', e.message); }
-  const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario })), ...espera];
+  // Propuestas armadas por la IA que esperan aprobación: un aviso a las 9 (lunes a sábado). Sin la migración 090 no hace nada.
+  let ia9 = [];
+  try { ia9 = await (await import('./ia-armado.js')).avisoNueve(env, { leer, guardar }); } catch (e) { if (!/no such (table|column)/.test(String(e.message))) console.log('aviso ia 9:', e.message); }
+  const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario })), ...espera, ...ia9];
   if (!avisos.length) return { avisos: 0, chat };
   return { ...(await avisar(env, avisos, fetchImpl)), chat };
 }

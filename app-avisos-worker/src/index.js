@@ -50,4 +50,8 @@ async function tick(env) {
   const t = await r.text();
   if (!r.ok) throw new Error(`el CRM respondió ${r.status}: ${t.slice(0, 200)}`);
   if (t !== '{"avisos":0}') console.log('app-avisos:', t);
+  // La IA que arma propuestas solas (Plan B 2): un paso por minuto, en su propia llamada (tope de 50 consultas de D1 cada una).
+  // Con el interruptor apagado el CRM contesta enseguida sin hacer nada.
+  const a = await fetch(`${env.CRM_URL.replace(/\/$/, '')}/api/app/ia-armado`, { method: 'POST', headers: { 'x-app-secret': env.APP_TICK_SECRET, 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+  if (a && a.ok) { const ta = await a.text(); if (!/"armado":(null|\{"apagado":true\})/.test(ta)) console.log('ia-armado:', ta.slice(0, 300)); }
 }

@@ -22835,6 +22835,9 @@ function esqueleto() {
   R().innerHTML = `<div class="pp-bar"><p class="pp-nota">Una fila por propuesta publicada. Las armas en Cotizaciones, dentro de cada pedido. Aparece cuando se publica o cuando el cliente la abre. Las visitas con <b>?preview=1</b> no se cuentan. Horas de Perú.</p><button type="button" class="btn btn-ghost btn-sm" id="pp-recargar">Actualizar</button></div>
     <div class="pp-fila"><h3>Avisos <span id="pp-badge" class="pp-badge" hidden></span></h3><button type="button" class="btn btn-ghost btn-sm" id="pp-leidos" hidden>Marcar como leídos</button></div>
     <ul class="pp-avisos" id="pp-avisos"><li>Cargando…</li></ul>
+    <section id="pp-ia-aprobar" hidden><h3>De IA por aprobar <span id="pp-ia-n" class="pp-badge"></span></h3>
+    <p class="pp-nota">Las armó la IA sola a partir del chat. Ábrela, corrige lo que haga falta en la misma propuesta y apruébala: se saca el aviso de IA y el "Precio estimado", y se habilita Reservar. Si ya se le mandó de madrugada, el cliente recibe "Ya revisamos tu propuesta" con el mismo link.</p>
+    <div id="pp-ia-lista"></div></section>
     <h3>Propuestas</h3>
     <div id="pp-raiz"><div class="pp-vacio">Cargando…</div></div>
     <h3>Escritas por Opus</h3>
@@ -22851,7 +22854,7 @@ async function cargar() {
   if (!r.ok) { $('#pp-raiz').innerHTML = `<div class="pp-vacio">Error ${r.status}.</div>`; return; }
   const j = await r.json();
   const { base, propuestas } = j;
-  pintarAvisos(j); pintarDiscord(j); pintarMetricasIA();
+  pintarAvisos(j); pintarDiscord(j); pintarMetricasIA(); pintarIaPorAprobar();
   if (!propuestas.length) { $('#pp-raiz').innerHTML = '<div class="pp-vacio">Todavía no hay propuestas registradas.</div>'; return; }
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
   $('#pp-raiz').onclick = (e) => { const b = e.target.closest('button[data-mp]'); if (b) verPasajeros(b.dataset.mp, b.dataset.cliente); };
@@ -22875,6 +22878,38 @@ async function cargar() {
         <td data-t="Vence">${p.valid_until ? `<span class="${vencida ? 'pp-alerta' : ''}">${p.valid_until.slice(8, 10)}/${p.valid_until.slice(5, 7)}${vencida ? ' (vencida)' : ''}</span>` : '—'}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
+}
+// Propuestas armadas por la IA sola que esperan aprobación (Plan B 2, ct_propuestas.ia_pendiente). #/propuestas?ia=1 lleva acá.
+const usuarioPp = () => { try { return (window.crmSoy && window.crmSoy.nombre()) || localStorage.getItem('ct_usuario') || ''; } catch { return ''; } };
+async function pintarIaPorAprobar() {
+  const caja = $('#pp-ia-aprobar');
+  if (!caja) return;
+  let l = [];
+  try { const r = await fetch('/api/ct/propuestas', { headers: { 'x-crm-token': tok() || '' } }); if (r.ok) l = ((await r.json()).propuestas || []).filter((p) => p.ia_pendiente && p.estado !== 'retirada'); } catch {}
+  caja.hidden = !l.length;
+  if (!l.length) return;
+  $('#pp-ia-n').textContent = l.length;
+  $('#pp-ia-lista').innerHTML = `<div class="pp-tabla"><table><thead><tr><th>Cliente</th><th>Estado</th><th>Armada</th><th></th></tr></thead><tbody>${l.map((p) => `<tr>
+      <td><a class="pp-ped" href="#/cotizaciones/pedido/${p.pedido_id}" title="Abrir el pedido y la propuesta">#${p.pedido_id}</a> ${esc(p.nombre || p.slug)}<small>${p.pasajeros || '?'} pasajero(s)</small></td>
+      <td data-t="Estado">${p.ia_enviada_en ? `<span class="pp-alerta">Se le mandó sola ${fecha(p.ia_enviada_en)}</span>` : 'Sin mandar (borrador)'}</td>
+      <td data-t="Armada">${fecha(p.creada_en)}<small>${hace(String(p.creada_en || '').replace('T', ' ').replace(/\..*$/, '').replace('Z', ''))}</small></td>
+      <td><button type="button" class="btn btn-sm" data-aprobar-ia="${p.id}" data-enviada="${p.ia_enviada_en ? 1 : 0}">Aprobar</button></td>
+    </tr>`).join('')}</tbody></table></div>`;
+  $('#pp-ia-lista').onclick = async (e) => {
+    const b = e.target.closest('button[data-aprobar-ia]');
+    if (!b) return;
+    const enviada = b.dataset.enviada === '1';
+    if (!confirm(enviada ? 'Aprobar la propuesta y avisarle al cliente "Ya revisamos tu propuesta y quedó aprobada" con el mismo link?' : 'Aprobar la propuesta? Se saca el aviso de IA. Después la publicas y la mandas como siempre.')) return;
+    b.disabled = true;
+    try {
+      const r = await fetch(`/api/ct/propuestas/${b.dataset.aprobarIa}/aprobar-ia`, { method: 'POST', headers: { 'x-crm-token': tok() || '', 'x-crm-usuario': encodeURIComponent(usuarioPp()), 'content-type': 'application/json' }, body: '{}' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || r.status);
+      if (j.aviso_cliente && !j.aviso_cliente.ok) alert('Quedó aprobada, pero no se pudo avisar al cliente: ' + j.aviso_cliente.error);
+      pintarIaPorAprobar();
+    } catch (x) { alert(x.message); b.disabled = false; }
+  };
+  if (/[?&]ia=1/.test(location.hash)) caja.scrollIntoView({ block: 'start' });
 }
 // Propuestas escritas por Opus: % de texto cambiado al publicar y preguntas del cliente después (GET /api/ct/propuestas/metricas).
 async function pintarMetricasIA() {

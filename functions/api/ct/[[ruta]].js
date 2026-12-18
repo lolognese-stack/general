@@ -47,6 +47,7 @@ import { leerTanda, vistaDiferencias, aplicarTanda, cerrarLectura, listaWeb, vin
 import { leerTexto } from '../../_lib/ct-importar.js';
 import { comoTarifa, comoHotelTarifa, registro, precioTxt, guardarTarifa } from '../../_lib/ct-tarifas.js';
 import { contextoPedido, metricasPropuestas } from '../../_lib/ia-contexto.js';
+import { aprobarPropuestaIa } from '../../_lib/ia-armado.js';
 import { listarPagos, guardarPago } from '../../_lib/pagos-destino.js';
 import { guardarTextosIA } from '../../_lib/propuesta-ia-guardar.js';
 import { propuestaDePedido, generarPropuesta, verPropuesta, listarPropuestas, vistaPropuesta, editarPropuesta, refotografiarPropuesta, publicarPropuesta, retirarPropuesta, enviarPropuesta } from '../../_lib/ct-propuestas.js';
@@ -445,6 +446,11 @@ export async function onRequest({ request, env, params }) {
       if (id && sub === 'publicar' && m === 'POST') return publicarPropuesta(env, id, body, por);
       if (id && sub === 'retirar' && m === 'POST') return retirarPropuesta(env, id, por);
       if (id && sub === 'enviar' && m === 'POST') return enviarPropuesta(env, id, body, por);
+      // Propuesta armada por la IA: el agente la aprueba (sale el aviso de IA y el "Precio estimado"; si ya se le mandó, se avisa al cliente).
+      if (id && sub === 'aprobar-ia' && m === 'POST') {
+        const r = await aprobarPropuestaIa(env, id, por, { avisarCliente: body.avisar_cliente !== false });
+        return r.error ? json({ error: r.error }, r.status || 400) : json(r);
+      }
     }
     if (recurso === 'cotizaciones' && id) {
       if (!sub && m === 'GET') { const v = await vistaCotizacion(env, id); return v ? json(v) : json({ error: 'No existe' }, 404); }
