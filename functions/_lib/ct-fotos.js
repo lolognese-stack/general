@@ -6,7 +6,7 @@
 //  - La primera foto de cada ciudad o parada es del capítulo y del mapa (reservadas); los días, los pasos y las galerías toman
 //    las siguientes. Un paso al que no le queda foto sin repetir va sin foto.
 //  - El "Plaza de Armas" de un día de Lima es el de Lima (lugaresDe con el contexto del día).
-import { LUGARES, fotosDe, lugar, lugaresDe, lugarDeCiudad, paradasDe } from './ct-mapa.js';
+import { LUGARES, fotosDe, lugar, lugaresDe, lugarDeCiudad, paradasDe, paradasDeActividad } from './ct-mapa.js';
 // Con espacios entre palabras (el normalizar del tarifario usa guiones).
 const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -120,13 +120,19 @@ export function refotografiar(datos) {
       if (c) { c.foto = x.foto; tramo = d.ciudades.indexOf(c) + 1; }
     }
   }
+  // Las propuestas viejas no guardan la ciudad ni los lugares del día: la ciudad es la de su capítulo y los lugares salen del
+  // título (como en el mapa). Solo se usan para elegir fotos: el día no se toca.
+  let capitulo = '';
   for (const x of d.flujo) {
+    if (x.t === 'cap') capitulo = x.ciudad || capitulo;
     if (x.t !== 'dia') continue;
-    const ctx = `${x.ciudad} ${x.empieza_en || ''}`;
-    const ciudadDia = lugarDeCiudad(x.ciudad);
-    const conocido = (x.lugares || []).some((id) => fotosDe(id).length) || (!(x.lugares || []).length && ciudadDia && fotosDe(ciudadDia.id).length > 0);
+    const ciudad = x.ciudad || capitulo;
+    const lugares = Array.isArray(x.lugares) ? x.lugares : paradasDeActividad(`${x.lugar || ''} ${x.titulo || ''}`).filter((id) => lugar(id).tipo === 'lugar');
+    const ctx = `${ciudad} ${x.empieza_en || ''}`;
+    const ciudadDia = lugarDeCiudad(ciudad);
+    const conocido = lugares.some((id) => fotosDe(id).length) || (!lugares.length && ciudadDia && fotosDe(ciudadDia.id).length > 0);
     if (!conocido) { usar(x.foto); (x.galeria || []).forEach((g) => usar(g.src)); (x.momentos || []).forEach((m) => usar(m.image)); continue; }
-    const propios = (x.lugares || []).length ? x.lugares : [aguasAMachu(ciudadDia)];
+    const propios = lugares.length ? lugares : [aguasAMachu(ciudadDia)];
     const delNombre = lugaresDe(`${x.titulo} ${x.lugar || ''}`, ctx).filter((y) => fotosDe(y.id).length).sort((a, b) => (b.tipo === 'detalle') - (a.tipo === 'detalle')).map((y) => y.id);
     const enPasos = (x.momentos || []).flatMap((m) => lugaresDe(m.title || m.text, ctx));
     const r = fotografiarDia(reg, { momentos: x.momentos || [], delNombre, propios, enPasos, ctx, kind: x.kind });

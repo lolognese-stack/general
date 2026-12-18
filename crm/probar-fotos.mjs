@@ -105,4 +105,12 @@ test('refotografiar: el mapa y el capítulo quedan con la primera foto del lugar
   assert.ok(reservadasDe(r).has('lima'));
 });
 
+test('refotografiar una propuesta vieja (días sin ciudad ni lugares): toma la ciudad del capítulo', () => {
+  const v = { portada: { foto: '' }, ciudades: [{ nombre: 'Aguas Calientes', noches: 1, foto: '' }], flujo: [{ t: 'cap', ciudad: 'Aguas Calientes', foto: '' },
+    { t: 'dia', dia: 2, kind: 'principal', titulo: 'Subida a Machu Picchu y visita guiada', momentos: [paso('Bus a la ciudadela'), paso('Visita guiada a Machu Picchu'), paso('Tren de regreso a Cusco')], galeria: [], foto: 'https://x/vieja.webp' }] };
+  const r = refotografiar(v), m = r.flujo[1].momentos.map((x) => x.image.replace(/^.*\//, '').replace(/-\d+\.webp$/, ''));
+  assert.deepEqual(m, ['bus-machu-picchu', 'machu-picchu', 'tren']);
+  assert.equal(r.flujo[1].ciudad, undefined, 'el día no se toca');
+});
+
 console.log(`${n} tests ok`);
