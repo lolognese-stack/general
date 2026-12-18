@@ -20303,6 +20303,20 @@ const viajanTxt = (p) => {
   return m.length ? `${base} y ${m.length} ${m.length === 1 ? 'menor' : 'menores'} (${[...m].sort((x, y) => x - y).map((e) => e === 0 ? 'menos de 1' : e).join(', ')} años)` : `${p.pasajeros} ${p.pasajeros === 1 ? 'pasajero' : 'pasajeros'}`;
 };
 // Lo que paga cada categoría en una línea (viene de cotizar.js): "2 adultos · 1 menor US$ 75,00 · 1 menor gratis".
+// Neto y total de una línea por persona, en USD (los de soles ya vienen convertidos). Con menores a otro precio va por adulto.
+const ppLinea = (l) => {
+  const pax = Number(l.pasajeros) || 0;
+  if (l.tipo === 'hotel' || pax < 1 || l.neto_cent == null || l.venta_cent == null) return null;
+  let d = null; try { d = l.desglose ? JSON.parse(l.desglose) : null; } catch { d = null; }
+  const conMenores = d && d.some((g) => g.c === 'menor' || g.c === 'gratis');
+  if (pax === 1 && l.moneda !== 'PEN') return null;
+  if (conMenores) {
+    const ad = d.find((g) => g.c !== 'menor' && g.c !== 'gratis');
+    if (!ad || !(l.neto_cent > 0)) return null;
+    return { neto: ad.unit_cent, venta: Math.round(l.venta_cent * ad.unit_cent / l.neto_cent), et: 'por adulto' };
+  }
+  return { neto: Math.round(l.neto_cent / pax), venta: Math.round(l.venta_cent / pax), et: 'p/p' };
+};
 const desgloseTxt = (l) => {
   let d = null; try { d = l.desglose ? JSON.parse(l.desglose) : null; } catch { d = null; }
   if (!d || !d.length) return '';
@@ -21527,9 +21541,9 @@ function dibujarCotizacion() {
         ${l.horario || l.modalidad || (esVueloLin(l) && l.aerolinea) ? `<div class="lin-sub">${[esVueloLin(l) && l.aerolinea ? esc(l.aerolinea) : '', esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : '', l.modalidad ? (l.modalidad === 'PRI' ? 'Privado' : 'Grupal') : ''].filter(Boolean).join(' · ')}</div>` : ''}
         ${l.problema ? `<div class="err">${esc(l.problema)}</div>` : ''}${l.aviso_edad ? `<div class="nota" style="margin:0;color:#b45309">⚠ ${esc(l.aviso_edad)}</div>` : ''}${l.nota ? `<div class="nota" style="margin:0">${esc(l.nota)}</div>` : ''}</td>
       <td data-t="Pax">${l.tipo === 'hotel' ? `${l.unidades} ${l.habitacion} × ${l.cantidad} n` : l.pasajeros}${desgloseTxt(l) ? `<small class="nota" style="display:block;margin:0">${esc(desgloseTxt(l))}</small>` : ''}</td>
-      <td data-t="Neto" class="num">${usd(l.neto_cent)}${l.tipo === 'hotel' && l.cantidad && l.unidades ? `<small class="nota" style="display:block;margin:0">${usd(Math.round(l.neto_cent / (l.cantidad * l.unidades)))} / hab. noche</small>` : ''}${l.moneda === 'PEN' && l.neto_unit_cent != null ? `<small class="nota" style="display:block;margin:0">S/ ${(l.neto_unit_cent / 100).toFixed(2)} c/u</small>` : ''}</td>
+      <td data-t="Neto" class="num">${usd(l.neto_cent)}${l.tipo === 'hotel' && l.cantidad && l.unidades ? `<small class="nota" style="display:block;margin:0">${usd(Math.round(l.neto_cent / (l.cantidad * l.unidades)))} / hab. noche</small>` : ''}${ppLinea(l) ? `<small class="nota" style="display:block;margin:0">${usd(ppLinea(l).neto)} ${ppLinea(l).et}</small>` : ''}</td>
       <td data-t="Margen" class="num">${l.precio_es_venta ? '—' : l.margen_pct != null ? l.margen_pct + '%' : '—'}</td>
-      <td data-t="Total" class="num"><b>${usd(l.venta_cent)}</b></td>
+      <td data-t="Total" class="num"><b>${usd(l.venta_cent)}</b>${ppLinea(l) ? `<small class="nota" style="display:block;margin:0">${usd(ppLinea(l).venta)} ${ppLinea(l).et}</small>` : ''}</td>
       <td data-t="Ganancia" class="num">${l.precio_es_venta ? '<span class="nota" style="margin:0" title="Precio final cargado con la ganancia adentro: el neto no se conoce">sin definir</span>' : usd(l.venta_cent - l.neto_cent)}</td>
       <td class="num">${ed && l.sin_confirmar && l.origen_precio !== 'pedido' ? `<button type="button" class="link" data-conf-lin="${l.id}">Confirmar</button>` : ''}${ed ? `<button type="button" class="link" data-ed-lin="${l.id}">Editar</button>` : ''}</td></tr>`;
   let dias = '';
