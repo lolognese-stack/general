@@ -20,7 +20,7 @@
 //  - Día libre = "Día libre" y nada más: no se le escribe relato ni cronograma.
 //  - Nunca "¿" ni "¡" (Lorenzo, 14/12/2026): se sacan solos y se avisa.
 import { BASE_FOTOS, LUGARES, fotosDe, lugar, lugaresDe, lugarDeCiudad } from './ct-mapa.js';
-import { clave, esLogistica } from './ct-fotos.js';
+import { clave, esLogistica, esDelCaminoMP } from './ct-fotos.js';
 
 export const TIPOS_ACLARACION = ['recojo', 'altura', 'comidas', 'llevar', 'clima', 'reserva', 'otro'];
 export const TITULO_ACLARACION = { recojo: 'Recojo y punto de encuentro', altura: 'Altura y esfuerzo', comidas: 'Comidas', llevar: 'Qué llevar', clima: 'Clima', reserva: 'Para reservar', otro: 'Para tener en cuenta' };
@@ -147,8 +147,9 @@ export function aplicarTextosIA(datos, payload) {
         let lugarId = m && m.lugar ? String(m.lugar).trim() : '';
         if (lugarId && !POR_ID.has(lugarId)) { errores.push(`${dp}: el lugar "${lugarId}" no está en el banco`); lugarId = ''; }
         if (lugarId && !delViaje.has(lugarId) && !((POR_ID.get(lugarId) || {}).de && delViaje.has(POR_ID.get(lugarId).de))) { errores.push(`${dp}: ${POR_ID.get(lugarId).nombre} no está en la cotización`); lugarId = ''; }
-        // Un paso de logística no lleva foto aunque nombre un lugar ("Traslado a Ollantaytambo").
-        if (lugarId && esLogistica(t)) lugarId = '';
+        // Un paso de logística no lleva foto aunque nombre un lugar ("Traslado a Ollantaytambo"). Salvo el camino a Machu Picchu
+        // (17/12/2026): el tren, el bus de subida y Aguas Calientes sí llevan foto (ct-fotos.js).
+        if (lugarId && esLogistica(t) && !(delViaje.has('machu-picchu') && esDelCaminoMP(lugarId, t))) lugarId = '';
         return { time: hora, title: t || '', text: tx || '', image: '', lugar: lugarId };
       });
     }
@@ -215,7 +216,8 @@ function ponerFotos(d, pedidas, errores) {
   // 4) Pasos nuevos con lugar: la siguiente foto libre de ese lugar; sin foto libre o sin lugar, sin foto.
   for (const x of dias) for (const m of x.momentos || []) {
     if (!('lugar' in m)) continue;
-    const libre = m.lugar ? fotosDe(m.lugar === 'aguas-calientes' ? 'machu-picchu' : m.lugar).find((u) => !usadas.has(clave(u))) : '';
+    // Aguas Calientes con su propia foto; si ya no le queda, la de Machu Picchu (a Aguas Calientes se va por Machu Picchu).
+    const libre = m.lugar ? [...fotosDe(m.lugar), ...(m.lugar === 'aguas-calientes' ? fotosDe('machu-picchu') : [])].find((u) => !usadas.has(clave(u))) : '';
     m.image = libre ? tomar(libre) : '';
     delete m.lugar;
   }

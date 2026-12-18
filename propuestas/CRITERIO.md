@@ -48,6 +48,8 @@ propuesta, la propuesta falló en eso. Ese caso se anota y el criterio se ajusta
    (traslado, almuerzo, embarque, check-out, tiempo libre) va sin foto. *Por qué:* las fichas de la web tienen fotos mal
    puestas (Puno en Machu Picchu, el Pastoruri en Huancayo). *Límite:* si el lugar no tiene foto libre, el paso queda sin
    foto antes que repetir.
+   *Excepción (17/12/2026):* en el camino a Machu Picchu el tren, el bus de subida y Aguas Calientes sí llevan foto
+   (lugares `tren`, `bus-machu-picchu` y `aguas-calientes`); un traslado común sigue sin foto.
 9. **No nombrar lugares que la cotización no visita.** Si el tour no pasa por ahí, no va (ni en un relato de color).
 10. **El relato cuenta los pasos en orden** y nombra los lugares; nada de frases que sirven para cualquier día ("hoy
     cierras esta etapa"). Si esa noche duerme en otra ciudad, el día termina ahí.

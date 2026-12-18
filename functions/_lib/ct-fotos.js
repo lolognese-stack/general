@@ -42,11 +42,30 @@ const COMIDA = /\b(desayuno|almuerzo|cena|lonche|parada para)\b/;
 const LOGISTICA = /\b(llegada|regreso|retorno|vamos|viajamos|tiempo libre|descenso|continuamos)\b/;
 export const esLogistica = (t) => { const n = normalizar(t || ''); return NUNCA.test(n) || COMIDA.test(n) || LOGISTICA.test(n); };
 
-// Lugares (ordenados: el más preciso primero) cuya foto puede llevar un paso.
-export function pasoConLugar(m, ctx) {
+// EXCEPCIÓN (Lorenzo, 17/12/2026): en el camino a Machu Picchu el tren, el bus de subida y Aguas Calientes SÍ llevan foto, porque
+// son parte de la experiencia. Vale solo en un día que va a Machu Picchu o que llega a Aguas Calientes (mp = true): fuera de
+// ese día un bus, un tren o un pueblo siguen sin foto. Un traslado común ("Traslado a la estación") sigue sin foto.
+//   bus de subida o bajada → bus-machu-picchu · tren → tren · un paso que nombra Aguas Calientes → su propia foto, no la de Machu Picchu.
+const TRASLADO = /\b(traslado|transfer|recojo|recogida|recepcion)\b/;
+const CAMINO_MP = /\bmachu ?pic+hu\b|\bciudadela\b|\baguas calientes\b/;
+export const esDiaMachuPicchu = (ids, ctx = '') => ids.some((id) => id === 'machu-picchu' || id === 'aguas-calientes') || CAMINO_MP.test(normalizar(ctx));
+// Un paso que la IA ató a uno de estos lugares lleva foto aunque sea logística, si el viaje va a Machu Picchu y no es un traslado.
+export const esDelCaminoMP = (id, titulo) => ['bus-machu-picchu', 'tren', 'aguas-calientes'].includes(id) && !TRASLADO.test(normalizar(titulo));
+function caminoMachuPicchu(base, ctx) {
+  const t = normalizar(base);
+  if (TRASLADO.test(t)) return null;
+  const ids = lugaresDe(base, ctx).map((x) => x.id);
+  for (const id of ['bus-machu-picchu', 'tren']) if (ids.includes(id)) return [lugar(id)];
+  return ids.includes('aguas-calientes') && !ids.includes('machu-picchu') ? [lugar('aguas-calientes')] : null;
+}
+
+// Lugares (ordenados: el más preciso primero) cuya foto puede llevar un paso. mp: el día va a Machu Picchu (ver arriba).
+export function pasoConLugar(m, ctx, { mp = false } = {}) {
   const base = m.title || m.text || '', t = normalizar(base);
+  const camino = mp && t ? caminoMachuPicchu(base, ctx) : null;
+  if (camino) return camino;
   if (!t || NUNCA.test(t)) return [];
-  let xs = lugaresDe(base, ctx).filter((x) => x.id !== 'tren');
+  let xs = lugaresDe(base, ctx).filter((x) => x.id !== 'tren' && x.id !== 'bus-machu-picchu');
   if (COMIDA.test(t)) xs = xs.filter((x) => x.pueblo);
   else if (LOGISTICA.test(t)) xs = xs.filter((x) => x.tipo === 'detalle');
   return xs.sort((a, b) => (b.tipo === 'detalle') - (a.tipo === 'detalle') || (a.tipo === 'ciudad') - (b.tipo === 'ciudad'));
@@ -57,16 +76,17 @@ export function pasoConLugar(m, ctx) {
 //   enPasos: lugares que aparecen en los pasos.  ctx: las ciudades del día.  kind: llegada · principal · libre · regreso.
 export function fotografiarDia(reg, { momentos, delNombre, propios, enPasos, ctx, kind = 'principal' }) {
   const { usar, nueva } = reg;
-  const delPaso = momentos.map((m) => pasoConLugar(m, ctx));
+  const mp = esDiaMachuPicchu([...delNombre, ...propios, ...enPasos.map((x) => x.id)], ctx);
+  const delPaso = momentos.map((m) => pasoConLugar(m, ctx, { mp }));
   const nombrados = new Set(delPaso.flat().map((x) => x.id));
   const pasos = momentos.map((m, i) => {
     let xs = delPaso[i];
     // Sin lugar en el título ("Pueblos del valle"): el que nombra su texto, si no es uno que ya tiene su propio paso.
-    if (!xs.length && m.title && m.text && !esLogistica(m.title)) xs = pasoConLugar({ title: m.text }, ctx).filter((x) => x.tipo === 'detalle' && !nombrados.has(x.id));
+    if (!xs.length && m.title && m.text && !esLogistica(m.title)) xs = pasoConLugar({ title: m.text }, ctx, { mp }).filter((x) => x.tipo === 'detalle' && !nombrados.has(x.id));
     return { ...m, image: xs.length ? usar(nueva(xs.map((x) => x.id))) : '' };
   });
   // La foto del día: lo que nombra el día (Taquile, no el lago), después las paradas.
-  const sinTren = delNombre.filter((id) => id !== 'tren');
+  const sinTren = delNombre.filter((id) => id !== 'tren' && id !== 'bus-machu-picchu');
   // Sin foto nueva de lo suyo, '' (el día toma una de la ciudad): repetir la del capítulo o la del mapa no.
   const foto = usar(nueva([...sinTren.filter((id) => lugar(id).tipo === 'detalle'), ...propios, ...sinTren]));
   // Galería: lo del nombre (cuatrimotos, valle rojo), las paradas y lo que aparece en los pasos. Un día con varios pasos con foto

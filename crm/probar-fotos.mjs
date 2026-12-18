@@ -1,11 +1,12 @@
 // Fotos de la propuesta (ct-fotos.js): un paso con lugar lleva su foto, un traslado o una comida no, y ninguna se repite.
 // Uso: node crm/probar-fotos.mjs
 import assert from 'node:assert/strict';
-import { pasoConLugar, registroFotos, reservadasDe, refotografiar } from '../functions/_lib/ct-fotos.js';
+import { pasoConLugar, registroFotos, reservadasDe, refotografiar, fotografiarDia } from '../functions/_lib/ct-fotos.js';
 import { fotosDe, paradasDe } from '../functions/_lib/ct-mapa.js';
 
 let n = 0;
 const test = (nombre, fn) => { try { fn(); n++; } catch (e) { console.error(`FALLA: ${nombre}\n`, e.message); process.exitCode = 1; } };
+const paso = (title, text = '') => ({ time: '', title, text, image: '' });
 const ids = (title, ctx = 'x', text = '') => pasoConLugar({ title, text }, ctx).map((x) => x.id);
 
 test('un paso con un lugar lleva su foto', () => {
@@ -35,6 +36,37 @@ test('"Plaza de Armas" lleva la foto de la ciudad del día', () => {
   assert.deepEqual(ids('Plaza de Armas y centro histórico', 'Lima'), ['plaza-armas-lima']);
 });
 
+// Excepción del 17/12/2026: en el día de Machu Picchu el tren, el bus de subida y Aguas Calientes llevan foto.
+const mp = (title, ctx = 'Cusco') => pasoConLugar({ title, text: '' }, ctx, { mp: true }).map((x) => x.id);
+test('camino a Machu Picchu: tren, bus de subida y Aguas Calientes llevan su foto', () => {
+  assert.deepEqual(mp('Tren de Ollantaytambo a Aguas Calientes'), ['tren']);
+  assert.deepEqual(mp('Tren Ollantaytambo → Aguas Calientes'), ['tren']);
+  assert.deepEqual(mp('Tren de regreso a Ollantaytambo'), ['tren']);
+  assert.deepEqual(mp('Bus de subida a Machu Picchu'), ['bus-machu-picchu']);
+  assert.deepEqual(mp('Bus a la ciudadela'), ['bus-machu-picchu']);
+  assert.deepEqual(mp('Subida en bus (Consettur)'), ['bus-machu-picchu']);
+  assert.deepEqual(mp('Llegada a Aguas Calientes'), ['aguas-calientes']);
+  assert.deepEqual(mp('Almuerzo en Aguas Calientes'), ['aguas-calientes']);
+  assert.deepEqual(mp('Noche en Aguas Calientes'), ['aguas-calientes']);
+  assert.deepEqual(mp('Visita guiada a Machu Picchu'), ['machu-picchu']);
+});
+test('camino a Machu Picchu: un traslado común sigue sin foto', () => {
+  for (const t of ['Traslado a la estación de tren de Ollantaytambo', 'Recojo en tu hotel', 'Traslado de Ollantaytambo a Cusco', 'Traslado al hotel en Aguas Calientes', 'Regreso a Cusco']) assert.deepEqual(mp(t), [], t);
+});
+test('fuera del día de Machu Picchu el tren y el bus siguen sin foto', () => {
+  for (const t of ['Tren a Puno', 'Bus a la ciudadela', 'Consettur']) assert.deepEqual(ids(t, 'Cusco'), [], t);
+});
+test('un día de Machu Picchu: tren, bus y ciudadela con foto, ninguna repetida', () => {
+  const r = fotografiarDia(registroFotos(new Set(['machu-picchu', 'valle-sagrado'])), {
+    momentos: ['Recojo en tu hotel', 'Tren de Ollantaytambo a Aguas Calientes', 'Bus de subida a Machu Picchu', 'Visita guiada a Machu Picchu', 'Almuerzo en Aguas Calientes', 'Tren de regreso a Ollantaytambo', 'Traslado a Cusco'].map((t) => paso(t)),
+    delNombre: ['machu-picchu'], propios: ['machu-picchu'], enPasos: [], ctx: 'Cusco',
+  });
+  const fotos = r.momentos.map((m) => m.image);
+  assert.deepEqual(fotos.map((u) => (u ? u.replace(/^.*\//, '').replace(/-\d+\.webp$/, '') : '')), ['', 'tren', 'bus-machu-picchu', 'machu-picchu', 'aguas-calientes', 'tren', '']);
+  const todas = [...fotos, r.foto, ...r.galeria.map((g) => g.src)].filter(Boolean);
+  assert.equal(new Set(todas).size, todas.length, todas.join());
+});
+
 test('el registro no repite fotos y guarda la primera de cada capítulo', () => {
   const r = registroFotos(new Set(['lima']));
   const sacadas = [];
@@ -47,7 +79,6 @@ test('el registro no repite fotos y guarda la primera de cada capítulo', () => 
 
 // Una propuesta mínima: Lima, un día de city tour, un día libre y la vuelta.
 const dia = (n, ciudad, kind, titulo, lugares, momentos = []) => ({ t: 'dia', dia: n, kind, ciudad, empieza_en: ciudad, lugares, ruta: lugares, titulo, lugar: ciudad, momentos, galeria: [], foto: 'https://x/otra.webp' });
-const paso = (title, text = '') => ({ time: '', title, text, image: '' });
 const viaje = () => ({
   portada: { foto: fotosDe('machu-picchu')[1] },
   ciudades: [{ nombre: 'Lima', noches: 4, foto: '' }],

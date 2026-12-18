@@ -91,6 +91,34 @@ await test('fotos: las fijas del banco de cada lugar, con o sin ficha de la web;
   assert.equal(armarDatos({ vista: raro, catalogo, web: [], hoy: '2026-11-13' }).portada.foto, FOTO_RESPALDO);
 });
 
+// Camino a Machu Picchu (17/12/2026): el tren, el bus de subida y Aguas Calientes llevan foto; un traslado común no; nada se repite.
+const P = (hora, titulo) => ({ hora, titulo, texto: '' });
+const webMP = [
+  { id: 'mapi-fd', tipo: 'tour', nombre: 'Machu Picchu Full Day', ciudad_base: 'Cusco', fotos: '[]', incluye: '[]', resumen: '', dias_detalle: [{ dia: 1, relato: 'x', pasos: [P('04:30', 'Recojo en tu hotel'), P('05:00', 'Traslado a la estación de Ollantaytambo'), P('06:10', 'Tren de Ollantaytambo a Aguas Calientes'), P('08:00', 'Bus de subida a Machu Picchu'), P('09:00', 'Visita guiada a Machu Picchu'), P('12:30', 'Almuerzo en Aguas Calientes'), P('15:20', 'Tren de regreso a Ollantaytambo'), P('17:30', 'Traslado a Cusco')] }] },
+  { id: 'mp2', tipo: 'tour', nombre: 'Valle Sagrado VIP + Machu Picchu 2D/1N', ciudad_base: 'Cusco', fotos: '[]', incluye: '[]', resumen: '', dias_detalle: [
+    { dia: 1, relato: 'x', pasos: [P('07:00', 'Recojo en tu hotel'), P('09:00', 'Moray'), P('10:30', 'Salineras de Maras'), P('16:00', 'Tren a Aguas Calientes'), P('18:00', 'Noche en Aguas Calientes')] },
+    { dia: 2, relato: 'x', pasos: [P('05:30', 'Bus de subida a Machu Picchu'), P('06:00', 'Visita guiada a Machu Picchu'), P('14:00', 'Tren de regreso a Ollantaytambo'), P('16:00', 'Traslado a Cusco')] }] },
+];
+const vistaMP = (modo) => ({ ...vistaBase(), pedido: { ...vistaBase().pedido, destinos: modo === 'fd' ? [{ ciudad: 'Cusco', noches: 4 }] : [{ ciudad: 'Cusco', noches: 1 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 2 }] },
+  lineas: [modo === 'fd' ? linea({ dia: 3, descripcion: 'Machu Picchu Full Day', web_producto_id: 'mapi-fd', origen_precio: 'web' }) : linea({ dia: 2, descripcion: 'Valle Sagrado VIP + Machu Picchu 2D/1N', web_producto_id: 'mp2', origen_precio: 'web' })] });
+const pasosConFoto = (d) => d.flujo.filter((x) => x.t === 'dia').flatMap((x) => x.momentos || []).map((m) => [m.title, (m.image || '').replace(/^.*\//, '').replace(/-\d+\.webp$/, '')]);
+const sinRepetir = (d) => { const u = d.flujo.flatMap((x) => (x.t === 'dia' ? [...(x.momentos || []).map((m) => m.image), ...(x.galeria || []).map((g) => g.src)] : [])).filter(Boolean); assert.equal(new Set(u).size, u.length, u.join()); };
+await test('full day a Machu Picchu: tren, bus y ciudadela con foto; los traslados sin foto; ninguna repetida', () => {
+  const d = armarDatos({ vista: vistaMP('fd'), catalogo, web: webMP, hoy: '2026-11-13' });
+  assert.deepEqual(Object.fromEntries(pasosConFoto(d)), { 'Recojo en tu hotel': '', 'Traslado a la estación de Ollantaytambo': '', 'Tren de Ollantaytambo a Aguas Calientes': 'tren', 'Bus de subida a Machu Picchu': 'bus-machu-picchu',
+    'Visita guiada a Machu Picchu': 'machu-picchu', 'Almuerzo en Aguas Calientes': 'aguas-calientes', 'Tren de regreso a Ollantaytambo': 'tren', 'Traslado a Cusco': '' });
+  sinRepetir(d);
+});
+await test('2 días con noche en Aguas Calientes: el pueblo con su propia foto, no la de Machu Picchu', () => {
+  const d = armarDatos({ vista: vistaMP('2d'), catalogo, web: webMP, hoy: '2026-11-13' });
+  const f = Object.fromEntries(pasosConFoto(d));
+  assert.equal(f['Noche en Aguas Calientes'], 'aguas-calientes');
+  assert.equal(f['Tren a Aguas Calientes'], 'tren');
+  assert.equal(f['Bus de subida a Machu Picchu'], 'bus-machu-picchu');
+  assert.equal(f['Traslado a Cusco'], '');
+  sinRepetir(d);
+});
+
 await test('el texto base del día sale de la ficha de la web', () => {
   const d = armar();
   const dias = d.flujo.filter((x) => x.t === 'dia');

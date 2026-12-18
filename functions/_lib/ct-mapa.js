@@ -29,8 +29,10 @@ export const LUGARES = [
   L('ollantaytambo', 'Ollantaytambo', 'lugar', 4, [-72.263, -13.258], /\bollanta(ytambo)?\b/, 'Fortaleza y pueblo inca que sigue habitado. De aquí sale el tren.', { de: 'valle-sagrado' }),
   L('pisac', 'Pisac', 'lugar', 1, [-71.848, -13.407], /\bpisa[cq]\b/, 'Recinto inca en lo alto del valle y mercado de artesanía.', { de: 'valle-sagrado' }),
   L('machu-picchu', 'Machu Picchu', 'lugar', 10, [-72.545, -13.163], /\bmachu ?pic+hu\b|\bciudadela\b|\bmapi\b|\bhuayna ?picchu\b/, 'La ciudad inca entre montañas y nubes. El motivo de casi todos los viajes a Perú.'),
-  L('aguas-calientes', 'Aguas Calientes', 'ciudad', 1, [-72.525, -13.155], /\baguas calientes\b|\bmachu ?picchu pueblo\b/, 'El pueblo al pie de Machu Picchu.'),
+  L('aguas-calientes', 'Aguas Calientes', 'ciudad', 3, [-72.525, -13.155], /\baguas calientes\b|\bmachu ?picchu pueblo\b/, 'El pueblo al pie de Machu Picchu.'),
   L('tren', 'Tren', 'detalle', 3, null, /\btren(es)?\b/),
+  // El bus de subida (Consettur, de Aguas Calientes a la ciudadela): solo da foto en el camino a Machu Picchu (ct-fotos.js, 17/12/2026).
+  L('bus-machu-picchu', 'Bus a Machu Picchu', 'detalle', 3, null, /\bbus(es)? (de (subida|bajada)|a (la )?(ciudadela|machu ?pic+hu)|hacia (la )?(ciudadela|machu ?pic+hu))\b|\bconsettur\b|\b(subida|bajada|ascenso|descenso) en bus\b/, '', { de: 'machu-picchu' }),
   L('cachiccata', 'Cachiccata', 'lugar', 1, [-72.3, -13.29], /\bcachic+ata\b|\binti ?punku\b/, 'Las canteras incas y la Puerta del Sol, con los nevados enfrente.'),
   L('inka-jungle', 'Inka Jungle', 'lugar', 2, [-72.6, -13.1], /\bin[ck]a jungle\b|\bhidroelectrica\b/, 'Bicicleta, selva y vías de tren hasta Machu Picchu.'),
   L('camino-inka', 'Camino Inka', 'lugar', 1, [-72.45, -13.23], /\bcamino in[ck]a\b|\bin[ck]a trail\b/, 'El sendero de piedra original que llega a Machu Picchu.'),

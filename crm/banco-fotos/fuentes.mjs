@@ -16,7 +16,7 @@ export const FUENTES = {
   'cachiccata': ['w:wp/2023/11/cusco-private-full-day-inti-punku-hike-to-the-sun-gate-2139131.jpg'],
   'pisac': ['w:wp/2023/11/pisac1-1024x683.jpg'],
   'machu-picchu': ['u:1580619305218-8423a7ef79b4', 'u:1723134084358-20a2dc177ff1', 'u:1785225998443-7c06a927fe94', 'u:1461681922067-669418071e5c', 'w:wp/2023/11/mapi2-1024x627.jpg', 'u:1664387518989-bb1d8574f078', 'u:1539706925993-615886ddcadf', 'u:1703568092973-4192b759ed00', 'u:1594307268424-b61989850805', 'w:fm/machupicchu/mapi.5D4N.salkantay.machupicchu.jpg'],
-  'aguas-calientes': ['u:1535308906540-292709a237e7'],
+  'aguas-calientes': ['u:1535308906540-292709a237e7', 'c:Aguas Calientes, Cuzco, Perú, 2015-07-30, DD 69.JPG', 'c:Aguas Calientes - Perú.jpg'],
   'tren': ['u:1771259916655-d7261730dc3a', 'u:1740470144178-5af4e972dcf7', 'w:wp/2023/11/VISTA-2.jpg'],
   'inka-jungle': ['w:wp/2023/11/portadaOK.jpg', 'w:wp/2023/11/a4-scaled.jpg'],
   'camino-inka': ['u:1674483789217-0032049e1d6b'],
@@ -93,4 +93,6 @@ export const FUENTES = {
   'tambomachay': ['c:Centro arqueologico Tambomachay.jpg', 'c:Tambomachay, Cuzco, Perú, 2011-11-17 (1).jpg'],
   'puka-pukara': ['c:Puka Pukara site archéologique au nord de Cusco en 2011.jpg'],
   'cristo-blanco': ['c:CristoBlancoCuzco.jpg', 'c:Exploring Cusco…Christo Blanco (8443410525).jpg'],
+  // Bus de subida a Machu Picchu (los de Consettur, de Aguas Calientes a la ciudadela), 17/12/2026. Miradas: buses verdes en la ruta.
+  'bus-machu-picchu': ['c:Consettur Machupicchu S.A.C. (43775311042).jpg', 'c:Consettur Machupicchu S.A.C. (28906634167).jpg', 'c:Consettur Machupicchu S.A.C. (28906634247).jpg'],
 };
