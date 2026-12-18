@@ -40,8 +40,11 @@ export async function cargarCatalogo(env) {
   ]);
   const agrupar = (lista, campo) => { const m = new Map(); for (const x of lista) (m.get(x[campo]) || m.set(x[campo], []).get(x[campo])).push(x); return m; };
   const ts = agrupar(t.results, 'servicio_id'), hts = agrupar(ht.results, 'hotel_id');
+  // Hotel de cada paquete en base doble (migración 091), para cobrar la triple. Sin la tabla, ningún paquete se ajusta.
+  const sh = await env.DB.prepare(`SELECT servicio_id, hotel_id, noches, orden FROM ct_servicio_hoteles`).all().then((r) => r.results).catch(() => []);
+  const shs = agrupar(sh, 'servicio_id');
   return {
-    servicios: s.results.map((x) => ({ ...x, tarifas: ts.get(x.id) || [] })),
+    servicios: s.results.map((x) => ({ ...x, tarifas: ts.get(x.id) || [], hoteles: shs.get(x.id) || [] })),
     hoteles: h.results.map((x) => ({ ...x, tarifas: hts.get(x.id) || [] })),
   };
 }
@@ -160,7 +163,7 @@ export function cambioChico(lineas, pendientes, aprobadas) {
 }
 
 // ---------- cotización: recalcular y ver ----------
-const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent', 'venta_cent', 'margen_pct', 'precio_es_venta', 'es_ilustrativa', 'problema', 'desglose', 'aviso_edad'];
+const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent', 'venta_cent', 'margen_pct', 'precio_es_venta', 'es_ilustrativa', 'problema', 'desglose', 'aviso_edad', 'ajuste_hab'];
 
 // Recalcula todas las líneas (menos lo pisado), guarda lo que cambió y devuelve la vista completa.
 export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {

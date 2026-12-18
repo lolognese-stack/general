@@ -121,10 +121,43 @@ export function precioPorEdad({ s, t, unitAd, viajeros, grupo, fecha, temporada,
   return { neto, desglose, aviso: partes.length ? partes.join(' ') : null };
 }
 
+// Paquete con hotel adentro, tarifado en base doble (ct_servicio_hoteles: qué hotel y cuántas noches). Si al grupo le toca
+// una habitación triple, cada uno de esos 3 paga menos: por noche, (DBL / 2) − (TPL / 3) del hotel. La ganancia no cambia.
+// Devuelve { cent: cuánto baja la línea entera, nota, aviso } (cent 0 si no corresponde).
+export function ajusteTriple({ s, catalogo, grupo, pasajerosLinea, fecha, temps = [], tc, margenPct = 0 }) {
+  const vinculos = (s && s.hoteles) || [];
+  const tpl = habitaciones(grupo).TPL || 0;
+  if (!vinculos.length || !tpl || !fecha || (pasajerosLinea && pasajerosLinea !== grupo)) return { cent: 0, nota: null, aviso: null };
+  let porPax = 0, desde = 0;
+  const partes = [], faltan = [];
+  for (const v of [...vinculos].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))) {
+    const h = (catalogo.hoteles || []).find((y) => y.id === v.hotel_id);
+    const noches = Math.max(0, Number(v.noches) || 0);
+    if (!h || !noches) { desde += noches; continue; }
+    let suma = 0, ok = true;
+    for (let i = 0; i < noches; i++) {
+      const f = sumarDias(fecha, desde + i), temporada = temporadaDe(f, temps);
+      const d = elegirTarifa(h.tarifas, { fecha: f, temporada, habitacion: 'DBL' });
+      const t = elegirTarifa(h.tarifas, { fecha: f, temporada, habitacion: 'TPL' });
+      if (!d || !t) { ok = false; break; }
+      const usd = (x) => (h.precio_es_venta ? aUsd(x.neto_cent, x.moneda, tc) : conMargen(aUsd(x.neto_cent, x.moneda, tc), margenPct));
+      suma += usd(d) / 2 - usd(t) / 3;
+    }
+    desde += noches;
+    if (!ok) { faltan.push(h.nombre); continue; }
+    porPax += suma;
+    partes.push(`${h.nombre} ${noches} noche${noches === 1 ? '' : 's'}`);
+  }
+  const cent = Math.round(porPax) * 3 * tpl;
+  const nota = cent ? `Habitación triple (${3 * tpl} pasajeros): USD ${(Math.round(porPax) / 100).toFixed(2)} menos por persona (${partes.join(', ')}).` : null;
+  const aviso = faltan.length ? `Falta tarifa triple de ${faltan.join(' y ')}: ${3 * tpl} pasajeros en triple se cobran en doble.` : null;
+  return { cent, nota, aviso };
+}
+
 // Precio de una línea. Devuelve una copia con neto_cent, venta_cent, margen_pct, problema, etc. actualizados.
 // Lo que se pisó a mano (pisado_neto / pisado_venta) no se toca.
 export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
-  const x = { ...l, problema: null, temporada_usada: null, desglose: null, aviso_edad: null };
+  const x = { ...l, problema: null, temporada_usada: null, desglose: null, aviso_edad: null, ajuste_hab: null };
   const margenDefecto = Number(config.margen_pct);
   const tc = Number(config.tc_pen_por_usd);
   const temps = config.temporadas || [];
@@ -180,6 +213,10 @@ export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
           netoCalc = r.neto; x.desglose = JSON.stringify(r.desglose); x.aviso_edad = r.aviso;
           if (esVenta && t.ganancia_cent != null && unitAd > 0) gananciaCalc = Math.round(aUsd(t.ganancia_cent, t.moneda, tc) * (r.neto / unitAd));
         }
+        // Base doble → triple: baja el precio (y el costo) de la línea; la ganancia queda igual.
+        const aj = ajusteTriple({ s, catalogo, grupo, pasajerosLinea: x.pasajeros, fecha: x.fecha, temps, tc, margenPct: margenDefecto });
+        if (aj.cent) { netoCalc = Math.max(0, netoCalc - aj.cent); x.ajuste_hab = aj.nota; }
+        if (aj.aviso) x.aviso_edad = x.aviso_edad ? `${x.aviso_edad} ${aj.aviso}` : aj.aviso;
       }
       if (s.pax_min && grupo < s.pax_min) x.problema = `Sale desde ${s.pax_min} pasajeros`;
     }

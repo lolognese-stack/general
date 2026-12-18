@@ -37,7 +37,7 @@ out.push('-- Tarifas y hoteles DE PRUEBA (precios inventados, es_ilustrativa = 1
 out.push('-- Aplicar: npx wrangler d1 execute crm-plantilla --remote --file crm/seed-cotizador-ilustrativo.sql');
 out.push('');
 out.push('-- Configuración inicial: solo si no existe (no pisa valores ya confirmados).');
-out.push("INSERT OR IGNORE INTO ct_config (clave, valor, es_prueba) VALUES ('margen_pct', '25', 1), ('tc_pen_por_usd', '3.75', 1), ('recargo_tarjeta_pct', '5', 0), ('igv_pct', '18', 0);");
+out.push("INSERT OR IGNORE INTO ct_config (clave, valor, es_prueba) VALUES ('margen_pct', '25', 1), ('tc_pen_por_usd', '3.75', 1), ('recargo_tarjeta_pct', '6', 0), ('igv_pct', '18', 0);");
 out.push("INSERT INTO ct_temporadas (temporada, desde_md, hasta_md, nota, es_prueba) SELECT 'alta', '06-01', '08-31', 'Invierno: temporada alta (a confirmar)', 1 WHERE NOT EXISTS (SELECT 1 FROM ct_temporadas);");
 out.push("INSERT INTO ct_temporadas (temporada, desde_md, hasta_md, nota, es_prueba) SELECT 'alta', '12-20', '01-05', 'Fiestas de fin de año (a confirmar)', 1 WHERE (SELECT COUNT(*) FROM ct_temporadas) = 1;");
 out.push('');

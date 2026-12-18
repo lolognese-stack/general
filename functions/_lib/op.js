@@ -26,7 +26,7 @@ export async function config(env) {
   const c = {};
   results.forEach((r) => { try { c[r.clave] = JSON.parse(r.valor); } catch { c[r.clave] = r.valor; } });
   c.sena_pct = Number(c.sena_pct ?? 50);
-  c.recargo_tarjeta_pct = Number(c.recargo_tarjeta_pct ?? 5);
+  c.recargo_tarjeta_pct = Number(c.recargo_tarjeta_pct ?? 6);
   c.igv_pct = Number(c.igv_pct ?? 18);
   c.tc = Number(c.tc ?? 3.75);
   if (!Array.isArray(c.cuentas)) c.cuentas = [];

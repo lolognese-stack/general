@@ -20,7 +20,7 @@ db.sqlite.exec(`ALTER TABLE ct_tarifas ADD COLUMN tipo_pax TEXT NOT NULL DEFAULT
 const env = { DB: db };
 const q = db.sqlite;
 const res = async (r) => ({ status: r.status, ...(await r.json()) });
-q.exec(`INSERT INTO ct_config (clave, valor) VALUES ('margen_pct','25'),('tc_pen_por_usd','3.75'),('recargo_tarjeta_pct','5'),('igv_pct','18')`);
+q.exec(`INSERT INTO ct_config (clave, valor) VALUES ('margen_pct','25'),('tc_pen_por_usd','3.75'),('recargo_tarjeta_pct','6'),('igv_pct','18')`);
 
 // "Cusco Tradicional" tal como figura en data/catalogo.json de la web (no está en el tarifario).
 const html = fs.readFileSync(path.join(aqui, 'fixtures/web-paquete-cusco-tradicional.html'), 'utf8');
