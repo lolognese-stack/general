@@ -137,7 +137,13 @@ export function leerPlan(b) {
       return o;
     }).filter((o) => o.parte || o.servicio_id || o.web_id || o.texto);
     const medio = MEDIOS[d && d.medio] ? d.medio : null;
-    return { dia: i + 1, desde: texto(d && d.desde, 60), hasta: texto(d && d.hasta, 60), medio, tours };
+    const out = { dia: i + 1, desde: texto(d && d.desde, 60), hasta: texto(d && d.hasta, 60), medio, tours };
+    // Vuelo del día (aerolínea, número, hora): pasa a la línea del vuelo o al traslado del aeropuerto. Opcional.
+    const v = d && d.vuelo;
+    if (medio === 'avion' && v && (texto(v.aerolinea, 40) || texto(v.numero, 12) || HORA.test(String(v.hora || '')))) {
+      out.vuelo = { aerolinea: texto(v.aerolinea, 40), numero: texto(v.numero, 12), hora: HORA.test(String(v.hora || '')) ? String(v.hora) : '' };
+    }
+    return out;
   });
   dias.forEach((d, i) => {
     const n = d.dia;
@@ -150,7 +156,46 @@ export function leerPlan(b) {
   });
   const nivel = NIVELES.includes(b && b.nivel) ? b.nivel : 'confort';
   const plan = { hoteles: b && b.hoteles !== undefined ? !!b.hoteles : true, nivel, paquete_web_id: texto(b && b.paquete_web_id, 80) || null, dias };
+  const mano = leerTrasladosMano(b && b.traslados_mano);
+  if (mano.length) plan.traslados_mano = mano;
   return { errores, plan };
+}
+
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Traslados que la persona cambió a mano en el Itinerario ("Cambiar traslado", mantener apretado).
+// Cada uno: { dia, original: descripción que puso el armado, sacar, servicio_id, descripcion }. "Rearmar" los respeta.
+export function leerTrasladosMano(xs, nDias = 120) {
+  if (!Array.isArray(xs)) return [];
+  return xs.slice(0, 40).map((o) => {
+    const dia = Number(o && o.dia), original = texto(o && o.original, 200);
+    if (!Number.isInteger(dia) || dia < 1 || dia > nDias || !original) return null;
+    if (o.sacar) return { dia, original, sacar: true };
+    const sid = Number(o.servicio_id);
+    const descripcion = texto(o.descripcion, 200);
+    if (!descripcion && !(Number.isInteger(sid) && sid > 0)) return null;
+    return { dia, original, sacar: false, servicio_id: Number.isInteger(sid) && sid > 0 ? sid : null, descripcion: descripcion || null };
+  }).filter(Boolean);
+}
+
+// Aplica los traslados cambiados a mano sobre las líneas de transporte que armó el sistema.
+// Devuelve { lineas, avisos }: si el día o el traslado original ya no están, avisa que ese cambio se perdió.
+export function aplicarTrasladosMano(lineas, mano, { catalogo, nDias }) {
+  const avisos = [];
+  let out = lineas.slice();
+  for (const o of mano || []) {
+    if (o.dia > nDias) { avisos.push(`El traslado que cambiaste a mano en el día ${o.dia} (${o.original}) se perdió: el viaje ahora tiene ${nDias} días.`); continue; }
+    const i = out.findIndex((l) => l.dia === o.dia && normCiudad(l.descripcion) === normCiudad(o.original));
+    if (i === -1) { avisos.push(`El traslado que cambiaste a mano en el día ${o.dia} (${o.original}) se perdió: el armado ya no lo pone ese día.`); continue; }
+    if (o.sacar) { out.splice(i, 1); continue; }
+    const base = out[i];
+    const s = o.servicio_id ? (catalogo.servicios || []).find((x) => x.id === o.servicio_id && x.activo) : null;
+    const desc = o.descripcion || (s && s.nombre) || base.descripcion;
+    out[i] = s
+      ? { dia: base.dia, fecha: base.fecha, pasajeros: base.pasajeros, cantidad: 1, modalidad: base.modalidad, orden: base.orden, tipo: s.tipo, servicio_id: s.id, descripcion: desc, origen_precio: 'tarifario', nota: 'Traslado cambiado a mano.' }
+      : { ...base, descripcion: desc, nota: 'Traslado cambiado a mano.' };
+  }
+  return { lineas: out, avisos };
 }
 
 // Lo que falta del plan que depende del catálogo: tours que no existen, días de un tour largo que no entran, medio sin elegir.
@@ -275,14 +320,26 @@ function lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo, pasos })
     const s = nombres.map(porNombre).find(Boolean);
     out.push(s ? deServicio(s) : aConfirmar(lado === 'sale' ? `Traslado hotel → ${lugar}` : `Traslado ${lugar} → hotel`));
   };
-  if (tr.llegada) { traslado(tr.hasta, puntoB, 'llega'); return out; }
-  if (tr.salida) { traslado(tr.desde, puntoA, 'sale'); return out; }
+  // Vuelo del día: en la llegada la hora es la de aterrizaje (va al recojo); si no, la de salida.
+  const v = medio === 'avion' ? d.vuelo : null;
+  const vueloTxt = v ? [v.aerolinea, v.numero].filter(Boolean).join(' ') : '';
+  const conVuelo = (l, lado) => {
+    if (!l || !v) return;
+    if (l.tipo === 'traslado' || /^(traslado|recojo)/i.test(l.descripcion || '')) {
+      if (v.hora) l.horario = lado === 'llega' ? v.hora : null;
+      l.nota = [vueloTxt ? `Vuelo ${vueloTxt}` : 'Vuelo', v.hora ? `${lado === 'llega' ? 'llega' : 'sale'} ${v.hora}` : ''].filter(Boolean).join(' ') + '.';
+    }
+  };
+  if (tr.llegada) { traslado(tr.hasta, puntoB, 'llega'); conVuelo(out[out.length - 1], 'llega'); return out; }
+  if (tr.salida) { traslado(tr.desde, puntoA, 'sale'); conVuelo(out[out.length - 1], 'sale'); return out; }
   traslado(tr.desde, puntoA, 'sale', vale && r.trasladoA);
   const lugar = (c, p) => (medio === 'tren' ? p || c : p ? `${c} (${p})` : c);
   const desc = `${{ avion: 'Vuelo', bus: 'Bus', bus_turistico: 'Bus turístico', tren: 'Tren', auto: 'Auto privado' }[medio]} ${lugar(tr.desde, puntoA)} → ${lugar(tr.hasta, puntoB)}${vale && r.nota ? ` (${r.nota})` : ''}`;
   const s = vale && r.servicio_id ? porId(r.servicio_id) : null;
   const conTarifa = s && s.activo && (s.tarifas || []).some((y) => !y.es_ilustrativa);
-  out.push(conTarifa ? deServicio(s, desc) : aConfirmar(desc, vale ? 'Sin precio en el tarifario: A confirmar. Ponelo con Editar.' : 'Esta ruta no está en la tabla de Rutas con ese medio: A confirmar.'));
+  const tramo = conTarifa ? deServicio(s, desc) : aConfirmar(desc, vale ? 'Sin precio en el tarifario: A confirmar. Ponelo con Editar.' : 'Esta ruta no está en la tabla de Rutas con ese medio: A confirmar.');
+  if (v) { if (vueloTxt) tramo.aerolinea = vueloTxt; if (v.hora) { tramo.hora_salida = v.hora; tramo.horario = `Sale ${v.hora}`; } }
+  out.push(tramo);
   if (!ultimo) traslado(tr.hasta, puntoB, 'llega', vale && r.trasladoB);   // el último día no duerme: no va al hotel
   return out;
 }
@@ -300,7 +357,8 @@ export function armarDesdePlan({ pedido, plan, catalogo, web, rutas: filasRutas 
   const p = plan.paquete_web_id ? web.find((x) => x.id === plan.paquete_web_id) : null;
   if (p && planEsPaquete(plan, p)) {
     const r = armarPaquete({ pedido: { ...pedido, categoria_hotel: categoria, traslados: [], dias: plan.dias.length }, p, catalogo, reglas: reglas || { alturas: new Map(), conexiones: new Map(), aclimatacion: {}, hayPrueba: false }, sinVuelta: true });
-    return { lineas: r.lineas, avisos: r.avisos.filter((a) => !/^(No hay altura|No hay regla de traslado)/.test(a)), precio_modo: r.precio_modo, paquete_web_cent: r.paquete_web_cent, paquete_web_id: p.id, destinos };
+    const m = aplicarTrasladosMano(r.lineas, plan.traslados_mano, { catalogo, nDias: plan.dias.length });
+    return { lineas: m.lineas, avisos: [...r.avisos.filter((a) => !/^(No hay altura|No hay regla de traslado)/.test(a)), ...m.avisos], precio_modo: r.precio_modo, paquete_web_cent: r.paquete_web_cent, paquete_web_id: p.id, destinos };
   }
   if (p) avisos.push(`Se cambió el paquete "${p.nombre}": se cotiza por componentes. Los días del paquete sin precio propio quedan A confirmar.`);
 
@@ -337,11 +395,12 @@ export function armarDesdePlan({ pedido, plan, catalogo, web, rutas: filasRutas 
   const conNoches = [...hoteles, ...tours.filter((l) => !(l.web_dia > 1) && !l.es_viaje)];
   const avN = descontarNochesIncluidas(conNoches, catalogo, []);
   tours.forEach((l) => { delete l.es_viaje; });
-  const lineas = [...conNoches.filter((l) => l.tipo === 'hotel'), ...tours, ...transporte].sort((a, b) => (a.dia - b.dia) || (a.orden - b.orden));
+  const mano = aplicarTrasladosMano(transporte, plan.traslados_mano, { catalogo, nDias: plan.dias.length });
+  const lineas = [...conNoches.filter((l) => l.tipo === 'hotel'), ...tours, ...mano.lineas].sort((a, b) => (a.dia - b.dia) || (a.orden - b.orden));
   lineas.forEach((l, k) => { l.orden = k; });
   return {
     lineas, precio_modo: 'componentes', paquete_web_cent: null, paquete_web_id: p ? p.id : null, destinos,
-    avisos: [...avisos, ...avN, ...avH.filter((a) => !/fechas dan/.test(a))],
+    avisos: [...avisos, ...mano.avisos, ...avN, ...avH.filter((a) => !/fechas dan/.test(a))],
   };
 }
 
