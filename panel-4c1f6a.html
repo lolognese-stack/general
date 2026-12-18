@@ -21544,7 +21544,7 @@ function dibujarCotizacion() {
       <td data-t="Neto" class="num">${usd(l.neto_cent)}${l.tipo === 'hotel' && l.cantidad && l.unidades ? `<small class="nota" style="display:block;margin:0">${usd(Math.round(l.neto_cent / (l.cantidad * l.unidades)))} / hab. noche</small>` : ''}${ppLinea(l) ? `<small class="nota" style="display:block;margin:0">${usd(ppLinea(l).neto)} ${ppLinea(l).et}</small>` : ''}</td>
       <td data-t="Margen" class="num">${l.precio_es_venta ? '—' : l.margen_pct != null ? l.margen_pct + '%' : '—'}</td>
       <td data-t="Total" class="num"><b>${usd(l.venta_cent)}</b>${ppLinea(l) ? `<small class="nota" style="display:block;margin:0">${usd(ppLinea(l).venta)} ${ppLinea(l).et}</small>` : ''}</td>
-      <td data-t="Ganancia" class="num">${l.precio_es_venta ? '<span class="nota" style="margin:0" title="Precio final cargado con la ganancia adentro: el neto no se conoce">sin definir</span>' : usd(l.venta_cent - l.neto_cent)}</td>
+      <td data-t="Ganancia" class="num">${usd(l.venta_cent - l.neto_cent)}</td>
       <td class="num">${ed && l.sin_confirmar && l.origen_precio !== 'pedido' ? `<button type="button" class="link" data-conf-lin="${l.id}">Confirmar</button>` : ''}${ed ? `<button type="button" class="link" data-ed-lin="${l.id}">Editar</button>` : ''}</td></tr>`;
   let dias = '';
   for (let d = 1; d <= nDias; d++) {
@@ -21624,7 +21624,7 @@ function dibujarCotizacion() {
     ${sinDia.length ? `<p class="err">Hay líneas fuera de los días del viaje: ${sinDia.map((l) => esc(l.descripcion) + ' (día ' + l.dia + ')').join(', ')}</p>` : ''}
     <div class="panel totales">
       <div><span>Neto total</span><b>${usd(t.neto_cent)}</b></div>
-      <div><span>Ganancia</span><b>${usd(t.ganancia_cent)}${t.margen_efectivo_pct != null ? ` <small>(${t.margen_efectivo_pct}%)</small>` : ''}</b>${cot.lineas.some((l) => l.precio_es_venta && l.venta_cent > 0) ? '<small class="nota" style="margin:0">No cuenta las líneas con precio final: su neto no está definido.</small>' : ''}</div>
+      <div><span>Ganancia</span><b>${usd(t.ganancia_cent)}${t.margen_efectivo_pct != null ? ` <small>(${t.margen_efectivo_pct}%)</small>` : ''}</b></div>
       <div class="venta"><span>Venta total</span><b>${usd(t.venta_cent)}</b></div>
       <div class="venta"><span>Por persona</span><b>${usd(t.venta_por_persona_cent)}</b></div>
       <div><span>Con factura (+${c.config.igv_pct}% IGV)</span><b>${usd(t.con_factura_cent)}</b></div>
