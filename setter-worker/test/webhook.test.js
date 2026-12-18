@@ -57,6 +57,36 @@ describe('mensaje entrante', () => {
     expect(msj).toMatchObject({ conversacion_id: conv.id, direccion: 'in', autor: 'lead', tipo: 'text', texto: 'Hola, quiero ir a Machu Picchu', provider_id: 'wamid.IN1' });
   });
 
+  it('guarda el mensaje de alguien con username de WhatsApp (sin número, solo BSUID)', async () => {
+    const p = payloadMensaje({ id: 'wamid.BSUID1', texto: 'quiero info de huayhuash' });
+    const v = p.entry[0].changes[0].value;
+    v.contacts = [{ profile: { name: 'Sebastián', username: 'seba' }, user_id: 'PE.996264106291552' }];
+    v.messages[0] = { from_user_id: 'PE.996264106291552', id: 'wamid.BSUID1', timestamp: v.messages[0].timestamp, type: 'text', text: { body: 'quiero info de huayhuash' } };
+    const r = await webhookFirmado(W(), p);
+    expect(r.status).toBe(200);
+    expect(await uno('SELECT nombre, whatsapp, wa_id FROM leads')).toEqual({ nombre: 'Sebastián', whatsapp: null, wa_id: 'PE.996264106291552' });
+    expect(await uno('SELECT wa_id, no_leidos, ultimo_texto FROM wa_conversaciones')).toEqual({ wa_id: 'PE.996264106291552', no_leidos: 1, ultimo_texto: 'quiero info de huayhuash' });
+    expect(await uno('SELECT texto, provider_id FROM wa_mensajes')).toEqual({ texto: 'quiero info de huayhuash', provider_id: 'wamid.BSUID1' });
+  });
+
+  it('el mismo celular de México con y sin el 1 (521… / 52…) es un solo chat y un solo lead', async () => {
+    await webhookFirmado(W(), payloadMensaje({ waId: '527122164668', nombre: 'Ulises', id: 'wamid.MX1' }));
+    const r = await webhookFirmado(W(), payloadMensaje({ waId: '5217122164668', nombre: 'Ulises GA', id: 'wamid.MX2', texto: 'otra vez' }));
+    expect(r.status).toBe(200);
+    expect(await uno('SELECT count(*) n FROM leads')).toEqual({ n: 1 });
+    expect(await uno('SELECT count(*) n FROM wa_conversaciones')).toEqual({ n: 1 });
+    expect(await uno('SELECT count(*) n FROM wa_mensajes')).toEqual({ n: 2 });
+    expect(await uno('SELECT wa_id, no_leidos FROM wa_conversaciones')).toEqual({ wa_id: '527122164668', no_leidos: 2 });
+  });
+
+  it('un evento sin ningún identificador de usuario se ignora sin romper el webhook', async () => {
+    const p = payloadMensaje();
+    delete p.entry[0].changes[0].value.messages[0].from;
+    const r = await webhookFirmado(W(), p);
+    expect(r.status).toBe(200);
+    expect(await uno('SELECT count(*) n FROM wa_mensajes')).toEqual({ n: 0 });
+  });
+
   it('un webhook repetido no duplica nada', async () => {
     const p = payloadMensaje();
     await webhookFirmado(W(), p);

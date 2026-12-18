@@ -78,7 +78,7 @@ describe('follow-ups', () => {
     expect(r.hechos).toEqual([{ conv: expect.any(Number), resultado: 'ia:1' }]);
     expect(claude.pedidos[0].system[0].text).toContain('retomar la conversación');
     expect(claude.pedidos[0].messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringContaining('seguimiento 1 de 2') });
-    expect(meta.map((m) => m.text.body)).toEqual(['¡Hola! ¿Pudiste pensar las fechas?']);
+    expect(meta.map((m) => m.text.body)).toEqual(['¡Hola! Pudiste pensar las fechas?']);
     expect(await uno(`SELECT es_followup, intento_followup, agente_clave FROM wa_mensajes WHERE es_followup = 1`)).toEqual({ es_followup: 1, intento_followup: 1, agente_clave: 'seguimiento' });
     // El mismo cron 15 min después no repite.
     expect((await correr(claudeFalso([]), 1.75)).hechos).toEqual([]);
@@ -149,7 +149,7 @@ describe('seguimientos con criterio (29/10)', () => {
     await env.DB.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = 'asesora_respondio', ultimo_out_en = ?, ultimo_autor = 'asesora_app' WHERE id = ?`).bind(enAsesora, conv.id).run();
     const claude = claudeFalso([texto('¿Pudo ver la cotización? Cualquier duda me comenta.')]);
     expect((await correr(claude)).hechos).toEqual([{ conv: conv.id, resultado: 'ia:1' }]);
-    expect(meta.map((m) => m.text?.body)).toEqual(['¿Pudo ver la cotización? Cualquier duda me comenta.']);
+    expect(meta.map((m) => m.text?.body)).toEqual(['Pudo ver la cotización? Cualquier duda me comenta.']);
     expect(claude.pedidos[0].messages.at(-1).content).toContain('Lo último se lo escribió una persona del equipo');
     expect(await uno('SELECT ia_activa FROM wa_conversaciones WHERE id = ?', conv.id)).toEqual({ ia_activa: 0 });
   });

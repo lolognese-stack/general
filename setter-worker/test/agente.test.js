@@ -6,7 +6,7 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { correrTurno, partirBurbujas } from '../src/agente/turno.js';
 import { demoraMs } from '../src/agente/demora.js';
-import { historial, finDeSemana } from '../src/agente/contexto.js';
+import { historial, finDeSemana, fueraDeHorario } from '../src/agente/contexto.js';
 import { canalDe } from '../src/canal/adapter.js';
 import { prepararDb, webhookFirmado, payloadMensaje } from './ayuda.js';
 
@@ -107,6 +107,17 @@ describe('conversación completa', () => {
       .toEqual(expect.arrayContaining(['traspaso', 'calificacion', 'estado', 'derivacion']));
   });
 
+  it('si tocan "Pausar IA" mientras manda las burbujas, corta y no manda el resto', async () => {
+    const conv = await chatConLead();
+    const claude = claudeFalso([resp(texto('¡Hola! Soy el asistente virtual con IA de Luna Llena Travel.\n\n¿Para cuántas personas?\n\n¿Y en qué fecha?'))]);
+    const dormir = async () => {
+      if (enviadosMeta.length) await env.DB.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = 'manual' WHERE id = ?`).bind(conv.id).run();
+    };
+    await correrTurno(env, canalDe(env), conv.id, { claude, dormir });
+    expect(enviadosMeta.map((m) => m.text?.body)).toEqual(['¡Hola! Soy el asistente virtual con IA de Luna Llena Travel.']);
+    expect(await uno(`SELECT detalle FROM setter_eventos WHERE tipo = 'turno_cortado'`)).toEqual({ detalle: 'pausada a mitad de respuesta: se mandaron 1 de 3 mensajes' });
+  });
+
   it('un lead con "ref LL-…" lo atiende reserva_web desde el primer mensaje', async () => {
     const conv = await chatConLead('Hola! Me interesa el paquete Cusco 5 días (ref LL-111222)');
     const claude = claudeFalso([resp(texto('¡Hola! Soy el asistente virtual con IA de Luna Llena Travel. ¿Para qué fechas lo estás pensando?'))]);
@@ -119,7 +130,7 @@ describe('conversación completa', () => {
     const conv = await chatConLead();
     const claude = claudeFalso([resp(texto('¡Hola! ¿En qué te ayudo?'))]);
     await correr(conv, claude);
-    expect(enviadosMeta.map((m) => m.text.body)).toEqual(['Hola, soy el asistente virtual con IA de Luna Llena Travel.', '¡Hola! ¿En qué te ayudo?']);
+    expect(enviadosMeta.map((m) => m.text.body)).toEqual(['Hola, soy el asistente virtual con IA de Luna Llena Travel.', '¡Hola! En qué te ayudo?']);
   });
 });
 
@@ -268,7 +279,7 @@ describe('Durable Object de punta a punta', () => {
     expect(pedidosClaude[0].url).toContain('/v1/messages');
     expect(pedidosClaude[0].headers['anthropic-beta']).toContain('server-side-fallback-2026-07-01');
     expect(pedidosClaude[0].headers.authorization).toBe('Bearer sk-ant-test');
-    expect(enviadosMeta.map((m) => m.text?.body)).toEqual(['¡Hola! Soy el asistente virtual con IA de Luna Llena Travel. ¿Qué viaje estás pensando?']);
+    expect(enviadosMeta.map((m) => m.text?.body)).toEqual(['¡Hola! Soy el asistente virtual con IA de Luna Llena Travel. Qué viaje estás pensando?']);
     expect(await uno(`SELECT detalle FROM setter_eventos WHERE tipo = 'turno'`)).toEqual({ detalle: 'respondio:luna:1' });
   });
 });
@@ -303,7 +314,7 @@ describe('después de derivar', () => {
     const conv = await chatConLead('Hola, quiero ir a Machu Picchu');
     await correr(conv, claudeFalso([
       resp(usar('derivar_a_asesora', { motivo: 'listo', resumen: 'Machu Picchu' })),
-      resp(texto('Perfecto, ya pasamos su consulta. Mientras la preparamos, ¿tiene alguna consulta sobre el servicio?')),
+      resp(texto('Perfecto, ya pasamos su consulta para armar la cotización.')),
     ]));
     await webhookFirmado(exports.default, payloadMensaje({ texto: textoLead, id: 'wamid.R' + Math.random(), en: new Date(Date.now() + 5000).toISOString() }));
     return conv;
@@ -322,6 +333,14 @@ describe('después de derivar', () => {
     // El mensaje siguiente ya no lo contesta la IA.
     await webhookFirmado(exports.default, payloadMensaje({ texto: '¿Hola?', id: 'wamid.R3', en: new Date(Date.now() + 10000).toISOString() }));
     expect(await correr(conv, claudeFalso([]))).toBe('pausada');
+  });
+
+  it('ante un gracias no manda nada y se pausa', async () => {
+    const conv = await derivado('Gracias!');
+    const antes = (await uno("SELECT count(*) n FROM wa_mensajes WHERE direccion = 'out'")).n;
+    await correr(conv, claudeFalso([resp(texto(''))]));
+    expect((await uno("SELECT count(*) n FROM wa_mensajes WHERE direccion = 'out'")).n).toBe(antes);
+    expect(await uno('SELECT ia_activa, ia_pausa_motivo FROM wa_conversaciones')).toEqual({ ia_activa: 0, ia_pausa_motivo: 'handoff' });
   });
 
   it('no vuelve a derivar', async () => {
@@ -388,6 +407,19 @@ describe('modo fin de semana', () => {
     expect(finDeSemana(new Date('2026-10-30T23:30:00Z'))).toBeNull();                         // viernes
   });
 
+  it('dice cuándo vuelve el equipo según el día: sábado a la noche el lunes, domingo mañana, de madrugada hoy', () => {
+    const e = { SETTER_SOLO_NOCHE: '1' };
+    const c = (iso) => { const v = fueraDeHorario(e, iso); return v && `${v.cuando} a las ${v.hora}`; };
+    expect(c('2026-10-31T05:00:00Z')).toBe('hoy a las 8');        // sábado 02:00: el equipo atiende el sábado
+    expect(c('2026-11-01T00:00:00Z')).toBe('el lunes a las 8');   // sábado 21:00
+    expect(c('2026-11-01T15:00:00Z')).toBe('mañana a las 8');     // domingo 12:00
+    expect(c('2026-11-02T05:00:00Z')).toBe('hoy a las 8');        // lunes 02:00
+    expect(c('2026-11-04T02:00:00Z')).toBe('mañana a las 8');     // martes 23:00
+    expect(c('2026-11-04T05:00:00Z')).toBe('hoy a las 8');        // miércoles 02:00
+    expect(c('2026-11-04T11:00:00Z')).toBeNull();                 // miércoles 08:00
+    expect(c('2026-11-03T15:00:00Z')).toBeNull();                 // martes 12:00
+  });
+
   // Sábado 24/10 a las 21:00 de Argentina: antes de que cierre la ventana de 24 h del webhook.
   const sabado = '2026-10-25T00:00:00.000Z';
   const conFinde = { ...env, SETTER_FINDE_MARCA: 'Luna Llena', SETTER_FINDE_NOMBRE: 'Sofía' };
@@ -411,6 +443,9 @@ describe('modo fin de semana', () => {
     expect(claude.pedidos[0].system[1].text).toContain('Ya te presentaste este fin de semana');
     await webhookFirmado(exports.default, payloadMensaje({ texto: 'Somos 2', id: 'wamid.L' + Math.random() }));
     await correrTurno(conFinde, canalDe(env), conv.id, { claude, dormir: async () => {}, ahora: () => '2026-10-23T15:00:00.000Z' });
-    expect(claude.pedidos[1].system[1].text).not.toContain('# Fuera del horario del equipo');
+    const deDia = claude.pedidos[1].system[1].text;
+    expect(deDia).not.toContain('# Fuera del horario del equipo');
+    expect(deDia).toContain('No te presentes como Sofía ni con ningún nombre');
+    expect(deDia).toContain('Le aviso ahora al equipo para que tome su chat');
   });
 });

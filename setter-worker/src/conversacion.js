@@ -48,5 +48,8 @@ export class Conversacion extends DurableObject {
     }
     await this.env.DB.prepare('INSERT INTO setter_eventos (conversacion_id, tipo, detalle, creado_en) VALUES (?, ?, ?, ?)')
       .bind(conversacionId, 'turno', resultado, new Date().toISOString()).run();
+    // De día la IA espera al equipo: vuelve a sonar cuando se cumple el tiempo.
+    const espera = /^esperando_equipo:(\d+)$/.exec(resultado);
+    if (espera) await this.ctx.storage.setAlarm(Date.now() + Math.max(Number(espera[1]), 1000));
   }
 }

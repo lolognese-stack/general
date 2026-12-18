@@ -65,6 +65,7 @@ export default defineConfig({
           SOLO_NUMEROS: '',
           SETTER_FINDE_MARCA: '',   // los tests no dependen del día en que corren
           SETTER_SOLO_NOCHE: '',
+          SETTER_ESPERA_EQUIPO_MIN: '',
         },
       },
     }),
