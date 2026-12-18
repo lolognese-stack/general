@@ -62,6 +62,36 @@ await test('el precio sale de venta, por persona, y suma alojamiento + tours', (
   assert.equal(d.precio.filas[0].montoPP + d.precio.filas[1].montoPP, d.precio.totalPP);
 });
 
+await test('hotel en el desglose: cada habitación con su tipo y su precio total, no por persona (Lorenzo, #34)', () => {
+  const v = vistaBase(); v.pedido.pasajeros = 5;
+  v.lineas = [
+    linea({ tipo: 'hotel', dia: 1, descripcion: 'Hotel Plaza Cusco · 1 hab. doble', hotel_id: 1, cantidad: 1, unidades: 1, habitacion: 'DBL', venta_cent: 6133, orden: 1 }),
+    linea({ tipo: 'hotel', dia: 1, descripcion: 'Hotel Plaza Cusco · 1 hab. triple', hotel_id: 1, cantidad: 1, unidades: 1, habitacion: 'TPL', venta_cent: 8000, orden: 2 }),
+    linea({ tipo: 'tour', dia: 2, descripcion: 'City Tour Cusco', servicio_id: 1, venta_cent: 5000 }),
+  ];
+  v.totales = { modo: 'componentes', venta_cent: 19133, problemas: 0 };
+  const d = armar(v);
+  const aloj = d.precio.filas[0];
+  assert.deepEqual(aloj.items.map((x) => [x.t, x.total]), [['Hotel Plaza Cusco · hab. doble · 1 noche', 61.33], ['Hotel Plaza Cusco · hab. triple · 1 noche', 80]]);
+  assert.equal(aloj.montoPP, 28.27);   // la fila sigue sumando por persona
+  const h = renderPagina(d);
+  assert.ok(h.includes('USD 61') && h.includes('<small>total</small>'));
+  assert.ok(!/hab\. doble · 1 noche(<em>[^<]*<\/em>)?<\/span><b>[^<]*<small>p\/p/.test(h));
+});
+
+await test('chips: si esa noche va en otro hotel cargado aparte, no se nombra el hotel que trae la ficha (Lorenzo, #34)', () => {
+  const webH = clonar(web); webH[0].incluye = JSON.stringify(['Entrada a Machu Picchu', 'Hotel Vista Machupicchu, en el pueblo']);
+  const chips3 = (v) => armarDatos({ vista: v, catalogo: { ...catalogo, hoteles: [...catalogo.hoteles, { id: 3, nombre: 'Hotel Luz Garden', categoria: 'confort' }] }, web: webH, hoy: '2026-11-13' })
+    .flujo.find((x) => x.t === 'dia' && x.dia === 3).chips;
+  const sinHotel = vistaBase(); sinHotel.lineas[0].cantidad = 2;   // la noche del día 3 sin hotel cargado: la ficha manda
+  assert.ok(chips3(sinHotel).includes('Hotel Vista Machupicchu, en el pueblo'));
+  const v = vistaBase(); v.lineas[0].cantidad = 2;
+  v.lineas.push(linea({ tipo: 'hotel', dia: 3, descripcion: 'Hotel Luz Garden · 1 hab. doble', hotel_id: 3, cantidad: 1, habitacion: 'DBL', venta_cent: 6000 }));
+  const c = chips3(v);
+  assert.ok(!c.some((x) => /Vista/.test(x)), c.join(' | '));
+  assert.ok(c.includes('Entrada a Machu Picchu'));
+});
+
 await test('con precio de paquete: una sola fila y el total del paquete', () => {
   const v = vistaBase(); v.totales = { modo: 'paquete_web', venta_cent: 100000, problemas: 0 };
   const d = armar(v);

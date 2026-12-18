@@ -364,7 +364,11 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
       if (s && diaPropio(p.x.l)) return String(s.incluye || '').split(/\s*[;,]\s*(?![^(]*\))/);
       return parse(p.f && p.f.incluye, Array.isArray(p.f && p.f.incluye) ? p.f.incluye : []);
     };
-    const todosChips = [...new Set(partes.flatMap(incluyeParte).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))];
+    // Si esa noche va en un hotel cargado aparte (ej. Luz Garden en vez del Vista que trae el paquete de Machu Picchu),
+    // el hotel que nombra la ficha del paquete no va: el cliente duerme en el de la línea (Lorenzo, #34).
+    const hotelesDia = hoteles.filter((h) => (h.dia || 0) <= d && d < (h.dia || 0) + (Number(h.cantidad) || 1)).map((h) => normalizar(nombreHotel(h)));
+    const otroHotel = (x) => hotelesDia.length && /\bhotel\b/i.test(x) && /^hotel\s+\S/i.test(x.trim()) && !hotelesDia.some((n) => normalizar(x).includes(n));
+    const todosChips = [...new Set(partes.flatMap(incluyeParte).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))].filter((x) => !otroHotel(x));
     const enteros = todosChips.filter((x) => x.length <= 60 && !chipsUsados.has(x));
     const chips = (enteros.length ? enteros : todosChips.filter((x) => !chipsUsados.has(x)).map((x) => recorta(x, 60))).slice(0, 4);
     if (partes.some((p) => p.x.de > 1)) chips.forEach((x) => chipsUsados.add(x));
@@ -440,12 +444,16 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const vuelosPP = porPaquete ? 0 : Math.round(vuelosL.reduce((s, l) => s + ppDe(l), 0) * 100) / 100;
   const detalle = (ls, nombre, est) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0)))
     .map((l) => (l.sin_confirmar && !(Number(l.venta_cent) > 0) ? { t: nombre(l), pp: 0, nota: '', falta: true } : { t: nombre(l), pp: ppDe(l), nota: est || deEstimativo(l, c.config) ? 'Tarifa estimativa' : '' }));
+  const ordenados = (ls) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0)));
+  const hotelHab = (h) => { const u = Number(h.unidades) || 1, t = HAB[h.habitacion] || 'habitación'; return u === 1 ? `hab. ${t}` : `${u} hab. ${t}`; };
   const hayEstimativos = lineas.some((l) => deEstimativo(l, c.config));
   const filas = porPaquete
     ? [{ titulo: 'Paquete completo', detalle: 'Alojamiento, tours, entradas y traslados incluidos', montoPP: totalPP, items: tours }]
     : [
       hoteles.length ? { titulo: `Alojamiento · ${nochesAloj} ${nochesAloj === 1 ? 'noche' : 'noches'}`, detalle: 'Tarifa estimativa por persona', montoPP: alojPP,
-        items: detalle(hoteles, (h) => `${nombreHotel(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`, true) } : null,
+        // Cada habitación con su precio total (no por persona): en una doble y una triple nadie paga menos por dormir en la doble.
+        items: detalle(hoteles, (h) => `${nombreHotel(h)} · ${hotelHab(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`, true)
+          .map((x, i, xs) => (x.falta ? x : { ...x, total: Math.round(Number(ordenados(hoteles)[i].venta_cent) || 0) / 100 })) } : null,
       vuelosL.length ? { titulo: `Vuelos internos · ${vuelosL.length}`, detalle: 'Tarifa estimativa por persona: se confirma al emitir', montoPP: vuelosPP,
         items: detalle(vuelosL, (l) => bloqueVuelo(l).texto, true) } : null,
       { titulo: 'Tours, entradas y traslados', detalle: otros.some((l) => deEstimativo(l, c.config)) ? 'Recorrido terrestre con asistencia del equipo · incluye tarifas estimativas' : 'Recorrido terrestre con asistencia del equipo', montoPP: Math.round((totalPP - alojPP - vuelosPP) * 100) / 100,
