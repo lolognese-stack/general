@@ -682,12 +682,13 @@ export function textosDeDatos(d) {
 }
 
 // Pide los textos a Claude. Si falla (sin key, sin red, respuesta rota) devuelve null y la propuesta sale con los textos base.
-export async function escribirTextos(env, datos) {
+// effort: 'low' para las que arma el equipo; 'medium' para la que arma la IA sola (ia-armado.js).
+export async function escribirTextos(env, datos, { effort = 'low' } = {}) {
   try {
-    const { datos: crudo, modelo } = await claudeJson(env, {
-      system: SISTEMA_CON_CRITERIO, user: JSON.stringify(datosParaIA(datos)), schema: ESQUEMA, maxTokens: 6000, modelo: MODELO_TEXTOS,
+    const { datos: crudo, modelo, usage } = await claudeJson(env, {
+      system: SISTEMA_CON_CRITERIO, user: JSON.stringify(datosParaIA(datos)), schema: ESQUEMA, maxTokens: effort === 'low' ? 6000 : 12000, modelo: MODELO_TEXTOS, effort,
     });
-    return { textos: validarTextos(crudo, datos), modelo };
+    return { textos: validarTextos(crudo, datos), modelo, usage };
   } catch (e) {
     return { textos: null, error: String(e.message || e).slice(0, 160) };
   }

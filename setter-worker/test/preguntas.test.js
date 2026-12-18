@@ -69,7 +69,8 @@ describe('lectura sin IA', () => {
     expect(leerRespuesta('fecha', '14 de marzo')).toBe('14 de marzo');
     expect(leerRespuesta('fecha', '14/3')).toBe('14/3');
     expect(leerRespuesta('fecha', 'no sé todavía')).toBe(null);
-    expect(nivelDeTexto('Hotel 4 estrellas')).toBe('confort');
+    expect(nivelDeTexto('Hotel 4 estrellas')).toBe('premium');
+    expect(nivelDeTexto('intermedio')).toBe('confort');
   });
   it('pide solo lo que falta', () => {
     expect(faltantes({}, {})).toEqual(['destinos', 'fecha', 'dias', 'personas', 'hotel', 'menores']);

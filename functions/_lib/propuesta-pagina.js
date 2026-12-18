@@ -135,9 +135,16 @@ export function renderPagina(d, opciones = {}) {
   // Con Machu Picchu o tren en la propuesta, reservar empieza por los datos de cada pasajero (formulario al final de la página).
   // opciones.formularioMP === false lo apaga (pruebas); d.pasajerosMP = true/false lo fuerza para una propuesta.
   const mp = opciones.formularioMP === false ? { aplica: false } : detectarMachuPicchu(d);
-  const aFormulario = mp.aplica && !vencida && !online;
-  const hrefReservar = vencida ? waVencida : online ? `/${slug}/reservar/` : aFormulario ? '#pasajeros' : waReservar;
-  const destinoReservar = (online || aFormulario) && !vencida ? '' : ' target="_blank" rel="noreferrer"';
+  // Propuesta armada por la IA sin aprobar (ct_propuestas.ia_pendiente, Plan B 2): aviso arriba, "Precio estimado" y
+  // Reservar bloqueado hasta que la apruebe un agente. Viene de la fila, no de datos_json: al aprobar se apaga sola.
+  const ia = opciones.ia && opciones.ia.pendiente ? opciones.ia : null;
+  const aFormulario = mp.aplica && !vencida && !online && !ia;
+  const hrefReservar = ia ? '#ia-aviso' : vencida ? waVencida : online ? `/${slug}/reservar/` : aFormulario ? '#pasajeros' : waReservar;
+  const destinoReservar = ia || ((online || aFormulario) && !vencida) ? '' : ' target="_blank" rel="noreferrer"';
+  const BLOQ = 'opacity:.55;pointer-events:none;cursor:not-allowed';
+  const iaAviso = ia ? `<div id="ia-aviso" role="note" style="background:#FFF4E5;border-bottom:3px solid #FF7A00;color:#161616;padding:18px 20px;font:500 15px/1.5 Manrope,system-ui,sans-serif">
+    <div style="max-width:760px;margin:0 auto"><b style="display:block;font-size:17px;font-weight:800;margin-bottom:4px">Esta propuesta la armó una IA: es una maqueta</b>
+    Puede tener errores. Un agente de Luna Llena la revisa y la aprueba ${esc(ia.cuando || 'a las 9')}. Hasta entonces el precio es estimado y la reserva queda bloqueada.</div></div>` : '';
 
   const vence = (clase) => d.validUntil
     ? `<p class="${clase}"><span class="venta-vigente">Propuesta válida hasta el <b>${ddmm(d.validUntil)}</b></span><span class="venta-vencio">Esta propuesta venció el <b>${ddmm(d.validUntil)}</b></span></p>`
@@ -301,7 +308,7 @@ export function renderPagina(d, opciones = {}) {
       <div class="venta-botones rv">
         <a class="btn btn--wa btn--lg" href="${esc(waDuda)}" target="_blank" rel="noreferrer" data-cta="duda">Tengo una duda</a>
         ${cal}
-        <a class="btn btn--lg venta-btn--linea" href="${esc(hrefReservar)}"${destinoReservar} data-vencida-href="${esc(waVencida)}" data-cta="reservar">Quiero reservar</a>
+        ${ia ? `<a class="btn btn--lg venta-btn--linea" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="reservar-bloqueado">Disponible cuando el equipo la apruebe</a>` : `<a class="btn btn--lg venta-btn--linea" href="${esc(hrefReservar)}"${destinoReservar} data-vencida-href="${esc(waVencida)}" data-cta="reservar">Quiero reservar</a>`}
       </div>
     </div></section>`;
 
@@ -382,7 +389,7 @@ export function renderPagina(d, opciones = {}) {
   <link rel="stylesheet" href="${assets}/_venta/venta.css">${banderaUsada}
 </head>
 <body>
-  ${banda}
+  ${banda}${iaAviso}
   <script id="venta-datos" type="application/json">${JSON.stringify(datosVenta).replace(/</g, '\\u003c')}</script>
   <div class="venta-aviso-vencida" role="status">Esta propuesta venció. <a href="${esc(waVencida)}" target="_blank" rel="noreferrer" data-cta="vencida">Escríbenos para actualizarla</a></div>
   <script>const quote = ${jsonEnScript({ traveler: d.cliente, total, personas })};</script>
@@ -421,8 +428,9 @@ export function renderPagina(d, opciones = {}) {
       <div class="rows">${filasPrecio}
 </div>
       ${conMenores
-        ? `<div class="total rv"><div><span>Inversión total del grupo</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
-        : `<div class="total rv"><div><span>Inversión total por pasajero</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? 'En habitación doble · ' : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
+        ? `<div class="total rv"><div><span>${ia ? 'Precio estimado del grupo' : 'Inversión total del grupo'}</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
+        : `<div class="total rv"><div><span>${ia ? 'Precio estimado por pasajero' : 'Inversión total por pasajero'}</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? 'En habitación doble · ' : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
+      ${ia ? `<p class="rv" style="margin:10px 0 0;font-weight:700;color:#B35500">Precio estimado: lo confirma un agente al aprobar la propuesta.</p>` : ''}
       ${pagosAlla}
       ${vence('venta-vence venta-vence--precio rv')}
       ${riesgo}
@@ -432,12 +440,12 @@ export function renderPagina(d, opciones = {}) {
     ${reserva}
 
     ${confianza}
-    ${faqHtml}${pasajerosHtml}
+    ${faqHtml}${ia ? '' : pasajerosHtml}
   </main>
 
   <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
-  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b></div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> <a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a></div></aside>
+  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> ${ia ? `<a class="btn" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="barra-reserva-bloqueado">Por aprobar</a>` : `<a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a>`}</div></aside>
   <script src="${crm}/p-assets/ll.js"></script>
 ${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>

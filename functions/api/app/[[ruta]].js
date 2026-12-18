@@ -4,11 +4,13 @@
 //   POST /api/app/desuscribir    { endpoint }
 //   POST /api/app/pendientes     { endpoint }   lo llama el service worker al recibir el toque
 //   POST /api/app/tick           header x-app-secret = APP_TICK_SECRET      lo llama el Worker app-avisos cada minuto
+//   POST /api/app/ia-armado      header x-app-secret: un paso del armado de la IA (propuestas solas, _lib/ia-armado.js). Aparte del tick: su propio tope de consultas
 //   POST /api/app/hola           la app al abrirse: rearranca el reloj si se paró
 //   POST /api/app/probar         con el token del CRM: corre la revisión ya (admin) o manda una prueba a este celular
 import { rolDeOperacion, json } from '../../_lib/auth.js';
 import { clavePublica, suscribir, desuscribir, pendientes, avisar } from '../../_lib/push.js';
 import { revisar } from '../../_lib/app-avisos.js';
+import { correrArmado } from '../../_lib/ia-armado.js';
 
 const leer = async (request) => { try { return await request.json(); } catch { return {}; } };
 function iguales(a, b) {
@@ -32,6 +34,10 @@ export async function onRequest({ request, env, params }) {
       if (!iguales(request.headers.get('x-app-secret') || '', env.APP_TICK_SECRET || '')) return json({ error: 'unauthorized' }, 401);
       await env.DB.prepare(`INSERT INTO app_estado (clave, valor, actualizado_en) VALUES ('ultimo_tick', datetime('now'), datetime('now')) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`).run();
       return json(await revisar(env));
+    }
+    if (ruta === 'ia-armado' && m === 'POST') {
+      if (!iguales(request.headers.get('x-app-secret') || '', env.APP_TICK_SECRET || '')) return json({ error: 'unauthorized' }, 401);
+      return json({ armado: await correrArmado(env) });
     }
     // La app al abrirse: si el reloj (Worker app-avisos) no pasó hace más de 5 minutos, se lo vuelve a arrancar.
     if (ruta === 'hola' && m === 'POST') {

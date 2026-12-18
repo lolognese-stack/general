@@ -14,6 +14,9 @@ import { rutaDeItinerario, proximaFecha, vueltaDespues } from './ct-lugares.js';
 
 const PRECISIONES = ['exacta', 'mes', 'rango', 'temporada', 'año', 'sin fecha'];
 const TIPOS = ['Paquete', 'Tour', 'Personalizada', 'No se sabe'];
+// Nivel de hotel como lo dice la persona → el del cotizador (ct-plan.js: economico | confort | premium; "sin hotel" = sin_hotel).
+export const HOTEL_NIVELES = ['economico', 'confort', 'superior', 'sin hotel', 'no dice'];
+export const HOTEL_A_COTIZADOR = { economico: 'economico', confort: 'confort', superior: 'premium', 'sin hotel': 'sin_hotel' };
 // Datos del lead que el análisis sabe corregir. El resto de los cambios se muestran, pero no se aplican solos.
 export const DATOS_CAMBIO = ['destinos', 'dias', 'fecha', 'personas', 'presupuesto', 'desde_donde', 'pasajes', 'otro'];
 const CAMPO_DE = { destinos: 'destinos', dias: 'dias', fecha: 'fecha_viaje', personas: 'personas' };
@@ -35,6 +38,8 @@ export const ESQUEMA = obj({
   dias: obj({ min: N, max: N }),
   fecha: obj({ precision: { type: 'string', enum: PRECISIONES }, desde: SN, hasta: SN, texto_original: SN, anio_inferido: B }),
   personas: N,
+  hotel: { type: 'string', enum: HOTEL_NIVELES },
+  menores: obj({ viajan: { type: 'string', enum: ['Sí', 'No', 'No dice'] }, edades: arr({ type: 'integer' }) }),
   desde_donde: SN,
   pasajes: { type: 'string', enum: ['Sí', 'No', 'No dice'] },
   presupuesto: SN,
@@ -74,6 +79,8 @@ CAMPOS (mismo criterio que el reporte de Instagram)
 - dias: un número → min = max. Rango → min y max. "Una semana" = 7. Si no dice, los dos null.
 - fecha.precision: "exacta" = días concretos (desde/hasta YYYY-MM-DD); "mes" = un mes (desde = hasta = YYYY-MM); "rango" = varios meses; "temporada" = Semana Santa, fiestas patrias, fin de año; "año" = solo el año; "sin fecha" = no dice. texto_original = cómo lo dijo. Si no aclara el año, usa el año de la fecha que ya figura en LO QUE SABÍAMOS (CRM, itinerario o Instagram) cuando sea la misma fecha; si no hay ninguna, toma la próxima vez que ocurra desde hoy. En los dos casos pon anio_inferido true.
 - personas: cuántos viajan (adultos y niños juntos) si lo dice; si no, null. desde_donde: país o ciudad desde donde viaja.
+- hotel: el nivel de hotel que pidió. "economico" = económico, básico, 3 estrellas, hostal; "confort" = confort, intermedio, 4 estrellas; "superior" = superior, lujo, 5 estrellas, boutique; "sin hotel" = no quiere hotel o ya tiene dónde dormir; si no lo dijo, "no dice". Si contestó una pregunta numerada de nivel de hotel, vale lo que eligió.
+- menores.viajan: "Sí" si viajan menores de 18 años, "No" si dijo que son todos adultos, "No dice" si no lo aclaró. menores.edades: la edad de cada menor que nombró (una por menor, enteros); lista vacía si no las dijo.
 - presupuesto: lo que dijo de plata, en sus palabras ("1500 dólares por persona"), o null.
 - situacion.nivel: "En cero" = tiene la idea, no investigó. "Investigando" = viendo opciones. "Organizando" = tiene destino, fechas y días, pero no compró. "Con reservas" = ya compró vuelos, alojamiento o entradas. contexto = una línea: con quién viaja, si ya vino a Perú, etc.
 - pasajes: vuelos para llegar a Perú (o a Cusco): "Sí", "No" o "No dice".
@@ -150,6 +157,9 @@ export function armarReporteWa({ d, lead, conv, mensajesN, modelo, hoy = undefin
   const freno = FRENOS.includes(d.freno?.categoria) ? d.freno.categoria : 'Otro';
   const senales = d.senales || {};
   const personas = entero(d.personas);
+  const hotel = HOTEL_NIVELES.includes(d.hotel) ? d.hotel : 'no dice';
+  const menores = { viajan: ['Sí', 'No', 'No dice'].includes(d.menores?.viajan) ? d.menores.viajan : 'No dice', edades: (Array.isArray(d.menores?.edades) ? d.menores.edades : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 17) };
+  if (menores.edades.length) menores.viajan = 'Sí';
   const cotizo = !!(lead && (lead.codigo_web || lead.fuente === 'Página web'));
   const tramo = tramoDias(diasMin, diasMax);
 
@@ -185,6 +195,8 @@ export function armarReporteWa({ d, lead, conv, mensajesN, modelo, hoy = undefin
   L.push(`  Días: ${diasMin ? (diasMin === diasMax ? diasMin : `${diasMin}-${diasMax}`) : 'No dice'}${tramo ? ` (${tramo})` : ''}`);
   L.push(`  Fechas: ${fmtFecha(fecha)}`);
   L.push(`  Personas: ${personas || 'No dice'}${d.desde_donde ? ` · desde ${d.desde_donde}` : ''}`);
+  if (hotel !== 'no dice') L.push(`  Hotel: ${hotel}`);
+  if (menores.viajan !== 'No dice') L.push(`  Menores: ${menores.viajan === 'No' ? 'no' : menores.edades.length ? menores.edades.join(', ') + ' años' : 'sí (sin edades)'}`);
   L.push(`  Presupuesto: ${d.presupuesto || 'No dice'}`);
   L.push(`  Vuelos a Perú: ${pasajes}`, '');
   L.push(`Freno: ${freno}${d.freno?.texto ? ` — ${d.freno.texto}` : ''}`, '');
@@ -207,7 +219,7 @@ export function armarReporteWa({ d, lead, conv, mensajesN, modelo, hoy = undefin
     score, desglose, situacion, freno, pasajes, presupuesto: d.presupuesto || null,
     tipo_cotizacion: TIPOS.includes(d.tipo_cotizacion) ? d.tipo_cotizacion : 'No se sabe',
     cambios, novedades, paraLead,
-    viaje: { destinos, dias_min: diasMin, dias_max: diasMax, fecha, personas, desde_donde: d.desde_donde || null, itinerario, ruta, alojamiento_propio: !!d.alojamiento_propio },
+    viaje: { destinos, dias_min: diasMin, dias_max: diasMax, fecha, personas, desde_donde: d.desde_donde || null, itinerario, ruta, alojamiento_propio: !!d.alojamiento_propio, hotel, menores },
     que_busca: d.que_busca || '',
     sintesis: d.sintesis || '', proxima_accion: d.proxima_accion || '', mensajes: mensajesN, modelo,
   };

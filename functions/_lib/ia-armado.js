@@ -1,0 +1,321 @@
+// La IA arma pedidos y propuestas sola (Plan B, parte 2). Interruptor: setter_config.ia_arma_propuestas ('0' = apagado).
+//
+// El bot (setter-worker/src/agente/preguntas.js) pregunta lo que falta con opciones numeradas y deja el chat en
+// ia_armados.estado = 'completo'. Acá se arma, UN PASO POR LLAMADA (D1 gratis: 50 consultas por invocación). Lo llama
+// el Worker app-avisos cada minuto (POST /api/app/ia-armado), aparte del tick de avisos:
+//   datos      lee el chat con Haiku (wa-radar.js) y junta todo: respuestas numeradas > formulario/lead > chat. Plan del Pre-pedido.
+//   pedido     pedido + cotización desde el plan (crearPedido, sin IA).
+//   propuesta  propuesta con textos de Sonnet 5.5, esfuerzo medio (las del equipo siguen en bajo). Queda ia_pendiente = 1.
+//   envio      madrugada (lun a sáb 00:01-8:00, domingo todo el día, hora de Perú): publica y la manda al cliente con el aviso.
+//              De día: no publica ni manda nada; avisa al equipo para que la revise.
+// Si falta un dato o algo da error, no arma: el chat queda en rojo para una persona y se avisa al celular.
+//
+// Aprobación: aprobarPropuestaIa() saca el aviso y el "Precio estimado" (la página se dibuja en vivo con ia_pendiente) y,
+// si ya se le había mandado, le avisa al cliente con el mismo link.
+
+import { claudeJson, registrarTokens, MODELO_RADAR } from './claude.js';
+import { ESQUEMA, promptSistema, mensajeUsuario, chatComoTexto, armarReporteWa, HOTEL_A_COTIZADOR } from './wa-radar.js';
+import { enPeru } from './radar.js';
+import { precargarPlan, NIVELES } from './ct-plan.js';
+import { cargarCatalogo, cargarWeb, cargarRutas, crearPedido } from './ct-cotizaciones.js';
+import { generarPropuesta, publicarPropuesta, enviarPropuesta } from './ct-propuestas.js';
+import { avisar } from './push.js';
+import { proximaFecha } from './ct-lugares.js';
+
+export const POR = 'IA';
+const APP = '/panel-4c1f6a?app=1';
+const MAX_INTENTOS = 3;
+const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+const vacio = (v) => v === null || v === undefined || String(v).trim() === '';
+
+export async function interruptor(env) {
+  const f = await env.DB.prepare(`SELECT valor FROM setter_config WHERE clave = 'ia_arma_propuestas'`).first().catch(() => null);
+  return !!f && f.valor === '1';
+}
+
+// ---------- hora de Perú ----------
+// { dow: 0 domingo … 6 sábado, min: minutos desde las 00:00 } en Lima (UTC-5, sin horario de verano).
+export function horaPeru(fecha = new Date()) {
+  const x = new Date(fecha.getTime() - 5 * 3600e3);
+  return { dow: x.getUTCDay(), min: x.getUTCHours() * 60 + x.getUTCMinutes(), iso: x.toISOString().slice(0, 10) };
+}
+// Madrugada = se manda solo: lunes a sábado de 00:01 a 8:00 y domingo todo el día. De 21 a 24 espera al equipo.
+export function esMadrugada(fecha = new Date()) {
+  const { dow, min } = horaPeru(fecha);
+  return dow === 0 || (min >= 1 && min < 8 * 60);
+}
+// Cuándo la aprueba un agente: de lunes a sábado, ese día a las 9; domingo (o sábado a la noche, que ya es domingo), el lunes.
+export function cuandoSeAprueba(fecha = new Date()) {
+  return horaPeru(fecha).dow === 0 ? 'el lunes a las 9' : 'hoy a las 9';
+}
+
+// ---------- textos al cliente (sin "¿" ni "¡") ----------
+export function mensajeMadrugada(nombre, link, fecha = new Date()) {
+  return `Hola ${nombre}! Te armamos una primera propuesta de tu viaje 🌕\n\n${link}\n\nOjo: la preparó nuestra IA, así que es una maqueta y puede tener algún error. Un agente la revisa y la aprueba ${cuandoSeAprueba(fecha)}; ahí te confirmamos el precio y ya puedes reservar.`;
+}
+export function mensajeAprobada(nombre, link) {
+  return `Hola ${nombre}! Ya revisamos tu propuesta y quedó aprobada ✅\n\n${link}\n\nYa puedes reservar desde el mismo link. Cualquier duda o cambio, me escribes por aquí.`;
+}
+
+// ---------- datos ----------
+const MESES = { ene: 1, enero: 1, feb: 2, febrero: 2, mar: 3, marzo: 3, abr: 4, abril: 4, may: 5, mayo: 5, jun: 6, junio: 6, jul: 7, julio: 7, ago: 8, agosto: 8, sep: 9, set: 9, septiembre: 9, setiembre: 9, oct: 10, octubre: 10, nov: 11, noviembre: 11, dic: 12, diciembre: 12 };
+const dos = (n) => String(n).padStart(2, '0');
+// "14 de marzo", "14 marzo 2027", "14/3", "14/03/27", "2027-03-14" → YYYY-MM-DD (la próxima vez que ocurra). null si no hay día y mes.
+export function fechaDeTexto(t, hoy) {
+  const s = String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  let m = s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (m) return proximaFecha(`${m[1]}-${m[2]}-${m[3]}`, hoy).fecha;
+  let d, mes, anio = null;
+  m = s.match(/\b(\d{1,2})\s*(?:de\s+)?([a-z]{3,10})\b(?:\s*(?:de|del)?\s*(\d{4}))?/);
+  if (m && MESES[m[2]]) { d = Number(m[1]); mes = MESES[m[2]]; anio = m[3] ? Number(m[3]) : null; }
+  else {
+    m = s.match(/\b(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2,4}))?\b/);
+    if (!m) return null;
+    d = Number(m[1]); mes = Number(m[2]); anio = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : null;
+  }
+  if (!(d >= 1 && d <= 31 && mes >= 1 && mes <= 12)) return null;
+  const base = hoy || horaPeru().iso;
+  const iso = `${anio || base.slice(0, 4)}-${dos(mes)}-${dos(d)}`;
+  if (Number.isNaN(Date.parse(iso + 'T12:00:00Z'))) return null;
+  return anio ? iso : proximaFecha(iso, base).fecha;
+}
+
+// El nivel de hotel que ya está en el lead (texto libre) → del cotizador. Mismo criterio que el panel (ibCategoriaHotel).
+export function nivelDeLead(v) {
+  const s = String(v || '').toLowerCase();
+  if (!s.trim()) return null;
+  if (/sin hotel|sin_hotel|airbnb|propio|ya tengo|ya tenemos/.test(s)) return 'sin_hotel';
+  if (/econ|b[aá]sic|hostal|3\s*(\*|★|estrellas?)|barat/.test(s)) return 'economico';
+  if (/prem|lujo|superior|5\s*(\*|★|estrellas?)|4\s*(\*|★|estrellas?)/.test(s)) return 'premium';
+  if (/confort|intermed|medio/.test(s)) return 'confort';
+  return null;
+}
+const edades = (v) => (Array.isArray(v) ? v : String(v || '').match(/\d{1,2}/g) || []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 17);
+
+// Destinos [{ciudad, noches}] desde un texto ("Cusco y Machu Picchu"): mismo reparto que el panel (ibDestinosPedido).
+export function destinosDeTexto(texto, dias) {
+  const nombres = String(texto || '').split(/[,;·/+>→]|\s+y\s+|\s+-\s+/).map((x) => x.replace(/^otro:\s*/i, '').trim()).filter(Boolean).slice(0, 8);
+  if (!nombres.length) return [];
+  const noches = dias ? Math.max(0, dias - 1) : nombres.length;
+  const base = Math.floor(noches / nombres.length), resto = noches % nombres.length;
+  return nombres.map((c, i) => ({ ciudad: c, noches: base + (i < resto ? 1 : 0) }));
+}
+
+// Junta todo. Manda: lo que contestó con número (r) > lo que dice el chat (v, Haiku) > el lead (formulario).
+// Devuelve { faltan: [...], datos } con los datos que pide el pedido.
+export function combinar({ r = {}, lead = {}, v = null, hoy }) {
+  const viaje = v || {};
+  const dias = Number(r.dias) || Number(viaje.dias_max) || Number(lead.dias) || null;
+  const personas = Number(r.personas) || Number(viaje.personas) || Number(lead.personas) || null;
+  const fechaChat = viaje.fecha && viaje.fecha.precision === 'exacta' && /^\d{4}-\d{2}-\d{2}$/.test(viaje.fecha.desde || '') ? viaje.fecha.desde : null;
+  const fecha = fechaDeTexto(r.fecha, hoy) || fechaChat || fechaDeTexto(lead.llegada, hoy) || fechaDeTexto(lead.fecha_viaje, hoy);
+  let nivel = r.hotel || null;
+  if (!nivel && viaje.alojamiento_propio) nivel = 'sin_hotel';
+  if (!nivel && viaje.hotel && HOTEL_A_COTIZADOR[viaje.hotel]) nivel = HOTEL_A_COTIZADOR[viaje.hotel];
+  if (!nivel) nivel = nivelDeLead(lead.categoria_hotel);
+  let menores = null;
+  if (r.menores === 'no') menores = [];
+  else if (Array.isArray(r.edades) && r.edades.length) menores = edades(r.edades);
+  else if (edades(lead.edades_menores).length) menores = edades(lead.edades_menores);
+  else if (viaje.menores && viaje.menores.viajan === 'No') menores = [];
+  else if (viaje.menores && viaje.menores.viajan === 'Sí' && viaje.menores.edades && viaje.menores.edades.length) menores = edades(viaje.menores.edades);
+  // Destinos: el día por día que contó en el chat manda; si no, lo que contestó; si no, el chat; si no, el lead.
+  const ruta = viaje.ruta && viaje.ruta.destinos && viaje.ruta.destinos.length ? viaje.ruta : null;
+  const textoDest = !vacio(r.destinos) ? r.destinos : (viaje.destinos && viaje.destinos.length ? viaje.destinos.join(', ') : lead.destinos);
+  const destinos = ruta && vacio(r.destinos) ? ruta.destinos : destinosDeTexto(textoDest, dias);
+  const excursiones = ruta && vacio(r.destinos) ? ruta.excursiones || [] : [];
+
+  const faltan = [];
+  if (!destinos.length) faltan.push('qué quiere conocer');
+  if (!fecha) faltan.push('fecha de llegada');
+  if (!dias) faltan.push('cuántos días');
+  if (!personas) faltan.push('cuántos pasajeros');
+  if (!nivel || ![...NIVELES, 'sin_hotel'].includes(nivel)) faltan.push('nivel de hotel');
+  if (menores === null) faltan.push('si viajan menores');
+  if (personas && menores && menores.length >= personas) faltan.push('cuántos adultos viajan');
+  return {
+    faltan,
+    datos: { destinos, excursiones, dias, personas, fecha_inicio: fecha, categoria_hotel: nivel, menores: menores || [], adultos: personas && menores ? personas - menores.length : null },
+  };
+}
+
+// ---------- estado ----------
+async function guardarPaso(env, id, campos) {
+  const cols = Object.keys(campos);
+  await env.DB.prepare(`UPDATE ia_armados SET ${cols.map((c) => `${c} = ?`).join(', ')}, actualizado_en = ? WHERE id = ?`)
+    .bind(...cols.map((c) => campos[c]), new Date().toISOString(), id).run();
+}
+
+// No se pudo: el chat queda para una persona (en rojo) y se avisa al celular.
+async function fallar(env, arm, motivo, { lead = null } = {}) {
+  const ahora = new Date().toISOString();
+  const seg = Math.floor(Date.now() / 1000);
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE ia_armados SET estado = 'error', error = ?, actualizado_en = ? WHERE id = ?`).bind(String(motivo).slice(0, 500), ahora, arm.id),
+    env.DB.prepare(`UPDATE wa_conversaciones SET espera_persona = 1, actualizado_en = ? WHERE id = ?`).bind(ahora, arm.conversacion_id),
+    env.DB.prepare(`INSERT INTO setter_eventos (conversacion_id, lead_id, tipo, detalle, creado_en) VALUES (?, ?, 'ia_armado_error', ?, ?)`).bind(arm.conversacion_id, arm.lead_id, String(motivo).slice(0, 300), ahora),
+  ]).catch(() => {});
+  // El mismo chat en la pestaña WhatsApp (QR), en rojo: necesita una persona.
+  if (arm.lead_id) await env.DB.prepare(`UPDATE waweb_chats SET espera_desde = coalesce(espera_desde, ?), necesita = 'humano', actualizado_en = ? WHERE lead_id = ?`).bind(seg, Date.now(), arm.lead_id).run().catch(() => {});
+  const quien = (lead && lead.nombre) || 'Un cliente';
+  await avisar(env, [{ tipo: 'propuesta', titulo: 'La IA no pudo armar la propuesta', texto: `${quien}: ${String(motivo).slice(0, 160)}. Lo sigue una persona.`, url: `${APP}#/inbox?c=${arm.conversacion_id}`, tag: `ia-armado-${arm.id}` }]).catch(() => {});
+  return { id: arm.id, paso: arm.paso, error: motivo };
+}
+
+// ---------- pasos ----------
+async function pasoDatos(env, arm) {
+  const conv = await env.DB.prepare('SELECT * FROM wa_conversaciones WHERE id = ?').bind(arm.conversacion_id).first();
+  if (!conv) return fallar(env, arm, 'el chat ya no existe');
+  const lead = conv.lead_id ? await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(conv.lead_id).first() : null;
+  if (!lead) return fallar(env, arm, 'el chat no tiene lead');
+  const mensajes = (await env.DB.prepare(`SELECT * FROM (SELECT autor, tipo, texto, transcripcion, creado_en, id FROM wa_mensajes WHERE conversacion_id = ? AND tipo <> 'nota' ORDER BY creado_en DESC, id DESC LIMIT 150) ORDER BY creado_en, id`).bind(conv.id).all()).results;
+  const hoy = enPeru(new Date().toISOString()).slice(0, 10);
+  // Haiku lee el chat: lo que no entró en las preguntas (destinos del día por día, menores, hotel…).
+  let v = null;
+  try {
+    const { datos: d, modelo, usage } = await claudeJson(env, {
+      system: promptSistema(hoy), user: mensajeUsuario({ chat: chatComoTexto(mensajes).slice(-100000), lead, radar: null, nombrePerfil: conv.nombre_perfil }),
+      schema: ESQUEMA, maxTokens: 4000, modelo: MODELO_RADAR,
+    });
+    await registrarTokens(env, { leadId: lead.id, conversacionId: conv.id, uso: 'lectura_chat', modelo, usage });
+    v = armarReporteWa({ d, lead, conv, mensajesN: mensajes.length, modelo, hoy }).datos.viaje;
+  } catch (e) {
+    // Sin la lectura del chat se sigue con lo que contestó y el formulario: si falta algo, combinar() lo dice.
+    v = null;
+  }
+  const { faltan, datos } = combinar({ r: parse(arm.respuestas_json, {}), lead, v, hoy });
+  if (faltan.length) return fallar(env, arm, `faltan datos: ${faltan.join(', ')}`, { lead });
+  const [catalogo, web, rutas] = [await cargarCatalogo(env), await cargarWeb(env), await cargarRutas(env)];
+  const plan = precargarPlan({ destinos: datos.destinos, excursiones: datos.excursiones, dias: datos.dias, paquete_web_id: null, categoria_hotel: datos.categoria_hotel }, { catalogo, web, rutas });
+  const ambar = (plan.dias || []).flatMap((d) => (d.tours || []).filter((t) => t.pendiente).map((t) => t.texto));
+  if (ambar.length) return fallar(env, arm, `tours que no se reconocen: ${ambar.join(', ')}`, { lead });
+  const pedido = {
+    plan, nombre: lead.nombre || conv.nombre_perfil || 'Cliente', pais: lead.pais || (v && v.desde_donde) || null,
+    fecha_inicio: datos.fecha_inicio, adultos: datos.adultos, menores: datos.menores, pasajeros: datos.personas,
+    lead_id: lead.id, conversacion_id: conv.id, origen: 'chat',
+    pedidos_especiales: 'Armado por la IA a partir del chat. Revisar antes de aprobar.',
+  };
+  await guardarPaso(env, arm.id, { datos_json: JSON.stringify({ ...datos, pedido }), lead_id: lead.id, paso: 'pedido' });
+  return { id: arm.id, paso: 'datos', ok: true };
+}
+
+async function pasoPedido(env, arm) {
+  const d = parse(arm.datos_json, null);
+  if (!d || !d.pedido) return fallar(env, arm, 'se perdieron los datos del armado');
+  const res = await crearPedido(env, d.pedido, POR);
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.id) return fallar(env, arm, `no se pudo crear el pedido: ${j.error || res.status}`);
+  await guardarPaso(env, arm.id, { pedido_id: j.id, paso: 'propuesta' });
+  return { id: arm.id, paso: 'pedido', ok: true, pedido_id: j.id };
+}
+
+async function pasoPropuesta(env, arm) {
+  const alUsar = (usage, modelo) => registrarTokens(env, { leadId: arm.lead_id, conversacionId: arm.conversacion_id, uso: 'textos_propuesta', modelo, usage });
+  const res = await generarPropuesta(env, arm.pedido_id, POR, { conIA: true, effort: 'medium', alUsar });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.id) return fallar(env, arm, `no se pudo armar la propuesta: ${j.error || res.status}`);
+  const ahora = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE ct_propuestas SET ia_pendiente = 1, ia_armada_en = ? WHERE id = ?`).bind(ahora, j.id),
+    env.DB.prepare(`UPDATE ia_tokens SET propuesta_id = ? WHERE lead_id = ? AND propuesta_id IS NULL`).bind(j.id, arm.lead_id),
+  ]);
+  await guardarPaso(env, arm.id, { propuesta_id: j.id, paso: 'envio' });
+  return { id: arm.id, paso: 'propuesta', ok: true, propuesta_id: j.id, textos: j.textos };
+}
+
+async function pasoEnvio(env, arm, ahora = new Date()) {
+  const prop = await env.DB.prepare(`SELECT p.id, p.slug, ped.nombre FROM ct_propuestas p JOIN ct_pedidos ped ON ped.id = p.pedido_id WHERE p.id = ?`).bind(arm.propuesta_id).first();
+  if (!prop) return fallar(env, arm, 'la propuesta ya no existe');
+  const nombre = String(prop.nombre || '').trim().split(/\s+/)[0] || 'hola';
+  if (!esMadrugada(ahora)) {
+    // De día no sale nada: la revisa el equipo y la manda como siempre.
+    await guardarPaso(env, arm.id, { estado: 'armada', paso: 'lista', armada_en: ahora.toISOString() });
+    await avisar(env, [{ tipo: 'propuesta', titulo: 'Propuesta de IA para revisar', texto: `${prop.nombre}: la IA armó la propuesta. Revísala y mándala desde Propuestas.`, url: `${APP}#/propuestas`, tag: `ia-prop-${prop.id}` }]).catch(() => {});
+    return { id: arm.id, paso: 'envio', ok: true, enviada: false };
+  }
+  const pub = await publicarPropuesta(env, prop.id, {}, POR);
+  const jp = await pub.json().catch(() => ({}));
+  if (!pub.ok) return fallar(env, arm, `no se pudo publicar: ${jp.error || pub.status}`);
+  const env2 = await enviarPropuesta(env, prop.id, { texto: mensajeMadrugada(nombre, jp.link, ahora) }, POR);
+  const je = await env2.json().catch(() => ({}));
+  if (!env2.ok) return fallar(env, arm, `publicada pero no se pudo mandar: ${je.error || env2.status}`);
+  await env.DB.prepare(`UPDATE ct_propuestas SET ia_enviada_en = ? WHERE id = ?`).bind(ahora.toISOString(), prop.id).run();
+  await guardarPaso(env, arm.id, { estado: 'armada', paso: 'enviada', armada_en: ahora.toISOString() });
+  return { id: arm.id, paso: 'envio', ok: true, enviada: true, modo: je.modo };
+}
+
+// Una vuelta: toma UN armado y avanza UN paso. Devuelve qué hizo (o null si no había nada).
+export async function correrArmado(env, { ahora = new Date() } = {}) {
+  if (!(await interruptor(env))) return { apagado: true };
+  let arm;
+  try {
+    // Uno que se cortó a mitad en su último intento (se cayó la llamada): queda para una persona.
+    const trabado = await env.DB.prepare(`SELECT * FROM ia_armados WHERE estado = 'armando' AND intentos >= ? AND actualizado_en < ? LIMIT 1`).bind(MAX_INTENTOS, new Date(Date.now() - 10 * 60000).toISOString()).first();
+    if (trabado) return fallar(env, trabado, `se cortó en el paso ${trabado.paso || 'datos'}`);
+    arm = await env.DB.prepare(`SELECT * FROM ia_armados WHERE (estado = 'completo' OR estado = 'armando') AND intentos < ? ORDER BY actualizado_en LIMIT 1`).bind(MAX_INTENTOS).first();
+  } catch (e) { if (/no such table/.test(String(e.message))) return { sin_migracion: true }; throw e; }
+  if (!arm) return null;
+  // Lo toma esta vuelta: suma un intento (si se corta a mitad, la vuelta siguiente reintenta el mismo paso, hasta 3).
+  const tomado = await env.DB.prepare(`UPDATE ia_armados SET estado = 'armando', paso = coalesce(paso, 'datos'), intentos = intentos + 1, actualizado_en = ? WHERE id = ? AND actualizado_en = ?`)
+    .bind(new Date().toISOString(), arm.id, arm.actualizado_en).run();
+  if (!tomado.meta || !tomado.meta.changes) return null;   // otra vuelta lo tomó
+  arm = { ...arm, estado: 'armando', paso: arm.paso || 'datos' };
+  // Una persona tomó el chat (Pausar IA / tomar control) o le escribió después de las preguntas: lo sigue ella, no se arma nada.
+  if (arm.paso === 'datos' || arm.paso === 'pedido') {
+    const conv = await env.DB.prepare(`SELECT ia_activa, ia_pausa_motivo FROM wa_conversaciones WHERE id = ?`).bind(arm.conversacion_id).first();
+    const persona = await env.DB.prepare(`SELECT 1 AS si FROM wa_mensajes WHERE conversacion_id = ? AND autor IN ('asesora_web', 'asesora_app') AND creado_en > ? LIMIT 1`).bind(arm.conversacion_id, arm.creado_en).first();
+    if ((conv && !conv.ia_activa && conv.ia_pausa_motivo === 'manual') || persona) {
+      await guardarPaso(env, arm.id, { estado: 'cancelado', error: 'lo atiende una persona' });
+      return { id: arm.id, cancelado: true };
+    }
+  }
+  try {
+    let r;
+    if (arm.paso === 'datos') r = await pasoDatos(env, arm);
+    else if (arm.paso === 'pedido') r = await pasoPedido(env, arm);
+    else if (arm.paso === 'propuesta') r = await pasoPropuesta(env, arm);
+    else if (arm.paso === 'envio') r = await pasoEnvio(env, arm, ahora);
+    else r = await fallar(env, arm, `paso desconocido: ${arm.paso}`);
+    // Un paso que salió bien reinicia los intentos del siguiente.
+    if (r && r.ok) await env.DB.prepare(`UPDATE ia_armados SET intentos = 0 WHERE id = ?`).bind(arm.id).run();
+    return r;
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (arm.intentos + 1 >= MAX_INTENTOS) return fallar(env, arm, `error en ${arm.paso}: ${msg}`);
+    await guardarPaso(env, arm.id, { error: msg.slice(0, 500) });
+    return { id: arm.id, paso: arm.paso, reintenta: true, error: msg };
+  }
+}
+
+// ---------- aprobación ----------
+// El agente la corrigió en la misma propuesta y la aprueba: sale el aviso de IA y el "Precio estimado", y se habilita Reservar.
+// Si ya se le había mandado de madrugada, el cliente recibe "Ya revisamos tu propuesta" con el mismo link.
+export async function aprobarPropuestaIa(env, id, por, { avisarCliente = true } = {}) {
+  const r = await env.DB.prepare(`SELECT p.*, ped.nombre FROM ct_propuestas p JOIN ct_pedidos ped ON ped.id = p.pedido_id WHERE p.id = ?`).bind(id).first();
+  if (!r) return { status: 404, error: 'No existe' };
+  if (!r.ia_pendiente) return { status: 409, error: 'Esta propuesta no está esperando aprobación' };
+  const ahora = new Date().toISOString();
+  await env.DB.prepare(`UPDATE ct_propuestas SET ia_pendiente = 0, aprobada_por = ?, aprobada_en = ?, actualizada_en = ? WHERE id = ?`).bind(por, ahora, ahora, id).run();
+  let aviso = null;
+  if (avisarCliente && r.ia_enviada_en && r.estado === 'publicada') {
+    const nombre = String(r.nombre || '').trim().split(/\s+/)[0] || 'hola';
+    const { PROPUESTAS_URL } = await import('./propuestas.js');
+    const link = `${PROPUESTAS_URL(env)}/${r.slug}/`;
+    const res = await enviarPropuesta(env, id, { texto: mensajeAprobada(nombre, link) }, por);
+    const j = await res.json().catch(() => ({}));
+    aviso = res.ok ? { ok: true, modo: j.modo } : { ok: false, error: j.error || 'no se pudo avisar al cliente' };
+  }
+  return { ok: true, aviso_cliente: aviso, publicada: r.estado === 'publicada' };
+}
+
+// Aviso de las 9 (lunes a sábado): "N propuestas de IA por aprobar". Una vez por día.
+export async function avisoNueve(env, { leer, guardar, ahora = new Date() }) {
+  const { dow, min, iso } = horaPeru(ahora);
+  if (dow === 0 || min < 9 * 60) return [];
+  if ((await leer(env, 'ultimo_aviso_ia9')) === iso) return [];
+  await guardar(env, 'ultimo_aviso_ia9', iso);
+  const f = await env.DB.prepare(`SELECT count(*) AS n FROM ct_propuestas WHERE ia_pendiente = 1 AND estado <> 'retirada'`).first().catch(() => null);
+  const n = f ? f.n : 0;
+  if (!n) return [];
+  return [{ tipo: 'propuesta', titulo: `${n} propuesta${n === 1 ? '' : 's'} de IA por aprobar`, texto: 'Revísalas en Propuestas › De IA por aprobar.', url: `${APP}#/propuestas?ia=1`, tag: 'ia9-' + iso }];
+}

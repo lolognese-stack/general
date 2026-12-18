@@ -51,8 +51,9 @@ export function nivelDeTexto(v) {
   if (!t.trim()) return null;
   if (/sin hotel|no (necesit|quier)|airbnb|propio|ya tenemos|ya tengo/.test(t)) return 'sin_hotel';
   if (/econ|b[aá]sic|3\s*(★|estrellas?)|tres estrellas|barato|hostal/.test(t)) return 'economico';
-  if (/superior|lujo|premium|5\s*(★|estrellas?)|cinco estrellas|boutique/.test(t)) return 'premium';
-  if (/confort|intermed|medio|4\s*(★|estrellas?)|cuatro estrellas|est[aá]ndar/.test(t)) return 'confort';
+  // 4 estrellas = premium, igual que el panel (ibCategoriaHotel) y el CRM (ia-armado.js).
+  if (/superior|lujo|premium|[45]\s*(★|\*|estrellas?)|cinco estrellas|cuatro estrellas|boutique/.test(t)) return 'premium';
+  if (/confort|intermed|medio|est[aá]ndar/.test(t)) return 'confort';
   if (['economico', 'confort', 'premium', 'sin_hotel'].includes(t.trim())) return t.trim();
   return null;
 }
