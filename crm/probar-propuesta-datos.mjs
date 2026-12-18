@@ -83,12 +83,16 @@ await test('chips: si esa noche va en otro hotel cargado aparte, no se nombra el
   const webH = clonar(web); webH[0].incluye = JSON.stringify(['Entrada a Machu Picchu', 'Hotel Vista Machupicchu, en el pueblo']);
   const chips3 = (v) => armarDatos({ vista: v, catalogo: { ...catalogo, hoteles: [...catalogo.hoteles, { id: 3, nombre: 'Hotel Luz Garden', categoria: 'confort' }] }, web: webH, hoy: '2026-11-13' })
     .flujo.find((x) => x.t === 'dia' && x.dia === 3).chips;
-  const sinHotel = vistaBase(); sinHotel.lineas[0].cantidad = 2;   // la noche del día 3 sin hotel cargado: la ficha manda
+  const sinHotel = vistaBase(); sinHotel.lineas[0].cantidad = 1;   // la noche del día 3 sin hotel cargado: la ficha manda
   assert.ok(chips3(sinHotel).includes('Hotel Vista Machupicchu, en el pueblo'));
   const v = vistaBase(); v.lineas[0].cantidad = 2;
   v.lineas.push(linea({ tipo: 'hotel', dia: 3, descripcion: 'Hotel Luz Garden · 1 hab. doble', hotel_id: 3, cantidad: 1, habitacion: 'DBL', venta_cent: 6000 }));
   const c = chips3(v);
   assert.ok(!c.some((x) => /Vista/.test(x)), c.join(' | '));
+  // La mañana siguiente (check-out, día 2 del paquete) tampoco.
+  const v2 = vistaBase(); v2.lineas[0].cantidad = 1;
+  v2.lineas.push(linea({ tipo: 'hotel', dia: 2, descripcion: 'Hotel Luz Garden · 1 hab. doble', hotel_id: 3, cantidad: 1, habitacion: 'DBL', venta_cent: 6000 }));
+  assert.ok(!chips3(v2).some((x) => /Vista/.test(x)));
   assert.ok(c.includes('Entrada a Machu Picchu'));
 });
 

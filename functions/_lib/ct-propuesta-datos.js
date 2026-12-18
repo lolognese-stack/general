@@ -366,7 +366,8 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     };
     // Si esa noche va en un hotel cargado aparte (ej. Luz Garden en vez del Vista que trae el paquete de Machu Picchu),
     // el hotel que nombra la ficha del paquete no va: el cliente duerme en el de la línea (Lorenzo, #34).
-    const hotelesDia = hoteles.filter((h) => (h.dia || 0) <= d && d < (h.dia || 0) + (Number(h.cantidad) || 1)).map((h) => normalizar(nombreHotel(h)));
+    const hotelesDia = hoteles.filter((h) => (h.dia || 0) <= d && d <= (h.dia || 0) + (Number(h.cantidad) || 1))   // también la mañana del check-out (día 2 del paquete)
+     .map((h) => normalizar(nombreHotel(h)));
     const otroHotel = (x) => hotelesDia.length && /\bhotel\b/i.test(x) && /^hotel\s+\S/i.test(x.trim()) && !hotelesDia.some((n) => normalizar(x).includes(n));
     const todosChips = [...new Set(partes.flatMap(incluyeParte).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))].filter((x) => !otroHotel(x));
     const enteros = todosChips.filter((x) => x.length <= 60 && !chipsUsados.has(x));
