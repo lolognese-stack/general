@@ -15,6 +15,7 @@ import { enviar } from '../enviar.js';
 import { salidaDeRecurso } from '../recursos.js';
 import { canalPara, horarioDe } from '../canal/simulado.js';
 import { avisarDerivacion, avisarConsulta } from '../avisos.js';
+import { interruptor, armadoDe, iniciar, responder, NOTA_PREGUNTANDO, CIERRE } from './preguntas.js';
 const RE_AVISO_IA = /\b(IA|AI|inteligencia artificial|artificial intelligence|intelig[eê]ncia artificial|asistente virtual|virtual assistant|assistente virtual)\b/i;
 
 // "Hola!\n\nTe cuento…" → ['Hola!', 'Te cuento…']. Máximo 3 burbujas: lo que
@@ -152,7 +153,12 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
     if (ultimaPersona && Date.parse(t0) - Date.parse(ultimaPersona.creado_en) < PERSONA_RECIENTE_MIN * 60000) return 'pausada_persona_reciente';
   }
   if (!conv.ventana_hasta || conv.ventana_hasta <= t0) return 'ventana_cerrada';
-  if (diaEquipo) {
+  // La IA arma la propuesta sola (interruptor ia_arma_propuestas): si el bot le hizo una pregunta numerada y espera
+  // respuesta, la contesta sin esperar al equipo. Ver preguntas.js.
+  const armaIa = await interruptor(db);
+  const arm = armaIa ? await armadoDe(db, conv.id) : null;
+  const preguntando = !!(arm && arm.estado === 'preguntando' && arm.campo);
+  if (diaEquipo && !preguntando) {
     const falta = esperaDelEquipo(mensajes, esBotonWebGeneral(mensajes) ? ESPERA_SALUDO_WEB_MIN : esperaMin, t0);
     if (falta > 0) return 'esperando_equipo:' + falta;   // el Durable Object vuelve a sonar entonces
   }
@@ -190,6 +196,21 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   if (!lead) return 'sin_lead';
   await transcribirPendientes(env, canal, mensajes);
 
+  // Respuesta a una pregunta numerada: se lee sin IA. Si no se entiende, contesta Claude y la pregunta se repite al final.
+  let notaPreguntas = null, repetir = null;
+  if (preguntando) {
+    const textoLead = ultimo.tipo === 'audio' ? ultimo.transcripcion : ultimo.texto;
+    const r = await responder(db, arm, lead, textoLead, t0);
+    if (r.entendida) {
+      if (ultimo.provider_id) canal.markRead(ultimo.provider_id, { escribiendo: true }).catch(() => {});
+      await dormir(pausaEntreBurbujas(r.siguiente || CIERRE));
+      await enviar(env, canal, { conversacionId: conv.id, texto: r.siguiente || CIERRE, autor: 'ia', agenteClave: conv.agente_activo || 'luna' }, ahora());
+      await evento(db, conv, r.completo ? 'ia_armado_completo' : 'ia_armado_respuesta', `${arm.campo}: ${String(textoLead || '').slice(0, 80)}`, ahora());
+      return r.completo ? 'armado_completo' : 'pregunta:' + arm.campo;
+    }
+    notaPreguntas = NOTA_PREGUNTANDO; repetir = r.pregunta;
+  }
+
   const [agentes, recursos, conocimiento] = await Promise.all([
     db.prepare('SELECT * FROM setter_agentes ORDER BY id').all().then((r) => r.results),
     db.prepare('SELECT * FROM setter_recursos WHERE activo = 1 ORDER BY etiqueta').all().then((r) => r.results),
@@ -207,12 +228,12 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
 
   // Ya derivado: la IA lee el mensaje siguiente del lead, lo contesta solo si
   // hace falta (preguntas o datos nuevos; ante gracias/ok calla) y se calla.
-  const escucha = lead.ia_estado === 'derivado';
+  const escucha = lead.ia_estado === 'derivado' && !preguntando;
   const ctx = { db, conv, lead, agente, agentes, recursos, ahora: t0, salidas: [], estado: {} };
   const res = await correrAgentes({
     cliente: claude || clienteClaude(env), modelo: modeloDe(env, cfg), agente, agentes, recursos, conocimiento,
     conv, lead, mensajes, yaHabloIa, ctx, ejecutar, promptDe: (a) => promptPublicado(db, a.id),
-    notaFinal: escucha ? NOTA_ESCUCHA : null, finde: modoFinde(envH, hora, mensajes),
+    notaFinal: escucha ? NOTA_ESCUCHA : notaPreguntas, finde: modoFinde(envH, hora, mensajes),
   });
   if (res.agente && res.agente.clave !== conv.agente_activo) {
     await db.prepare('UPDATE wa_conversaciones SET agente_activo = ? WHERE id = ?').bind(res.agente.clave, conv.id).run();
@@ -278,6 +299,20 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
       continue;
     }
     enviados++;
+  }
+  // La IA arma la propuesta: repite la pregunta que quedó sin contestar, o al derivar arranca las preguntas de lo que falta.
+  if (!cortada && armaIa) {
+    let pregunta = repetir;
+    if (!pregunta && ctx.estado.derivado) {
+      const fresco = await db.prepare('SELECT * FROM leads WHERE id = ?').bind(lead.id).first();
+      pregunta = await iniciar(db, conv, fresco || lead, ahora()).catch(() => null);
+      await evento(db, conv, 'ia_armado_inicio', pregunta ? 'pregunta lo que falta' : 'tiene todos los datos', ahora());
+    }
+    if (pregunta && (await sigueActiva())) {
+      await dormir(pausaEntreBurbujas(pregunta));
+      await enviar(env, canal, { conversacionId: conv.id, texto: pregunta, autor: 'ia', agenteClave: agente.clave }, ahora());
+      enviados++;
+    }
   }
 
   if (ctx.estado.derivado) {

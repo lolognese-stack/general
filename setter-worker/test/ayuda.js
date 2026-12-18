@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { firmaHmac } from '../src/canal/meta.js';
 
-const TABLAS = ['wa_mensajes', 'wa_analisis', 'wa_conversaciones', 'setter_eventos', 'setter_sugerencias', 'leads'];
+const TABLAS = ['wa_mensajes', 'wa_analisis', 'wa_conversaciones', 'setter_eventos', 'setter_sugerencias', 'leads', 'ia_armados'];
 
 // Crea el esquema la primera vez y vacía las tablas en cada test.
 export async function prepararDb() {

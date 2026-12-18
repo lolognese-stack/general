@@ -39,6 +39,8 @@ const SQL = [
   ...leer('../crm/migracion-051-conversacion-rol.sql'),
   ...leer('../crm/seed-setter-luna-llena.sql'),
   ...leer('../crm/seed-setter-catalogo.sql'),
+  // 090: solo lo del setter (ia_armados, ia_tokens, interruptor); ct_propuestas no existe en esta base.
+  ...leer('../crm/migracion-090-ia-arma-propuestas.sql').filter((s) => !/ct_propuestas/.test(s)),
 ];
 
 export default defineConfig({
