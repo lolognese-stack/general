@@ -122,7 +122,15 @@ export async function revisar(env, { forzarDiario = false, fetchImpl } = {}) {
   try { chat = await publicarAvisos(env, { forzarDiario }); if (chat.publicados) await (await import('./chat-vivo.js')).repartir(env, fetchImpl); } catch (e) { chat = { fallas: [String((e && e.message) || e)] }; }
   // Primer seguimiento de la cotización, a las 23 h (sin la migración 081 no hace nada).
   try { await (await import('./fup-propuesta.js')).correrFup(env); } catch (e) { if (!/no such table/.test(String(e.message))) console.log('fup propuesta:', e.message); }
-  const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario }))];
+  // Chats de WhatsApp que esperan a una persona: repaso cada 5 min y aviso a los 30 min, solo en horario (sin la migración 089 no hace nada).
+  let espera = [];
+  try {
+    const w = await import('./wa-espera.js');
+    const ult = Number(await leer(env, 'ultimo_repaso_espera', 0)) || 0;
+    if (Date.now() - ult >= 5 * 60000) { await guardar(env, 'ultimo_repaso_espera', Date.now()); await w.repasoEspera(env); }
+    espera = await w.avisosEspera(env);
+  } catch (e) { if (!/no such (table|column)/.test(String(e.message))) console.log('espera persona:', e.message); }
+  const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario })), ...espera];
   if (!avisos.length) return { avisos: 0, chat };
   return { ...(await avisar(env, avisos, fetchImpl)), chat };
 }
