@@ -438,12 +438,16 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const vuelosPP = porPaquete ? 0 : Math.round(vuelosL.reduce((s, l) => s + ppDe(l), 0) * 100) / 100;
   const detalle = (ls, nombre, est) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0)))
     .map((l) => (l.sin_confirmar && !(Number(l.venta_cent) > 0) ? { t: nombre(l), pp: 0, nota: '', falta: true } : { t: nombre(l), pp: ppDe(l), nota: est || deEstimativo(l, c.config) ? 'Tarifa estimativa' : '' }));
+  const ordenados = (ls) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0)));
+  const hotelHab = (h) => { const u = Number(h.unidades) || 1, t = HAB[h.habitacion] || 'habitación'; return u === 1 ? `hab. ${t}` : `${u} hab. ${t}`; };
   const hayEstimativos = lineas.some((l) => deEstimativo(l, c.config));
   const filas = porPaquete
     ? [{ titulo: 'Paquete completo', detalle: 'Alojamiento, tours, entradas y traslados incluidos', montoPP: totalPP, items: tours }]
     : [
       hoteles.length ? { titulo: `Alojamiento · ${nochesAloj} ${nochesAloj === 1 ? 'noche' : 'noches'}`, detalle: 'Tarifa estimativa por persona', montoPP: alojPP,
-        items: detalle(hoteles, (h) => `${nombreHotel(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`, true) } : null,
+        // Cada habitación con su precio total (no por persona): en una doble y una triple nadie paga menos por dormir en la doble.
+        items: detalle(hoteles, (h) => `${nombreHotel(h)} · ${hotelHab(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`, true)
+          .map((x, i, xs) => (x.falta ? x : { ...x, total: Math.round(Number(ordenados(hoteles)[i].venta_cent) || 0) / 100 })) } : null,
       vuelosL.length ? { titulo: `Vuelos internos · ${vuelosL.length}`, detalle: 'Tarifa estimativa por persona: se confirma al emitir', montoPP: vuelosPP,
         items: detalle(vuelosL, (l) => bloqueVuelo(l).texto, true) } : null,
       { titulo: 'Tours, entradas y traslados', detalle: otros.some((l) => deEstimativo(l, c.config)) ? 'Recorrido terrestre con asistencia del equipo · incluye tarifas estimativas' : 'Recorrido terrestre con asistencia del equipo', montoPP: Math.round((totalPP - alojPP - vuelosPP) * 100) / 100,

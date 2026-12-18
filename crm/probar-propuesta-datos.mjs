@@ -62,6 +62,23 @@ await test('el precio sale de venta, por persona, y suma alojamiento + tours', (
   assert.equal(d.precio.filas[0].montoPP + d.precio.filas[1].montoPP, d.precio.totalPP);
 });
 
+await test('hotel en el desglose: cada habitación con su tipo y su precio total, no por persona (Lorenzo, #34)', () => {
+  const v = vistaBase(); v.pedido.pasajeros = 5;
+  v.lineas = [
+    linea({ tipo: 'hotel', dia: 1, descripcion: 'Hotel Plaza Cusco · 1 hab. doble', hotel_id: 1, cantidad: 1, unidades: 1, habitacion: 'DBL', venta_cent: 6133, orden: 1 }),
+    linea({ tipo: 'hotel', dia: 1, descripcion: 'Hotel Plaza Cusco · 1 hab. triple', hotel_id: 1, cantidad: 1, unidades: 1, habitacion: 'TPL', venta_cent: 8000, orden: 2 }),
+    linea({ tipo: 'tour', dia: 2, descripcion: 'City Tour Cusco', servicio_id: 1, venta_cent: 5000 }),
+  ];
+  v.totales = { modo: 'componentes', venta_cent: 19133, problemas: 0 };
+  const d = armar(v);
+  const aloj = d.precio.filas[0];
+  assert.deepEqual(aloj.items.map((x) => [x.t, x.total]), [['Hotel Plaza Cusco · hab. doble · 1 noche', 61.33], ['Hotel Plaza Cusco · hab. triple · 1 noche', 80]]);
+  assert.equal(aloj.montoPP, 28.27);   // la fila sigue sumando por persona
+  const h = renderPagina(d);
+  assert.ok(h.includes('USD 61') && h.includes('<small>total</small>'));
+  assert.ok(!/hab\. doble · 1 noche(<em>[^<]*<\/em>)?<\/span><b>[^<]*<small>p\/p/.test(h));
+});
+
 await test('con precio de paquete: una sola fila y el total del paquete', () => {
   const v = vistaBase(); v.totales = { modo: 'paquete_web', venta_cent: 100000, problemas: 0 };
   const d = armar(v);

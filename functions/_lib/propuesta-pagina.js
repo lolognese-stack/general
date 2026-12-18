@@ -243,12 +243,13 @@ export function renderPagina(d, opciones = {}) {
   const noIncluye = txt(inc.no_incluye, 300) || 'Vuelos internacionales, propinas y gastos personales.';
 
   // ----- inversión -----
-  // Ítems: texto suelto (propuestas viejas o paquete) o { t, pp, nota } con el precio de cada cosa, que se despliega.
+  // Ítems: texto suelto (propuestas viejas o paquete) o { t, pp, nota, total? } con el precio de cada cosa, que se despliega.
+  // Con total (habitaciones de hotel) se muestra el precio de la habitación entera, no por persona.
   const itemsPrecio = (xs) => {
     if (!xs.length) return '';
     if (xs.every((x) => typeof x === 'string')) return `<ul>${xs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
     return `<details class="det"><summary>Ver el precio de cada cosa</summary><ol>${xs.map((x) => typeof x === 'string' ? `<li><span>${esc(x)}</span></li>`
-      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : x.falta ? 'A confirmar' : 'Incluido'}</b></li>`).join('')}</ol></details>`;
+      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.total) > 0 ? `${esc(usdR(x.total))} <small>total</small>` : Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : x.falta ? 'A confirmar' : 'Incluido'}</b></li>`).join('')}</ol></details>`;
   };
   const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${!(Number(f.montoPP) > 0) && (f.items || []).some((x) => x && x.falta) ? 'A confirmar' : `${esc(usdR(f.montoPP))} <small>p/p</small>`}</div>${itemsPrecio(f.items || [])}</div>`).join('\n');
   const notaExtra = txt(d.precio && d.precio.nota, 400);
