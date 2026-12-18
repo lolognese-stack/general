@@ -64,7 +64,19 @@
   // Estado del lead del chat: el mismo color y rótulo del Inbox (ibColorDe, en el panel). Sin lead, no hay.
   const ESTADOS = [['sinresp', 'Sin responder'], ['nuevo', 'Nuevo · sin pedido'], ['pedido', 'Pedido derivado'], ['cotizado', 'Cotizado'], ['caliente', 'Lead caliente'], ['curioso', 'Curioso'], ['compro', 'Compró / reservó'], ['frio', 'No califica / perdido'], ['equipo', 'Equipo'], ['sin_lead', 'Sin lead']];
   // Los números del equipo van en negro aunque no tengan lead.
-  const estadoDe = (c) => (c && !c.es_grupo && typeof ibColorDe === 'function' && (c.lead_id > 0 || (typeof ibEquipoDe === 'function' && ibEquipoDe(c))) ? ibColorDe(c) : null);
+  // Espera a una persona (wa-espera.js, Plan B): rojo aunque haya contestado el bot. Rojo entero si necesita cotización
+  // o una persona; solo la barra si pidió información. Gana sobre el resto de los estados y se pinta aunque no haya lead.
+  const esEquipoChat = (c) => typeof ibEquipoDe === 'function' && !!ibEquipoDe(c);
+  const esperaDe = (c) => (c && !c.es_grupo && c.espera_desde && c.necesita && !esEquipoChat(c) ? c.necesita : '');
+  const haceMin = (s) => { const m = Math.max(1, Math.round(Date.now() / 60000 - s / 60)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+  const estadoDe = (c) => {
+    if (!c || c.es_grupo) return null;
+    const e = esperaDe(c);
+    if (e) return { color: 'sinresp', espera: e === 'humano' ? 'todo' : 'barra', lbl: e === 'humano' ? 'Espera a una persona' : 'Pidió información', desde: c.espera_desde };
+    if (typeof ibColorDe !== 'function' || !(c.lead_id > 0 || esEquipoChat(c))) return null;
+    // Con la espera calculada (columna presente), el "Sin responder" viejo por el último mensaje ya no corre: lo decide la espera.
+    return ibColorDe(c.espera_desde !== undefined ? { ...c, ultimo_de_mi: 1, ultimo_texto: c.ultimo_texto ?? '' } : c);
+  };
   const califLbl = (k) => (typeof ibCalifLbl === 'function' ? ibCalifLbl(k || '') : k || 'Sin calificar');
   const nombreChat = (c) => c.nombre || c.lead_nombre || (c.numero ? '+' + c.numero : c.es_grupo ? 'Grupo' : c.jid.split('@')[0]);
   const iniciales = (n) => (String(n || '?').replace(/^\+/, '').match(/\p{L}|\d/gu) || ['?']).slice(0, 2).join('').toUpperCase();
@@ -118,6 +130,20 @@
 .wa-filtros button:hover{color:var(--ink)}
 .wa-filtros button[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--ink)}
 .wa-filtros i{font-style:normal;font-weight:700;margin-left:4px;font-variant-numeric:tabular-nums}
+#wa-n-es:not(:empty){color:var(--danger)}
+.ib-lista .wa-item[data-espera]::after{border-left-width:4px;animation:ib-alerta-l 1.2s ease-in-out infinite}
+.ib-lista .wa-item[data-espera="todo"]{background:color-mix(in srgb,var(--danger) 8%,var(--surface))}
+.ib-lista .wa-item[data-espera="todo"][aria-current="true"]{background:color-mix(in srgb,var(--danger) 15%,var(--surface))}
+.ib-lista .wa-item[data-espera="todo"] .ib-item-top b{color:color-mix(in srgb,var(--danger) 75%,var(--ink))}
+.wa-espera-tag{font-weight:700;color:var(--danger)}
+.wa-item[data-espera="barra"] .wa-espera-tag{font-weight:600}
+.wa-espera{display:flex;gap:12px;align-items:center;margin:8px 12px 0;padding:9px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--danger) 35%,transparent);background:color-mix(in srgb,var(--danger) 7%,var(--surface))}
+.wa-espera[hidden]{display:none}
+.wa-espera p{margin:0;flex:1;font-size:13px;color:var(--ink-2)}
+.wa-espera p b{color:var(--danger)}
+.wa-espera .btn{white-space:normal;color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,transparent)}
+@media (max-width:760px){.wa-espera{flex-direction:column;align-items:stretch}}
+@media (prefers-reduced-motion:reduce){.ib-lista .wa-item[data-espera]::after{animation:none}}
 .ib-lista .wa-item{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;padding:10px 12px 10px 14px}
 .wa-av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;overflow:hidden;color:#fff;font-size:15px;font-weight:650;flex:none;background:var(--ink-3)}
 .wa-av img{width:100%;height:100%;object-fit:cover}
@@ -219,6 +245,7 @@
           </form>
           <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar chats">
             <button type="button" data-f="interesados" aria-pressed="true" title="Sin los curiosos ni los que no califican">Interesados<i id="wa-n-in"></i></button>
+            <button type="button" data-f="espera" aria-pressed="false" title="Chats donde todavía no contestó una persona (aunque haya contestado el bot)">Esperan<i id="wa-n-es"></i></button>
             <button type="button" data-f="no_leidos" aria-pressed="false">No leídos<i id="wa-n-nl"></i></button>
             <button type="button" data-f="todos" aria-pressed="false" title="El número cuenta solo los mensajes de curiosos y no calificados">Todos<i id="wa-n-cu"></i></button>
             <button type="button" data-f="archivados" aria-pressed="false">Archivados</button>
@@ -227,6 +254,7 @@
         </div>
         <div class="ib-col ib-col-hilo">
           <div class="ib-head" id="wa-head"></div>
+          <div class="wa-espera" id="wa-espera" hidden></div>
           <div class="ib-hilo" id="wa-hilo"><div class="ib-vacio">Elegí un chat de la lista.</div></div>
           <form class="ib-leccion" id="wa-pedido" hidden>
             <h4>Nuevo pedido de cotización</h4>
@@ -393,6 +421,8 @@
     if (nc) nc.textContent = aparte ? String(aparte) : '';
     const t = $('ib-tab-wa-tally'); if (t) t.textContent = n ? String(n) : '';
     const x = $('wa-n-nl'); if (x) x.textContent = n ? String(n) : '';
+    let es = 0; for (const c of chats.values()) if (esperaDe(c) && !c.archivado) es++;
+    const xe = $('wa-n-es'); if (xe) xe.textContent = es ? String(es) : '';
   }
 
   // ---------- lista ----------
@@ -401,6 +431,7 @@
     if (filtro === 'archivados') l = l.filter((c) => c.archivado);
     else l = l.filter((c) => !c.archivado || (busca && true));
     if (filtro === 'no_leidos') l = l.filter((c) => c.no_leidos > 0);
+    if (filtro === 'espera') l = l.filter((c) => esperaDe(c));
     // Con una búsqueda o un estado elegido se mira en todos: si no, un curioso parecería no existir.
     if (filtro === 'interesados' && !busca && !estadoF) l = l.filter((c) => !apartado(c));
     if (estadoF) l = l.filter((c) => { const col = estadoDe(c); return estadoF === 'sin_lead' ? !c.es_grupo && !col : !!col && col.color === estadoF; });
@@ -457,11 +488,13 @@
     host.innerHTML = pc + l.slice(0, 400).map((c) => {
       const col = estadoDe(c);
       // El estado va también en texto, no solo en el color (igual que en el Inbox).
-      const rotulo = !col ? '' : col.alerta && col.color === 'pedido'
+      const rotulo = !col ? '' : col.espera
+        ? `<span class="wa-espera-tag">${col.espera === 'todo' ? '● ' : ''}${esc(col.lbl)} · hace ${haceMin(col.desde)}</span>`
+        : col.alerta && col.color === 'pedido'
         ? `<span class="ib-alerta-tag">Pedido hace ${col.horas} h sin cotizar</span>`
         : `<span class="ib-estado">${esc(col.lbl)}${col.color === 'pedido' && col.horas != null ? ` · hace ${col.horas < 1 ? 'menos de 1' : col.horas} h` : ''}</span>`;
       return `
-      <button type="button" class="ib-item wa-item" data-jid="${esc(c.jid)}" aria-current="${String(c.jid === sel)}" data-noleido="${c.no_leidos > 0 ? 1 : 0}"${col ? ` data-color="${col.color}"${col.alerta ? ` data-alerta="${col.alerta}"` : ''} title="${esc(col.lbl)}"` : ''}>
+      <button type="button" class="ib-item wa-item" data-jid="${esc(c.jid)}" aria-current="${String(c.jid === sel)}" data-noleido="${c.no_leidos > 0 ? 1 : 0}"${col ? ` data-color="${col.color}"${col.alerta ? ` data-alerta="${col.alerta}"` : ''}${col.espera ? ` data-espera="${col.espera}"` : ''} title="${esc(col.lbl)}"` : ''}>
         ${avatar(c)}
         <span>
           <span class="ib-item-top"><b>${esc(nombreChat(c))}</b><time>${esc(cuandoLista(c.ultimo_ts))}</time></span>
@@ -543,9 +576,28 @@
     } catch {} finally { masViejos.yendo = false; }
   }
 
+  // Aviso arriba del chat cuando espera a una persona, con el botón para apagarlo.
+  function pintarEspera(c) {
+    const n = $('wa-espera'); if (!n) return;
+    const e = esperaDe(c);
+    if (!e) { n.hidden = true; n.innerHTML = ''; return; }
+    n.hidden = false;
+    n.dataset.espera = e === 'humano' ? 'todo' : 'barra';
+    n.innerHTML = `<p><b>${e === 'humano' ? 'Necesita cotización o una persona.' : 'Pidió información.'}</b> Hace ${haceMin(c.espera_desde)} que espera${c.ultimo_de_mi ? ': contestó el bot, pero falta que responda una persona' : ''}. Se apaga solo cuando le escribís.</p>
+      <button type="button" class="btn btn-ghost btn-sm" id="wa-atendido">Ya no hace falta que responda una persona</button>`;
+    $('wa-atendido').onclick = async (ev) => {
+      const b = ev.currentTarget; b.disabled = true;
+      try {
+        await api('atendido', { body: { jid: c.jid } });
+        const x = chats.get(c.jid); if (x) { x.espera_desde = null; x.necesita = null; }
+        pintarCabeza(); pintarLista(); contarNoLeidos();
+      } catch (er) { b.disabled = false; aviso(er.message, true); }
+    };
+  }
   function pintarCabeza() {
     const h = $('wa-head'); if (!h) return;
     const c = sel && chats.get(sel);
+    pintarEspera(c);
     if (!c) { h.innerHTML = ''; fichaSiCambio(); return; }
     const col = estadoDe(c);
     const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : 'Número oculto por WhatsApp') + (col ? ' · ' + col.lbl : '');
@@ -640,6 +692,7 @@
     const seguido = prev && prev.de_mi === m.de_mi && prev.autor_jid === m.autor_jid && m.ts - prev.ts < 300 && prev.tipo !== 'sistema';
     let autor = '';
     if (c.es_grupo && !m.de_mi && !seguido) autor = `<span class="ib-msj-autor" style="color:${colorDe(m.autor_jid || '')}">${esc(m.autor_nombre || (m.autor_jid ? '+' + m.autor_jid.split('@')[0] : ''))}</span>`;
+    else if (m.de_mi && m.enviado_por === 'IA' && !seguido) autor = '<span class="ib-msj-autor">IA · bot</span>';
     else if (m.de_mi && m.enviado_por && !seguido) autor = `<span class="ib-msj-autor">${esc(m.enviado_por)} · desde el CRM</span>`;
     const citaH = m.cita_id ? `<button type="button" class="wa-cita" data-ir="${esc(m.cita_id)}"><b>${esc(m.cita_autor || '')}</b><span>${esc(m.cita_texto || '')}</span></button>` : '';
     let cuerpo = '';

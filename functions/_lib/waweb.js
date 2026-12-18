@@ -12,7 +12,7 @@ export const COLS_MSJ = `jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, text
 // en el Inbox (ibColorDe en el panel): etiqueta, etapa, último pedido y si ya compró.
 // El último pedido y las ventas se juntan una sola vez por consulta (no una subconsulta por chat).
 export const COLS_CHAT = `c.jid, c.nombre, c.numero, c.es_grupo, c.ultimo_ts, c.ultimo_texto, c.ultimo_de_mi, c.ultimo_estado,
-  c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre,
+  c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre, c.espera_desde, c.necesita,
   l.etapa, l.ia_calificacion, l.ia_calificacion_por, pe.estado AS pedido_estado, pe.creado_en AS pedido_en, (vv.lead_id IS NOT NULL) AS compro`;
 export const DE_CHATS = `waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
   LEFT JOIN (SELECT lead_id, MAX(id) AS pid FROM ct_pedidos WHERE lead_id IS NOT NULL GROUP BY lead_id) up ON up.lead_id = c.lead_id
@@ -176,6 +176,15 @@ export async function ingerir(env, b) {
 
   for (let i = 0; i < stmts.length; i += 400) await env.DB.batch(stmts.slice(i, i + 400));
   await vincularLeads(env).catch(() => {});
+  // Chats que esperan a una persona (wa-espera.js): solo con lo que entra en vivo, no con el historial.
+  const vivos = msjs.filter((m) => m.nuevo && jidOk(m.jid) && /@(s\.whatsapp\.net|lid)$/.test(m.jid));
+  if (vivos.length) {
+    try {
+      const { marcarBot, recalcularEspera } = await import('./wa-espera.js');
+      await marcarBot(env, vivos.map((m) => ({ ...m, id: String(m.id).slice(0, 80), enviado_por: m.enviado_por || null })));
+      await recalcularEspera(env, [...new Set(vivos.map((m) => m.jid))]);
+    } catch (e) { console.log('espera persona:', e.message); }
+  }
   // Si salió el link de una propuesta, queda programado el seguimiento de las 23 h. Se importa acá porque fup-propuesta usa este archivo.
   if (msjs.some((m) => m.de_mi && /vercel\.app\//.test(m.texto || ''))) {
     try { await (await import('./fup-propuesta.js')).programarDesdeMensajes(env, msjs); } catch (e) { console.log('fup propuesta:', e.message); }
