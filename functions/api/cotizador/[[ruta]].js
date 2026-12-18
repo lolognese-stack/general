@@ -199,7 +199,7 @@ async function medida(request, env) {
 // Guardar en lead: el servidor vuelve a cotizar el pedido (los importes nunca vienen del navegador),
 // guarda el resultado y, si el asesor marcó que ya se la mandó, pasa el lead a "Propuesta enviada"
 // (solo si estaba antes en el embudo: nunca lo hace retroceder).
-const ANTES_DE_ENVIADA = ['lead_nuevo', 'contactado', 'propuesta_pendiente'];
+const ANTES_DE_ENVIADA = ['lead_nuevo', 'curioso', 'contactado', 'propuesta_pendiente'];
 
 async function guardar(request, env) {
   const { b, error } = await leerCuerpo(request);

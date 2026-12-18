@@ -5,6 +5,7 @@
 // No se loguea el body ni se devuelve ningún dato de los pasajeros.
 import { SLUG, datosPublicados, propuestaVerificada, webhookDiscord, mandarDiscord, PROPUESTAS_URL } from '../_lib/propuestas.js';
 import { cifrar, hayClave, purgarPasaportes } from '../_lib/cifrado.js';
+import { recibirPasajeros } from '../_lib/propuesta-pasajeros-api.js';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -14,11 +15,14 @@ const txt = (v, max) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').s
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 export async function onRequestPost({ request, env, waitUntil }) {
-  if (!hayClave(env)) return json({ error: 'La reserva online todavía no está habilitada. Escríbenos por WhatsApp y la cerramos por ahí.' }, 503);
   const crudo = await request.text();
   if (crudo.length > 20000) return json({ error: 'Solicitud demasiado grande' }, 413);
   let b;
   try { b = JSON.parse(crudo); } catch { return json({ error: 'Solicitud inválida' }, 400); }
+  // Datos de los pasajeros para Machu Picchu / tren, desde el final de la propuesta armada en el CRM.
+  if (b && b.tipo === 'mp') return recibirPasajeros({ env, b, waitUntil });
+  // Reserva de pasaportes de las propuestas estáticas (luna-llena-propuestas/<slug>/reservar/).
+  if (!hayClave(env)) return json({ error: 'La reserva online todavía no está habilitada. Escríbenos por WhatsApp y la cerramos por ahí.' }, 503);
 
   const slug = typeof b.slug === 'string' ? b.slug : '';
   if (!SLUG.test(slug) || slug.startsWith('_')) return json({ error: 'Propuesta inválida' }, 400);

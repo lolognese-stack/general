@@ -41,7 +41,7 @@ async function fuentes(db, lead) {
       ).bind(conv.id).all()).results
     : [];
   const waAnalisis = conv ? await db.prepare('SELECT * FROM wa_analisis WHERE conversacion_id = ?').bind(conv.id).first() : null;
-  const waReporte = conv ? await db.prepare('SELECT texto, actualizado_en FROM wa_reportes WHERE conversacion_id = ?').bind(conv.id).first() : null;
+  const waReporte = conv ? await db.prepare('SELECT texto, actualizado_en FROM wa_reportes WHERE conversacion_id = ? AND mensajes_n > 0').bind(conv.id).first() : null;
   const waCuenta = conv ? await db.prepare('SELECT count(*) AS n, sum(direccion = \'in\') AS entrantes FROM wa_mensajes WHERE conversacion_id = ? AND tipo <> \'nota\'').bind(conv.id).first() : null;
 
   const sesiones = (lead.codigo_web || lead.manychat_id)

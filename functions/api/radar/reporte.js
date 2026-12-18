@@ -113,17 +113,18 @@ export async function onRequestPost({ request, env }) {
          dias = coalesce(dias, ?),
          tipo_cotizacion = coalesce(nullif(tipo_cotizacion, ''), ?),
          etiqueta_manychat = coalesce(nullif(etiqueta_manychat, ''), ?),
+         whatsapp = coalesce(nullif(whatsapp, ''), ?),
          actualizado_en = ?
        WHERE id = ?`
     ).bind(ig, hitos.seguidor, hitos.subscribed, r.paraLead.destinos, r.paraLead.personas, r.paraLead.fecha_viaje,
-      r.paraLead.dias, r.paraLead.tipo_cotizacion, r.paraLead.etiqueta_manychat, ahora, lead.id).run();
+      r.paraLead.dias, r.paraLead.tipo_cotizacion, r.paraLead.etiqueta_manychat, r.paraLead.whatsapp, ahora, lead.id).run();
   } else {
     const ins = await db.prepare(
       `INSERT INTO leads (nombre, manychat_id, ig_username, seguidor_desde, primer_contacto_ig, destinos, personas,
-                          fecha_viaje, dias, tipo_cotizacion, etiqueta_manychat, fuente, etapa, fecha_alta, creado_en, actualizado_en)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Instagram', 'lead_nuevo', ?, ?, ?)`
+                          fecha_viaje, dias, tipo_cotizacion, etiqueta_manychat, whatsapp, fuente, etapa, fecha_alta, creado_en, actualizado_en)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Instagram', 'lead_nuevo', ?, ?, ?)`
     ).bind(r.fila.nombre, subId, ig, hitos.seguidor, hitos.subscribed, r.paraLead.destinos, r.paraLead.personas,
-      r.paraLead.fecha_viaje, r.paraLead.dias, r.paraLead.tipo_cotizacion, r.paraLead.etiqueta_manychat, ahora, ahora, ahora).run();
+      r.paraLead.fecha_viaje, r.paraLead.dias, r.paraLead.tipo_cotizacion, r.paraLead.etiqueta_manychat, r.paraLead.whatsapp, ahora, ahora, ahora).run();
     leadId = ins.meta.last_row_id;
     creado = true;
     await db.prepare(

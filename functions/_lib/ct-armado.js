@@ -10,7 +10,8 @@
 //   - días que no alcanzan: dos borradores (A respeta los días y recorta, B arma lo que se pidió y explica por qué no entra);
 //   - destino que la web no tiene: línea ILUSTRATIVA, sin precio, marcada.
 // Todo precio que no viene del tarifario sale "sin confirmar" y bloquea la aprobación hasta que Álvaro lo confirme.
-import { armarBorrador, sumarDias, diasDe, descontarNochesIncluidas } from './cotizar.js';
+import { armarBorrador, sumarDias, diasDe, descontarNochesIncluidas, nochesIncluidasDe } from './cotizar.js';
+import { leerExcursion, excursionDe, esAguasCalientes, conNocheEnAguasCalientes } from './ct-lugares.js';
 
 const sinAcentos = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
 export const normCiudad = (s) => sinAcentos(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -85,7 +86,7 @@ export function ordenBase(cands) {
 }
 
 // ---------- armado de una variante ----------
-function lineaDeCandidato(c, { dia, fecha, pax, orden }) {
+export function lineaDeCandidato(c, { dia, fecha, pax, orden }) {
   const base = { dia, orden, fecha, pasajeros: pax, cantidad: 1, web_producto_id: c.producto?.id || null };
   if (c.origen === 'tarifario') return { ...base, tipo: c.servicio.tipo, servicio_id: c.servicio.id, descripcion: c.servicio.nombre, origen_precio: 'tarifario' };
   const p = c.producto, conPrecio = p.precio_web_cent != null;
@@ -104,27 +105,197 @@ function huecos(tramo, esUltimo, ocupados) {
   return dias.filter((d) => !ocupados.has(d));
 }
 
-// Excursiones que pidió el cliente por nombre ("Cañón del Colca"): cada una se busca entre los candidatos (nombre y resumen).
-// Devuelve { forzadas: [candidato], avisos }. Palabras sueltas como "lago" o "del" no cuentan: todas las demás tienen que aparecer.
+// ---------- buscar un tour por como lo escribe la gente ----------
+// Palabras sueltas como "lago" o "del" no cuentan: todas las demás tienen que aparecer.
 const PALABRAS_VACIAS = new Set(['de', 'del', 'la', 'el', 'las', 'los', 'y', 'en', 'a', 'al', 'lago', 'valle', 'tour', 'excursion', 'visita']);
-export function resolverExcursiones(excursiones, candidatos) {
-  const forzadas = [], avisos = [];
-  for (const nombre of excursiones || []) {
-    const palabras = normCiudad(nombre).split(' ').filter((w) => w && !PALABRAS_VACIAS.has(w));
-    if (!palabras.length) continue;
-    const hay = (c) => { const t = ` ${normCiudad(`${c.nombre} ${c.producto?.resumen || ''}`)} `; return palabras.every((w) => t.includes(` ${w}`)); };
-    const hits = candidatos.filter((c) => hay(c) && !forzadas.includes(c));
-    // Una excursión pedida es un tour o paquete: las entradas (tickets) solo si no hay otra cosa.
-    const esEntrada = (x) => (x.servicio?.tipo === 'entrada' ? 1 : 0);
-    const c = ordenBase(hits).sort((a, b) => esEntrada(a) - esEntrada(b))[0];
-    if (c) forzadas.push(c); else avisos.push(`No encontré "${nombre}" en el tarifario ni en la web: armalo a mano.`);
+// Misma cosa, distinta escritura.
+const ESCRITURAS = [
+  [/\bmachu ?pic?c?hu\b|\bmapi\b/g, 'machu picchu'], [/\bcuzco\b/g, 'cusco'], [/\binca\b/g, 'inka'], [/\bsal[ck]antay\b/g, 'salkantay'],
+  [/\b(montana )?(de )?(los )?(7|siete) colores\b|\bvinicunca\b/g, 'montana de colores'], [/\b(0?7|siete) lagunas\b/g, '7 lagunas'], [/\b(waqra|huacra)(pu[ck]ara)\b/g, 'waqrapucara'],
+];
+const canon = (s) => ESCRITURAS.reduce((t, [re, x]) => t.replace(re, x), normCiudad(s)).replace(/\s+/g, ' ').trim();
+const palabrasDe = (s) => canon(s).split(' ').filter((w) => w && !PALABRAS_VACIAS.has(w));
+// Palabras del nombre que no dicen qué se visita (duración y formato): no cuentan como diferencia con lo pedido.
+const FORMATO = /^(full|day|medio|dia|dias|\d+d|\d+n)$/;
+// Actividades que nadie quiere de sorpresa: "Valle Sagrado" no es "Cuatrimotos + Zip Line en el Valle Sagrado".
+const ACTIVIDAD = /\b(cuatrimotos?|cabalgata|zip|skybike|kayak|paddle|rafting|parapente|bicicleta|vertical|vivencial|vip service)\b/g;
+const otraActividad = (nombre, pedido) => (nombre.match(ACTIVIDAD) || []).some((a) => !pedido.includes(a.replace(/s$/, '')));
+const tieneTarifa = (c) => (c.servicio ? (c.servicio.tarifas || []).some((t) => !t.es_ilustrativa) : c.producto?.precio_web_cent != null);
+
+// Los candidatos que coinciden con lo escrito, del que más se parece al que menos.
+// ciudades = las del viaje: si hay "City Tour" en dos ciudades, gana la del recorrido. soloNombre = no mirar el resumen de la ficha.
+export function buscarTour(texto, candidatos, { ciudades = [], soloNombre = false } = {}) {
+  const frase = canon(texto), palabras = palabrasDe(texto);
+  if (!palabras.length) return [];
+  const viaje = new Set(ciudades.map(normCiudad));
+  const esta = (t, w) => ` ${t}`.includes(` ${w}`);
+  const out = [];
+  for (const c of candidatos) {
+    const nombres = [c.nombre, c.producto?.nombre].filter(Boolean).map(canon);
+    const enNombre = nombres.filter((n) => palabras.every((w) => esta(n, w)));
+    const enResumen = !enNombre.length && !soloNombre && palabras.every((w) => esta(canon(`${c.nombre} ${c.producto?.resumen || ''}`), w));
+    if (!enNombre.length && !enResumen) continue;
+    // Retiros, clases y gratuitos solo si los nombró; que aparezcan en un resumen no alcanza.
+    if (enResumen && SOLO_SI_LO_PIDEN.test(c.producto?.id || c.nombre)) continue;
+    const sobran = (n) => n.split(' ').filter((w) => w && !PALABRAS_VACIAS.has(w) && !FORMATO.test(w) && !palabras.some((p) => w.startsWith(p))).length;
+    out.push({ c, nota: [
+      nombres.includes(frase) ? 0 : 1,
+      enNombre.some((n) => esta(n, frase)) ? 0 : enNombre.length ? 1 : 2,
+      !viaje.size || viaje.has(normCiudad(c.ciudad)) ? 0 : 1,
+      c.servicio?.tipo === 'entrada' && !nombres.includes(frase) ? 1 : 0,          // una excursión pedida es un tour: los tickets, solo si no hay otra cosa
+      otraActividad(nombres[0], frase) ? 1 : 0,
+      tieneTarifa(c) ? 0 : 1,
+      c.origen === 'tarifario' ? 0 : 1,
+      c.dias,
+      Math.min(...(enNombre.length ? enNombre : nombres).map(sobran)),
+    ] });
   }
-  return { forzadas, avisos };
+  return out.sort((a, b) => { for (let k = 0; k < a.nota.length; k++) if (a.nota[k] !== b.nota[k]) return a.nota[k] - b.nota[k]; return a.c.nombre.localeCompare(b.c.nombre, 'es'); }).map((x) => x.c);
 }
+
+// Machu Picchu durmiendo en Aguas Calientes es otro servicio que el full day desde Cusco.
+const DE_AGUAS = 'aguas calientes';
+const esMachu = (s) => canon(s) === 'machu picchu';
+
+// Excursiones que pidió el cliente por nombre ("Cañón del Colca"): cada una se busca entre los candidatos.
+// "Valle Sagrado (día 3)" pide ese día. Devuelve { forzadas: [candidato], dias: Map(candidato -> día), sueltas: [{nombre, dia}], avisos };
+// sueltas = lo que pidió para un día y no está en ningún lado: va como línea sin precio, para que el día no se llene con otra cosa.
+export function resolverExcursiones(excursiones, candidatos, ciudades = []) {
+  const forzadas = [], avisos = [], dias = new Map(), sueltas = [];
+  const duermeEnAguas = ciudades.some((c) => normCiudad(c) === DE_AGUAS);
+  for (const pedida of excursiones || []) {
+    const { texto: nombre, dia } = leerExcursion(pedida);
+    if (!palabrasDe(nombre).length) continue;
+    const libres = candidatos.filter((c) => !forzadas.includes(c));
+    const hits = buscarTour(nombre, libres, { ciudades });
+    const c = (duermeEnAguas && esMachu(nombre) && hits.find((x) => normCiudad(x.ciudad) === DE_AGUAS && x.servicio?.tipo !== 'entrada')) || hits[0];
+    if (c) { forzadas.push(c); if (dia) dias.set(c, dia); }
+    else {
+      if (dia) sueltas.push({ nombre, dia });
+      avisos.push(`No encontré "${nombre}" en el tarifario ni en la web: ${dia ? `quedó el día ${dia} sin precio, ponéselo o reemplazalo.` : 'armalo a mano.'}`);
+    }
+  }
+  return { forzadas, dias, sueltas, avisos };
+}
+
+// ---------- tours escritos como destino ----------
+// "Cusco 2, Valle Sagrado 1, Montaña de Colores 1": los dos últimos son tours que salen de Cusco, no ciudades donde dormir.
+// Pasan a excursiones y sus noches se suman a la ciudad de donde salen. Solo lo que es claramente un atractivo (o el nombre
+// exacto de un tour): Ollantaytambo, Urubamba o Huacachina son lugares donde se duerme y quedan como destino.
+const ATRACTIVO = /\b(valle sagrado|valle sur|machu picchu|huayna picchu|montana|laguna|7 lagunas|humantay|maras|moray|camino inka|inka trail|inka jungle|salkantay|ausangate|choquequirao|lares|waqrapucara|queswachaca|palccoyo|pallay punchu|canon del colca|lago titicaca|lineas de nazca|city tour|circuito magico|islas ballestas)\b/;
+// Dormir una noche por Machu Picchu es el 2D/1N con tren turístico, hotel y entrada (preciario de Álvaro), no el más corto que aparezca.
+const MACHU_2D = 'mapi-2d-1n-conexion-valle-sagrado-machupicchu';
+
+export function ubicarDestinos({ destinos, excursiones = [], candidatos, esCiudad }) {
+  const avisos = [], nuevas = [];
+  const limpio = (s) => String(s || '').replace(/^otro:\s*/i, '').trim();
+  const propios = destinos.filter((d) => esCiudad(d.ciudad)).map((d) => d.ciudad);
+  const aguas = propios.find((c) => normCiudad(c) === DE_AGUAS);
+  const chico = candidatos.filter((c) => c.dias <= 5);
+  const nombre = (c) => c.producto?.nombre && c.origen === 'web' ? c.producto.nombre : c.nombre;
+  const plan = destinos.map((d) => {
+    if (esCiudad(d.ciudad)) return { d };
+    const que = limpio(d.ciudad);
+    let c = null;
+    if (esMachu(que)) {
+      c = aguas ? chico.find((x) => normCiudad(x.ciudad) === DE_AGUAS && x.servicio?.tipo !== 'entrada' && canon(x.nombre).includes('machu picchu'))
+        : d.noches > 0 ? chico.find((x) => x.producto?.id === MACHU_2D) : null;
+      c = c || buscarTour(que, chico.filter((x) => x.servicio?.tipo !== 'entrada' && normCiudad(x.ciudad) !== DE_AGUAS), { ciudades: propios, soloNombre: true })[0];
+    } else {
+      const hits = buscarTour(que, chico, { ciudades: propios, soloNombre: true });
+      const exacto = hits.find((x) => [x.nombre, x.producto?.nombre].some((n) => n && canon(n) === canon(que)));
+      // Un trek de 3 días no entra en la única noche que pidió: queda como estaba, con el aviso.
+      const entra = hits.find((x) => x.dias <= d.noches + 1);
+      c = exacto || (ATRACTIVO.test(canon(que)) ? entra : null);
+      if (!c && hits.length && ATRACTIVO.test(canon(que))) avisos.push(`${que}: está "${nombre(hits[0])}", pero dura ${hits[0].dias} días y el pedido tiene ${d.noches} noche${d.noches === 1 ? '' : 's'} ahí. Sumá noches o elegilo a mano.`);
+    }
+    return { d, que, c: c || null };
+  });
+  if (!plan.some((x) => x.c)) return { destinos, excursiones, avisos, cambio: false };
+  // Un tour puede traer lo que se pidió en otro renglón: "Valle Sagrado VIP + Maras Moray" cubre Valle Sagrado, Maras y Moray.
+  const yaPedidas = resolverExcursiones(excursiones, candidatos, propios).forzadas;
+  const trae = (t, que) => [t.nombre, t.producto?.nombre].some((n) => n && ` ${canon(n)} `.includes(` ${canon(que)} `));
+  const elegidos = plan.filter((y) => y.c);
+  for (const x of elegidos) {
+    const ya = yaPedidas.find((t) => t === x.c || trae(t, x.que)) || nuevas.find((t) => t === x.c)
+      || elegidos.map((y) => y.c).find((t) => t !== x.c && trae(t, x.que) && !trae(x.c, elegidos.find((y) => y.c === t).que));
+    const base = x.c.ciudad, n = x.d.noches;
+    const noches = n ? ` ${n === 1 ? 'Su noche queda' : `Sus ${n} noches quedan`} en ${base}.` : '';
+    if (ya) avisos.push(`${x.que} es un tour, no una ciudad donde dormir: ya va dentro de "${nombre(ya)}".${noches}`);
+    else { nuevas.push(x.c); avisos.push(`${x.que} es un tour, no una ciudad donde dormir: va como excursión "${nombre(x.c)}".${noches}`); }
+  }
+  // Cada tour deja su lugar a la ciudad de donde sale; las ciudades iguales seguidas se unen.
+  const out = [];
+  for (const x of plan) {
+    const r = x.c ? { ciudad: x.c.ciudad, noches: x.d.noches } : { ...x.d };
+    const ult = out[out.length - 1];
+    if (ult && mismaCiudad(ult.ciudad, r.ciudad)) ult.noches += r.noches;
+    else if (x.c && !r.noches && (propios.some((p) => mismaCiudad(p, r.ciudad)) || out.some((o) => mismaCiudad(o.ciudad, r.ciudad)))) continue;   // tour de un día: no suma una parada
+    else out.push(r);
+  }
+  const pedidas = (excursiones || []).filter((e) => !nuevas.some((c) => canon(nombre(c)) === canon(e)));
+  return { destinos: out, excursiones: [...pedidas, ...nuevas.map(nombre)], avisos, cambio: true };
+}
+
+// ---------- Valle Sagrado -> noche en Aguas Calientes -> Machu Picchu ----------
+// El tren a Machu Picchu sale de Ollantaytambo, donde termina el Valle Sagrado: por eso van seguidos y en ese orden, nunca al revés.
+//   - con hotel: el 2D/1N del tarifario (trae tren, hotel y entrada) ocupa los dos días;
+//   - con alojamiento propio: el tour del Valle, el tren y la subida "desde Aguas Calientes", cada uno con su precio.
+// Devuelve { destinos, forzadas, dias } ya ordenados, o null si no corresponde (no pidió los dos, o los pidió en días separados).
+const esValle = (c) => c.dias === 1 && /^Valle Sagrado( Maras Moray)?$/.test(excursionDe(c.nombre)?.nombre || '');
+const esMapi = (c) => c.dias === 1 && c.servicio?.tipo !== 'entrada' && excursionDe(c.nombre)?.nombre === 'Machu Picchu';
+export const esMapiConNoche = (c) => c.dias === 2 && /^machu picchu|valle sagrado.*machu picchu/.test(canon(c.nombre)) && nochesIncluidasDe(c.servicio, { descripcion: c.nombre }) === 1;
+export function conexionMachuPicchu({ destinos, exc, candidatos, sinHotel = false }) {
+  const vs = exc.forzadas.find(esValle), mp = exc.forzadas.find(esMapi), noche = exc.forzadas.find(esMapiConNoche);
+  const { tramos } = tramosDe(destinos);
+  const aguas = tramos.find((t) => esAguasCalientes(t.ciudad) && t.noches === 1);
+  if (!noche && !(mp && (vs || (aguas && !sinHotel)))) return null;
+  const dv = exc.dias.get(vs) || null, dm = exc.dias.get(mp) || null;
+  if (!noche && dv && dm && dm !== dv + 1) return null;
+  const desdeAguas = candidatos.find((c) => esAguasCalientes(c.ciudad) && c.servicio?.tipo !== 'entrada' && canon(c.nombre).startsWith('machu picchu'));
+  const valle = vs || (noche && buscarTour('Valle Sagrado Maras Moray', candidatos, { soloNombre: true }).find(esValle)) || null;
+  const conTodo = noche || (vs ? candidatos.find((c) => esMapiConNoche(c) && /valle sagrado/.test(canon(c.nombre)) && tieneTarifa(c)) : null);
+  const separado = sinHotel && desdeAguas && valle;
+  if (!separado && !conTodo) return null;
+
+  // El día del Valle Sagrado: donde ya está la noche en Aguas Calientes, el que pidió, o el primero con lugar para los dos.
+  let dia = (aguas && aguas.desde) || exc.dias.get(noche) || dv || (dm && dm - 1) || null;
+  const juntos = aguas ? unirTramos(destinos.map((d) => (esAguasCalientes(d.ciudad) ? { ciudad: valle?.ciudad || conTodo?.ciudad || 'Cusco', noches: d.noches } : d))) : destinos;
+  if (!dia) {
+    const ciudad = (valle || conTodo).ciudad, t = tramosDe(juntos).tramos.find((x) => mismaCiudad(x.ciudad, ciudad) && x.noches >= 2);
+    if (!t) return null;
+    const tomados = new Set([...exc.dias.values(), ...exc.sueltas.map((x) => x.dia)]);
+    const antes = exc.forzadas.some((c) => /^City Tour/.test(excursionDe(c.nombre)?.nombre || '') && mismaCiudad(c.ciudad, ciudad) && !exc.dias.has(c)) ? 1 : 0;   // el City Tour primero, para aclimatar
+    const libre = (d, tope) => d + 1 <= tope && !tomados.has(d) && !tomados.has(d + 1);
+    for (const [ini, tope] of [[t.desde + 1 + antes, t.hasta - 1], [t.desde + 1, t.hasta - 1], [t.desde + 1, t.hasta]]) {
+      for (let d = ini; d <= tope && !dia; d++) if (libre(d, tope)) dia = d;
+      if (dia) break;
+    }
+    if (!dia) return null;
+  }
+  const otras = exc.forzadas.filter((c) => c !== vs && c !== mp && c !== noche), dias = new Map(exc.dias);
+  for (const c of [vs, mp, noche]) dias.delete(c);
+  if (separado) { dias.set(valle, dia); dias.set(desdeAguas, dia + 1); return { destinos: conNocheEnAguasCalientes(juntos, dia), forzadas: [valle, desdeAguas, ...otras], dias }; }
+  dias.set(conTodo, dia);
+  return { destinos: juntos, forzadas: [conTodo, ...otras], dias };
+}
+const unirTramos = (ds) => ds.reduce((out, d) => { const u = out[out.length - 1]; if (u && mismaCiudad(u.ciudad, d.ciudad)) u.noches += d.noches; else out.push({ ...d }); return out; }, []);
+
+// ¿Es una ciudad que el sistema conoce? (tiene tours, hoteles o altura cargada, o la recorre un paquete de la web)
+export function ciudadesConocidas({ catalogo, web, reglas }) {
+  const s = new Set([
+    ...candidatosDe({ catalogo, web, incluirSinTarifa: true }).map((c) => c.ciudad), ...(catalogo.hoteles || []).filter((h) => h.activo).map((h) => h.ciudad),
+    ...web.flatMap((p) => p.ciudades || []),
+  ].map(normCiudad));
+  return (ciudad) => s.has(normCiudad(ciudad)) || reglas.alturas.has(normCiudad(ciudad));
+}
+
+const nombraMapi = (c) => /\bmachu ?picchu\b/.test(canon(c.nombre));
+const visitaMapi = (c) => nombraMapi(c) && c.servicio?.tipo !== 'entrada';
 
 // Elige qué va en cada hueco. `elegir` (opcional, puede ser async) = la IA: recibe los huecos y los candidatos por ciudad
 // y devuelve { "<ciudad>|<dia>": clave }. Lo que devuelva se valida acá: clave inexistente, repetida o que no entra se descarta.
-export async function llenarHuecos({ tramos, candidatos, ocupados, pedido, elegir = null, forzadas = [] }) {
+export async function llenarHuecos({ tramos, candidatos, ocupados, pedido, elegir = null, forzadas = [], dias: pedidos = new Map() }) {
   const slots = [];
   tramos.forEach((t, i) => { for (const d of huecos(t, i === tramos.length - 1, ocupados)) slots.push({ id: `${t.ciudad}|${d}`, ciudad: t.ciudad, dia: d, hasta: t.hasta }); });
   const porCiudad = (ciudad) => candidatos.filter((c) => mismaCiudad(c.ciudad, ciudad));
@@ -134,24 +305,39 @@ export async function llenarHuecos({ tramos, candidatos, ocupados, pedido, elegi
   const ocup = new Set(ocupados);
   const cabe = (c, slot) => { for (let k = 0; k < c.dias; k++) if (slot.dia + k > slot.hasta || (k > 0 && ocup.has(slot.dia + k))) return false; return !ocup.has(slot.dia); };
   const poner = (c, slot) => { for (let k = 0; k < c.dias; k++) ocup.add(slot.dia + k); usadas.add(c.clave); elegidas.push({ c, slot }); };
-  // 0) lo que el cliente pidió por nombre va primero, en un día libre de su ciudad
+  // 0) lo que el cliente pidió por nombre va primero, en un día libre de su ciudad (o el único día, si el viaje es de uno solo)
+  const unDia = tramos.length === 1 && !tramos[0].noches ? tramos[0] : null;
+  // Lo que tiene un día pedido se ubica antes, en ese día (también el de llegada o el de cambio de ciudad).
+  const ubicadas = new Set();
+  for (const c of forzadas.filter((x) => pedidos.has(x)).sort((a, b) => pedidos.get(a) - pedidos.get(b))) {
+    const d = pedidos.get(c), t = tramos.find((x) => mismaCiudad(x.ciudad, c.ciudad) && d >= x.desde && d + c.dias - 1 <= x.hasta);
+    const slot = t && { id: `${t.ciudad}|${d}`, ciudad: t.ciudad, dia: d, hasta: t.hasta };
+    if (slot && cabe(c, slot)) { poner(c, slot); ubicadas.add(c); }
+    else avisosForzadas.push(`${c.nombre}: el cliente lo pidió para el día ${d} y ahí no entra. Revisá en qué día quedó.`);
+  }
   for (const c of forzadas) {
-    const slot = slots.find((s) => mismaCiudad(s.ciudad, c.ciudad) && cabe(c, s));
+    if (ubicadas.has(c)) continue;
+    const slot = slots.find((s) => mismaCiudad(s.ciudad, c.ciudad) && cabe(c, s))
+      || (unDia && c.dias === 1 && mismaCiudad(unDia.ciudad, c.ciudad) && !ocup.has(1) ? { id: `${c.ciudad}|1`, ciudad: c.ciudad, dia: 1, hasta: 1 } : null);
     if (slot) poner(c, slot); else avisosForzadas.push(`${c.nombre} (lo pidió el cliente) no entra: ${c.ciudad} no tiene ${c.dias} día${c.dias > 1 ? 's' : ''} libre${c.dias > 1 ? 's' : ''} seguido${c.dias > 1 ? 's' : ''}. Sumá noches ahí o sacá otra actividad.`);
   }
+  // A Machu Picchu se va una sola vez: si ya está puesto, o si duerme 2 noches o más en Aguas Calientes (la visita va ahí), el relleno no lo suma desde Cusco
+  // (tampoco la entrada suelta, que ya viene en la visita).
+  const mapiEnAguas = tramos.some((t) => esAguasCalientes(t.ciudad) && t.noches >= 2);
+  const repiteMapi = (c) => nombraMapi(c) && (elegidas.some((e) => visitaMapi(e.c)) || (mapiEnAguas && !esAguasCalientes(c.ciudad)));
   if (elegir && slots.some((s) => !ocup.has(s.dia))) {
-    try { propuesta = (await elegir({ slots: slots.filter((s) => !ocup.has(s.dia)), candidatos: candidatos.filter((c) => !usadas.has(c.clave)).map((c) => ({ clave: c.clave, ciudad: c.ciudad, nombre: c.nombre, dias: c.dias, duracion: c.duracion, resumen: c.producto?.resumen || '' })), pedido })) || {}; }
+    try { propuesta = (await elegir({ slots: slots.filter((s) => !ocup.has(s.dia)), candidatos: candidatos.filter((c) => !usadas.has(c.clave) && !repiteMapi(c)).map((c) => ({ clave: c.clave, ciudad: c.ciudad, nombre: c.nombre, dias: c.dias, duracion: c.duracion, resumen: c.producto?.resumen || '' })), pedido })) || {}; }
     catch (e) { avisoIA = `La IA no pudo elegir (${String(e.message || e).slice(0, 80)}): se usó el armado automático.`; }
   }
   // 1) lo que propuso la IA, validado
   for (const slot of slots) {
     const c = porCiudad(slot.ciudad).find((x) => x.clave === propuesta[slot.id]);
-    if (c && !usadas.has(c.clave) && cabe(c, slot)) poner(c, slot);
+    if (c && !usadas.has(c.clave) && !repiteMapi(c) && cabe(c, slot)) poner(c, slot);
   }
   // 2) lo que falte, con el orden base
   for (const slot of slots) {
     if (ocup.has(slot.dia)) continue;
-    const c = ordenBase(porCiudad(slot.ciudad)).find((x) => !usadas.has(x.clave) && cabe(x, slot));
+    const c = ordenBase(porCiudad(slot.ciudad)).find((x) => !usadas.has(x.clave) && !repiteMapi(x) && cabe(x, slot));
     if (c) poner(c, slot);
   }
   return { elegidas, ocupados: ocup, avisoIA, avisosForzadas };
@@ -194,7 +380,10 @@ export function paqueteExacto({ destinos, dias, web }) {
 }
 
 // Noches por ciudad de un paquete según sus días (el último día es de salida).
+// Si un tour tiene menos días leídos que los que dura (como "Experiencia Total": un solo
+// "Programa del día" para 2D/1N), se usan la ciudad base y las noches publicadas.
 export function destinosDePaquete(p) {
+  if (p.tipo === 'tour' && (p.dias_detalle || []).length < (Number(p.dias) || 0)) return [{ ciudad: p.ciudad_base, noches: Math.max(0, Number(p.noches) || 0) }];
   const out = [];
   (p.dias_detalle || []).forEach((d, i, todos) => {
     const noche = i < todos.length - 1 ? 1 : 0;
@@ -204,30 +393,50 @@ export function destinosDePaquete(p) {
   return out.length ? out : [{ ciudad: p.ciudad_base, noches: Math.max(0, p.noches) }];
 }
 
-function armarPaquete({ pedido, p, catalogo, reglas }) {
+// Un tour con noches que ya trae el alojamiento (Machu Picchu 2D/1N: hotel en Aguas Calientes) no suma hoteles del tarifario.
+export const tourConHotel = (p) => p.tipo === 'tour' && Number(p.noches) > 0 && /hotel|alojamiento|hospedaje|hostal/i.test(String(p.incluye || ''));
+
+// sinVuelta: el Pre-pedido ya dice dónde termina el viaje (no se suma el vuelo a Lima).
+export function armarPaquete({ pedido, p, catalogo, reglas, sinVuelta = false }) {
   const pax = Math.max(1, Number(pedido.pasajeros) || 1);
   const destinos = destinosDePaquete(p);
-  const { lineas: hoteles, avisos } = armarBorrador({ ...pedido, destinos, servicios: [] }, catalogo);
+  const conHotel = tourConHotel(p);
+  const { lineas: hoteles, avisos } = conHotel ? { lineas: [], avisos: [] } : armarBorrador({ ...pedido, destinos, servicios: [] }, catalogo);
   const fechaDia = (d) => (pedido.fecha_inicio ? sumarDias(pedido.fecha_inicio, d - 1) : null);
   let orden = 0;
-  const dias = (p.dias_detalle || []).map((d) => ({
-    dia: d.dia, orden: orden++, fecha: fechaDia(d.dia), tipo: 'manual', descripcion: `${p.nombre} · día ${d.dia}: ${d.titulo}`.slice(0, 200), pasajeros: pax, cantidad: 1,
+  // Días que la ficha no trae (el tour dura más que lo leído): una línea con el nombre, para que el itinerario tenga todos.
+  const detalle = [...(p.dias_detalle || [])];
+  if (p.tipo === 'tour') for (let n = 1; n <= (Number(p.dias) || 0); n++) if (!detalle.some((d) => d.dia === n)) detalle.push({ dia: n, titulo: '', relato: null });
+  detalle.sort((a, b) => a.dia - b.dia);
+  const dias = detalle.map((d) => ({
+    dia: d.dia, orden: orden++, fecha: fechaDia(d.dia), tipo: 'manual', descripcion: `${p.nombre} · día ${d.dia}${d.titulo ? ': ' + d.titulo : ''}`.slice(0, 200), pasajeros: pax, cantidad: 1,
     origen_precio: 'web', web_producto_id: p.id, web_dia: d.dia, precio_es_venta: 1, neto_cent: 0, venta_cent: 0, nota: d.relato || null,
   }));
   const tras = lineasTraslados({ pedido: { ...pedido, destinos }, catalogo, orden: orden + hoteles.length });
   const lineas = [...dias, ...hoteles.map((l) => ({ ...l, orden: orden++, origen_precio: 'tarifario' })), ...tras.lineas];
+  // Un tour suelto se hace estando ya en su ciudad: ni vuelo de vuelta a Lima ni reglas de llegada (altura del primer día).
+  const esTour = p.tipo === 'tour';
+  const vuelta = esTour || sinVuelta ? { lineas: [], avisos: [] } : regresoALima({ pedido: { ...pedido, dias: p.dias }, destinos, catalogo, lineas, orden: orden + tras.lineas.length, conTraslado: false });
+  lineas.push(...vuelta.lineas);
   const { tramos } = tramosDe(destinos);
   const av = [
-    `Paquete publicado en la web: ${p.nombre} (${p.dias} días). Los días vienen de la ficha; el precio por componentes solo suma los hoteles con tarifa cargada.`,
+    `${esTour ? 'Tour' : 'Paquete'} publicado en la web: ${p.nombre} (${p.dias === 1 ? '1 día' : p.dias + ' días'}). Los días vienen de la ficha; el precio por componentes solo suma los hoteles con tarifa cargada.`,
+    ...(conHotel ? ['El tour ya incluye el alojamiento: no se suman hoteles del tarifario.'] : []),
     ...avisos.filter((a) => !/fechas dan/.test(a)),
-    ...tras.avisos,
-    ...validarItinerario({ tramos, lineas: dias.map((l) => ({ ...l, origen_precio: 'paquete' })), reglas, diasPedidos: pedido.dias || null, esPaquete: true }),
+    ...tras.avisos, ...vuelta.avisos,
+    ...(vuelta.lineas.length ? ['Con el precio del paquete el vuelo a Lima no se suma: sumalo aparte o cobrá por componentes.'] : []),
+    ...(esTour ? [] : validarItinerario({ tramos, lineas: dias.map((l) => ({ ...l, origen_precio: 'paquete' })), reglas, diasPedidos: pedido.dias || null, esPaquete: true })),
   ];
   return { variante: null, titulo: p.nombre, lineas, avisos: av, precio_modo: 'paquete_web', paquete_web_id: p.id, paquete_web_cent: p.precio_web_cent == null ? null : p.precio_web_cent * pax, tramos };
 }
 
 async function armarMedida({ pedido, destinos, catalogo, web, reglas, elegir, titulo, variante, avisosExtra = [] }) {
   const pax = Math.max(1, Number(pedido.pasajeros) || 1);
+  const todos = candidatosDe({ catalogo, web, incluirSinTarifa: true });
+  const exc = resolverExcursiones(pedido.excursiones, todos, destinos.map((t) => t.ciudad));
+  const recibidos = JSON.stringify(destinos);
+  const con = conexionMachuPicchu({ destinos, exc, candidatos: todos, sinHotel: pedido.categoria_hotel === 'sin_hotel' });
+  if (con) { destinos = con.destinos; exc.forzadas = con.forzadas; exc.dias = con.dias; }
   const { tramos } = tramosDe(destinos);
   const candidatos = candidatosDe({ catalogo, web });
   const conOferta = (ciudad) => candidatos.some((c) => mismaCiudad(c.ciudad, ciudad)) || (catalogo.hoteles || []).some((h) => h.activo && mismaCiudad(h.ciudad, ciudad)) || reglas.alturas.has(normCiudad(ciudad));
@@ -247,27 +456,38 @@ async function armarMedida({ pedido, destinos, catalogo, web, reglas, elegir, ti
       nota: 'Ilustración: la web no publica este destino. Álvaro tiene que armarlo y ponerle precio.',
     });
   }
-  const ocupados = new Set();
-  const exc = resolverExcursiones(pedido.excursiones, candidatosDe({ catalogo, web, incluirSinTarifa: true }));
-  const { elegidas, avisoIA, avisosForzadas } = await llenarHuecos({ tramos: reales, candidatos, ocupados, pedido, elegir, forzadas: exc.forzadas });
+  const ocupados = new Set(exc.sueltas.map((x) => x.dia));
+  const { elegidas, avisoIA, avisosForzadas } = await llenarHuecos({ tramos: reales, candidatos, ocupados, pedido, elegir, forzadas: exc.forzadas, dias: exc.dias });
   for (const { c, slot } of elegidas) lineas.push({ ...lineaDeCandidato(c, { dia: slot.dia, fecha: fechaDia(slot.dia), pax, orden: orden++ }) });
-  const tras = lineasTraslados({ pedido: { ...pedido, destinos }, catalogo, orden });
+  for (const x of exc.sueltas) lineas.push({ dia: x.dia, orden: orden++, fecha: fechaDia(x.dia), tipo: 'manual', descripcion: x.nombre, pasajeros: pax, cantidad: 1, origen_precio: 'pedido', sin_confirmar: 1, precio_es_venta: 0, neto_cent: 0, venta_cent: 0,
+    nota: 'Lo pidió el cliente y no está en el tarifario: poné el precio (Editar) o reemplazalo.' });
+  // Si duerme en Aguas Calientes y ningún servicio trae la ida, falta el tren: se suma sin precio para que no se pase por alto.
+  const aguas = tramos.find((t) => esAguasCalientes(t.ciudad) && t.noches);
+  const yaVa = (pedido.traslados || []).some((t) => /(→|->)\s*(aguas calientes|machu)/i.test(t.que || '')) || elegidas.some((e) => esMapiConNoche(e.c));
+  const ida = aguas && aguas.desde > 1 && !yaVa ? [{ que: 'Tren Ollantaytambo → Aguas Calientes', dia: aguas.desde, modalidad: 'GRU' }] : [];
+  const tras = lineasTraslados({ pedido: { ...pedido, destinos, traslados: [...(pedido.traslados || []), ...ida] }, catalogo, orden });
   orden += tras.lineas.length;
   lineas.push(...tras.lineas);
+  // El 2D/1N duerme en Aguas Calientes: el recorrido del pedido lo dice, así el itinerario y la propuesta leen bien cada día.
+  const mapi = !aguas && elegidas.find((e) => esMapiConNoche(e.c));
+  const ruta = mapi ? conNocheEnAguasCalientes(destinos, mapi.slot.dia) : destinos;
+  const vuelta = regresoALima({ pedido, destinos, catalogo, lineas, orden });
+  orden += vuelta.lineas.length;
+  lineas.push(...vuelta.lineas);
   const avNoches = descontarNochesIncluidas(lineas, catalogo, reales);
   lineas.sort((a, b) => (a.dia - b.dia) || (a.orden - b.orden));
   const av = [
     ...avisosExtra,
     ...avNoches,
     ...(avisoIA ? [avisoIA] : []),
-    ...exc.avisos, ...avisosForzadas, ...tras.avisos,
+    ...exc.avisos, ...avisosForzadas, ...tras.avisos, ...vuelta.avisos,
     ...ilustrativas.map((t) => `${t.ciudad} no está en la web ni en el tarifario: quedó como ilustración, sin precio.`),
     ...avisos.filter((a) => !/fechas dan/.test(a)),
     ...validarItinerario({ tramos, lineas, reglas, diasPedidos: pedido.dias || null }),
   ];
   const sinHueco = reales.filter((t) => t.noches > 1 && !elegidas.some((e) => mismaCiudad(e.slot.ciudad, t.ciudad)));
   for (const t of sinHueco) av.push(`${t.ciudad}: no hay tours cargados para llenar sus días libres.`);
-  return { variante, titulo, lineas, avisos: av, precio_modo: 'componentes', paquete_web_id: null, paquete_web_cent: null, tramos };
+  return { variante, titulo, lineas, avisos: av, precio_modo: 'componentes', paquete_web_id: null, paquete_web_cent: null, tramos, destinos: (con || mapi) && JSON.stringify(ruta) !== recibidos ? ruta : null };
 }
 
 
@@ -329,22 +549,64 @@ export function lineasTraslados({ pedido, catalogo, orden = 0 }) {
   return { lineas, avisos };
 }
 
+// ---------- regla: el último día se vuelve a Lima ----------
+// Regla general de las propuestas (Lorenzo, 10/12/2026): si el viaje no termina en Lima, el último día lleva el vuelo
+// <última ciudad> → Lima (sin precio: lo pone Álvaro) y, a medida, el traslado al aeropuerto de esa ciudad si está en el tarifario.
+const esLima = (c) => /^(lima|callao)$/.test(normCiudad(c));
+export function regresoALima({ pedido, destinos, catalogo, lineas, orden = 0, conTraslado = true }) {
+  const ult = destinos[destinos.length - 1];
+  if (!ult || esLima(ult.ciudad)) return { lineas: [], avisos: [] };
+  const yaVuelve = lineas.some((l) => /(?:→|->)\s*(lima|callao)\b/i.test(String(l.descripcion || '')));
+  if (yaVuelve) return { lineas: [], avisos: [] };
+  const desde = destinoMP(ult.ciudad) ? 'Cusco' : ult.ciudad;
+  const dia = Math.max(1, Number(pedido.dias) || tramosDe(destinos).totalDias);
+  const fecha = pedido.fecha_inicio ? sumarDias(pedido.fecha_inicio, dia - 1) : null;
+  const pax = Math.max(1, Number(pedido.pasajeros) || 1);
+  const out = [];
+  const servs = (catalogo.servicios || []).filter((s) => s.activo && s.tipo === 'traslado');
+  const aero = conTraslado ? servs.find((s) => normCiudad(s.nombre) === normCiudad(`Traslado aeropuerto de ${desde}`)) : null;
+  const yaTraslado = lineas.some((l) => l.dia === dia && /aeropuerto/i.test(String(l.descripcion || '')));
+  if (aero && !yaTraslado) out.push({ dia, orden: orden++, fecha, tipo: 'traslado', servicio_id: aero.id, descripcion: aero.nombre, pasajeros: pax, cantidad: 1, modalidad: 'PRI', origen_precio: 'tarifario' });
+  out.push({
+    dia, orden: orden++, fecha, tipo: 'manual', descripcion: `Vuelo ${desde} → Lima`, pasajeros: pax, cantidad: 1,
+    origen_precio: 'pedido', sin_confirmar: 1, precio_es_venta: 0, neto_cent: 0, venta_cent: 0,
+    nota: 'Regla general: el último día siempre se vuelve a Lima. Poné el precio del vuelo (Editar) para que se pueda aprobar.',
+  });
+  return { lineas: out, avisos: [`Día ${dia}: se sumó el vuelo ${desde} → Lima (regla: el último día se vuelve a Lima). Falta su precio.`] };
+}
+
 // ---------- entrada ----------
 // pedido: { pasajeros, dias, fecha_inicio, fecha_fin, destinos:[{ciudad,noches}], categoria_hotel, servicios:[] }
 // -> { variantes: [ { variante, titulo, lineas, avisos, precio_modo, paquete_web_id, paquete_web_cent } ] }
 export async function armarItinerario({ pedido, catalogo, web, reglas, elegir = null }) {
-  const destinos = (pedido.destinos || []).filter((d) => d && d.ciudad).map((d) => ({ ciudad: d.ciudad, noches: Math.max(0, Number(d.noches) || 0) }));
+  let destinos = (pedido.destinos || []).filter((d) => d && d.ciudad).map((d) => ({ ciudad: d.ciudad, noches: Math.max(0, Number(d.noches) || 0) }));
   const noches = destinos.reduce((n, d) => n + d.noches, 0);
   const dias = Number(pedido.dias) || noches + 1;
   const R = reglas.alturas ? reglas : indexarReglas(reglas);
   if (!destinos.length) return { variantes: [] };
 
-  // Paquete elegido a mano en el pedido: manda mientras ciudades y días sigan siendo los suyos (si se editaron, se arma como siempre).
+  // Paquete o tour elegido a mano en el pedido: manda mientras ciudades y días sigan siendo los suyos (si se editaron, se arma como siempre).
   const pedidas = new Set(destinos.map((d) => normCiudad(d.ciudad)));
-  const elegido = pedido.paquete_web_id ? web.find((p) => p.id === pedido.paquete_web_id && p.tipo === 'paquete') : null;
+  const elegido = pedido.paquete_web_id ? web.find((p) => p.id === pedido.paquete_web_id && (p.tipo === 'paquete' || p.tipo === 'tour')) : null;
   const ciudadesElegido = elegido ? destinosDePaquete(elegido).map((d) => normCiudad(d.ciudad)) : [];
   const vale = elegido && elegido.dias === dias && new Set(ciudadesElegido).size === pedidas.size && ciudadesElegido.every((c) => pedidas.has(c));
-  const pq = (vale ? elegido : null) || paqueteExacto({ destinos, dias, web });
+  // Tours escritos como destino ("Valle Sagrado 1 noche"): pasan a excursiones de su ciudad. Quien llama guarda el pedido corregido.
+  let avisosDest = [], corregido = null;
+  if (!vale) {
+    const u = ubicarDestinos({ destinos, excursiones: pedido.excursiones || [], candidatos: candidatosDe({ catalogo, web, incluirSinTarifa: true }), esCiudad: ciudadesConocidas({ catalogo, web, reglas: R }) });
+    avisosDest = u.avisos;
+    if (u.cambio) { destinos = u.destinos; corregido = { destinos: u.destinos, excursiones: u.excursiones }; pedido = { ...pedido, ...corregido }; }
+  }
+  const r = await armarVariantes({ pedido, destinos, noches, dias, catalogo, web, reglas: R, elegir, elegido: vale ? elegido : null });
+  for (const v of r.variantes) v.avisos.unshift(...avisosDest);
+  // Con una sola variante, el recorrido real (con la noche en Aguas Calientes) queda en el pedido.
+  if (r.variantes.length === 1 && r.variantes[0].destinos) corregido = { destinos: r.variantes[0].destinos, excursiones: pedido.excursiones || [] };
+  return { ...r, corregido };
+}
+
+async function armarVariantes({ pedido, destinos, noches, dias, catalogo, web, reglas: R, elegir, elegido }) {
+  // Un paquete que solo coincide en ciudades y días no reemplaza los tours que el cliente pidió por nombre.
+  const pq = elegido || ((pedido.excursiones || []).length ? null : paqueteExacto({ destinos, dias, web }));
   if (pq && !(pedido.servicios || []).length) return { variantes: [armarPaquete({ pedido: { ...pedido, dias }, p: pq, catalogo, reglas: R })] };
 
   if (noches + 1 > dias) {

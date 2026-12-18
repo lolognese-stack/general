@@ -2,7 +2,8 @@ import { checkInbox, checkToken, json } from '../../_lib/auth.js';
 import { vincularLeads, calificarLeadDeChat, crearLeadDeChat, usuarioDe } from '../../_lib/waweb.js';
 // POST /api/waweb/lead { jid }                                        → vuelve a buscar el lead del CRM con el número de este chat.
 // POST /api/waweb/lead { jid, accion: 'calificacion', ia_calificacion } → cambia la etiqueta del lead (la misma del Inbox).
-// POST /api/waweb/lead { jid, accion: 'crear' }                        → crea el lead del chat (solo el equipo; si ya hay uno con ese número, lo une).
+// POST /api/waweb/lead { jid, accion: 'crear', nombre?, whatsapp? }    → crea el lead del chat (solo el equipo; si ya hay uno con ese número, lo une).
+//   whatsapp sirve para los chats sin número a la vista (usuarios de WhatsApp, @lid); si no se sabe, el lead queda sin número.
 
 export async function onRequestPost({ request, env }) {
   if (!checkInbox(request, env)) return json({ error: 'unauthorized' }, 401);
@@ -12,7 +13,7 @@ export async function onRequestPost({ request, env }) {
     if (b.accion === 'calificacion') return json(await calificarLeadDeChat(env, b.jid, b.ia_calificacion, usuarioDe(request)));
     if (b.accion === 'crear') {
       if (!checkToken(request, env)) return json({ error: 'solo el equipo puede crear leads' }, 403);
-      return json(await crearLeadDeChat(env, b.jid));
+      return json(await crearLeadDeChat(env, b.jid, b.nombre, b.whatsapp));
     }
   } catch (e) { return json({ error: e.message }, e.status || 500); }
   const id = await vincularLeads(env, b.jid);

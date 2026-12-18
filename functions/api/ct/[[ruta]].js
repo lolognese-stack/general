@@ -18,7 +18,12 @@
 //   POST   /api/ct/cotizaciones/:id/nueva-version          GET /api/ct/cotizaciones/:id/cambios
 //   POST   /api/ct/cotizaciones/:id/revision   "Pasar a Álvaro": { revisor, nota, urgente } -> { link, mensaje para WhatsApp }
 //   GET    /api/ct/cotizaciones/:id/propuesta  { slug, propuesta_json, texto_armador } para la propuesta web (solo aprobadas)
-//   GET|POST /api/ct/pedidos/:id/propuesta     ver / generar la propuesta del cliente (IA)   GET /api/ct/propuestas[/:id[/vista]]   PUT|POST …/publicar|retirar
+//   GET    /api/ct/pre-pedido/datos            ciudades, rutas, tours y medios para la pantalla de Pre-pedido
+//   POST   /api/ct/pre-pedido/precarga         { destinos, excursiones, dias, paquete_web_id, categoria_hotel } -> plan
+//   POST   /api/ct/pre-pedido/previa           { plan, pasajeros, fecha_inicio } -> líneas que se van a armar (sin guardar)
+//   GET|POST /api/ct/rutas   PUT|DELETE /api/ct/rutas/:id      tabla de rutas (medio entre ciudades)
+//   POST   /api/ct/cotizaciones/:id/sugerir    tours para los días libres del Pre-pedido
+//   GET|POST /api/ct/pedidos/:id/propuesta     ver / generar la propuesta del cliente (IA)   GET /api/ct/propuestas[/:id[/vista]]   POST …/fotos (fotos del banco sin tocar el texto)   PUT|POST …/publicar|retirar
 // Quién: header x-crm-usuario (lo elige cada dispositivo en la página: "Soy Lorenzo / Soy Álvaro").
 import { rolDeCotizaciones, json } from '../../_lib/auth.js';
 import {
@@ -26,9 +31,12 @@ import {
   TIPOS_SERVICIO, CATEGORIAS,
 } from '../../_lib/tarifario.js';
 import {
-  listarPedidos, pedidosDe, crearPedido, crearPedidoExcel, verPedido, editarPedido, borrarPedido, estadoPedido, rearmar, nuevaVersion,
+  listarPedidos, pedidosDe, crearPedido, cambiarDiasCotizacion, crearPedidoExcel, verPedido, editarPedido, borrarPedido, estadoPedido, rearmar, nuevaVersion,
   vistaCotizacion, editarCotizacion, agregarLinea, editarLinea, borrarLinea, cambiosCotizacion, chatDePedido, ordenarLineas,
+  sugerirLibres, cargarRutas,
 } from '../../_lib/ct-cotizaciones.js';
+import { leerPlan, precargarPlan, armarDesdePlan, revisarPlan, completarMedios, MEDIOS, NIVEL_TXT, coberturaDe, infoTour } from '../../_lib/ct-plan.js';
+import { candidatosDe, indexarReglas } from '../../_lib/ct-armado.js';
 import { mandarARevision, aprobar, pedirCambios } from '../../_lib/ct-revision.js';
 import { cerrarAprobaciones } from '../../_lib/chat-objetos.js';
 import { repartir } from '../../_lib/chat-vivo.js';
@@ -38,7 +46,10 @@ import { destinosDePaquete } from '../../_lib/ct-armado.js';
 import { leerTanda, vistaDiferencias, aplicarTanda, cerrarLectura, listaWeb, vincularServicios } from '../../_lib/ct-web.js';
 import { leerTexto } from '../../_lib/ct-importar.js';
 import { comoTarifa, comoHotelTarifa, registro, precioTxt, guardarTarifa } from '../../_lib/ct-tarifas.js';
-import { propuestaDePedido, generarPropuesta, verPropuesta, listarPropuestas, vistaPropuesta, editarPropuesta, publicarPropuesta, retirarPropuesta, enviarPropuesta } from '../../_lib/ct-propuestas.js';
+import { contextoPedido, metricasPropuestas } from '../../_lib/ia-contexto.js';
+import { listarPagos, guardarPago } from '../../_lib/pagos-destino.js';
+import { guardarTextosIA } from '../../_lib/propuesta-ia-guardar.js';
+import { propuestaDePedido, generarPropuesta, verPropuesta, listarPropuestas, vistaPropuesta, editarPropuesta, refotografiarPropuesta, publicarPropuesta, retirarPropuesta, enviarPropuesta } from '../../_lib/ct-propuestas.js';
 
 const CONFIG = {
   margen_pct: { min: 0, max: 300, nombre: 'Margen por defecto (%)' },
@@ -58,6 +69,8 @@ const soloEquipo = (rol) => (rol === 'cotizador' ? json({ error: 'Esto lo hace e
 const leerJson = async (request) => { try { return await request.json(); } catch { return {}; } };
 const ahora = "datetime('now')";
 const texto = (v, max = 2000) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s ? s.slice(0, max) : null; };
+// Igual que texto() pero conserva los saltos de línea (un párrafo por renglón).
+const textoLargo = (v, max = 2000) => { const s = String(v ?? '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); return s ? s.slice(0, max) : null; };
 
 async function existentes(env) {
   const [a, b] = await env.DB.batch([
@@ -73,7 +86,7 @@ async function getTarifario(env) {
     env.DB.prepare(`SELECT * FROM ct_servicios ORDER BY ciudad, nombre`),
     env.DB.prepare(`SELECT * FROM ct_tarifas ORDER BY servicio_id, temporada, pax_desde, vigente_desde`),
     env.DB.prepare(`SELECT * FROM ct_hoteles ORDER BY ciudad, CASE categoria WHEN 'economico' THEN 1 WHEN 'confort' THEN 2 ELSE 3 END, nombre`),
-    env.DB.prepare(`SELECT * FROM ct_hotel_tarifas ORDER BY hotel_id, CASE habitacion WHEN 'SGL' THEN 1 WHEN 'DBL' THEN 2 ELSE 3 END, temporada, vigente_desde`),
+    env.DB.prepare(`SELECT * FROM ct_hotel_tarifas ORDER BY hotel_id, CASE habitacion WHEN 'SGL' THEN 1 WHEN 'DBL' THEN 2 WHEN 'TPL' THEN 3 ELSE 4 END, habitacion, temporada, vigente_desde`),
   ]);
   const porServ = new Map(), porHotel = new Map();
   for (const x of t.results) (porServ.get(x.servicio_id) || porServ.set(x.servicio_id, []).get(x.servicio_id)).push(x);
@@ -96,7 +109,7 @@ function validarServicio(b) {
   if (!Number.isInteger(pax_min) || pax_min < 1) errores.push('el mínimo de pasajeros tiene que ser un entero desde 1');
   const noches_incluidas = b.noches_incluidas === undefined || b.noches_incluidas === '' || b.noches_incluidas === null ? 0 : Number(b.noches_incluidas);
   if (!Number.isInteger(noches_incluidas) || noches_incluidas < 0 || noches_incluidas > 30) errores.push('las noches incluidas tienen que ser un entero de 0 a 30');
-  return { errores, d: { nombre, ciudad, tipo, pax_min, noches_incluidas, duracion: texto(b.duracion, 80), incluye: texto(b.incluye), no_incluye: texto(b.no_incluye), precio_es_venta: b.precio_es_venta ? 1 : 0, activo: b.activo === undefined ? 1 : (b.activo ? 1 : 0) } };
+  return { errores, d: { nombre, ciudad, tipo, pax_min, noches_incluidas, termina_en: texto(b.termina_en, 60), duracion: texto(b.duracion, 80), incluye: texto(b.incluye), no_incluye: texto(b.no_incluye), precio_es_venta: b.precio_es_venta ? 1 : 0, activo: b.activo === undefined ? 1 : (b.activo ? 1 : 0) } };
 }
 
 async function guardarServicio(env, id, body) {
@@ -105,13 +118,13 @@ async function guardarServicio(env, id, body) {
   const clave = claveServicio(d.tipo, d.ciudad, d.nombre);
   const otro = await env.DB.prepare(`SELECT id FROM ct_servicios WHERE clave = ? AND id IS NOT ?`).bind(clave, id).first();
   if (otro) return json({ error: 'Ya existe un servicio con ese tipo, ciudad y nombre' }, 409);
-  const vals = [clave, d.nombre, d.ciudad, d.tipo, d.duracion, d.incluye, d.no_incluye, d.pax_min, d.noches_incluidas, d.precio_es_venta, d.activo];
+  const vals = [clave, d.nombre, d.ciudad, d.tipo, d.duracion, d.incluye, d.no_incluye, d.pax_min, d.noches_incluidas, d.precio_es_venta, d.activo, d.termina_en];
   if (id) {
-    const r = await env.DB.prepare(`UPDATE ct_servicios SET clave=?, nombre=?, ciudad=?, tipo=?, duracion=?, incluye=?, no_incluye=?, pax_min=?, noches_incluidas=?, precio_es_venta=?, activo=?, actualizado_en=${ahora} WHERE id=?`).bind(...vals, id).run();
+    const r = await env.DB.prepare(`UPDATE ct_servicios SET clave=?, nombre=?, ciudad=?, tipo=?, duracion=?, incluye=?, no_incluye=?, pax_min=?, noches_incluidas=?, precio_es_venta=?, activo=?, termina_en=?, actualizado_en=${ahora} WHERE id=?`).bind(...vals, id).run();
     if (!r.meta.changes) return json({ error: 'No existe' }, 404);
     return json({ ok: true, id });
   }
-  const r = await env.DB.prepare(`INSERT INTO ct_servicios (clave, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(...vals).run();
+  const r = await env.DB.prepare(`INSERT INTO ct_servicios (clave, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, termina_en) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(...vals).run();
   return json({ ok: true, id: r.meta.last_row_id });
 }
 
@@ -121,7 +134,10 @@ function validarHotel(b) {
   if (!nombre) errores.push('falta el nombre');
   if (!ciudad) errores.push('falta la ciudad');
   if (!CATEGORIAS.includes(categoria)) errores.push('categoría no válida');
-  return { errores, d: { nombre, ciudad, categoria, es_ilustrativo: b.es_ilustrativo ? 1 : 0, precio_es_venta: b.precio_es_venta ? 1 : 0, activo: b.activo === undefined ? 1 : (b.activo ? 1 : 0) } };
+  const estrellas = b.estrellas === undefined || b.estrellas === null || b.estrellas === '' ? null : Number(b.estrellas);
+  if (estrellas !== null && (!Number.isInteger(estrellas) || estrellas < 1 || estrellas > 5)) errores.push('estrellas: de 1 a 5 (o vacío)');
+  const descripcion = b.descripcion === undefined ? undefined : textoLargo(b.descripcion, 1500);
+  return { errores, d: { nombre, ciudad, categoria, estrellas, descripcion, es_ilustrativo: b.es_ilustrativo ? 1 : 0, precio_es_venta: b.precio_es_venta ? 1 : 0, activo: b.activo === undefined ? 1 : (b.activo ? 1 : 0) } };
 }
 
 async function guardarHotel(env, id, body) {
@@ -130,13 +146,15 @@ async function guardarHotel(env, id, body) {
   const clave = claveHotel(d.ciudad, d.categoria, d.nombre);
   const otro = await env.DB.prepare(`SELECT id FROM ct_hoteles WHERE clave = ? AND id IS NOT ?`).bind(clave, id).first();
   if (otro) return json({ error: 'Ya existe un hotel con esa ciudad, categoría y nombre' }, 409);
-  const vals = [clave, d.ciudad, d.categoria, d.nombre, d.es_ilustrativo, d.precio_es_venta, d.activo];
+  const vals = [clave, d.ciudad, d.categoria, d.nombre, d.es_ilustrativo, d.precio_es_venta, d.activo, d.estrellas];
   if (id) {
-    const r = await env.DB.prepare(`UPDATE ct_hoteles SET clave=?, ciudad=?, categoria=?, nombre=?, es_ilustrativo=?, precio_es_venta=?, activo=?, actualizado_en=${ahora} WHERE id=?`).bind(...vals, id).run();
+    const r = await env.DB.prepare(`UPDATE ct_hoteles SET clave=?, ciudad=?, categoria=?, nombre=?, es_ilustrativo=?, precio_es_venta=?, activo=?, estrellas=?, actualizado_en=${ahora} WHERE id=?`).bind(...vals, id).run();
     if (!r.meta.changes) return json({ error: 'No existe' }, 404);
+    if (d.descripcion !== undefined) await env.DB.prepare('UPDATE ct_hoteles SET descripcion = ? WHERE id = ?').bind(d.descripcion, id).run();
     return json({ ok: true, id });
   }
-  const r = await env.DB.prepare(`INSERT INTO ct_hoteles (clave, ciudad, categoria, nombre, es_ilustrativo, precio_es_venta, activo) VALUES (?,?,?,?,?,?,?)`).bind(...vals).run();
+  const r = await env.DB.prepare(`INSERT INTO ct_hoteles (clave, ciudad, categoria, nombre, es_ilustrativo, precio_es_venta, activo, estrellas) VALUES (?,?,?,?,?,?,?,?)`).bind(...vals).run();
+  if (d.descripcion) await env.DB.prepare('UPDATE ct_hoteles SET descripcion = ? WHERE id = ?').bind(d.descripcion, r.meta.last_row_id).run();
   return json({ ok: true, id: r.meta.last_row_id });
 }
 
@@ -260,6 +278,38 @@ async function importar(env, body, por) {
   return json({ ok: true, aplicado: true, resumen: rev.resumen, reemplazadas: reemplazar });
 }
 
+// ---------- Pre-pedido ----------
+// Lo que necesita la pantalla: ciudades para autocompletar, la tabla de rutas, los tours (tarifario + web) y los medios.
+async function datosPrePedido(env) {
+  const [catalogo, web, rutas] = [await cargarCatalogo(env), await cargarWeb(env), await cargarRutas(env)];
+  const tours = candidatosDe({ catalogo, web, incluirSinTarifa: true }).map((c) => ({
+    clave: c.clave, servicio_id: c.servicio ? c.servicio.id : null, web_id: c.servicio ? null : c.producto.id, nombre: c.origen === 'web' ? c.producto.nombre : c.nombre,
+    ciudad: c.ciudad, dias: c.dias, duracion: c.duracion || '', tipo: c.servicio ? c.servicio.tipo : 'web',
+    termina: c.servicio ? (c.servicio.termina_en || null) : null,
+    con_precio: c.servicio ? (c.servicio.tarifas || []).some((t) => !t.es_ilustrativa) : c.producto.precio_web_cent != null,
+  }));
+  const ciudades = [...new Set([...rutas.flatMap((r) => [r.desde, r.hasta]), ...(catalogo.hoteles || []).filter((h) => h.activo).map((h) => h.ciudad),
+    ...tours.map((t) => t.ciudad), ...web.flatMap((p) => p.ciudades || [])].filter(Boolean).map((c) => String(c).trim()))].sort((a, b) => a.localeCompare(b, 'es'));
+  return { ciudades, rutas, tours, medios: MEDIOS, niveles: NIVEL_TXT };
+}
+const MEDIOS_RUTA = ['avion', 'bus', 'bus_turistico', 'tren', 'auto', 'propio'];
+async function guardarRuta(env, id, b) {
+  const desde = texto(b.desde, 60), hasta = texto(b.hasta, 60), medio = String(b.medio || '');
+  if (!desde || !hasta) return json({ error: 'faltan las dos ciudades' }, 400);
+  if (!MEDIOS_RUTA.includes(medio)) return json({ error: 'medio no válido' }, 400);
+  const num = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+  const vals = [desde, hasta, medio, num(b.servicio_id), texto(b.punto_desde, 60), texto(b.punto_hasta, 60), num(b.traslado_desde_id), num(b.traslado_hasta_id), texto(b.nota, 120), b.activo === undefined ? 1 : (b.activo ? 1 : 0)];
+  const otro = await env.DB.prepare(`SELECT id FROM ct_rutas WHERE ((lower(desde) = lower(?) AND lower(hasta) = lower(?)) OR (lower(desde) = lower(?) AND lower(hasta) = lower(?))) AND id IS NOT ?`).bind(desde, hasta, hasta, desde, id).first();
+  if (otro) return json({ error: 'Ya hay una ruta entre esas dos ciudades (sirve para las dos direcciones)' }, 409);
+  if (id) {
+    const r = await env.DB.prepare(`UPDATE ct_rutas SET desde=?, hasta=?, medio=?, servicio_id=?, punto_desde=?, punto_hasta=?, traslado_desde_id=?, traslado_hasta_id=?, nota=?, activo=?, actualizado_en=${ahora} WHERE id=?`).bind(...vals, id).run();
+    if (!r.meta.changes) return json({ error: 'No existe' }, 404);
+    return json({ ok: true, id });
+  }
+  const r = await env.DB.prepare(`INSERT INTO ct_rutas (desde, hasta, medio, servicio_id, punto_desde, punto_hasta, traslado_desde_id, traslado_hasta_id, nota, activo) VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(...vals).run();
+  return json({ ok: true, id: r.meta.last_row_id });
+}
+
 // ---------- router ----------
 export async function onRequest({ request, env, params }) {
   const rol = rolDeCotizaciones(request, env);
@@ -270,7 +320,7 @@ export async function onRequest({ request, env, params }) {
   try {
     // Itinerarios de la web: leer en tandas, ver qué cambió y aplicar (Cloudflare deja 50 lecturas por pedido).
     if (recurso === 'web') {
-      const cuerpo = m0 === 'POST' ? await leerJson(request) : {};
+      const cuerpo = m0 === 'POST' || m0 === 'PUT' ? await leerJson(request) : {};
       if (!idTxt && m0 === 'GET') return listaWeb(env);
       if (idTxt === 'tanda' && m0 === 'POST') return json(await leerTanda(env, { desde: Math.max(0, Number(cuerpo.desde) || 0) }));
       if (idTxt === 'diferencias' && m0 === 'POST') return json(await vistaDiferencias(env, Array.isArray(cuerpo.productos) ? cuerpo.productos : [], cuerpo.ids));
@@ -284,6 +334,46 @@ export async function onRequest({ request, env, params }) {
         await env.DB.prepare(`UPDATE ct_servicios SET web_id = ? WHERE id = ?`).bind(wid, sid).run();
         return json({ ok: true });
       }
+    }
+    // Métricas de las propuestas escritas por Opus (% de texto cambiado y preguntas del cliente después): tabla en Propuestas.
+    if (recurso === 'propuestas' && idTxt === 'metricas' && m0 === 'GET') return json({ propuestas: await metricasPropuestas(env) });
+    if (recurso === 'pre-pedido') {
+      const cuerpo = m0 === 'POST' ? await leerJson(request) : {};
+      if (idTxt === 'datos' && m0 === 'GET') return json(await datosPrePedido(env));
+      if (idTxt === 'precarga' && m0 === 'POST') {
+        const [catalogo, web, rutas] = [await cargarCatalogo(env), await cargarWeb(env), await cargarRutas(env)];
+        return json({ plan: precargarPlan(cuerpo, { catalogo, web, rutas }) });
+      }
+      if (idTxt === 'previa' && m0 === 'POST') {
+        const { errores, plan } = leerPlan(cuerpo.plan || {});
+        const [catalogo, web, rutas] = [await cargarCatalogo(env), await cargarWeb(env), await cargarRutas(env)];
+        completarMedios(plan, { catalogo, web, rutas });
+        const todos = [...errores.filter((e) => !/elegí un tour/.test(e)), ...revisarPlan(plan, { catalogo, web, rutas })];
+        const reglas = indexarReglas((await env.DB.prepare(`SELECT * FROM ct_reglas`).all()).results);
+        let r = null;
+        try { r = armarDesdePlan({ pedido: { pasajeros: Number(cuerpo.pasajeros) || 2, fecha_inicio: cuerpo.fecha_inicio || null }, plan: { ...plan, dias: plan.dias.map((d) => ({ ...d, tours: d.tours.filter((t) => !t.pendiente) })) }, catalogo, web, rutas, reglas }); } catch { r = null; }
+        // Nombre de cada tour del día (y de qué tour es la "parte 2 de 3"), para que la pantalla no necesite el catálogo.
+        const ctx = { catalogo, web };
+        const tours = plan.dias.map((d, i) => d.tours.map((t) => {
+          if (t.parte) {
+            const ori = plan.dias[i - (t.parte - 1)];
+            const x = ori ? ori.tours.map((o) => infoTour(o, ctx)).find((o) => o && o.dias === t.de) : null;
+            return { parte: t.parte, de: t.de, nombre: x ? x.nombre : '' };
+          }
+          const x = infoTour(t, ctx);
+          const s = x && x.servicio;
+          return x ? { nombre: x.nombre, ciudad: x.ciudad || '', dias: x.dias, termina: x.termina || null,
+            con_precio: s ? (s.tarifas || []).some((y) => !y.es_ilustrativa) : !!(t.web_id && !t.web_dia && x.ficha && x.ficha.precio_web_cent != null) } : null;
+        }));
+        return json({ errores: todos, medios: plan.dias.map((d) => d.medio), tours, precio_modo: r ? r.precio_modo : null,
+          lineas: r ? r.lineas.map((l) => ({ dia: l.dia, tipo: l.tipo, descripcion: l.descripcion, sin_confirmar: !!l.sin_confirmar, cantidad: l.cantidad })) : [] });
+      }
+    }
+    if (recurso === 'rutas') {
+      const cuerpo = m0 === 'POST' || m0 === 'PUT' ? await leerJson(request) : {};
+      if (!idTxt && m0 === 'GET') return json({ rutas: await cargarRutas(env) });
+      if ((!idTxt && m0 === 'POST') || (/^\d+$/.test(idTxt || '') && m0 === 'PUT')) return guardarRuta(env, idTxt ? Number(idTxt) : null, cuerpo);
+      if (/^\d+$/.test(idTxt || '') && m0 === 'DELETE') { await env.DB.prepare(`DELETE FROM ct_rutas WHERE id = ?`).bind(Number(idTxt)).run(); return json({ ok: true }); }
     }
     if (recurso === 'reglas') {
       if (!idTxt && m0 === 'GET') return json({ reglas: (await env.DB.prepare(`SELECT * FROM ct_reglas ORDER BY tipo, clave`).all()).results });
@@ -307,10 +397,11 @@ export async function onRequest({ request, env, params }) {
 
   try {
     if (recurso === 'tarifario' && m === 'GET') return json(await getTarifario(env));
-    // Paquetes publicados en la web, para elegir uno al crear un pedido (se precargan días y destinos con sus noches).
+    // Paquetes y tours publicados en la web, para elegir uno al crear un pedido (se precargan días y destinos con sus noches).
     if (recurso === 'paquetes' && m === 'GET') {
       const web = await cargarWeb(env);
-      const paquetes = web.filter((p) => p.tipo === 'paquete').map((p) => ({ id: p.id, nombre: p.nombre, dias: p.dias, precio_web_cent: p.precio_web_cent, url: p.url, destinos: destinosDePaquete(p) }))
+      const paquetes = web.filter((p) => (p.tipo === 'paquete' || p.tipo === 'tour') && Number(p.dias) > 0)
+        .map((p) => ({ id: p.id, tipo: p.tipo, nombre: p.nombre, dias: p.dias, precio_web_cent: p.precio_web_cent, url: p.url, destinos: destinosDePaquete(p) }))
         .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
       return json({ paquetes });
     }
@@ -329,18 +420,28 @@ export async function onRequest({ request, env, params }) {
       if (id && !sub && m === 'PUT') return editarPedido(env, id, body, por);
       if (id && !sub && m === 'DELETE') return soloEquipo(rol) || borrarPedido(env, id);
       if (id && sub === 'estado' && m === 'POST') return estadoPedido(env, id, body, por);
-      if (id && sub === 'rearmar' && m === 'POST') return rearmar(env, id, por);
+      if (id && sub === 'rearmar' && m === 'POST') return rearmar(env, id, por, body);
       // Chat del cliente, solo lectura (también para el cotizador).
       if (id && sub === 'chat' && m === 'GET') return chatDePedido(env, id);
+      // "Exportar #N": lo mismo que recibe Opus por /api/ia (para mirarlo o pegarlo en otro chat).
+      if (id && sub === 'contexto' && m === 'GET') { const c = await contextoPedido(env, id); return c ? json(c) : json({ error: 'No existe' }, 404); }
+      // Plan B del Proyecto de propuestas: el equipo pega el JSON que devolvió Opus (mismas validaciones que la llave).
+      if (id && sub === 'propuesta-ia' && m === 'PUT') return soloEquipo(rol) || guardarTextosIA(env, id, body, { por, origen: new URL(request.url).origin });
       // Propuesta para el cliente: la generan, revisan, publican y mandan el equipo o Álvaro (cotizador).
       if (id && sub === 'propuesta' && m === 'GET') return propuestaDePedido(env, id);
-      if (id && sub === 'propuesta' && m === 'POST') return generarPropuesta(env, id, por, { conIA: body.con_ia !== false });
+      if (id && sub === 'propuesta' && m === 'POST') return generarPropuesta(env, id, por, { conIA: body.con_ia !== false, conservar: body.conservar_textos === true });
+    }
+    // Se paga en destino (tasas de ingreso): lo ve y lo corrige el equipo; Opus lo carga por /api/ia/pagos-destino.
+    if (recurso === 'pagos-destino') {
+      if (m === 'GET') return json({ pagos: await listarPagos(env, { todos: true }) });
+      if ((m === 'POST' && !id) || (m === 'PUT' && id)) { const r = await guardarPago(env, { ...body, id: id || undefined }, por); return r.errores ? json({ error: r.errores.join('; '), errores: r.errores }, 400) : json({ ok: true, id: r.id }); }
     }
     if (recurso === 'propuestas') {
       if (!id && m === 'GET') return listarPropuestas(env);
       if (id && !sub && m === 'GET') return verPropuesta(env, id);
       if (id && sub === 'vista' && m === 'GET') return vistaPropuesta(env, id, new URL(request.url).origin);
       if (id && !sub && m === 'PUT') return editarPropuesta(env, id, body);
+      if (id && sub === 'fotos' && m === 'POST') return refotografiarPropuesta(env, id);
       if (id && sub === 'publicar' && m === 'POST') return publicarPropuesta(env, id, body, por);
       if (id && sub === 'retirar' && m === 'POST') return retirarPropuesta(env, id, por);
       if (id && sub === 'enviar' && m === 'POST') return enviarPropuesta(env, id, body, por);
@@ -352,10 +453,12 @@ export async function onRequest({ request, env, params }) {
       if (sub === 'lineas' && subId && m === 'PUT') return editarLinea(env, id, subId, body, por);
       if (sub === 'lineas' && subId && m === 'DELETE') return borrarLinea(env, id, subId, por);
       if (sub === 'orden' && m === 'POST') return ordenarLineas(env, id, body);
+      if (sub === 'dias' && m === 'POST') return cambiarDiasCotizacion(env, id, body, por);
       if (sub === 'nueva-version' && m === 'POST') return nuevaVersion(env, id, por);
       if (sub === 'cambios' && m === 'GET') return cambiosCotizacion(env, id);
       if (sub === 'revision' && m === 'POST') return soloEquipo(rol) || mandarARevision(env, id, body, por, { origen: new URL(request.url).origin });
       if (sub === 'elegir-variante' && m === 'POST') return elegirVariante(env, id, por);
+      if (sub === 'sugerir' && m === 'POST') return sugerirLibres(env, id, por);
       // Álvaro aprueba o pide cambios desde el mismo editor (antes era desde el link /r/). Queda registrado quién fue.
       if ((sub === 'aprobar' || sub === 'pedir-cambios') && m === 'POST') {
         const cot = await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE id = ?`).bind(id).first();

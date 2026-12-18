@@ -1,12 +1,14 @@
 // Alta y edición de tarifas (servicio u hotel). La usan el tarifario y la casilla "Guardar también en el tarifario" de una línea.
 import { json } from './auth.js';
 import { leerFila, solapan, describirTramo } from './tarifario.js';
+import { asegurarEsquemaEdad } from './ct-esquema-edad.js';
+import { edadesSolapan } from './edades.js';
 
 const ahora = "datetime('now')";
 const texto = (v, max = 2000) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s ? s.slice(0, max) : null; };
 
 // Fila de la base -> formato de leerFila (para controlar solapamientos).
-export const comoTarifa = (t) => ({ tipo_pax: t.tipo_pax, clase: 'servicio', clave: t.clave, nombre: t.nombre, temporada: t.temporada, pax_desde: t.pax_desde, pax_hasta: t.pax_hasta, vigente_desde: t.vigente_desde, vigente_hasta: t.vigente_hasta, es_ilustrativa: t.es_ilustrativa, id: t.id });
+export const comoTarifa = (t) => ({ edad_desde: t.edad_desde ?? null, edad_hasta: t.edad_hasta ?? null, tipo_pax: t.tipo_pax, clase: 'servicio', clave: t.clave, nombre: t.nombre, temporada: t.temporada, pax_desde: t.pax_desde, pax_hasta: t.pax_hasta, vigente_desde: t.vigente_desde, vigente_hasta: t.vigente_hasta, es_ilustrativa: t.es_ilustrativa, id: t.id });
 export const comoHotelTarifa = (t) => ({ clase: 'hotel', clave: t.clave, nombre: t.nombre, habitacion: t.habitacion, temporada: t.temporada, vigente_desde: t.vigente_desde, vigente_hasta: t.vigente_hasta, es_ilustrativa: t.es_ilustrativa, id: t.id });
 
 export const registro = (env, entidad, id, campo, antes, despues, por, motivo = null) =>
@@ -17,6 +19,7 @@ export const precioTxt = (cent, moneda) => cent === null || cent === undefined ?
 
 // Tarifa (de servicio o de hotel): se valida con la misma lectura que el importador.
 export async function guardarTarifa(env, clase, id, body, por) {
+  await asegurarEsquemaEdad(env);
   const tabla = clase === 'hotel' ? 'ct_hotel_tarifas' : 'ct_tarifas';
   const entidad = clase === 'hotel' ? 'hotel_tarifa' : 'tarifa';
   let actual = null;
@@ -39,7 +42,15 @@ export async function guardarTarifa(env, clase, id, body, por) {
     .map((t) => (clase === 'hotel' ? comoHotelTarifa : comoTarifa)({ ...t, clave: padre.clave, nombre: padre.nombre }));
   const tipoPax = clase === 'hotel' ? 'general' : (['general', 'nacional', 'can', 'extranjero'].includes(body.tipo_pax) ? body.tipo_pax : (actual?.tipo_pax || 'general'));
   const tipoDe = (e) => (clase === 'hotel' ? 'general' : (e.tipo_pax || 'general'));
-  const choca = hermanas.find((e) => e.es_ilustrativa === d.es_ilustrativa && tipoDe(e) === tipoPax && solapan(d, e));
+  // Tarifa de menor: edad desde / hasta (vacío = sin límite) y, si es un % de la de adulto, pct_adulto. Los hoteles no llevan edad.
+  const edadDe = (k) => (clase === 'hotel' ? null : k in body ? (body[k] === '' || body[k] === null ? null : Number(body[k])) : (actual ? actual[k] ?? null : null));
+  const edadDesde = edadDe('edad_desde'), edadHasta = edadDe('edad_hasta');
+  const pctAdulto = clase === 'hotel' ? null : 'pct_adulto' in body ? (body.pct_adulto === '' || body.pct_adulto === null ? null : Number(body.pct_adulto)) : (actual ? actual.pct_adulto ?? null : null);
+  for (const [n, v] of [['edad desde', edadDesde], ['edad hasta', edadHasta]]) if (v !== null && (!Number.isInteger(v) || v < 0 || v > 120)) return json({ error: `${n}: un número entero de 0 a 120 (vacío = sin límite)` }, 400);
+  if (edadDesde !== null && edadHasta !== null && edadDesde > edadHasta) return json({ error: 'la edad desde no puede ser mayor que la edad hasta' }, 400);
+  if (pctAdulto !== null && (!Number.isFinite(pctAdulto) || pctAdulto < 0 || pctAdulto > 300)) return json({ error: '% del adulto: un número de 0 a 300 (vacío = usa el monto)' }, 400);
+  d.edad_desde = edadDesde; d.edad_hasta = edadHasta;
+  const choca = hermanas.find((e) => e.es_ilustrativa === d.es_ilustrativa && tipoDe(e) === tipoPax && solapan(d, e) && (clase === 'hotel' || edadesSolapan(d, e)));
   if (choca) return json({ error: `Se pisa con otra tarifa (${describirTramo(choca)}, ${choca.temporada}, del ${choca.vigente_desde} al ${choca.vigente_hasta}). Cerrá la vigencia de la otra primero.` }, 409);
 
   const motivo = texto(body.motivo, 200);
@@ -55,7 +66,7 @@ export async function guardarTarifa(env, clase, id, body, por) {
   }
   const res = await env.DB.batch(stmts);
   const nuevoId = id || res[0].meta.last_row_id;
-  if (clase !== 'hotel') await env.DB.prepare('UPDATE ct_tarifas SET tipo_pax = ? WHERE id = ?').bind(tipoPax, nuevoId).run();
+  if (clase !== 'hotel') await env.DB.prepare('UPDATE ct_tarifas SET tipo_pax = ?, edad_desde = ?, edad_hasta = ?, pct_adulto = ? WHERE id = ?').bind(tipoPax, edadDesde, edadHasta, pctAdulto, nuevoId).run();
   const antes = actual ? precioTxt(actual.neto_cent, actual.moneda) : null, despues = precioTxt(d.neto_cent, d.moneda);
   if (antes !== despues) await registro(env, entidad, nuevoId, actual ? 'precio' : 'alta', antes, despues, por, motivo).run();
   return json({ ok: true, id: nuevoId });

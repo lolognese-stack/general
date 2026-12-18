@@ -1,26 +1,41 @@
 // Pedidos y cotizaciones del cotizador interno (la parte con base). El cálculo está en cotizar.js.
 import { json } from './auth.js';
-import { aCentavos, aFecha, CATEGORIAS, HABITACIONES } from './tarifario.js';
+import { aCentavos, aFecha, CATEGORIAS, HABITACIONES, habPax, habTxt } from './tarifario.js';
 import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe, nochesIncluidasDe, quitarNochesHotel, devolverNochesHotel } from './cotizar.js';
 import { armarItinerario, indexarReglas, lineasTraslados } from './ct-armado.js';
 import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
 import { puenteActivo } from './puente.js';
+import { leerEdades, viajerosDe } from './edades.js';
+import { asegurarEsquemaEdad } from './ct-esquema-edad.js';
+import { leerPlan, revisarPlan, destinosDePlan, excursionesDePlan, armarDesdePlan, sugerirParaLibres } from './ct-plan.js';
+import { cambiarDias, diasDelViaje } from './ct-dias.js';
 
 export const ESTADOS_PEDIDO = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada', 'perdida'];
 const EDITABLES = ['borrador', 'cambios_pedidos', 'en_revision'];
 const ahora = "datetime('now')";
 const texto = (v, max = 2000) => { const s = String(v ?? '').replace(/[ \t]+/g, ' ').trim(); return s ? s.slice(0, max) : null; };
+// Hoy en Perú (UTC-5), AAAA-MM-DD.
+export const hoyPeru = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+const dma = (iso) => iso.split('-').reverse().join('/');
+// Un viaje que empieza antes de hoy es casi siempre el año mal puesto. Con esa fecha no aplica ninguna tarifa real.
+export function avisoFechaPasada(fecha, hoy = hoyPeru()) {
+  if (!fecha || fecha >= hoy) return null;
+  let anio = Number(hoy.slice(0, 4));
+  if (`${anio}${fecha.slice(4)}` < hoy) anio++;
+  return `La fecha de llegada (${dma(fecha)}) ya pasó. Revisá el año: ¿es ${dma(`${anio}${fecha.slice(4)}`)}?`;
+}
 const usd = (c) => c === null || c === undefined ? null : `USD ${(c / 100).toFixed(2)}`;
 const parse = (s, def) => { try { return s ? JSON.parse(s) : def; } catch { return def; } };
 
 // ---------- lectura ----------
 export async function cargarCatalogo(env) {
+  await asegurarEsquemaEdad(env);
   const [s, t, h, ht] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo FROM ct_servicios`),
+    env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id, web_dia, termina_en FROM ct_servicios`),
     env.DB.prepare(`SELECT * FROM ct_tarifas`),
-    env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo FROM ct_hoteles`),
+    env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo, estrellas, descripcion FROM ct_hoteles`),
     env.DB.prepare(`SELECT * FROM ct_hotel_tarifas`),
   ]);
   const agrupar = (lista, campo) => { const m = new Map(); for (const x of lista) (m.get(x[campo]) || m.set(x[campo], []).get(x[campo])).push(x); return m; };
@@ -43,15 +58,26 @@ export async function configActual(env) {
   return cfg;
 }
 
-const pedidoDe = (p) => p && ({ ...p, destinos: parse(p.destinos, []), servicios: parse(p.servicios, []), excursiones: parse(p.excursiones, []), traslados: parse(p.traslados, []) });
+// adultos + menores (la edad de cada uno). Un pedido anterior a las edades no tiene `adultos`: todos son adultos.
+const pedidoDe = (p) => {
+  if (!p) return p;
+  const menores = parse(p.menores, []);
+  return { ...p, menores, adultos: p.adultos ?? Math.max(0, (p.pasajeros || 0) - menores.length), destinos: parse(p.destinos, []), servicios: parse(p.servicios, []), excursiones: parse(p.excursiones, []), traslados: parse(p.traslados, []), plan: parse(p.plan, null) };
+};
 
 // ---------- validación del pedido ----------
 function leerPedido(b) {
   const errores = [];
   const nombre = texto(b.nombre, 120);
   if (!nombre) errores.push('falta el nombre');
-  const pasajeros = Number(b.pasajeros);
-  if (!Number.isInteger(pasajeros) || pasajeros < 1 || pasajeros > 60) errores.push('pasajeros: un número entero de 1 a 60');
+  // Viajeros: adultos + la edad de cada menor (0 a 17). Sin `adultos` (formularios viejos) los adultos son pasajeros - menores.
+  const { edades: menores, malas } = leerEdades(b.menores ?? []);
+  if (malas.length) errores.push(`edad de los menores no válida: ${malas.join(', ')} (de 0 a 17)`);
+  const adultosDado = b.adultos === undefined || b.adultos === null || b.adultos === '' ? null : Number(b.adultos);
+  const adultos = adultosDado !== null ? adultosDado : Number(b.pasajeros) - menores.length;
+  const pasajeros = adultos + menores.length;
+  if (!Number.isInteger(adultos) || !Number.isInteger(pasajeros) || pasajeros < 1 || pasajeros > 60) errores.push('pasajeros: un número entero de 1 a 60');
+  else if (adultos < 1) errores.push('tiene que viajar al menos un adulto con los menores');
   const fi = b.fecha_inicio ? aFecha(b.fecha_inicio) : null, ff = b.fecha_fin ? aFecha(b.fecha_fin) : null;
   if (b.fecha_inicio && !fi) errores.push('fecha de inicio no válida');
   if (b.fecha_fin && !ff) errores.push('fecha de fin no válida');
@@ -91,16 +117,18 @@ function leerPedido(b) {
   if (tentativa && !fi) errores.push('la fecha tentativa necesita un día elegido');
   // Sin fecha de fin, sale de la de inicio y los días.
   const fin = ff || (fi && dias ? new Date(Date.parse(fi + 'T12:00:00Z') + (dias - 1) * 86400e3).toISOString().slice(0, 10) : null);
-  return { errores, d: { nombre, pais: texto(b.pais, 60), fecha_inicio: fi, fecha_fin: fin, pasajeros, destinos, categoria_hotel: cat, servicios, excursiones, traslados, pedidos_especiales: texto(b.pedidos_especiales, 2000), lead_id: lead, dias, fecha_tentativa: tentativa, conversacion_id: conversacion, origen, paquete_web_id: texto(b.paquete_web_id, 80) || null } };
+  return { errores, d: { nombre, pais: texto(b.pais, 60), fecha_inicio: fi, fecha_fin: fin, pasajeros, adultos, menores, destinos, categoria_hotel: cat, servicios, excursiones, traslados, pedidos_especiales: texto(b.pedidos_especiales, 2000), lead_id: lead, dias, fecha_tentativa: tentativa, conversacion_id: conversacion, origen, paquete_web_id: texto(b.paquete_web_id, 80) || null } };
 }
 
 // Lo que impide aprobar ("Te falta"): líneas sin precio, ilustraciones (destino que la web no tiene), hoteles y servicios
 // de ejemplo (tarifa de prueba), precios web sin confirmar y el precio del paquete sin confirmar.
 // Los avisos del armado van en la lista para revisar, pero no bloquean (no hay nada que "resolver" en ellos).
 // items: [{ tipo, linea_id, dia, texto, bloquea }] para el bloque "Te falta" del panel (cada ítem salta a su línea).
-export function pendientesDe(cot, lineas, tot) {
+// fechaPasada = texto de avisoFechaPasada, si el viaje empieza antes de hoy: va primero, porque de ahí salen casi todos los "sin tarifa".
+export function pendientesDe(cot, lineas, tot, fechaPasada = null) {
   const items = [];
   const it = (tipo, l, txt, bloquea = true) => items.push({ tipo, linea_id: l ? l.id : null, dia: l ? l.dia ?? null : null, texto: txt, bloquea });
+  if (fechaPasada) it('fecha', null, `${fechaPasada} Con esa fecha no se aplican las tarifas: corregila en el pedido y los precios se cargan solos.`);
   for (const l of lineas) {
     const nombre = l.descripcion || 'Línea';
     if (l.problema) it('sin_precio', l, `${nombre}: ${l.problema}`);
@@ -108,11 +136,12 @@ export function pendientesDe(cot, lineas, tot) {
     else if (l.es_ilustrativa && !l.pisado_neto && !l.pisado_venta) it('ejemplo', l, `${nombre}: ${l.tipo === 'hotel' ? 'hotel' : 'tarifa'} de ejemplo. Elegí uno real o poné el precio.`);
     if (l.sin_confirmar) it('sin_confirmar', l, l.origen_precio === 'pedido' ? `${nombre}: lo pidió el cliente y no está en el tarifario. Poné el precio.` : `${nombre}: precio de la web sin confirmar.`);
   }
+  for (const l of lineas) if (l.aviso_edad) it('aviso', l, `${l.descripcion || 'Línea'}: ${l.aviso_edad}`, false);
   if (tot.modo === 'paquete_web' && !cot.paquete_web_confirmado) it('paquete_web', null, 'El precio del paquete de la web, sin confirmar.');
   for (const a of (Array.isArray(cot.avisos) ? cot.avisos : parse(cot.avisos, []))) it('aviso', null, String(a), false);
   const n = (t) => items.filter((x) => x.tipo === t).length;
   const total = items.filter((x) => x.bloquea).length;
-  return { ilustrativas: n('ilustrativa'), ejemplo: n('ejemplo'), sin_confirmar: n('sin_confirmar'), paquete_web: n('paquete_web'), sin_precio: n('sin_precio'), avisos: n('aviso'), total, items };
+  return { ilustrativas: n('ilustrativa'), ejemplo: n('ejemplo'), sin_confirmar: n('sin_confirmar'), paquete_web: n('paquete_web'), sin_precio: n('sin_precio'), fecha: n('fecha'), avisos: n('aviso'), total, items };
 }
 
 // "Cambio chico" (una versión nueva después de una aprobada): el equipo la aprueba sin pasar por Álvaro si no quedó
@@ -131,10 +160,11 @@ export function cambioChico(lineas, pendientes, aprobadas) {
 }
 
 // ---------- cotización: recalcular y ver ----------
-const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent', 'venta_cent', 'margen_pct', 'precio_es_venta', 'es_ilustrativa', 'problema'];
+const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent', 'venta_cent', 'margen_pct', 'precio_es_venta', 'es_ilustrativa', 'problema', 'desglose', 'aviso_edad'];
 
 // Recalcula todas las líneas (menos lo pisado), guarda lo que cambió y devuelve la vista completa.
 export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
+  await asegurarEsquemaEdad(env);
   const cot = await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE id = ?`).bind(cotId).first();
   if (!cot) return null;
   const [p, ls] = await env.DB.batch([
@@ -142,6 +172,7 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
     env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ? ORDER BY dia, orden, id`).bind(cotId),
   ]);
   const pedido = pedidoDe(p.results[0]);
+  const viajeros = viajerosDe(pedido);
   const config = parse(cot.config_json, {});
   const editable = EDITABLES.includes(cot.estado);
   let lineas = ls.results;
@@ -149,14 +180,14 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
   if (editable) {
     catalogo = catalogo || await cargarCatalogo(env);
     lineas = lineas.map((l) => {
-      const n = precioLinea(l, { catalogo, config: { ...config, tipo_pax: pedido.tipo_pax || tipoPaxDe(pedido.pais) }, pax: pedido.pasajeros });
+      const n = precioLinea(l, { catalogo, config: { ...config, tipo_pax: pedido.tipo_pax || tipoPaxDe(pedido.pais) }, pax: pedido.pasajeros, viajeros });
       if (CAMPOS_CALCULADOS.some((k) => (n[k] ?? null) !== (l[k] ?? null))) {
         stmts.push(env.DB.prepare(`UPDATE ct_lineas SET ${CAMPOS_CALCULADOS.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...CAMPOS_CALCULADOS.map((k) => n[k] ?? null), l.id));
       }
       return n;
     });
   }
-  const tot = totales(lineas, { pax: pedido.pasajeros, config, modo: cot.precio_modo, paquete_web_cent: cot.paquete_web_cent });
+  const tot = totales(lineas, { pax: pedido.pasajeros, config, modo: cot.precio_modo, paquete_web_cent: cot.paquete_web_cent, viajeros });
   const prueba = editable ? (usaPrueba(lineas, config) ? 1 : 0) : cot.usa_prueba;
   if (editable && (cot.total_neto_cent !== tot.neto_cent || cot.total_venta_cent !== tot.venta_cent || cot.usa_prueba !== prueba || cot.problemas !== tot.problemas)) {
     stmts.push(env.DB.prepare(`UPDATE ct_cotizaciones SET total_neto_cent = ?, total_venta_cent = ?, usa_prueba = ?, problemas = ?, actualizado_en = ${ahora} WHERE id = ?`)
@@ -164,7 +195,7 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
   }
   if (stmts.length) await env.DB.batch(stmts);
   const { token_hash, ...publica } = cot;
-  const pendientes = pendientesDe(cot, lineas, tot);
+  const pendientes = pendientesDe(cot, lineas, tot, editable ? avisoFechaPasada(pedido.fecha_inicio) : null);
   let chico = { hay_aprobada: false, ok: false, motivos: [] };
   if (editable) {
     const ap = await env.DB.prepare(`SELECT id FROM ct_cotizaciones WHERE pedido_id = ? AND id != ? AND aprobada_en IS NOT NULL ORDER BY version DESC LIMIT 1`).bind(cot.pedido_id, cotId).first();
@@ -192,7 +223,7 @@ async function conFotos(env, lineas) {
   const sIds = [...new Set(otras.map((l) => l.servicio_id).filter(Boolean))];
   const webDe = new Map(), datosServ = new Map();
   if (sIds.length) {
-    const r = await env.DB.prepare(`SELECT id, web_id, duracion FROM ct_servicios WHERE id IN (${sIds.map(() => '?').join(',')})`).bind(...sIds).all();
+    const r = await env.DB.prepare(`SELECT id, web_id, web_dia, duracion FROM ct_servicios WHERE id IN (${sIds.map(() => '?').join(',')})`).bind(...sIds).all();
     for (const x of r.results) { datosServ.set(x.id, x); if (x.web_id) webDe.set(x.id, x.web_id); }
   }
   // Sin ficha unida (servicio sin web_id o línea a mano): se busca la ficha de la web por el nombre.
@@ -226,10 +257,10 @@ async function conFotos(env, lineas) {
     if (f) return { ...l, foto: f };
     const w = wId(l);
     // fotos_dias: la foto de cada día de la ficha desde este (una actividad de 2D/1N muestra la del día 2 en el día siguiente).
-    const d0 = l.web_dia || 1, fotosDias = [];
+    const serv = datosServ.get(l.servicio_id), d0 = l.web_dia || (serv && serv.web_dia && serv.web_id === w ? serv.web_dia : 1), fotosDias = [];
     if (w) for (let k = 0; k < 8; k++) { const key = `${w}|${d0 + k}`; if (!dias.has(key) && !ciudades.has(key)) break; fotosDias.push(dias.get(key) || null); }
     // ciudad_web: la ciudad de ese día en la ficha de la web (paquetes): dice dónde está el viaje cada día.
-    return { ...l, foto: (w && ((l.web_dia && dias.get(`${w}|${l.web_dia}`)) || dias.get(`${w}|1`) || fichas.get(w))) || null, fotos_dias: fotosDias,
+    return { ...l, foto: (w && (dias.get(`${w}|${d0}`) || dias.get(`${w}|1`) || fichas.get(w))) || null, fotos_dias: fotosDias,
       ciudad_web: (w && l.web_dia && ciudades.get(`${w}|${l.web_dia}`)) || null };
   });
 }
@@ -252,7 +283,8 @@ async function crearCotizacion(env, pedido, por, { version = 1, lineas = null, c
 
 const COLS_LINEA = ['dia', 'orden', 'fecha', 'tipo', 'servicio_id', 'hotel_id', 'descripcion', 'pasajeros', 'cantidad', 'habitacion', 'unidades',
   'neto_cent', 'venta_cent', 'margen_fijo', 'pisado_neto', 'pisado_venta', 'nota',
-  'precio_es_venta', 'es_ilustrativa', 'origen_precio', 'sin_confirmar', 'web_producto_id', 'web_dia', 'horario', 'modalidad'];
+  'precio_es_venta', 'es_ilustrativa', 'origen_precio', 'sin_confirmar', 'web_producto_id', 'web_dia', 'horario', 'modalidad',
+  'aerolinea', 'hora_salida', 'hora_llegada'];
 // Noches de alojamiento que trae una actividad (2D/1N = 1), con su servicio del catálogo.
 async function nochesDeLinea(env, l) {
   if (!l || l.tipo === 'hotel' || !l.dia) return 0;
@@ -304,7 +336,13 @@ async function generarCotizaciones(env, pedido, por, version0 = 1) {
   if (web.length && !(pedido.servicios || []).length) {
     try {
       const reglas = indexarReglas((await env.DB.prepare(`SELECT * FROM ct_reglas`).all()).results);
-      variantes = (await armarItinerario({ pedido, catalogo, web, reglas, elegir: elegirConIA(env) })).variantes;
+      const r = await armarItinerario({ pedido, catalogo, web, reglas, elegir: elegirConIA(env) });
+      variantes = r.variantes;
+      // Había tours escritos como destino: el pedido queda con las ciudades y las excursiones que corresponden.
+      if (r.corregido) {
+        pedido = { ...pedido, ...r.corregido };
+        await env.DB.prepare(`UPDATE ct_pedidos SET destinos = ?, excursiones = ? WHERE id = ?`).bind(JSON.stringify(pedido.destinos), JSON.stringify(pedido.excursiones), pedido.id).run();
+      }
     } catch (e) { falla = `El armado automático falló (${String(e.message || e).slice(0, 80)}): quedó el borrador básico.`; }
   }
   if (!variantes || !variantes.length) return [await crearCotizacion(env, pedido, por, { version: version0, catalogo, extra: { avisos: falla ? [falla] : [] } })];
@@ -341,7 +379,8 @@ export async function listarPedidos(env) {
       p.urgente, p.nota_pase, p.pasado_en,
       c.id AS cotizacion_id, c.version, c.estado AS cot_estado, c.total_venta_cent, c.usa_prueba, c.problemas, c.revisor, c.notas_alvaro,
       (SELECT COUNT(*) FROM ct_lineas l WHERE l.cotizacion_id = c.id AND (l.problema IS NOT NULL OR l.sin_confirmar = 1 OR (l.es_ilustrativa = 1 AND l.pisado_neto = 0 AND l.pisado_venta = 0)))
-        + CASE WHEN c.precio_modo = 'paquete_web' AND c.paquete_web_confirmado = 0 THEN 1 ELSE 0 END AS pendientes
+        + CASE WHEN c.precio_modo = 'paquete_web' AND c.paquete_web_confirmado = 0 THEN 1 ELSE 0 END
+        + CASE WHEN p.fecha_inicio < date('now', '-5 hours') THEN 1 ELSE 0 END AS pendientes
     FROM ct_pedidos p
     LEFT JOIN ct_cotizaciones c ON c.id = (SELECT id FROM ct_cotizaciones WHERE pedido_id = p.id ORDER BY version DESC LIMIT 1)
     ORDER BY p.estado_desde DESC LIMIT 300`).all();
@@ -378,16 +417,57 @@ export async function pedidosDe(env, leadId, convId) {
 }
 
 async function insertarPedido(env, d, por) {
-  const r = await env.DB.prepare(`INSERT INTO ct_pedidos (lead_id, nombre, pais, fecha_inicio, fecha_fin, pasajeros, destinos, servicios, categoria_hotel, pedidos_especiales, creado_por, dias, fecha_tentativa, conversacion_id, origen, excursiones, traslados, paquete_web_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, por, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), d.paquete_web_id || null).run();
+  await asegurarEsquemaEdad(env);
+  const r = await env.DB.prepare(`INSERT INTO ct_pedidos (lead_id, nombre, pais, fecha_inicio, fecha_fin, pasajeros, adultos, menores, destinos, servicios, categoria_hotel, pedidos_especiales, creado_por, dias, fecha_tentativa, conversacion_id, origen, excursiones, traslados, paquete_web_id, plan)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, d.adultos, JSON.stringify(d.menores), JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, por, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), d.paquete_web_id || null, d.plan ? JSON.stringify(d.plan) : null).run();
   const id = r.meta.last_row_id;
   await env.DB.prepare(`INSERT INTO ct_pedido_estados (pedido_id, estado, por) VALUES (?, 'nuevo', ?)`).bind(id, por).run();
   return id;
 }
 
+// ---------- Pre-pedido (día por día) ----------
+// El plan manda: de él salen destinos, días, excursiones, hotel y paquete. Devuelve { errores, d } como leerPedido.
+export async function pedidoConPlan(env, body, base = {}) {
+  await asegurarEsquemaEdad(env);
+  const { errores: ep, plan } = leerPlan(body.plan || {});
+  if (ep.length) return { errores: ep, d: null };
+  const [catalogo, web, rutas] = [await cargarCatalogo(env), await cargarWeb(env), await cargarRutas(env)];
+  const er = revisarPlan(plan, { catalogo, web, rutas });
+  if (er.length) return { errores: er, d: null };
+  const { errores, d } = leerPedido({ ...base, ...body, destinos: destinosDePlan(plan), dias: plan.dias.length, excursiones: excursionesDePlan(plan, { catalogo, web }),
+    traslados: [], servicios: [], categoria_hotel: plan.hoteles ? plan.nivel : 'sin_hotel', paquete_web_id: plan.paquete_web_id });
+  return { errores, d: errores.length ? null : { ...d, plan }, catalogo, web };
+}
+export async function cargarRutas(env) {
+  try { return (await env.DB.prepare(`SELECT * FROM ct_rutas ORDER BY desde, hasta`).all()).results; } catch { return []; }
+}
+// Arma la cotización (una sola) desde el plan del pedido.
+async function cotizacionDesdePlan(env, pedido, por, { version = 1, catalogo = null, web = null } = {}) {
+  catalogo = catalogo || await cargarCatalogo(env);
+  web = web || await cargarWeb(env);
+  const reglas = indexarReglas((await env.DB.prepare(`SELECT * FROM ct_reglas`).all()).results);
+  const r = armarDesdePlan({ pedido, plan: pedido.plan, catalogo, web, rutas: await cargarRutas(env), reglas });
+  const id = await crearCotizacion(env, pedido, por, { version, lineas: r.lineas, catalogo, extra: { precio_modo: r.precio_modo, paquete_web_cent: r.paquete_web_cent, avisos: r.avisos } });
+  await env.DB.prepare(`UPDATE ct_pedidos SET paquete_web_id = ? WHERE id = ?`).bind(r.precio_modo === 'paquete_web' ? r.paquete_web_id : (pedido.plan.paquete_web_id || null), pedido.id).run();
+  return id;
+}
+
 export async function crearPedido(env, body, por) {
+  if (body && body.plan) {
+    const { errores, d, catalogo, web } = await pedidoConPlan(env, body);
+    if (errores.length) return json({ error: errores.join('; '), errores }, 400);
+    const pasada = avisoFechaPasada(d.fecha_inicio);
+    if (pasada) return json({ error: pasada }, 400);
+    const id = await insertarPedido(env, d, por);
+    const cid = await cotizacionDesdePlan(env, { ...d, id }, 'sistema', { catalogo, web });
+    await cambiarEstado(env, id, 'borrador_listo', 'sistema', 'Versión 1 armada desde el Pre-pedido');
+    await vistaCotizacion(env, cid, { catalogo });
+    return json({ ok: true, id, cotizacion_id: cid, cotizaciones: [cid] });
+  }
   const { errores, d } = leerPedido(body);
   if (errores.length) return json({ error: errores.join('; ') }, 400);
+  const pasada = avisoFechaPasada(d.fecha_inicio);
+  if (pasada) return json({ error: pasada }, 400);
   const id = await insertarPedido(env, d, por);
   // El sistema arma el borrador solo.
   const ids = await generarCotizaciones(env, { ...d, id }, 'sistema');
@@ -431,13 +511,34 @@ export async function verPedido(env, id) {
 }
 
 export async function editarPedido(env, id, body, por) {
+  await asegurarEsquemaEdad(env);
   const actual = await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first();
   if (!actual) return json({ error: 'No existe' }, 404);
   // Lo que el formulario no manda (conversación, origen, días, fecha tentativa) se conserva.
-  const { errores, d } = leerPedido({ conversacion_id: actual.conversacion_id, origen: actual.origen, dias: actual.dias, fecha_tentativa: actual.fecha_tentativa, traslados: parse(actual.traslados, []), ...body });
-  if (errores.length) return json({ error: errores.join('; ') }, 400);
-  await env.DB.prepare(`UPDATE ct_pedidos SET lead_id = ?, nombre = ?, pais = ?, fecha_inicio = ?, fecha_fin = ?, pasajeros = ?, destinos = ?, servicios = ?, categoria_hotel = ?, pedidos_especiales = ?, dias = ?, fecha_tentativa = ?, conversacion_id = ?, origen = ?, excursiones = ?, traslados = ?, actualizado_en = ${ahora} WHERE id = ?`)
-    .bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados), id).run();
+  const base = { menores: parse(actual.menores, []), conversacion_id: actual.conversacion_id, origen: actual.origen, dias: actual.dias, fecha_tentativa: actual.fecha_tentativa, traslados: parse(actual.traslados, []) };
+  // Con plan (Pre-pedido) se guarda el plan y lo que sale de él. Sin plan, el plan guardado queda como estaba.
+  const conPlan = body && body.plan ? await pedidoConPlan(env, body, base) : null;
+  // Sin plan (formulario "Datos del pedido"): los días, la salida y las noches por destino no se editan acá,
+  // salen del Itinerario (POST cotizaciones/:id/dias). La salida se recalcula con la fecha de llegada.
+  let fijos = {};
+  if (!conPlan) {
+    const destinos = parse(actual.destinos, []);
+    const ult = await ultimaCotizacion(env, id);
+    const ls = ult ? (await env.DB.prepare(`SELECT dia FROM ct_lineas WHERE cotizacion_id = ?`).bind(ult.id).all()).results : [];
+    const dias = diasDelViaje(destinos, ls);
+    const fi = body && body.fecha_inicio ? aFecha(body.fecha_inicio) : null;
+    fijos = { destinos, dias, fecha_fin: fi ? sumarDias(fi, dias - 1) : null };
+  }
+  const { errores, d } = conPlan || leerPedido({ ...base, ...body, ...fijos });
+  if (errores.length) return json({ error: errores.join('; '), errores }, 400);
+  // Un pedido viejo se puede seguir editando; lo que no se puede es ponerle una fecha que ya pasó.
+  const pasada = d.fecha_inicio !== actual.fecha_inicio ? avisoFechaPasada(d.fecha_inicio) : null;
+  if (pasada) return json({ error: pasada }, 400);
+  await env.DB.prepare(`UPDATE ct_pedidos SET lead_id = ?, nombre = ?, pais = ?, fecha_inicio = ?, fecha_fin = ?, pasajeros = ?, adultos = ?, menores = ?, destinos = ?, servicios = ?, categoria_hotel = ?, pedidos_especiales = ?, dias = ?, fecha_tentativa = ?, conversacion_id = ?, origen = ?, excursiones = ?, traslados = ?, paquete_web_id = ?, actualizado_en = ${ahora} WHERE id = ?`)
+    .bind(d.lead_id, d.nombre, d.pais, d.fecha_inicio, d.fecha_fin, d.pasajeros, d.adultos, JSON.stringify(d.menores), JSON.stringify(d.destinos), JSON.stringify(d.servicios), d.categoria_hotel, d.pedidos_especiales, d.dias, d.fecha_tentativa, d.conversacion_id, d.origen, JSON.stringify(d.excursiones), JSON.stringify(d.traslados),
+      // El paquete de la web elegido solo cambia si el formulario lo manda (el del Inbox no lo trae).
+      'paquete_web_id' in (body || {}) || conPlan ? d.paquete_web_id : actual.paquete_web_id, id).run();
+  if (conPlan) await env.DB.prepare(`UPDATE ct_pedidos SET plan = ? WHERE id = ?`).bind(JSON.stringify(d.plan), id).run();
   // Si cambió la fecha de inicio, las fechas de las líneas de la cotización editable se corren con ella.
   const cot = await ultimaCotizacion(env, id);
   if (cot && EDITABLES.includes(cot.estado) && d.fecha_inicio && d.fecha_inicio !== actual.fecha_inicio) {
@@ -478,7 +579,8 @@ export async function estadoPedido(env, id, body, por) {
 }
 
 // Vuelve a armar el borrador desde el pedido (borra las líneas de la versión editable).
-export async function rearmar(env, id, por) {
+export async function rearmar(env, id, por, body = {}) {
+  if (body && body.plan) return rearmarDesdePlan(env, id, body, por);
   const p = pedidoDe(await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first());
   if (!p) return json({ error: 'No existe' }, 404);
   if (p.origen === 'excel') return json({ error: 'Este pedido viene de un Excel: se corrige editando sus líneas, no se vuelve a armar' }, 409);
@@ -496,6 +598,47 @@ export async function rearmar(env, id, por) {
   for (const cid of ids) await vistaCotizacion(env, cid);
   await cambiarEstado(env, id, 'borrador_listo', por, `Rearmado: versión ${cot.version + 1}${ids.length > 1 ? ' y siguiente (A y B)' : ''}`);
   return json({ ok: true, cotizacion_id: ids[0], cotizaciones: ids });
+}
+
+// "Rearmar desde el Pre-pedido": guarda el plan editado y arma una versión nueva. La anterior queda en el historial
+// (reemplazada si todavía se editaba; una aprobada queda aprobada).
+async function rearmarDesdePlan(env, id, body, por) {
+  const actual = await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first();
+  if (!actual) return json({ error: 'No existe' }, 404);
+  if (actual.origen === 'excel') return json({ error: 'Este pedido viene de un Excel: se corrige editando sus líneas' }, 409);
+  const ed = await editarPedido(env, id, { ...body, nombre: body.nombre || actual.nombre }, por);
+  if (ed.status >= 400) return ed;
+  const p = pedidoDe(await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(id).first());
+  const ult = await ultimaCotizacion(env, id);
+  const vigentes = ult ? (await env.DB.prepare(`SELECT id, version, estado, variante FROM ct_cotizaciones WHERE pedido_id = ? ORDER BY version DESC LIMIT 2`).bind(id).all()).results
+    .filter((c, i) => i === 0 || (c.variante === 'A' && ult.variante === 'B' && c.version === ult.version - 1)) : [];
+  const version = ult ? ult.version + 1 : 1;
+  const cid = await cotizacionDesdePlan(env, p, por, { version });
+  const st = vigentes.filter((c) => EDITABLES.includes(c.estado)).map((c) => env.DB.prepare(`UPDATE ct_cotizaciones SET estado = 'reemplazada', actualizado_en = ${ahora} WHERE id = ?`).bind(c.id));
+  if (ult) st.push(env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, 'rearmada desde el Pre-pedido', ?, NULL, ?)`).bind(String(ult.id), usd(ult.total_venta_cent), por));
+  if (st.length) await env.DB.batch(st);
+  await vistaCotizacion(env, cid);
+  await cambiarEstado(env, id, 'borrador_listo', por, `Rearmado desde el Pre-pedido: versión ${version}`);
+  return json({ ok: true, cotizacion_id: cid, cotizaciones: [cid] });
+}
+
+// "Sugerir tours para los días libres": la IA (o el orden base) elige tours para los días del Pre-pedido sin nada.
+export async function sugerirLibres(env, cotId, por) {
+  const { cot, err } = await cotEditable(env, cotId);
+  if (err) return err;
+  const p = pedidoDe(await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(cot.pedido_id).first());
+  if (!p.plan) return json({ error: 'Este pedido no tiene Pre-pedido: armalo con "Rearmar desde el Pre-pedido"' }, 409);
+  const [catalogo, web] = [await cargarCatalogo(env), await cargarWeb(env)];
+  const actuales = (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ?`).bind(cotId).all()).results;
+  const { plan } = leerPlan(p.plan);
+  const r = await sugerirParaLibres({ plan, lineasActuales: actuales, pedido: p, catalogo, web, elegir: elegirConIA(env) });
+  if (!r.lineas.length) return json({ ...(await vistaCotizacion(env, cotId, { catalogo })), sugeridas: 0, avisos_sugerir: r.avisos });
+  const max = await env.DB.prepare(`SELECT COALESCE(MAX(orden), -1) + 1 AS o FROM ct_lineas WHERE cotizacion_id = ?`).bind(cotId).first();
+  await env.DB.batch(r.lineas.map((l, i) => insertarLinea(env, cotId, { ...l, orden: max.o + i, nota: l.nota || 'Sugerido para un día libre.' })));
+  for (const l of r.lineas) await ajustarHotel(env, cotId, 'quitar', l.dia, await nochesDeLinea(env, l));
+  await dejarPaquete(env, cot, por, 'sugirió tours para los días libres');
+  await env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, 'tours sugeridos para días libres', NULL, ?, ?)`).bind(String(cotId), r.lineas.map((l) => `día ${l.dia}: ${l.descripcion}`).join(' · ').slice(0, 500), por).run();
+  return json({ ...(await vistaCotizacion(env, cotId, { catalogo })), sugeridas: r.lineas.length, avisos_sugerir: r.avisos });
 }
 
 export async function nuevaVersion(env, cotId, por) {
@@ -601,14 +744,24 @@ export async function agregarLinea(env, cotId, body, por) {
     const venta = body.venta === undefined || body.venta === '' ? null : aCentavos(body.venta);
     if (body.venta !== undefined && body.venta !== '' && venta === null) return json({ error: 'la venta tiene que ser un número (USD)' }, 400);
     l = { ...base, tipo: 'manual', descripcion: desc, pasajeros: entero(body.pasajeros, 1, 60) || cot.pasajeros, neto_cent: neto, venta_cent: venta ?? 0, pisado_venta: venta === null ? 0 : 1 };
+    // Día de una ficha de la web: la línea muestra los pasos, textos y fotos de ese día (p. ej. la subida a Machu Picchu,
+    // que es igual venga el cliente de donde venga) sin traer el resto del tour ni su precio.
+    if (body.web_producto_id) {
+      const wid = String(body.web_producto_id);
+      const wd = entero(body.web_dia, 1, 60);
+      if (wd === null) return json({ error: 'falta el día de la ficha (web_dia)' }, 400);
+      if (!(await env.DB.prepare(`SELECT id FROM ct_web_productos WHERE id = ? AND activo = 1`).bind(wid).first())) return json({ error: 'Ese tour no está en la web leída' }, 400);
+      if (!(await env.DB.prepare(`SELECT dia FROM ct_web_dias WHERE producto_id = ? AND dia = ?`).bind(wid, wd).first())) return json({ error: `La ficha no tiene el día ${wd}` }, 400);
+      l.web_producto_id = wid; l.web_dia = wd;
+    }
   } else if (body.tipo === 'hotel') {
     const h = await env.DB.prepare(`SELECT id, nombre FROM ct_hoteles WHERE id = ?`).bind(Number(body.hotel_id)).first();
     if (!h) return json({ error: 'El hotel no existe' }, 400);
     const hab = HABITACIONES.includes(body.habitacion) ? body.habitacion : null;
     const noches = entero(body.noches, 1, 60), unidades = entero(body.unidades, 1, 30);
     if (!hab || !noches || !unidades) return json({ error: 'habitación, noches y cantidad de habitaciones' }, 400);
-    l = { ...base, tipo: 'hotel', hotel_id: h.id, habitacion: hab, cantidad: noches, unidades, pasajeros: unidades * ({ SGL: 1, DBL: 2, TPL: 3 }[hab]),
-      descripcion: `${h.nombre} · ${unidades} hab. ${{ SGL: 'simple', DBL: 'doble', TPL: 'triple' }[hab]} × ${noches} noche${noches > 1 ? 's' : ''}` };
+    l = { ...base, tipo: 'hotel', hotel_id: h.id, habitacion: hab, cantidad: noches, unidades, pasajeros: unidades * habPax(hab),
+      descripcion: `${h.nombre} · ${unidades} hab. ${habTxt(hab)} × ${noches} noche${noches > 1 ? 's' : ''}` };
   } else {
     const s = await env.DB.prepare(`SELECT id, nombre, tipo FROM ct_servicios WHERE id = ?`).bind(Number(body.servicio_id)).first();
     if (!s) return json({ error: 'El servicio no existe' }, 400);
@@ -684,6 +837,16 @@ export async function editarLinea(env, cotId, lid, body, por) {
   }
   if (body.descripcion !== undefined) { const t = texto(body.descripcion, 200); if (!t) return json({ error: 'falta la descripción' }, 400); set('descripcion', t); }
   if (body.horario !== undefined) set('horario', texto(body.horario, 60));
+  // Vuelos: aerolínea y horas (HH:MM). El horario de texto se arma con las dos horas para lo que sigue leyéndolo.
+  if (body.aerolinea !== undefined) set('aerolinea', texto(body.aerolinea, 60));
+  if (body.hora_salida !== undefined || body.hora_llegada !== undefined) {
+    const hora = (v) => (v === '' || v === null || v === undefined ? null : /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v)) ? String(v) : false);
+    const sal = body.hora_salida !== undefined ? hora(body.hora_salida) : l.hora_salida || null;
+    const lleg = body.hora_llegada !== undefined ? hora(body.hora_llegada) : l.hora_llegada || null;
+    if (sal === false || lleg === false) return json({ error: 'hora no válida: usá HH:MM (por ejemplo 08:30)' }, 400);
+    set('hora_salida', sal); set('hora_llegada', lleg);
+    if (body.horario === undefined) set('horario', sal && lleg ? `${sal} a ${lleg}` : sal ? `Sale ${sal}` : lleg ? `Llega ${lleg}` : null);
+  }
   if (body.modalidad !== undefined) {
     const m = body.modalidad === '' || body.modalidad === null ? null : String(body.modalidad).toUpperCase();
     if (m !== null && m !== 'PRI' && m !== 'GRU') return json({ error: 'modalidad: PRI (privado) o GRU (grupal)' }, 400);
@@ -769,6 +932,40 @@ export async function elegirVariante(env, cotId, por) {
     env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, 'variante elegida', ?, ?, ?)`).bind(String(cot.pedido_id), sib.variante, cot.variante, por),
   ]);
   return json({ ok: true, cotizacion_id: cotId });
+}
+
+// Itinerario: agregar un día vacío después del día `dia` o sacar el día `dia` (body = { accion: 'insertar'|'quitar', dia }).
+// Corre las líneas, ajusta el hotel y las noches del destino, y deja el Pre-pedido igual para que "Rearmar" no lo deshaga.
+// Los días y la fecha de salida del pedido salen de acá (en Datos del pedido no se editan).
+export async function cambiarDiasCotizacion(env, cotId, body, por) {
+  const { cot, err } = await cotEditable(env, cotId);
+  if (err) return err;
+  // Con las variantes A y B abiertas, los días del pedido son de las dos: primero se elige una.
+  const sib = await hermana(env, cot);
+  if (sib && EDITABLES.includes(sib.estado)) return json({ error: 'Elegí primero entre la variante A y la B' }, 409);
+  const p = pedidoDe(await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(cot.pedido_id).first());
+  const lineas = (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ?`).bind(cotId).all()).results;
+  const ids = [...new Set(lineas.map((l) => l.servicio_id).filter(Boolean))];
+  const servs = ids.length ? (await env.DB.prepare(`SELECT id, duracion FROM ct_servicios WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(...ids).all()).results : [];
+  const accion = body && body.accion;
+  const r = cambiarDias({ accion, dia: body && body.dia, lineas, destinos: p.destinos, plan: p.plan, servicioDe: (id) => servs.find((s) => s.id === id) });
+  if (r.error) return json({ error: r.error }, 409);
+  const fin = p.fecha_inicio ? sumarDias(p.fecha_inicio, r.dias - 1) : p.fecha_fin;
+  const borradas = lineas.filter((l) => r.borradas.includes(l.id));
+  const st = [
+    ...r.borradas.map((id) => env.DB.prepare(`DELETE FROM ct_lineas WHERE id = ? AND cotizacion_id = ?`).bind(id, cotId)),
+    ...r.cambiadas.map((l) => env.DB.prepare(`UPDATE ct_lineas SET dia = ?, cantidad = ?, descripcion = ?, neto_cent = ?, venta_cent = ? WHERE id = ? AND cotizacion_id = ?`)
+      .bind(l.dia, l.cantidad, l.descripcion, l.neto_cent, l.venta_cent, l.id, cotId)),
+    env.DB.prepare(`UPDATE ct_pedidos SET destinos = ?, dias = ?, fecha_fin = ?, actualizado_en = ${ahora} WHERE id = ?`).bind(JSON.stringify(r.destinos), r.dias, fin, p.id),
+  ];
+  if (r.plan) st.push(env.DB.prepare(`UPDATE ct_pedidos SET plan = ? WHERE id = ?`).bind(JSON.stringify(r.plan), p.id));
+  if (p.fecha_inicio) st.push(env.DB.prepare(`UPDATE ct_lineas SET fecha = date(?, '+' || (dia - 1) || ' days') WHERE cotizacion_id = ? AND dia IS NOT NULL`).bind(p.fecha_inicio, cotId));
+  const que = accion === 'insertar' ? `día agregado después del día ${body.dia}` : `día ${body.dia} sacado`;
+  st.push(env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, ?, ?, ?, ?)`)
+    .bind(String(cotId), `itinerario · ${que}`.slice(0, 200), borradas.length ? `se borró: ${borradas.map((l) => l.descripcion).join(' · ')}`.slice(0, 500) : null, `${r.dias} días`, por));
+  await env.DB.batch(st);
+  if (borradas.some((l) => l.tipo !== 'hotel') || accion === 'insertar') await dejarPaquete(env, cot, por, que);
+  return json({ ...(await vistaCotizacion(env, cotId)), aviso_dias: r.aviso });
 }
 
 export async function borrarLinea(env, cotId, lid, por) {

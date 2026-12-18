@@ -8,7 +8,7 @@
 //   propuesta_json  borrador de propuesta.json; scripts/desde-cotizacion.mjs lo copia a la carpeta nueva
 // REGLA: nada de netos, márgenes, proveedores ni notas internas. Solo precios de venta.
 
-import { normalizar } from './tarifario.js';
+import { normalizar, HABITACIONES, habTxt } from './tarifario.js';
 import { sumarDias } from './cotizar.js';
 
 export const DIAS_VALIDEZ_PROPUESTA = 15;
@@ -17,7 +17,7 @@ const DS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const diaTxt = (iso) => `${DS[new Date(iso + 'T12:00:00Z').getUTCDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const usd = (cent) => (cent / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const a2 = (cent) => Math.round(cent) / 100;
-const HAB = { SGL: 'simple', DBL: 'doble', TPL: 'triple' };
+const HAB = Object.fromEntries(HABITACIONES.map((h) => [h, habTxt(h)]));
 
 // Tags que usa la propuesta (testimonios por tag, cancelación de 30 días con 'trekking').
 const PALABRAS = [

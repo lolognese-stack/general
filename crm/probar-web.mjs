@@ -31,7 +31,11 @@ await test('paquete: ciudades en orden, Cusco y Puno, y precio publicado en cent
 });
 await test('tour: ciudad base y un solo día', () => {
   const p = aProducto(catTour, parseFicha(leer('web-tour-city-tour.html')));
-  assert.equal(p.tipo, 'tour'); assert.equal(p.ciudad_base, 'Cusco'); assert.equal(p.dias, 1); assert.equal(p.dias_detalle.length, 0);
+  assert.equal(p.tipo, 'tour'); assert.equal(p.ciudad_base, 'Cusco'); assert.equal(p.dias, 1);
+  // El tour guarda su único día con los pasos: son el "hora por hora" de la propuesta.
+  assert.equal(p.dias_detalle.length, 1);
+  assert.equal(p.dias_detalle[0].dia, 1); assert.equal(p.dias_detalle[0].ciudad, 'Cusco');
+  assert.ok(p.dias_detalle[0].pasos.length > 0);
 });
 await test('zonas que se hacen desde Cusco', () => {
   assert.equal(ciudadBase('Machu Picchu'), 'Cusco'); assert.equal(ciudadBase('Valle Sagrado'), 'Cusco'); assert.equal(ciudadBase('Huaraz'), 'Huaraz');

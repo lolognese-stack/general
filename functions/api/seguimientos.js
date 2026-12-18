@@ -85,6 +85,8 @@ async function fila(env, s, sec, hoy, { frenoAuto = true } = {}) {
   const ap = await env.DB.prepare(`SELECT count(*) AS n, max(creado_en) AS ultima FROM propuesta_eventos WHERE slug = ? AND evento = 'apertura'`).bind(s.slug).first();
   const aperturas = { length: ap?.n || 0, ultima: ap?.ultima || null };
   const p = proximoToque(s, toques, sec, hoy);
+  // El del día 2 sale solo a las 23 h: mientras está programado no se pide a mano.
+  const auto = p && p.toque.dia === 2 ? await env.DB.prepare(`SELECT vence FROM propuesta_fup WHERE slug = ? AND estado IN ('pendiente', 'enviando')`).bind(s.slug).first().catch(() => null) : null;
   const nombre = s.nombre || s.cliente || '';
   const texto = p ? textoDe(p.toque, { nombre, abrio: aperturas.length > 0, revisoDisponibilidad: Boolean(s.reviso_disponibilidad) }) : null;
   const ventanaAbierta = Boolean(s.ventana_hasta && isoDe(s.ventana_hasta) > Date.now());
@@ -95,6 +97,7 @@ async function fila(env, s, sec, hoy, { frenoAuto = true } = {}) {
     reviso_disponibilidad: Boolean(s.reviso_disponibilidad),
     toque: p ? { dia: p.toque.dia, clave: p.toque.clave, titulo: p.toque.titulo, tipo: p.toque.tipo, medio: p.toque.medio || null,
       adjunto: p.toque.adjunto || null, completar: p.toque.completar || null, conDisponibilidad: Boolean(p.toque.textoConDisponibilidad) } : null,
+    auto: auto ? auto.vence : null,
     vence: p?.vence || null, atraso: p?.atraso || 0, vencido: Boolean(p?.vencido),
     texto,
     caliente: s.estado === 'activa' && caliente(ev),
@@ -145,7 +148,7 @@ export async function listaHoy(env, hoy = hoyLima(), sec = null) {
   for (const s of results) {
     const f = await fila(env, s, sec, hoy);
     // Caliente sin toque vencido: solo si hoy nadie le escribió todavía (ni el Día 0 ni un toque).
-    if (f.estado === 'activa' && f.toque && (f.vencido || (f.caliente && f.dia0 < hoy && f.ultimo_toque !== hoy))) items.push(f);
+    if (f.estado === 'activa' && f.toque && !f.auto && (f.vencido || (f.caliente && f.dia0 < hoy && f.ultimo_toque !== hoy))) items.push(f);
   }
   // Primero los calientes, después los más atrasados.
   items.sort((a, b) => (b.caliente - a.caliente) || (b.vencido - a.vencido) || (b.atraso - a.atraso) || String(a.nombre).localeCompare(String(b.nombre)));
@@ -225,6 +228,8 @@ export async function onRequestPost({ request, env }) {
     // Solo se puede marcar el toque que toca: evita doble clic y pestañas viejas.
     if (!p || p.toque.dia !== Number(b.dia)) return json({ error: 'ese toque ya no es el que toca; recargá la lista' }, 409);
 
+    // Lo hace una persona: el automático de las 23 h ya no sale.
+    if (p.toque.dia === 2) await env.DB.prepare(`UPDATE propuesta_fup SET estado = 'cancelado', motivo = ?, actualizado_en = datetime('now') WHERE slug = ? AND estado = 'pendiente'`).bind(`lo hizo ${por}`, slug).run().catch(() => {});
     let texto = null;
     if (accion === 'enviar') {
       texto = typeof b.texto === 'string' ? b.texto.trim() : '';

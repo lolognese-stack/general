@@ -14,6 +14,12 @@
 import { CONFIG_PROPUESTA } from './propuesta-config.js';
 import { EQUIPO, WEB, URL_TRIPADVISOR } from './propuesta-confianza.js';
 
+// Razón social y RUC con botón Copiar + link a la consulta de SUNAT (página Contacto de la web).
+const VERIFICAR_RUC = `${WEB}/contacto/#empresa`;
+import { detectarMachuPicchu, queEmitimos, seccionPasajeros } from './propuesta-pasajeros.js';
+import { viajerosTxt } from './edades.js';
+import { recorridoHtml, paradasDe, fotoSegura } from './ct-mapa.js';
+
 export const ASSETS_VENTA = 'https://luna-llena-propuestas.vercel.app';
 export const CRM_PUBLICO = 'https://crm-plantilla.pages.dev';
 
@@ -23,6 +29,7 @@ const SEPARADORES = new RegExp('[' + String.fromCharCode(0x2028, 0x2029) + ']', 
 const jsonEnScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(SEPARADORES, (c) => '\\u' + c.charCodeAt(0).toString(16));
 const pad2 = (n) => String(n).padStart(2, '0');
 const txt = (v, max = 700) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const TITULO_ACL = { recojo: 'Recojo', altura: 'Altura', comidas: 'Comidas', llevar: 'Llevar', clima: 'Clima', reserva: 'Para reservar' };
 const lista = (v, max = 8, len = 80) => (Array.isArray(v) ? v.map((x) => txt(x, len)).filter(Boolean).slice(0, max) : []);
 const usdR = (n) => `USD ${new Intl.NumberFormat('en-US').format(Math.round(n))}`;
 const usdD = (n) => 'USD ' + new Intl.NumberFormat('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
@@ -110,6 +117,10 @@ export function renderPagina(d, opciones = {}) {
   const viaje = d.viaje || {};
   const personas = Number(viaje.pasajeros) || 2;
   const total = Number(d.precio && d.precio.totalPP) || 0;
+  // Con menores no hay un precio parejo por persona (los menores pagan menos): se muestra el total del grupo y el reparto.
+  const menoresViaje = Array.isArray(viaje.menores) ? viaje.menores.filter((e) => Number.isInteger(e)) : [];
+  const conMenores = menoresViaje.length > 0 && Number(d.precio && d.precio.totalGrupo) > 0;
+  const grupoTxt = conMenores ? viajerosTxt({ adultos: Number(viaje.adultos) || Math.max(0, personas - menoresViaje.length), edades: menoresViaje }) : '';
   const vencida = Boolean(d.validUntil && hoy > d.validUntil) && !vista;
   const tags = new Set(d.tags || []);
   const terminos = cfg.terminos.url;
@@ -121,8 +132,12 @@ export function renderPagina(d, opciones = {}) {
   const waReservar = wa(`Hola Luna Llena Travel, quiero reservar ${ref}.`);
   const waVencida = wa(`Hola Luna Llena Travel, ${ref} venció y quiero actualizarla.`);
   const online = pago.reservaOnline === true;   // apagada por defecto: "Quiero reservar" abre WhatsApp
-  const hrefReservar = vencida ? waVencida : online ? `/${slug}/reservar/` : waReservar;
-  const destinoReservar = online && !vencida ? '' : ' target="_blank" rel="noreferrer"';
+  // Con Machu Picchu o tren en la propuesta, reservar empieza por los datos de cada pasajero (formulario al final de la página).
+  // opciones.formularioMP === false lo apaga (pruebas); d.pasajerosMP = true/false lo fuerza para una propuesta.
+  const mp = opciones.formularioMP === false ? { aplica: false } : detectarMachuPicchu(d);
+  const aFormulario = mp.aplica && !vencida && !online;
+  const hrefReservar = vencida ? waVencida : online ? `/${slug}/reservar/` : aFormulario ? '#pasajeros' : waReservar;
+  const destinoReservar = (online || aFormulario) && !vencida ? '' : ' target="_blank" rel="noreferrer"';
 
   const vence = (clase) => d.validUntil
     ? `<p class="${clase}"><span class="venta-vigente">Propuesta válida hasta el <b>${ddmm(d.validUntil)}</b></span><span class="venta-vencio">Esta propuesta venció el <b>${ddmm(d.validUntil)}</b></span></p>`
@@ -143,7 +158,7 @@ export function renderPagina(d, opciones = {}) {
   const flag = bandera(viaje.paisOrigen);
   const espera = personas > 1 ? 'los está esperando' : 'te está esperando';
   const titulo = viaje.pais ? `${esc(d.cliente)}, ${esc(viaje.pais)} ${espera}.` : `${esc(d.cliente)}, ${escBr(txt(d.portada && d.portada.lugar, 80))} ${espera}.`;
-  const portada = `<header class="cover" id="inicio" style="--cover-image:url('${esc(d.portada && d.portada.foto)}')">
+  const portada = `<header class="cover" id="inicio" style="--cover-image:url('${esc(fotoSegura(d.portada && d.portada.foto, d.portada && d.portada.lugar, viaje.nombre))}')">
     <div class="cover__top"><div class="shell"><div class="cover__logo"><img src="${WEB}/assets/logo.svg" alt=""><span>Luna Llena Travel</span></div></div></div>
     <div class="shell cover__body">
       <h1>${titulo}</h1>
@@ -168,27 +183,43 @@ export function renderPagina(d, opciones = {}) {
 
   // ----- recorrido: ciudades -----
   const ciudades = Array.isArray(d.ciudades) ? d.ciudades : [];
+  // Viaje de un solo lugar (p. ej. solo Cusco): sin "Capítulo 01" ni títulos de "puerta de entrada", porque no hay nada más después.
+  const unSoloLugar = ciudades.length <= 1 && (Array.isArray(d.flujo) ? d.flujo : []).filter((x) => x && x.t === 'cap').length <= 1;
   const ciudadesHtml = ciudades.map((c, i) => {
     const t = lista(c.tags, 4);
-    return `<article class="city rv" style="--photo:url('${esc(c.foto)}')"><span class="city__n">${pad2(i + 1)}</span><div class="city__in"><p class="city__date">${esc([c.rango, c.nombre].filter(Boolean).join(' · '))}</p><h3>${escBr(txt(c.titulo, 80) || c.nombre)}</h3><p class="city__hotel">${c.noches} ${c.noches === 1 ? 'noche' : 'noches'} en <b>${esc(c.hotel)}</b></p>${txt(c.linea, 200) ? `<p class="city__line">${esc(txt(c.linea, 200))}</p>` : ''}${t.length ? `<div class="tags">${t.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div></article>`;
+    const titulo = unSoloLugar ? c.nombre : txt(c.titulo, 80) || c.nombre;
+    return `<article class="city rv" style="--photo:url('${esc(c.foto)}')"><span class="city__n">${pad2(i + 1)}</span><div class="city__in"><p class="city__date">${esc([c.rango, c.nombre].filter(Boolean).join(' · '))}</p><h3>${escBr(titulo)}</h3>${c.noches > 0 ? `<p class="city__hotel">${c.noches} ${c.noches === 1 ? 'noche' : 'noches'}${c.propio ? ' · alojamiento por tu cuenta' : ` en <b>${esc(c.hotel)}</b>`}</p>` : ''}${txt(c.linea, 200) ? `<p class="city__line">${esc(txt(c.linea, 200))}</p>` : ''}${t.length ? `<div class="tags">${t.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div></article>`;
   }).join('\n');
 
   // ----- día por día -----
-  const flujo = (Array.isArray(d.flujo) ? d.flujo : []).map((it) => {
+  const flujo = (Array.isArray(d.flujo) ? d.flujo : []).map((x) => {
+    const it = x && (x.t === 'cap' || x.t === 'dia') ? { ...x, foto: fotoSegura(x.foto, x.t === 'cap' ? x.ciudad : x.lugar, x.titulo, x.ciudad, (ciudades[0] || {}).nombre) } : x;
     if (it.t === 'cap') {
       const pills = [it.noches ? `${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}` : 'De paso', ...lista(it.pills, 3).filter((x) => !/^\d+ noches?$/.test(x))].slice(0, 4);
-      return `<section class="chapter" data-city-start="${esc(it.ciudad)}" style="--chapter-image:url('${esc(it.foto)}')"><div class="chapter__in rv"><span class="chapter__step">${esc(`Capítulo ${pad2(it.n)}${it.fecha ? ' · ' + it.fecha : ''}`)}</span><h3>${escBr(txt(it.titulo, 80) || it.ciudad)}</h3>${txt(it.copy, 300) ? `<p>${esc(txt(it.copy, 300))}</p>` : ''}<div class="pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div></section>`;
+      return `<section class="chapter" data-city-start="${esc(it.ciudad)}" style="--chapter-image:url('${esc(it.foto)}')"><div class="chapter__in rv">${unSoloLugar ? (it.fecha ? `<span class="chapter__step">${esc(it.fecha)}</span>` : '') : `<span class="chapter__step">${esc(`Capítulo ${pad2(it.n)}${it.fecha ? ' · ' + it.fecha : ''}`)}</span>`}<h3>${escBr(unSoloLugar ? it.ciudad : txt(it.titulo, 80) || it.ciudad)}</h3>${txt(it.copy, 300) ? `<p>${esc(txt(it.copy, 300))}</p>` : ''}<div class="pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div></section>`;
     }
     if (it.t === 'dia') {
       const momentos = Array.isArray(it.momentos) ? it.momentos : [];
       const crono = momentos.length ? `<div class="tl"><p class="tl__t">Cronograma del día</p><ol>${momentos.map((m) => `<li class="tl__i"><time>${esc(m.time)}</time><div class="tl__c">${m.image ? `<img src="${esc(m.image)}" alt="${esc(m.title)}" loading="lazy">` : ''}${m.title ? `<h5>${esc(m.title)}</h5>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}</div></li>`).join('')}</ol></div>` : '';
       const chips = lista(it.chips, 5);
+      const gal = (Array.isArray(it.galeria) ? it.galeria : []).filter((g) => g && /^https:\/\//.test(g.src || '')).slice(0, 4);
+      const galeria = gal.length ? `<div class="gal gal--${gal.length}">${gal.map((g) => `<img src="${esc(g.src)}" alt="${esc(g.alt || it.titulo)}" loading="lazy">`).join('')}</div>` : '';
       const relato = it.sinRelato ? '' : txt(it.relato, 700);
-      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${crono}</div></article>`;
+      // Lo que no incluye y qué llevar ese día (sale de la ficha de la web de cada tour).
+      const noInc = lista(it.no_incluye, 6, 110), llevar = lista(it.llevar, 8, 90);
+      const bloqueDx = (t, xs) => (xs.length ? `<div class="dx__b"><p class="tl__t">${t}</p><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+      const confirmar = lista(it.confirmar, 6, 110).map((x) => `${x}: tarifa a confirmar, no está sumada al total`);
+      // Lo que se paga allá (tasas de ingreso: ct_pagos_destino) y las aclaraciones del día (recojo, altura, comidas…).
+      const pagos = (Array.isArray(it.pagos) ? it.pagos : []).slice(0, 6).map((p) => `${txt(p && p.concepto, 100)}: ${txt(p && p.monto, 40)}${p && p.nota ? ` (${txt(p.nota, 80)})` : ''}`).filter((x) => !/^: /.test(x));
+      const acl = (Array.isArray(it.aclaraciones) ? it.aclaraciones : []).slice(0, 8).map((a) => (a && a.texto ? `${TITULO_ACL[a.tipo] && a.tipo !== 'otro' ? `${TITULO_ACL[a.tipo]}: ` : ''}${txt(a.texto, 260)}` : '')).filter(Boolean);
+      const extra = noInc.length || llevar.length || confirmar.length || pagos.length || acl.length ? `<div class="dx">${bloqueDx('Precio', confirmar)}${bloqueDx('Se paga allá', pagos)}${bloqueDx('Para tener en cuenta', acl)}${bloqueDx('No incluye', noInc)}${bloqueDx('Qué llevar', llevar)}</div>` : '';
+      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
+      // Fotos propias del hotel (habitación, recepción, desayuno, baño): la primera va arriba, el resto acá.
+      const galeriaHotel = (h) => { const fs = (Array.isArray(h.galeria) ? h.galeria : []).filter((u) => /^https:\/\//.test(u)).slice(0, 3); return fs.length ? `<div class="hotel__gal">${fs.map((u) => `<img src="${esc(u)}" alt="${esc(h.nombre)}" loading="lazy">`).join('')}</div>` : ''; };
       const filas = (it.filas || []).filter((f) => f && f[1]);
-      return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3><dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div></article>`;
+      return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3>${(Array.isArray(it.descripcion) ? it.descripcion : []).slice(0, 6).map((x) => `<p class="hotel__desc">${esc(x)}</p>`).join('')}<dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${galeriaHotel(it)}</div></article>`;
     }
     if (it.t === 'vuelo') {
       if (it.foto) return `<div class="flight flight--foto rv" style="--photo:url('${esc(it.foto)}')">${AVION}<p>${esc(it.texto)}${it.detalle ? `<small>${esc(it.detalle)}</small>` : ''}</p>${it.precio ? `<div class="px">${esc(it.precio)}<small>Tarifa estimativa</small></div>` : ''}</div>`;
@@ -197,11 +228,18 @@ export function renderPagina(d, opciones = {}) {
     return '';
   }).filter(Boolean);
   const fin = d.final || {};
-  const nDias = Number(viaje.dias) || 0, nDest = Number(viaje.destinos) || ciudades.length;
+  const mapa = recorridoHtml(d, { assets: crm });
+  const nDias = Number(viaje.dias) || 0, nDest = (mapa && paradasDe(d).length) || Number(viaje.destinos) || ciudades.length;
+  // "Un viaje que se va revelando" solo tiene sentido en viajes largos; en 1 a 3 días, un título directo.
+  const cabezaItinerario = nDias === 1
+    ? `<span class="eyebrow rv">Tu día</span><h2 class="h2 rv">Todo el día,<br>paso a paso.</h2><p class="lead rv">Lo que vas a vivir, en el orden en que lo vas a vivir.</p>`
+    : nDias > 1 && nDias <= 3
+      ? `<span class="eyebrow rv">Día por día</span><h2 class="h2 rv">Tu viaje,<br>paso a paso.</h2><p class="lead rv">Cada día, uno debajo del otro, tal como lo vas a vivir.</p>`
+      : `<span class="eyebrow rv">Día por día</span><h2 class="h2 rv">Un viaje que se<br>va revelando.</h2><p class="lead rv">Cada día, uno debajo del otro, tal como lo vas a vivir. A medida que avanzas, la barra de arriba marca en qué parte del viaje estás.</p>`;
 
   // ----- incluye -----
   const inc = d.incluye || {};
-  const items = (Array.isArray(inc.items) ? inc.items : []).map((it) => ({ title: txt(it && it.title, 90), detail: txt(it && it.detail, 160) })).filter((it) => it.title).slice(0, 8);
+  const items = (Array.isArray(inc.items) ? inc.items : []).map((it) => ({ title: txt(it && it.title, 90), detail: [txt(it && it.detail, 160), it && it.confirmar ? 'Tarifa a confirmar' : ''].filter(Boolean).join(' · ') })).filter((it) => it.title).slice(0, 16);
   const noIncluye = txt(inc.no_incluye, 300) || 'Vuelos internacionales, propinas y gastos personales.';
 
   // ----- inversión -----
@@ -210,14 +248,21 @@ export function renderPagina(d, opciones = {}) {
     if (!xs.length) return '';
     if (xs.every((x) => typeof x === 'string')) return `<ul>${xs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
     return `<details class="det"><summary>Ver el precio de cada cosa</summary><ol>${xs.map((x) => typeof x === 'string' ? `<li><span>${esc(x)}</span></li>`
-      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : 'Incluido'}</b></li>`).join('')}</ol></details>`;
+      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : x.falta ? 'A confirmar' : 'Incluido'}</b></li>`).join('')}</ol></details>`;
   };
-  const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${esc(usdR(f.montoPP))} <small>p/p</small></div>${itemsPrecio(f.items || [])}</div>`).join('\n');
+  const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${!(Number(f.montoPP) > 0) && (f.items || []).some((x) => x && x.falta) ? 'A confirmar' : `${esc(usdR(f.montoPP))} <small>p/p</small>`}</div>${itemsPrecio(f.items || [])}</div>`).join('\n');
   const notaExtra = txt(d.precio && d.precio.nota, 400);
-  const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaExtra ? ' ' + esc(notaExtra) : ''}`;
+  const faltan = lista(d.precio && d.precio.aConfirmar, 20, 90);
+  const notaFaltan = faltan.length ? ` Tarifa a confirmar, no sumada al total: ${esc(faltan.join(', '))}.` : '';
+  // "Lo que pagas allá": tasas de ingreso y boletos que no van en el precio (ct_pagos_destino), con el total aproximado por persona.
+  const pd = d.pagosDestino && Array.isArray(d.pagosDestino.items) ? d.pagosDestino : null;
+  const fmtM = (n, mon) => `${mon} ${new Intl.NumberFormat('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
+  const totalAlla = pd ? [Number(pd.totalPen) > 0 ? fmtM(pd.totalPen, 'S/') : '', Number(pd.totalUsd) > 0 ? `~${fmtM(pd.totalUsd, 'USD')}` : ''].filter(Boolean).join(' · ') : '';
+  const pagosAlla = pd && pd.items.length ? `<div class="alla rv"><h4>Lo que pagas allá</h4><p>Tasas de ingreso que no están en el precio: se pagan en el lugar. Son por persona y pueden cambiar.</p><ul>${pd.items.slice(0, 12).map((p) => `<li><span>${esc(txt(p.concepto, 100))}${p.nota ? `<small>${esc(txt(p.nota, 80))}</small>` : ''}${p.dia ? `<small>Día ${esc(String(p.dia))}</small>` : ''}</span><b>${esc(txt(p.monto, 40))}</b></li>`).join('')}</ul>${totalAlla ? `<div class="alla__t"><span>Total aproximado por persona</span><b>${esc(totalAlla)}</b></div>` : ''}</div>` : '';
+  const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaFaltan}${notaExtra ? ' ' + esc(notaExtra) : ''}`;
   const conf = cfg.agencia.confianza || [];
   const confianzaInv = conf.length
-    ? `\n      <ul class="venta-confianza rv">${conf.map((c) => `<li>${c.icono && ICONOS[c.icono] ? ICONOS[c.icono] : `<b>${esc(c.cifra)}</b>`}<span>${esc(c.texto.replace(/\{(\w+)\}/g, (m, k) => cfg.agencia[k] ?? m))}</span></li>`).join('')}</ul>`
+    ? `\n      <ul class="venta-confianza rv">${conf.map((c) => `<li>${c.icono && ICONOS[c.icono] ? ICONOS[c.icono] : `<b>${esc(c.cifra)}</b>`}<span>${esc(c.texto.replace(/\{(\w+)\}/g, (m, k) => cfg.agencia[k] ?? m))}${c.texto.includes('{ruc}') ? ` · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a>` : ''}</span></li>`).join('')}</ul>`
     : '';
   const riesgo = `<div class="venta-riesgo rv">
         <div class="venta-riesgo__item">${ICONOS.escudo}<div><b>Cancelación</b><p>${cancelaBreve}</p><a href="${esc(terminos)}">Ver términos y condiciones</a></div></div>
@@ -230,16 +275,25 @@ export function renderPagina(d, opciones = {}) {
   const cal = cfg.calcomUrl
     ? `<a class="btn btn--lg venta-btn--linea" href="${esc(cfg.calcomUrl)}" target="_blank" rel="noopener" data-cta="llamada">Agendar llamada de 10 min</a>`
     : `<span class="venta-ph venta-ph--btn">Falta: link de Cal.com (config › calcomUrl)</span>`;
-  const reserva = `
-    <section class="sec" id="reserva"><div class="shell venta-reserva">
-      <div class="head"><span class="eyebrow rv">Cómo reservar</span><h2 class="h2 rv">Así reservas<br>tu viaje.</h2></div>
-      <ol class="venta-pasos rv">
+  // Con Machu Picchu / tren el orden es: datos de cada pasajero -> términos (dentro del mismo formulario) -> seña.
+  const emitimos = mp.aplica ? queEmitimos(mp) : '';
+  const pasosMP = `
+        <li><span class="venta-pasos__n">01</span><div><h3>Validamos el itinerario y la disponibilidad</h3><p>Revisamos contigo fechas, servicios y horarios, y ajustamos lo que haga falta antes de reservar.</p></div></li>
+        <li><span class="venta-pasos__n">02</span><div><h3>Nos envías los datos de cada pasajero</h3><p>Son los que pide el boleto oficial de Machu Picchu: procedencia, documento, nombre completo, fecha de nacimiento y sexo. Con ellos reservamos ${esc(emitimos)}, que tienen cupos limitados. <a href="#pasajeros" data-cta="ver-pasajeros">Completar el formulario ↓</a></p></div></li>
+        <li><span class="venta-pasos__n">03</span><div><h3>Aceptas los términos y condiciones</h3><p>Los aceptas dentro del mismo formulario. Están completos en <a href="${esc(terminos)}">nuestros términos</a>.</p></div></li>
+        <li><span class="venta-pasos__n">04</span><div><h3>Abonas la seña del ${pago['señaPorcentaje']}%</h3><p>${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}. Coordinamos contigo el medio de pago. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
+        <li><span class="venta-pasos__n">05</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>Emitimos ${esc(emitimos)} y te enviamos la confirmación del viaje.</p></div></li>`;
+  const pasosBase = `
         <li><span class="venta-pasos__n">01</span><div><h3>Validamos el itinerario y la disponibilidad</h3><p>Revisamos contigo fechas, servicios y horarios, y ajustamos lo que haga falta antes de reservar.</p></div></li>
         <li><span class="venta-pasos__n">02</span><div><h3>Coordinamos el medio de pago</h3><p>Elegimos juntos la forma más cómoda de pagar desde tu país. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
         <li><span class="venta-pasos__n">03</span><div><h3>Aceptas los términos y condiciones</h3><p>Están completos en <a href="${esc(terminos)}">nuestros términos</a>.</p></div></li>
         <li><span class="venta-pasos__n">04</span><div><h3>Abonas la seña del ${pago['señaPorcentaje']}%</h3><p>${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}.</p></div></li>
         <li><span class="venta-pasos__n">05</span><div><h3>Nos envías los datos de cada pasajero</h3><p>Nombre completo como figura en el pasaporte, número de pasaporte, nacionalidad y fecha de nacimiento. ${tieneMP ? 'Con esos datos emitimos las entradas a Machu Picchu y los boletos de tren.' : 'Con esos datos emitimos las entradas y reservamos los servicios.'}</p></div></li>
-        <li><span class="venta-pasos__n">06</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>${tieneMP ? 'Emitimos las entradas y el tren, y te enviamos la confirmación del viaje.' : 'Reservamos todos los servicios y te enviamos la confirmación del viaje.'}</p></div></li>
+        <li><span class="venta-pasos__n">06</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>${tieneMP ? 'Emitimos las entradas y el tren, y te enviamos la confirmación del viaje.' : 'Reservamos todos los servicios y te enviamos la confirmación del viaje.'}</p></div></li>`;
+  const reserva = `
+    <section class="sec" id="reserva"><div class="shell venta-reserva">
+      <div class="head"><span class="eyebrow rv">Cómo reservar</span><h2 class="h2 rv">Así reservas<br>tu viaje.</h2></div>
+      <ol class="venta-pasos rv">${mp.aplica ? pasosMP : pasosBase}
       </ol>
       ${cancelaHtml}
       ${vence('venta-vence venta-vence--reserva rv')}
@@ -276,6 +330,16 @@ export function renderPagina(d, opciones = {}) {
       <div class="venta-faq__lista rv">${faq}</div>
     </div></section>`;
 
+  // ----- datos de los pasajeros para Machu Picchu / tren (al final de la página) -----
+  const pasajerosHtml = mp.aplica
+    ? seccionPasajeros(d, {
+      slug, personas, sena: seña, pago, mp, vencida, vista, inicio: viaje.inicio || null,
+      terminos: { url: terminos, version: cfg.terminos.version },
+      logos: logosPago(pago.mediosDePago || []),
+      waPago: wa(`Hola Luna Llena Travel, ya envié los datos de los pasajeros de ${ref} y quiero abonar la seña.`),
+    })
+    : '';
+
   // ----- compartir -----
   const textoCompartir = `Mira nuestro viaje${viaje.pais ? ` a ${viaje.pais}` : ''} con ${cfg.agencia.nombre}: ${sitio}/${slug}/`;
 
@@ -287,6 +351,7 @@ export function renderPagina(d, opciones = {}) {
     precio: { totalPP: total },
     pago: { 'señaPorcentaje': pago['señaPorcentaje'], recargoTarjeta: pago.recargoTarjeta, saldoCuando: pago.saldoCuando },
     terminosVersion: cfg.terminos.version,
+    machuPicchu: mp.aplica,
   };
   const clases = [vencida && 'venta-vencida', vista && 'venta-preview'].filter(Boolean).join(' ');
   const lugares = [...new Set(ciudades.map((c) => c.nombre))];
@@ -331,12 +396,12 @@ export function renderPagina(d, opciones = {}) {
   <main>
     <section class="sec" id="recorrido"><div class="shell">
       <div class="head"><span class="eyebrow rv">El recorrido</span><h2 class="h2 rv">${nDest} ${nDest === 1 ? 'destino' : 'destinos'}.<br>Una sola historia.</h2>${txt(d.recorrido && d.recorrido.copy, 300) ? `<p class="lead rv">${esc(txt(d.recorrido.copy, 300))}</p>` : ''}</div>
-      <div class="stats rv"><div><b>${nDias}</b><span>días</span></div><div><b>${Math.max(0, nDias - 1)}</b><span>noches</span></div><div><b>${nDest}</b><span>${nDest === 1 ? 'destino' : 'destinos'}</span></div><div><b>${personas}</b><span>${personas === 1 ? 'viajero' : 'viajeros'}</span></div></div>
-      <div class="cities">${ciudadesHtml}</div>
+      <div class="stats rv"><div><b>${nDias}</b><span>${nDias === 1 ? 'día' : 'días'}</span></div><div><b>${Math.max(0, nDias - 1)}</b><span>noches</span></div><div><b>${nDest}</b><span>${nDest === 1 ? 'destino' : 'destinos'}</span></div><div><b>${personas}</b><span>${personas === 1 ? 'viajero' : 'viajeros'}</span></div></div>
+      ${mapa || `<div class="cities">${ciudadesHtml}</div>`}
     </div></section>
 
     <section class="sec sec--paper" id="itinerario"><div class="shell">
-      <div class="head"><span class="eyebrow rv">Día por día</span><h2 class="h2 rv">Un viaje que se<br>va revelando.</h2><p class="lead rv">Cada día, uno debajo del otro, tal como lo vas a vivir. A medida que avanzas, la barra de arriba marca en qué parte del viaje estás.</p></div>
+      <div class="head">${cabezaItinerario}</div>
     </div>
     <div class="narrow flow">
       ${flujo.join('\n      ')}
@@ -354,7 +419,10 @@ export function renderPagina(d, opciones = {}) {
       <div class="head"><span class="eyebrow rv">La inversión del viaje</span><h2 class="h2 rv">Lo que incluye<br>cada parte.</h2><p class="lead rv">${esc(txt(d.precio && d.precio.copy, 240) || 'El detalle de cada parte del viaje, y abajo el total por persona.')}</p></div>
       <div class="rows">${filasPrecio}
 </div>
-      <div class="total rv"><div><span>Inversión total por pasajero</span><small>En habitación doble · ${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>${confianzaInv}
+      ${conMenores
+        ? `<div class="total rv"><div><span>Inversión total del grupo</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
+        : `<div class="total rv"><div><span>Inversión total por pasajero</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? 'En habitación doble · ' : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
+      ${pagosAlla}
       ${vence('venta-vence venta-vence--precio rv')}
       ${riesgo}
       <p class="invest__note">${notaInv}</p>
@@ -363,12 +431,12 @@ export function renderPagina(d, opciones = {}) {
     ${reserva}
 
     ${confianza}
-    ${faqHtml}
+    ${faqHtml}${pasajerosHtml}
   </main>
 
-  <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a></div></footer>
+  <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
-  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${esc(usdD(total))} p/p</b></div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> <a class="btn" href="#reserva" data-cta="barra-reserva">Reservar</a></div></aside>
+  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b></div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> <a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a></div></aside>
   <script src="${crm}/p-assets/ll.js"></script>
 ${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>

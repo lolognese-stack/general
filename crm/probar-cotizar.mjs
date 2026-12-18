@@ -126,6 +126,9 @@ t('precios pisados a mano se respetan', () => {
   assert.equal(v.neto_cent, 5600); assert.equal(v.venta_cent, 9999);
   const sinTarifa = precioLinea({ tipo: 'paquete', servicio_id: 2, pasajeros: 1, fecha: '2027-03-10', pisado_neto: 1, neto_cent: 50000 }, ctx(1));
   assert.equal(sinTarifa.problema, null); assert.equal(sinTarifa.venta_cent, 62500);
+  // Solo el precio de venta puesto a mano (sin costo): tampoco queda como "sin tarifa" (caso Saul, 14/12/2026).
+  const soloVenta = precioLinea({ tipo: 'paquete', servicio_id: 2, pasajeros: 2, fecha: '2020-01-15', pisado_venta: 1, venta_cent: 82000 }, ctx(2));
+  assert.equal(soloVenta.problema, null); assert.equal(soloVenta.venta_cent, 82000);
   const margen = precioLinea({ tipo: 'tour', servicio_id: 1, pasajeros: 2, fecha: '2027-03-10', margen_fijo: 10 }, ctx(2));
   assert.equal(margen.venta_cent, 6160);
   const manual = precioLinea({ tipo: 'manual', neto_cent: 2000, descripcion: 'Cena show' }, ctx(2));
@@ -155,9 +158,10 @@ t('borrador automático: hoteles por destino, servicios por día', () => {
   assert.equal(dias, 5);
   assert.deepEqual(avisos.filter((a) => /Lima/.test(a) && /hotel/i.test(a)), []);
   const hotel = lineas.filter((l) => l.tipo === 'hotel');
-  assert.equal(hotel.length, 2);                                   // Lima (sin hotel cargado) + Cusco
-  const cusco = hotel.find((l) => l.hotel_id === 50);              // el real antes que el de prueba
-  assert.equal(cusco.dia, 2); assert.equal(cusco.cantidad, 3); assert.equal(cusco.habitacion, 'DBL'); assert.equal(cusco.fecha, '2027-03-02');
+  // Lima (sin hotel cargado) + Cusco cortado en dos: la noche del día 3 va incluida en el paquete 2D/1N.
+  assert.equal(hotel.length, 3);
+  const cusco = hotel.filter((l) => l.hotel_id === 50);            // el real antes que el de prueba
+  assert.deepEqual(cusco.map((l) => [l.dia, l.cantidad, l.habitacion, l.fecha]), [[2, 1, 'DBL', '2027-03-02'], [4, 1, 'DBL', '2027-03-04']]);
   assert.equal(hotel.find((l) => l.hotel_id === null).dia, 1);
   const dia = (id) => lineas.find((l) => l.servicio_id === id).dia;
   assert.equal(dia(3), 2);                                         // Lima: 1 noche, va el día siguiente (el de salida)
@@ -165,7 +169,8 @@ t('borrador automático: hoteles por destino, servicios por día', () => {
   assert.equal(lineas.find((l) => l.servicio_id === 2).fecha, sumarDias('2027-03-01', 2));
   assert.equal(dia(1), 4);                                         // no queda día libre: aviso
   assert.ok(avisos.some((x) => /City Tour Cusco no entra/.test(x)));
-  assert.ok(avisos.some((x) => /Valle VIP.*1 noche de alojamiento/.test(x)));
+  assert.ok(avisos.some((x) => /Valle VIP.*1 noche de alojamiento: se sacó del hotel \(noche del día 3\)/.test(x)));
+  assert.ok(!avisos.some((x) => /cobre doble hotel/.test(x)), 'ya se sacó la noche: no hay que pedir que la revisen');
   // Solo Cusco, 3 noches (días 1 a 4): paquete 2-3, Humantay no entra (aviso), el city tour de medio día va la tarde de llegada.
   const c = armarBorrador({ ...pedido, destinos: [{ ciudad: 'Cusco', noches: 3 }], servicios: [1, 2, 4] }, CAT);
   const dc = (id) => c.lineas.find((l) => l.servicio_id === id).dia;
@@ -191,7 +196,7 @@ t('borrador: avisos de fechas, servicio fuera de destino y sin fecha', () => {
 });
 
 // ---------- pipeline: "Te falta" como lista y "cambio chico" ----------
-const { pendientesDe, cambioChico, duenoDe } = await import('../functions/_lib/ct-cotizaciones.js');
+const { pendientesDe, avisoFechaPasada, cambioChico, duenoDe } = await import('../functions/_lib/ct-cotizaciones.js');
 const { mensajePase, linkPedido } = await import('../functions/_lib/ct-revision.js');
 const lin = (id, extra = {}) => ({ id, dia: 1, tipo: 'tour', servicio_id: 1, descripcion: 'L' + id, venta_cent: 1000, neto_cent: 800, pisado_neto: 0, pisado_venta: 0, es_ilustrativa: 0, sin_confirmar: 0, origen_precio: 'tarifario', problema: null, ...extra });
 const TOT = { modo: 'componentes' };
@@ -212,6 +217,12 @@ t('pendientes: paquete web sin confirmar cuenta; ejemplo con precio a mano ya no
   assert.equal(pe.total, 1);
   assert.equal(pe.items[0].tipo, 'paquete_web');
   assert.equal(pendientesDe({ avisos: [], paquete_web_confirmado: 1 }, [], { modo: 'paquete_web' }).total, 0);
+  // Año mal puesto: se avisa con la fecha que seguramente es, y bloquea la aprobación.
+  assert.equal(avisoFechaPasada('2027-01-13', '2026-12-14'), null); assert.equal(avisoFechaPasada(null, '2026-12-14'), null); assert.equal(avisoFechaPasada('2026-12-14', '2026-12-14'), null);
+  const fp = avisoFechaPasada('2026-01-13', '2026-12-14');
+  assert.match(fp, /13\/01\/2026.*ya pasó.*13\/01\/2027/);
+  const pf = pendientesDe({ avisos: [], paquete_web_confirmado: 1 }, [], { modo: 'componentes' }, fp);
+  assert.equal(pf.total, 1); assert.equal(pf.fecha, 1); assert.ok(pf.items[0].bloquea);
 });
 
 t('cambio chico: sin versión aprobada no aplica', () => {

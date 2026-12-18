@@ -1,9 +1,21 @@
 // Tarifario del cotizador interno: normalización, lectura de filas (importador y pantalla) y control de solapamientos.
 // Funciones puras (sin base): las usa /api/ct y las prueba crm/probar-tarifario.mjs.
+import { edadesSolapan } from './edades.js';
 
 export const TIPOS_SERVICIO = ['tour', 'traslado', 'tren', 'entrada', 'paquete'];
 export const CATEGORIAS = ['economico', 'confort', 'premium'];
-export const HABITACIONES = ['SGL', 'DBL', 'TPL'];
+// Tipos de habitación. El armado automático usa solo SGL, DBL y TPL; el resto se elige a mano en la línea del hotel
+// (lo cobran algunos hoteles: matrimonial, cuádruple, familiar...). pax = personas que entran en la habitación.
+export const HAB = {
+  SGL: { txt: 'simple', pax: 1 }, DBL: { txt: 'doble', pax: 2 }, TPL: { txt: 'triple', pax: 3 },
+  MAT: { txt: 'matrimonial', pax: 2 }, KNG: { txt: 'king (cama de 3 plazas)', pax: 2 },
+  MTP: { txt: 'matrimonial con tina pequeña', pax: 2 }, MTG: { txt: 'matrimonial con tina grande', pax: 2 },
+  JAC: { txt: 'matrimonial con jacuzzi', pax: 2 }, MCA: { txt: 'matrimonial + cama adicional', pax: 3 },
+  CUA: { txt: 'cuádruple', pax: 4 }, FAM: { txt: 'familiar (5 personas)', pax: 5 },
+};
+export const HABITACIONES = Object.keys(HAB);
+export const habTxt = (h) => (HAB[h] ? HAB[h].txt : '');
+export const habPax = (h) => (HAB[h] ? HAB[h].pax : 2);
 export const TEMPORADAS = ['todas', 'alta', 'baja'];
 export const MONEDAS = ['USD', 'PEN'];
 export const MAX_FILAS = 2000;
@@ -14,7 +26,7 @@ export const COLUMNAS = [
   { col: 'nombre', ayuda: 'Nombre del servicio o del hotel' },
   { col: 'ciudad', ayuda: 'Cusco, Lima, Puno, Aguas Calientes…' },
   { col: 'categoria_hotel', ayuda: 'Solo hoteles: economico, confort o premium' },
-  { col: 'habitacion', ayuda: 'Solo hoteles: SGL, DBL o TPL (precio por habitación y por noche)' },
+  { col: 'habitacion', ayuda: 'Solo hoteles: SGL, DBL, TPL, MAT (matrimonial), KNG, MTP, MTG, JAC, MCA, CUA o FAM (precio por habitación y por noche)' },
   { col: 'precio_neto', ayuda: 'Servicios: por persona. Hoteles: por habitación y noche. Ej. 45 o 45,50' },
   { col: 'moneda', ayuda: 'USD o PEN' },
   { col: 'pax_desde', ayuda: 'Tramo de pasajeros: desde (1 si va vacío)' },
@@ -170,10 +182,10 @@ export function leerFila(cruda) {
     if (!f.categoria_hotel) errores.push('falta categoria_hotel (economico, confort o premium)');
     else if (!d.categoria) errores.push(`categoria_hotel "${f.categoria_hotel}" no válida (economico, confort o premium)`);
     const hab = String(f.habitacion ?? '').trim().toUpperCase();
-    const HAB_ALIAS = { SGL: 'SGL', SIMPLE: 'SGL', SINGLE: 'SGL', INDIVIDUAL: 'SGL', DBL: 'DBL', DOBLE: 'DBL', MATRIMONIAL: 'DBL', TWIN: 'DBL', TPL: 'TPL', TRIPLE: 'TPL' };
-    d.habitacion = HAB_ALIAS[hab] || null;
-    if (!hab) errores.push('falta habitacion (SGL, DBL o TPL)');
-    else if (!d.habitacion) errores.push(`habitacion "${f.habitacion}" no válida (SGL, DBL o TPL)`);
+    const HAB_ALIAS = { SIMPLE: 'SGL', SINGLE: 'SGL', INDIVIDUAL: 'SGL', DOBLE: 'DBL', TWIN: 'DBL', TRIPLE: 'TPL', MATRIMONIAL: 'MAT', KING: 'KNG', CUADRUPLE: 'CUA', 'CUÁDRUPLE': 'CUA', FAMILIAR: 'FAM' };
+    d.habitacion = HABITACIONES.includes(hab) ? hab : HAB_ALIAS[hab] || null;
+    if (!hab) errores.push(`falta habitacion (${HABITACIONES.join(', ')})`);
+    else if (!d.habitacion) errores.push(`habitacion "${f.habitacion}" no válida (${HABITACIONES.join(', ')})`);
     const ventaH = siNo(f.precio_es_venta);
     if (ventaH === undefined) errores.push(`precio_es_venta "${f.precio_es_venta}" no se entiende (si o no)`);
     d.precio_es_venta = ventaH === null || ventaH === undefined ? null : (ventaH ? 1 : 0);
@@ -226,7 +238,7 @@ export function solapan(a, b) {
   if (a.clase !== b.clase || a.clave !== b.clave) return false;
   if (a.clase === 'hotel' && a.habitacion !== b.habitacion) return false;
   if (!tempsSolapan(a.temporada, b.temporada) || !fechasSolapan(a, b)) return false;
-  return a.clase === 'hotel' ? true : paxSolapan(a, b);
+  return a.clase === 'hotel' ? true : paxSolapan(a, b) && edadesSolapan(a, b);
 }
 
 const tramo = (t) => t.clase === 'hotel' ? t.habitacion : (t.pax_hasta === null || t.pax_hasta === undefined ? `${t.pax_desde}+` : t.pax_desde === t.pax_hasta ? `${t.pax_desde}` : `${t.pax_desde}-${t.pax_hasta}`);

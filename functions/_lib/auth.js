@@ -5,6 +5,7 @@
 //   CRM_ADMIN_TOKEN  -> 'admin'    (Organic Travelling; configura Objetivos)
 //   CRM_COTIZADOR_TOKEN -> 'cotizador' (Álvaro: solo Cotizaciones; ver rolDeCotizaciones)
 //   CRM_OPERATIVO_TOKEN -> 'operativo' (guías y choferes: solo Operación, sin montos; ver rolDeOperacion)
+//   CRM_PROPUESTAS_IA_TOKEN -> 'propuestas_ia' (Opus: solo /api/ia/*, borradores; ver rolDePropuestasIA)
 //
 // El rol lo decide SOLO esta función, en la Function, contra el secret. El
 // front recibe el rol por /api/yo para mostrar u ocultar botones, nada más:
@@ -48,6 +49,15 @@ export function rolDeOperacion(request, env) {
   if (rol) return rol;
   const token = request.headers.get('x-crm-token');
   if (token && env.CRM_OPERATIVO_TOKEN && iguales(token, env.CRM_OPERATIVO_TOKEN)) return 'operativo';
+  return null;
+}
+
+// Rol 'propuestas_ia' (CRM_PROPUESTAS_IA_TOKEN): la llave del Proyecto Claude "Propuestas Luna Llena" (Opus). Solo la aceptan
+// /api/ia/* (leer el contexto de un pedido, dejar un BORRADOR de textos, cargar "Se paga en destino"). A propósito NO está en
+// rolDe() ni en las demás: con esta llave el resto de la API da 401, y nunca publica, manda ni toca precios ni leads.
+export function rolDePropuestasIA(request, env) {
+  const token = request.headers.get('x-crm-token') || (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (token && env.CRM_PROPUESTAS_IA_TOKEN && iguales(token, env.CRM_PROPUESTAS_IA_TOKEN)) return 'propuestas_ia';
   return null;
 }
 

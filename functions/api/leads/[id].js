@@ -72,6 +72,7 @@ export async function onRequestDelete({ request, env, params }) {
     ['cotizaciones', 'lead_id = ?'],
     ['cotizador_cotizaciones', 'lead_id = ?'],
     ['wa_reportes', 'lead_id = ? OR conversacion_id IN (SELECT id FROM wa_conversaciones WHERE lead_id = ?)'],
+    ['waweb_reportes', 'lead_id = ?'],
     ['propuesta_seguimientos', 'lead_id = ? OR conversacion_id IN (SELECT id FROM wa_conversaciones WHERE lead_id = ?)'],
     ['wa_mensajes', 'conversacion_id IN (SELECT id FROM wa_conversaciones WHERE lead_id = ?)', 'wa_conversaciones'],
     ['wa_analisis', 'conversacion_id IN (SELECT id FROM wa_conversaciones WHERE lead_id = ?)', 'wa_conversaciones'],

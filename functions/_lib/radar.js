@@ -40,6 +40,7 @@ export const ESQUEMA = obj({
   fecha: obj({ precision: { type: 'string', enum: PRECISIONES }, desde: SN, hasta: SN, texto_original: SN, anio_inferido: B }),
   personas: N,
   desde_donde: SN,
+  whatsapp: SN,
   pasajes: { type: 'string', enum: ['Sí', 'No', 'No dice'] },
   senales: obj({ pidio_ayuda: B, acepto_pitch: B, menciona_personas: B }),
   freno: obj({ categoria: { type: 'string', enum: FRENOS }, texto: SN }),
@@ -71,6 +72,7 @@ CAMPOS
 - dias: un número → min = max. Rango ("entre 5 y 7") → min 5, max 7. "Una semana" = 7. Si no dice, los dos null.
 - fecha.precision: "exacta" = días concretos (desde/hasta YYYY-MM-DD); "mes" = un mes (desde = hasta = YYYY-MM); "rango" = varios meses; "temporada" = Semana Santa, fiestas patrias, fin de año, vacaciones (traduce a meses solo si es inequívoco; "verano" sin saber el hemisferio → null); "año" = solo el año; "sin fecha" = no dice. texto_original = cómo lo dijo. Si no aclara el año, toma la próxima vez que ocurra desde hoy y pon anio_inferido true.
 - personas: cuántos viajan si lo dice, si no null. desde_donde: país o ciudad desde donde viaja, si lo dice.
+- whatsapp: el número de teléfono o WhatsApp que la PERSONA escribió en el chat para que la contacten (nunca el de la agencia ni uno que mandó el setter). Con código de país si lo dio o si es obvio por desde dónde viaja (un peruano con 9 dígitos que empiezan en 9 → +51). Solo el número, sin texto. null si no dejó ninguno.
 - situacion.nivel: "En cero" = tiene la idea, no investigó. "Investigando" = viendo opciones, nada definido. "Organizando" = tiene destino, fechas y días, pero no compró nada. "Con reservas" = ya compró vuelos, alojamiento o entradas. contexto = una línea: con quién viaja, si ya vino a Perú, etc.
 - pasajes: vuelos para llegar a Perú (o a Cusco). "Sí", "No" o "No dice".
 - senales.pidio_ayuda: true SOLO si pidió cotización, precios o ayuda POR INICIATIVA PROPIA, antes de que el setter ofrezca. senales.acepto_pitch: true si el setter ofreció (cotización, itinerario, link) y aceptó. senales.menciona_personas: true si dice cuántos viajan o con quién.
@@ -132,6 +134,24 @@ export function tramoDias(min, max) {
   if (m <= 7) return '5-7 días';
   if (m <= 10) return '8-10 días';
   return '11+ días';
+}
+
+// ---------- WhatsApp ----------
+// Números de la agencia: si aparecen en el chat son del setter, no de la persona.
+const NUMEROS_AGENCIA = ['51930299443', '51982360927'];
+// Normaliza a +<código><número>. Un celular peruano sin código (9 dígitos que empiezan en 9) lleva +51.
+export function normalizarWhatsapp(v) {
+  const raw = String(v || '').trim();
+  if (!raw) return null;
+  let dig = raw.replace(/\D/g, '').replace(/^00/, '');
+  if (dig.length === 9 && dig.startsWith('9')) dig = '51' + dig;
+  if (dig.length < 10 || dig.length > 15) return null;
+  if (NUMEROS_AGENCIA.includes(dig)) return null;
+  return '+' + dig;
+}
+// El que dejó en el chat manda; si no, el que tenga ManyChat (WhatsApp o teléfono del contacto).
+export function whatsappDe(d, sub) {
+  return normalizarWhatsapp(d && d.whatsapp) || normalizarWhatsapp(sub && sub.whatsapp_phone) || normalizarWhatsapp(sub && sub.phone);
 }
 
 // ---------- ManyChat ----------
@@ -302,10 +322,13 @@ export function armarReporte({ d, sub, subId, cls, lead, hitos, modelo }) {
   const ig = sub?.ig_username ? String(sub.ig_username).replace(/^@/, '') : null;
   const nombre = sub?.name || sub?.full_name || d.nombre || 'Sin nombre';
   const material = Array.isArray(d.material_enviado) ? d.material_enviado.filter(Boolean) : [];
+  const whatsapp = whatsappDe(d, sub);
 
   // --- texto ---
   const L = [];
-  L.push(`Perfil: ${nombre}${ig ? ` (@${ig})` : ''}`, '');
+  L.push(`Perfil: ${nombre}${ig ? ` (@${ig})` : ''}`);
+  if (whatsapp) L.push(`WhatsApp: ${whatsapp}`);
+  L.push('');
   L.push(`Score de interés: ${score}/10 (${desglose || 'sin señales'})`, '');
   L.push('Embudo:');
   if (embudo.length) embudo.forEach((e) => L.push(`  ${e.nombre}: ${fmtDia(e.fecha)}`));
@@ -385,6 +408,7 @@ export function armarReporte({ d, sub, subId, cls, lead, hitos, modelo }) {
     dias: diasMax || null,
     tipo_cotizacion: tipo === 'Paquete' || tipo === 'Personalizada' ? tipo : null,
     etiqueta_manychat: gatillo ? gatillo.etiqueta : null,
+    whatsapp,
   };
   return { texto, fila, paraLead, recorrido, embudo };
 }

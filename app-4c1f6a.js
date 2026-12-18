@@ -86,7 +86,8 @@
   html.app-chat .ib-head-quien small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
   html.app-chat .ib-head-quien .ib-calif{font-size:11px;padding:1px 6px}
   html.app-chat .ib-head-acc{flex:none;display:flex;align-items:center;gap:0}
-  html.app-chat .ib-head-acc > .btn,html.app-chat .ib-ficha-btn{display:none!important}
+  html.app-chat .ib-head-acc > .btn:not(#ib-ia-btn),html.app-chat .ib-ficha-btn{display:none!important}
+  html.app-chat #ib-ia-btn{font-size:12px;padding:5px 9px;min-height:30px;border-radius:15px;margin-right:2px}
   html.app-chat .ib-mas > summary{font-size:0!important;width:36px;height:36px;padding:0!important;border:0!important;background:none!important;list-style:none;display:flex;align-items:center;justify-content:center}
   html.app-chat .ib-mas > summary::-webkit-details-marker{display:none}
   html.app-chat .ib-mas > summary::before{content:"⋮";font-size:24px;color:var(--ink)}
@@ -115,7 +116,7 @@
 .app-dlg .acc{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}`;
   document.head.appendChild(css);
 
-  const TIPOS = [['chat', 'Chat del equipo: cuando te nombran o te escriben'], ['inbox', 'Mensajes nuevos de WhatsApp'], ['propuesta', 'Propuestas: la abrió, reservó o aceptó'], ['cobros', 'Cobros vencidos (cada mañana)'], ['servicios', 'Servicios del día (cada mañana)']];
+  const TIPOS = [['chat', 'Chat del equipo: cuando te nombran o te escriben'], ['inbox', 'Mensajes nuevos de WhatsApp'], ['propuesta', 'Propuestas: la abrió, reservó o aceptó'], ['cobros', 'Cobros vencidos (cada mañana)']];   // 'servicios' (servicios del día) se sacó el 16/12/2026
   const rol = () => window.crmRol || 'cliente';
   const tiposDeRol = () => (rol() === 'operativo' ? ['servicios', 'chat'] : rol() === 'cotizador' ? ['inbox', 'propuesta', 'servicios', 'chat'] : TIPOS.map((t) => t[0]));
   const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -188,7 +189,7 @@
     avisos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
     tema: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg>',
   };
-  const visibles = () => [...document.querySelectorAll('.nav button[data-seccion]')].filter((b) => !b.hidden && !window.APP_OCULTAS.includes(b.dataset.seccion));
+  const visibles = () => [...document.querySelectorAll('.nav button[data-seccion]')].filter((b) => !b.hidden && !b.classList.contains('nav-hija') && !window.APP_OCULTAS.includes(b.dataset.seccion));   // nav-hija: vive como pestaña de otra sección
   function ordenarBarra() {
     const nav = document.querySelector('.nav'); if (!nav) return;
     const vs = visibles().sort((a, b) => PRIORIDAD.indexOf(a.dataset.seccion) - PRIORIDAD.indexOf(b.dataset.seccion));
@@ -217,6 +218,7 @@
       <button type="button" data-a="avisos">${ICO.avisos}<span>Notificaciones</span></button>
       <button type="button" data-a="recargar">${ICO.recargar}<span>Recargar</span></button>
       <button type="button" data-a="tema">${ICO.tema}<span>Tema claro / oscuro</span></button>
+      <button type="button" data-a="estilo" data-estilo-sw aria-pressed="${document.documentElement.classList.contains('estilo-nuevo')}"><i class="estilo-sw-pista" aria-hidden="true" style="flex:none;margin:0 -5px"></i><span>Estilo nuevo</span></button>
       <div class="fila"><span style="width:20px;text-align:center;color:${conectado ? 'var(--si,#1E7B4F)' : 'var(--danger,#C0392B)'}">●</span><small>${conectado ? 'Conectado' : 'Sin conexión'}${sync && sync !== '—' ? ' · actualizado ' + sync.replace(/</g, '&lt;') : ''}</small></div>`;
     document.body.appendChild(d);
     const cerrar = () => { d.close(); d.remove(); };
@@ -226,6 +228,7 @@
     d.querySelector('[data-a="avisos"]').onclick = () => { cerrar(); abrir(); };
     d.querySelector('[data-a="recargar"]').onclick = () => { cerrar(); const r = document.getElementById('reload-btn'); if (r) r.click(); else location.reload(); };
     d.querySelector('[data-a="tema"]').onclick = () => { cerrar(); const t = document.getElementById('theme-btn'); if (t) t.click(); };
+    d.querySelector('[data-a="estilo"]').onclick = () => setTimeout(cerrar, 350); // movimiento-4c1f6a.js cambia el estilo; se ve el interruptor moverse y se cierra
     d.showModal();
   }
 
@@ -233,7 +236,7 @@
   function arreglarCabecera() {
     const head = document.getElementById('ib-head'); if (!head) return;
     const menu = head.querySelector('.ib-mas-menu'); const ia = head.querySelector('#ib-ia-btn');
-    if (menu && ia && ia.parentElement !== menu) menu.prepend(ia);   // "Tomar control" pasa al menú ⋮
+    // "Pausar IA" queda siempre a la vista en la cabecera del chat (no va al menú ⋮).
     const det = head.querySelector('details.ib-mas');
     if (det && !det.dataset.app) {
       det.dataset.app = '1';

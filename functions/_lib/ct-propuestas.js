@@ -11,15 +11,19 @@ import { servirViaje } from './op-viaje.js';
 import { renderExtras } from './op-mas.js';
 import { json } from './auth.js';
 import { vistaCotizacion, cargarCatalogo, cargarWeb, esVigente, cambiarEstado } from './ct-cotizaciones.js';
-import { armarDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
+import { refotografiar } from './ct-fotos.js';
+import { armarDatos, textosDeDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
 import { renderPagina, configEfectivo, hoyLima, SLUG_OK } from './propuesta-pagina.js';
 import { PROPUESTAS_URL } from './propuestas.js';
+import { resumenPasajeros } from './propuesta-pasajeros.js';
 import { setterActivo, alWorker } from './setter.js';
 import { puenteActivo } from './puente.js';
 import { jidDeNumero, enviarWaweb } from './waweb.js';
+import { listarPagos, conPagosDestino } from './pagos-destino.js';
+import { cambioDeTexto } from './propuesta-ia.js';
 
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
-const ANTES_DE_ENVIADA = ['lead_nuevo', 'contactado', 'propuesta_pendiente'];
+const ANTES_DE_ENVIADA = ['lead_nuevo', 'curioso', 'contactado', 'propuesta_pendiente'];
 
 export async function configPlantilla(env) {
   const f = await env.DB.prepare(`SELECT valor FROM propuestas_config WHERE clave = 'plantilla'`).first().catch(() => null);
@@ -27,7 +31,7 @@ export async function configPlantilla(env) {
 }
 
 // La cotización de la propuesta: la aprobada más nueva; si no hay, la última que no quedó reemplazada.
-async function cotizacionDe(env, pedidoId) {
+export async function cotizacionDe(env, pedidoId) {
   return (await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE pedido_id = ? AND estado = 'aprobada' ORDER BY version DESC LIMIT 1`).bind(pedidoId).first())
     || (await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE pedido_id = ? AND estado != 'reemplazada' ORDER BY version DESC LIMIT 1`).bind(pedidoId).first());
 }
@@ -65,11 +69,14 @@ export async function propuestaDePedido(env, pedidoId) {
     return json({ propuesta: null, bloqueos: vista ? bloqueosDe(vista) : ['Todavía no hay cotización'] });
   }
   const { bloqueos, prueba } = await bloqueosDeFila(env, r);
-  return json({ propuesta: { ...resumenFila(r), link: r.estado === 'publicada' ? `${PROPUESTAS_URL(env)}/${r.slug}/` : null }, bloqueos, prueba: !!prueba });
+  // Datos de pasajeros (Machu Picchu / tren) que el cliente completó en la propuesta publicada: solo cuántos y cuándo.
+  const mp = r.estado === 'publicada' ? ((await resumenPasajeros(env))[r.slug] || null) : null;
+  return json({ propuesta: { ...resumenFila(r), link: r.estado === 'publicada' ? `${PROPUESTAS_URL(env)}/${r.slug}/` : null, pasajeros_mp: mp ? { n: mp.pasajeros, cotizados: mp.cotizados, enviado_en: mp.actualizado_en || mp.enviado_en } : null }, bloqueos, prueba: !!prueba });
 }
 
 // Arma (o vuelve a armar) la propuesta del pedido. Los textos los escribe la IA una sola vez; quedan guardados y se editan en la vista previa.
-export async function generarPropuesta(env, pedidoId, por, { conIA = true } = {}) {
+// conservar: rehace la propuesta con los textos que ya tenía (los de la IA y lo editado a mano) en vez de redactarlos de nuevo.
+export async function generarPropuesta(env, pedidoId, por, { conIA = true, conservar = false } = {}) {
   const cot = await cotizacionDe(env, pedidoId);
   if (!cot) return json({ error: 'Este pedido todavía no tiene cotización' }, 409);
   const vista = await vistaCotizacion(env, cot.id);
@@ -82,13 +89,18 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true } = {}
 
   let datos = armarDatos({ vista, catalogo, web, hoy, numero, previo });
   let textos = 'base', modelo = null, aviso = null;
-  if (conIA) {
+  if (conservar && ant) {
+    datos = armarDatos({ vista, catalogo, web, hoy, numero, previo, textos: textosDeDatos(ant) });
+    textos = previa.textos || 'base'; modelo = previa.modelo || null;
+  } else if (conIA) {
     const r = await escribirTextos(env, datos);
     if (r.textos) {
       datos = armarDatos({ vista, catalogo, web, hoy, numero, previo, textos: r.textos });
       textos = 'ia'; modelo = r.modelo;
     } else aviso = `No se pudieron redactar los textos con IA (${r.error}). Quedaron los de la ficha de la web: se editan en la vista previa.`;
   }
+  // Lo que se paga en destino (tasas de ingreso): en cada día y en el bloque final (ct_pagos_destino).
+  datos = conPagosDestino(datos, await listarPagos(env));
   const ahora = new Date().toISOString();
   if (previa) {
     await env.DB.prepare(`UPDATE ct_propuestas SET cotizacion_id = ?, borrador_json = ?, textos = ?, modelo = ?, valid_until = ?, actualizada_en = ? WHERE id = ?`)
@@ -100,6 +112,18 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true } = {}
     VALUES (?, ?, ?, ?, 'borrador', 1, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(pedidoId, cot.id, vista.pedido.lead_id ?? null, slug, JSON.stringify({ ...datos, slug }), datos.validUntil, JSON.stringify(datos.changelog), textos, modelo, por, ahora, ahora).run();
   return json({ ok: true, id: r.meta.last_row_id, slug, textos, aviso });
+}
+
+// Le pone a la propuesta las fotos del banco (una por lugar, sin repetir) sin tocar su texto, sus pasos ni su precio. Parte de lo
+// que el cliente ve (la publicada) y lo deja como borrador: se mira en la vista previa y se publica con su aviso de cambios.
+export async function refotografiarPropuesta(env, id) {
+  const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE id = ?`).bind(id).first();
+  if (!r) return json({ error: 'No existe' }, 404);
+  const base = parse(r.estado === 'publicada' && r.datos_json ? r.datos_json : r.borrador_json, null);
+  if (!base || !Array.isArray(base.flujo)) return json({ error: 'La propuesta no tiene datos' }, 409);
+  const datos = refotografiar(base);
+  await env.DB.prepare(`UPDATE ct_propuestas SET borrador_json = ?, actualizada_en = ? WHERE id = ?`).bind(JSON.stringify(datos), new Date().toISOString(), id).run();
+  return json({ ok: true, id: r.id, slug: r.slug });
 }
 
 export async function verPropuesta(env, id) {
@@ -145,10 +169,10 @@ export async function publicarPropuesta(env, id, body, por) {
   let version = r.version;
   const changelog = parse(r.changelog, datos.changelog || []);
   if (r.estado === 'publicada') {
-    const texto = String(body.changelog || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-    if (!texto) return json({ error: 'Contá qué cambió (lo ve el cliente en la propuesta)' }, 400);
+    // La nota de qué cambió es opcional (el panel ya no la pide): sin texto solo sube la versión.
+    const texto = String((body && body.changelog) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
     version = r.version + 1;
-    changelog.push({ version, fecha: hoy, texto });
+    if (texto) changelog.push({ version, fecha: hoy, texto });
     datos.updatedAt = hoy;
   } else if (primera) {
     version = 1;
@@ -157,12 +181,16 @@ export async function publicarPropuesta(env, id, body, por) {
   }
   datos.version = version; datos.changelog = changelog; datos.status = 'enviada'; datos.slug = r.slug;
   const publicado = JSON.stringify(datos);
+  // Métrica de la propuesta escrita por Opus: cuánto texto cambió Lorenzo antes de publicar (sin umbral ni aviso).
+  const ia = parse(r.datos_ia_json, null);
+  const cambio = ia ? cambioDeTexto(ia, datos) : null;
   const ahora = new Date().toISOString();
   const link = `${PROPUESTAS_URL(env)}/${r.slug}/`;
   const p = vista.pedido;
   const sentencias = [
     env.DB.prepare(`UPDATE ct_propuestas SET estado = 'publicada', version = ?, datos_json = ?, borrador_json = ?, valid_until = ?, changelog = ?, publicada_por = ?, publicada_en = COALESCE(publicada_en, ?), actualizada_en = ? WHERE id = ?`)
       .bind(version, publicado, publicado, datos.validUntil, JSON.stringify(changelog), por, ahora, ahora, id),
+    ...(cambio ? [env.DB.prepare(`UPDATE ct_propuestas SET cambio_pct = ?, cambio_json = ? WHERE id = ?`).bind(cambio.pct, JSON.stringify(cambio.campos.slice(0, 40)), id)] : []),
     // el tracking reconoce el slug sin tener que pedir la página publicada
     env.DB.prepare(`INSERT INTO propuestas (slug, numero, cliente, valid_until) VALUES (?, ?, ?, ?) ON CONFLICT (slug) DO UPDATE SET numero = excluded.numero, cliente = excluded.cliente, valid_until = excluded.valid_until`)
       .bind(r.slug, datos.numero, datos.cliente, datos.validUntil),

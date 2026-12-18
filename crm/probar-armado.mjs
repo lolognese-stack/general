@@ -1,7 +1,7 @@
 // Pruebas del armado automático (ct-armado.js). Uso: node crm/probar-armado.mjs
 import assert from 'node:assert/strict';
 import { armarBorrador, descontarNochesIncluidas } from '../functions/_lib/cotizar.js';
-import { armarItinerario, indexarReglas, recortar, paqueteExacto, validarItinerario, tramosDe, candidatosDe, resolverExcursiones, destinosDePaquete } from '../functions/_lib/ct-armado.js';
+import { buscarTour, armarItinerario, indexarReglas, recortar, paqueteExacto, validarItinerario, tramosDe, candidatosDe, resolverExcursiones, destinosDePaquete } from '../functions/_lib/ct-armado.js';
 
 let n = 0;
 const test = async (nombre, fn) => { try { await fn(); n++; } catch (e) { console.error(`FALLA: ${nombre}\n`, e); process.exit(1); } };
@@ -55,7 +55,7 @@ await test('a medida que encaja: hoteles + tours en días libres; tarifario prim
   assert.equal(r.variantes.length, 1);
   const v = r.variantes[0];
   assert.equal(v.variante, null); assert.equal(v.precio_modo, 'componentes');
-  const tours = v.lineas.filter((l) => l.tipo !== 'hotel');
+  const tours = v.lineas.filter((l) => l.tipo !== 'hotel' && !/^Vuelo /.test(l.descripcion));
   assert.deepEqual(tours.map((l) => l.dia), [2, 3, 4]);             // días 2, 3 y 4 de 5
   assert.equal(tours[0].servicio_id, 1);                           // el City Tour tiene tarifa propia: va primero
   assert.ok(tours.slice(1).every((l) => l.origen_precio === 'web' && l.sin_confirmar === 1 && l.precio_es_venta === 1));
@@ -63,6 +63,25 @@ await test('a medida que encaja: hoteles + tours en días libres; tarifario prim
   assert.ok(!tours.some((l) => /ayahuasca/i.test(l.descripcion)), 'lo espiritual no se arma solo');
   assert.ok(tours.every((l) => !l.es_ilustrativa));
   assert.equal(v.lineas.find((l) => l.tipo === 'hotel').dia, 1);
+});
+await test('regla: el último día se vuelve a Lima (vuelo sin precio + traslado al aeropuerto si está en el tarifario)', async () => {
+  const cat = { ...catalogo, servicios: [...catalogo.servicios, { ...servicio(9, 'Traslado aeropuerto de Cusco', 'Cusco'), tipo: 'traslado' }] };
+  const v = (await armarItinerario({ pedido: pedido({ dias: 5 }), catalogo: cat, web, reglas })).variantes[0];
+  const ult = v.lineas.filter((l) => l.dia === 5 && l.tipo !== 'hotel');
+  assert.deepEqual(ult.map((l) => l.descripcion), ['Traslado aeropuerto de Cusco', 'Vuelo Cusco → Lima']);
+  const vuelo = ult[1];
+  assert.equal(vuelo.sin_confirmar, 1); assert.equal(vuelo.venta_cent, 0); assert.equal(vuelo.fecha, '2027-02-14');
+  assert.ok(v.avisos.some((a) => /se vuelve a Lima/.test(a)));
+  // termina en Lima: no se agrega nada
+  const enLima = (await armar(pedido({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 3 }, { ciudad: 'Lima', noches: 2 }] }))).variantes[0];
+  assert.ok(!enLima.lineas.some((l) => /^Vuelo /.test(l.descripcion)));
+  // el cliente ya pidió el vuelo: no se duplica
+  const pedido2 = pedido({ dias: 5, traslados: [{ que: 'Avión Cusco → Lima', dia: 5 }] });
+  assert.equal((await armar(pedido2)).variantes[0].lineas.filter((l) => /→ Lima/.test(l.descripcion)).length, 1);
+  // paquete: va el vuelo y avisa que el precio del paquete no lo suma
+  const pq = (await armar(pedido({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 3 }, { ciudad: 'Puno', noches: 2 }] }))).variantes[0];
+  assert.ok(pq.lineas.some((l) => l.dia === 6 && l.descripcion === 'Vuelo Puno → Lima'));
+  assert.ok(pq.avisos.some((a) => /no se suma/.test(a)));
 });
 await test('el primer día en altura no lleva tours y el aviso de aclimatación salta si se fuerza uno', async () => {
   const v = (await armar(pedido({ dias: 5 }))).variantes[0];
@@ -97,8 +116,11 @@ await test('recortar: mínimo 1 noche por destino y saca destinos del final si h
 });
 await test('días de más: se suman al último destino y se avisa', async () => {
   const v = (await armar(pedido({ dias: 7 }))).variantes[0];
-  assert.equal(nochesHotel(v), 6);
+  // 7 días = 6 noches: 5 de hotel + la del día 6, que va incluida en el Machu Picchu 2D/1N.
+  assert.equal(nochesHotel(v), 5);
+  assert.equal(v.lineas.find((l) => /2D\/1N/.test(l.descripcion)).dia, 6);
   assert.ok(v.avisos.some((a) => /se sumaron 2 noches en Cusco/.test(a)));
+  assert.ok(v.avisos.some((a) => /Machu Picchu 2D\/1N incluye 1 noche .* \(noche del día 6\)/.test(a)), v.avisos.join('|'));
 });
 await test('destino que la web no tiene: ilustración sin precio, marcada, sin hotel', async () => {
   const r = await armar(pedido({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 3 }, { ciudad: 'Chiclayo', noches: 2 }] }));
@@ -119,14 +141,14 @@ await test('un tour "a consultar" no se arma antes que uno con precio', async ()
 await test('IA: lo que propone se valida (clave inexistente, repetida o que no entra se descarta) y se completa con el armado base', async () => {
   const elegir = async ({ slots }) => ({ [slots[0].id]: 'w:laguna-humantay', [slots[1].id]: 'w:laguna-humantay', [slots[2].id]: 'w:no-existe' });
   const v = (await armar(pedido({ dias: 5 }), elegir)).variantes[0];
-  const tours = v.lineas.filter((l) => l.tipo !== 'hotel');
+  const tours = v.lineas.filter((l) => l.tipo !== 'hotel' && !/^Vuelo /.test(l.descripcion));
   assert.equal(tours[0].descripcion, 'Laguna Humantay');
   assert.equal(tours.filter((l) => l.descripcion === 'Laguna Humantay').length, 1);
   assert.equal(tours.length, 3);
 });
 await test('IA caída: se arma igual y queda el aviso', async () => {
   const v = (await armar(pedido({ dias: 5 }), async () => { throw new Error('sin cupo'); })).variantes[0];
-  assert.equal(v.lineas.filter((l) => l.tipo !== 'hotel').length, 3);
+  assert.equal(v.lineas.filter((l) => l.tipo !== 'hotel' && !/^Vuelo /.test(l.descripcion)).length, 3);
   assert.ok(v.avisos.some((a) => /La IA no pudo elegir/.test(a)));
 });
 await test('IA: nunca recibe precios', async () => {
@@ -153,15 +175,20 @@ await test('noches_incluidas: Colca 2D/1N descuenta 1 noche del hotel de Arequip
   assert.equal(noches(sin), 3);
   const con = armarBorrador({ ...ped, servicios: [20] }, cat);
   assert.equal(noches(con), 2);
-  assert.ok(con.lineas.filter((l) => l.tipo === 'hotel').every((l) => /× 2 noches/.test(l.descripcion)), JSON.stringify(con.lineas.map((l) => l.descripcion)));
-  assert.ok(con.avisos.some((a) => /se descontó del hotel de Arequipa/.test(a)), con.avisos.join('|'));
+  // El Colca va el día 2: se saca justo esa noche y el hotel queda en dos partes (día 1 y día 3).
+  assert.deepEqual(con.lineas.filter((l) => l.tipo === 'hotel').map((l) => [l.dia, l.cantidad, /× 1 noche$/.test(l.descripcion)]), [[1, 1, true], [3, 1, true]]);
+  assert.ok(con.avisos.some((a) => /Colca 2D\/1N incluye 1 noche .*se sacó del hotel \(noche del día 2\)/.test(a)), con.avisos.join('|'));
   assert.ok(!con.avisos.some((a) => /revisá que no se cobre doble/.test(a)));
 });
 await test('noches_incluidas: no baja de 0 y quita las líneas de hotel vacías', () => {
   const cat = { servicios: [servicio(20, 'Colca', 'Arequipa', { noches_incluidas: 3 })] };
-  const lineas = [{ tipo: 'hotel', dia: 1, cantidad: 1, descripcion: 'H · 1 hab. × 1 noche' }, { tipo: 'tour', dia: 2, servicio_id: 20 }];
-  descontarNochesIncluidas(lineas, cat, [{ ciudad: 'Arequipa', noches: 1, desde: 1, hasta: 2 }]);
-  assert.equal(lineas.filter((l) => l.tipo === 'hotel').length, 0);
+  const con = (diaTour) => {
+    const lineas = [{ tipo: 'hotel', dia: 1, cantidad: 1, descripcion: 'H · 1 hab. × 1 noche' }, { tipo: 'tour', dia: diaTour, servicio_id: 20 }];
+    descontarNochesIncluidas(lineas, cat, [{ ciudad: 'Arequipa', noches: 1, desde: 1, hasta: 2 }]);
+    return lineas.filter((l) => l.tipo === 'hotel').map((l) => l.cantidad);
+  };
+  assert.deepEqual(con(1), []);    // la única noche de hotel cae dentro de la actividad
+  assert.deepEqual(con(2), [1]);   // la actividad arranca al día siguiente: esa noche sí se duerme en el hotel
 });
 await test('excursiones: Colca va en un día libre de Arequipa aunque no sea destino con noches; la que no existe avisa', async () => {
   const cat = { hoteles: [hotel(9, 'Arequipa'), hotel(1, 'Cusco')], servicios: [] };
@@ -193,5 +220,95 @@ await test('resolverExcursiones: "Machu Picchu" prefiere el tour o paquete antes
   const cat = { hoteles: [], servicios: [servicio(40, 'Ticket de ingreso a Machu Picchu', 'Cusco', { tipo: 'entrada', duracion: 'Medio día' }), servicio(41, 'Valle Sagrado VIP + Machu Picchu 2D/1N', 'Cusco', { tipo: 'paquete', duracion: '2D/1N' })] };
   const r = resolverExcursiones(['Machu Picchu'], candidatosDe({ catalogo: cat, web: [] }));
   assert.equal(r.forzadas[0].servicio.id, 41);
+});
+
+// ---------- buscar como lo escribe la gente y tours escritos como destino ----------
+const cusco = { hoteles: [hotel(1, 'Cusco')], servicios: [
+  servicio(1, 'City Tour Cusco', 'Cusco'), servicio(2, 'Valle Sagrado VIP + Machu Picchu 2D/1N', 'Cusco', { tipo: 'paquete', duracion: '2D/1N', web_id: 'mapi-2d-1n-conexion-valle-sagrado-machupicchu' }),
+  servicio(3, 'Montaña de 7 Colores', 'Cusco'), servicio(33, 'Valle Sagrado VIP + Maras Moray', 'Cusco'), servicio(34, 'Valle Sagrado Tradicional', 'Cusco'),
+  servicio(39, 'Tour Cusco Místico', 'Cusco'), servicio(44, 'Cooking Class', 'Cusco'), servicio(64, 'Cuatrimotos + Zip Line en el Valle Sagrado', 'Cusco'),
+  servicio(68, 'Machu Picchu Full Day tren Expeditions', 'Cusco', { tipo: 'paquete', duracion: 'Full day' }),
+  servicio(92, 'Machu Picchu desde Aguas Calientes + regreso a Cusco', 'Aguas Calientes', { tipo: 'paquete', duracion: 'Día completo' }),
+] };
+const webCusco = [
+  tour('mapi-2d-1n-conexion-valle-sagrado-machupicchu', 'Machu Picchu 2D/1N Conexion Valle Sagrado', 'Cusco', { dias: 2, noches: 1 }),
+  tour('ausangate-3d', 'Trek a Ausangate 3D/2N', 'Cusco', { dias: 3, noches: 2 }), paquete('6d-cusco', 'Wonder Travel', ['Cusco'], 6, 85000),
+];
+const armarCusco = (p) => armarItinerario({ pedido: pedido(p), catalogo: cusco, web: webCusco, reglas });
+const servs = (v) => v.lineas.filter((l) => l.servicio_id).map((l) => l.servicio_id);
+await test('buscarTour: "Valle Sagrado" es el tradicional, y lo pedido por nombre se encuentra aunque no se arme solo', async () => {
+  const c = candidatosDe({ catalogo: cusco, web: webCusco });
+  const id = (q) => buscarTour(q, c)[0]?.servicio?.id;
+  assert.equal(id('Valle Sagrado'), 34); assert.equal(id('cuatrimotos valle sagrado'), 64);
+  assert.equal(id('Tour Cusco Místico'), 39); assert.equal(id('cooking class'), 44);
+  assert.equal(id('7 colores'), 3); assert.equal(id('Machupicchu'), 68); assert.equal(id('Maras'), 33); assert.equal(id('Chiclayo'), undefined);
+});
+await test('tours escritos como destino: pasan a excursiones de Cusco, con sus noches y con precio', async () => {
+  const r = await armarCusco({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Machu Picchu', noches: 1 }, { ciudad: 'Valle Sagrado', noches: 1 }, { ciudad: 'Montaña de Colores', noches: 1 }] });
+  // El 2D/1N a Machu Picchu duerme en Aguas Calientes: el recorrido lo dice (y las noches siguen siendo 5).
+  assert.deepEqual(r.corregido.destinos, [{ ciudad: 'Cusco', noches: 1 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 3 }]);
+  const v = r.variantes[0];
+  assert.equal(v.precio_modo, 'componentes', 'un paquete de 6 días en Cusco no reemplaza lo que pidió');
+  assert.ok(!v.lineas.some((l) => l.es_ilustrativa));
+  assert.ok(servs(v).includes(2) && servs(v).includes(3)); assert.ok(!servs(v).includes(34), 'el Valle Sagrado ya va en el 2D/1N');
+  assert.ok(!v.avisos.some((a) => /ni en el tarifario/.test(a)), v.avisos.join('|'));
+  // Rearmar con el pedido ya corregido da lo mismo y no vuelve a corregir.
+  const otra = await armarCusco({ dias: 6, ...r.corregido });
+  assert.equal(otra.corregido, null); assert.deepEqual(servs(otra.variantes[0]), servs(v));
+});
+await test('Machu Picchu con Aguas Calientes en el viaje: la noche va ahí y se sube desde ahí', async () => {
+  const r = await armarCusco({ dias: 5, destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Aguas Calientes', noches: 0 }, { ciudad: 'Machu Picchu', noches: 1 }, { ciudad: 'Cusco', noches: 1 }] });
+  assert.deepEqual(r.corregido.destinos, [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 1 }]);
+  assert.ok(servs(r.variantes[0]).includes(92));
+});
+await test('un full day escrito como destino, en un viaje de un día, queda el día 1', async () => {
+  const r = await armarCusco({ dias: 1, destinos: [{ ciudad: 'Machu Picchu Full Day tren Expeditions', noches: 0 }] });
+  assert.equal(r.variantes[0].lineas.find((l) => l.servicio_id === 68).dia, 1);
+});
+await test('lo que no es un atractivo, o no entra en las noches, no se convierte', async () => {
+  const r = await armarCusco({ dias: 5, destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Ollantaytambo', noches: 1 }, { ciudad: 'Ausangate', noches: 1 }] });
+  assert.equal(r.corregido, null);
+  assert.equal(r.variantes[0].lineas.filter((l) => l.es_ilustrativa).length, 2);
+  assert.ok(r.variantes[0].avisos.some((a) => /Ausangate.*dura 3 días/.test(a)), r.variantes[0].avisos.join('|'));
+});
+// ---------- el día por día que pidió el cliente (Saul, 14/12/2026) ----------
+await test('a Machu Picchu se va una sola vez: con 2 noches en Aguas Calientes el relleno no lo repite desde Cusco', async () => {
+  const destinos = [{ ciudad: 'Cusco', noches: 5 }, { ciudad: 'Aguas Calientes', noches: 2 }, { ciudad: 'Cusco', noches: 1 }];
+  const visitas = (r) => r.variantes[0].lineas.filter((l) => /machu picchu/i.test(l.descripcion) && l.tipo !== 'hotel').map((l) => l.descripcion);
+  const conTicket = { ...cusco, servicios: [...cusco.servicios, servicio(95, 'Ticket de ingreso a Machu Picchu', 'Cusco', { tipo: 'entrada' })] };
+  for (const excursiones of [['Machu Picchu'], []]) assert.deepEqual(visitas(await armarItinerario({ pedido: pedido({ dias: 9, destinos, excursiones }), catalogo: conTicket, web: webCusco, reglas })), ['Machu Picchu desde Aguas Calientes + regreso a Cusco']);
+});
+const SAUL = { dias: 6, fecha_inicio: '2027-01-13', destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 2 }],
+  excursiones: ['City Tour Cusco (día 1)', 'Mountain View con picnic en Maras (día 2)', 'Valle Sagrado Maras Moray (día 3)', 'Machu Picchu (día 4)', 'Montaña de Colores (día 5)'] };
+const porDia = (v) => v.lineas.filter((l) => l.tipo !== 'hotel' && !/Vuelo/.test(l.descripcion)).map((l) => `${l.dia} ${l.descripcion}`);
+await test('con alojamiento propio: cada cosa en el día que pidió, Valle Sagrado antes que Machu Picchu, y el tren de ida no se pierde', async () => {
+  const v = (await armarCusco({ ...SAUL, categoria_hotel: 'sin_hotel' })).variantes[0];
+  assert.deepEqual(porDia(v), ['1 City Tour Cusco', '2 Mountain View con picnic en Maras', '3 Valle Sagrado VIP + Maras Moray', '3 Tren Ollantaytambo → Aguas Calientes (compartido)', '4 Machu Picchu desde Aguas Calientes + regreso a Cusco', '5 Montaña de 7 Colores']);
+  for (const re of [/Mountain View/, /Tren Ollan/]) { const l = v.lineas.find((x) => re.test(x.descripcion)); assert.equal(l.sin_confirmar, 1); assert.equal(l.venta_cent, 0); }
+  assert.ok(!v.lineas.some((l) => l.tipo === 'hotel'));
+});
+await test('con hotel: el 2D/1N del tarifario ocupa los días 3 y 4, sin cobrar otra noche de hotel ni sumar otro tren', async () => {
+  const r = await armarCusco({ ...SAUL }), v = r.variantes[0];
+  assert.deepEqual(porDia(v), ['1 City Tour Cusco', '2 Mountain View con picnic en Maras', '3 Valle Sagrado VIP + Machu Picchu 2D/1N', '5 Montaña de 7 Colores']);
+  assert.equal(nochesHotel(v), 4); assert.ok(!v.lineas.some((l) => l.tipo === 'hotel' && l.dia <= 3 && l.dia + l.cantidad > 3), 'la noche 3 va en el 2D/1N');
+  assert.equal(r.corregido, null, 'el recorrido ya estaba bien');
+});
+await test('sin días: nombrar Machu Picchu antes que el Valle Sagrado no da vuelta el viaje', async () => {
+  for (const categoria_hotel of ['confort', 'sin_hotel']) {
+    const r = await armarCusco({ dias: 6, categoria_hotel, destinos: [{ ciudad: 'Cusco', noches: 5 }], excursiones: ['Machu Picchu', 'Valle Sagrado', 'City Tour Cusco'] });
+    const ls = porDia(r.variantes[0]), dia = (re) => Number((ls.find((x) => re.test(x)) || '0').split(' ')[0]);
+    assert.equal(dia(/City Tour/), 2); assert.equal(dia(/Valle Sagrado/), 3);
+    if (categoria_hotel === 'sin_hotel') assert.equal(dia(/Machu Picchu desde/), 4);
+    assert.deepEqual(r.corregido.destinos.map((d) => d.noches), [2, 1, 2]);
+    assert.deepEqual(porDia((await armarCusco({ dias: 6, categoria_hotel, ...r.corregido })).variantes[0]), ls, 'rearmar da lo mismo');
+  }
+});
+await test('Machu Picchu full day, sin Valle Sagrado, sigue siendo un día desde Cusco', async () => {
+  const r = await armarCusco({ dias: 4, destinos: [{ ciudad: 'Cusco', noches: 3 }], excursiones: ['Machu Picchu'] });
+  assert.ok(servs(r.variantes[0]).includes(68)); assert.equal(r.corregido, null);
+});
+await test('si los pidió en días separados, se respeta', async () => {
+  const v = (await armarCusco({ dias: 6, destinos: [{ ciudad: 'Cusco', noches: 5 }], excursiones: ['Valle Sagrado (día 2)', 'Machu Picchu (día 5)'] })).variantes[0];
+  assert.equal(v.lineas.find((l) => l.servicio_id === 34).dia, 2); assert.equal(v.lineas.find((l) => l.servicio_id === 68).dia, 5);
 });
 console.log(`${n} tests ok`);

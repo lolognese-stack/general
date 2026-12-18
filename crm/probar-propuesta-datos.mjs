@@ -1,6 +1,6 @@
 // Pruebas del armado de la propuesta desde la cotización (ct-propuesta-datos.js). Uso: node crm/probar-propuesta-datos.mjs
 import assert from 'node:assert/strict';
-import { armarDatos, bloqueosDe, bandaDe, validarTextos, aplicarCambios, slugDe, datosParaIA, FOTO_RESPALDO } from '../functions/_lib/ct-propuesta-datos.js';
+import { armarDatos, bloqueosDe, avisosDe, bandaDe, validarTextos, aplicarCambios, slugDe, datosParaIA, FOTO_RESPALDO, FOTO_HOTEL } from '../functions/_lib/ct-propuesta-datos.js';
 import { renderPagina } from '../functions/_lib/propuesta-pagina.js';
 
 let n = 0;
@@ -43,6 +43,16 @@ await test('arma días, capítulos, hoteles y ciudades desde la cotización', ()
   assert.equal(d.viaje.fechas, '10 mar — 15 mar');
 });
 
+await test('hotel: el cliente ve las estrellas, nunca el Nivel; sin estrellas no hay fila de Categoría', () => {
+  const filas = (cat) => armarDatos({ vista: vistaBase(), catalogo: cat, web, hoy: '2026-11-13' }).flujo.filter((x) => x.t === 'hotel').map((x) => x.filas.find((f) => f[0] === 'Categoría'));
+  const conEstrellas = { ...catalogo, hoteles: [{ ...catalogo.hoteles[0], estrellas: 4 }, catalogo.hoteles[1]] };
+  const [cusco, puno] = filas(conEstrellas);
+  assert.deepEqual(cusco, ['Categoría', '4★']);
+  assert.equal(puno, undefined);
+  const html = JSON.stringify(armarDatos({ vista: vistaBase(), catalogo: conEstrellas, web, hoy: '2026-11-13' }));
+  assert.doesNotMatch(html, /Confort|Intermedio|Básico|Lujo/);
+});
+
 await test('el precio sale de venta, por persona, y suma alojamiento + tours', () => {
   const d = armar();
   assert.equal(d.precio.totalPP, 420);
@@ -66,14 +76,47 @@ await test('fecha tentativa: queda marcada en las fechas de la propuesta', () =>
   assert.ok(armar(v).viaje.tentativa);
 });
 
-await test('fotos: de la ficha del tour; si no hay, las de la ciudad; nunca vacías', () => {
+await test('fotos: las fijas del banco de cada lugar, con o sin ficha de la web; nunca la de otro lugar', () => {
   const d = armar();
   const dias = d.flujo.filter((x) => x.t === 'dia');
-  assert.equal(dias[2].foto, 'https://x.test/machu-dia.jpg');
-  assert.equal(dias[4].foto, 'https://x.test/uros.jpg');
+  assert.match(dias[2].foto, /fotos\/machu-picchu-\d+\.webp$/);
+  assert.match(dias[4].foto, /fotos\/(uros|taquile)-\d+\.webp$/);
   for (const x of d.flujo) if (x.foto !== undefined) assert.ok(/^https:\/\//.test(x.foto), x.foto);
   const sinWeb = armarDatos({ vista: vistaBase(), catalogo, web: [], hoy: '2026-11-13' });
-  assert.ok(sinWeb.flujo.filter((x) => x.foto !== undefined).every((x) => x.foto === FOTO_RESPALDO));
+  // Sin web: los hoteles con su foto genérica y los lugares, igual, con la suya.
+  assert.ok(sinWeb.flujo.some((x) => x.t === 'hotel'));
+  for (const x of sinWeb.flujo) if (x.foto !== undefined) assert.ok(x.t === 'hotel' ? x.foto === FOTO_HOTEL : /fotos\/(cusco|puno|machu-picchu|uros|taquile)-/.test(x.foto), x.foto);
+  // Un lugar que nadie conoce y sin ficha: la de respaldo.
+  const raro = vistaBase(); raro.pedido.destinos = [{ ciudad: 'Pueblo Nuevo', noches: 5 }]; raro.lineas = [];
+  assert.equal(armarDatos({ vista: raro, catalogo, web: [], hoy: '2026-11-13' }).portada.foto, FOTO_RESPALDO);
+});
+
+// Camino a Machu Picchu (17/12/2026): el tren, el bus de subida y Aguas Calientes llevan foto; un traslado común no; nada se repite.
+const P = (hora, titulo) => ({ hora, titulo, texto: '' });
+const webMP = [
+  { id: 'mapi-fd', tipo: 'tour', nombre: 'Machu Picchu Full Day', ciudad_base: 'Cusco', fotos: '[]', incluye: '[]', resumen: '', dias_detalle: [{ dia: 1, relato: 'x', pasos: [P('04:30', 'Recojo en tu hotel'), P('05:00', 'Traslado a la estación de Ollantaytambo'), P('06:10', 'Tren de Ollantaytambo a Aguas Calientes'), P('08:00', 'Bus de subida a Machu Picchu'), P('09:00', 'Visita guiada a Machu Picchu'), P('12:30', 'Almuerzo en Aguas Calientes'), P('15:20', 'Tren de regreso a Ollantaytambo'), P('17:30', 'Traslado a Cusco')] }] },
+  { id: 'mp2', tipo: 'tour', nombre: 'Valle Sagrado VIP + Machu Picchu 2D/1N', ciudad_base: 'Cusco', fotos: '[]', incluye: '[]', resumen: '', dias_detalle: [
+    { dia: 1, relato: 'x', pasos: [P('07:00', 'Recojo en tu hotel'), P('09:00', 'Moray'), P('10:30', 'Salineras de Maras'), P('16:00', 'Tren a Aguas Calientes'), P('18:00', 'Noche en Aguas Calientes')] },
+    { dia: 2, relato: 'x', pasos: [P('05:30', 'Bus de subida a Machu Picchu'), P('06:00', 'Visita guiada a Machu Picchu'), P('14:00', 'Tren de regreso a Ollantaytambo'), P('16:00', 'Traslado a Cusco')] }] },
+];
+const vistaMP = (modo) => ({ ...vistaBase(), pedido: { ...vistaBase().pedido, destinos: modo === 'fd' ? [{ ciudad: 'Cusco', noches: 4 }] : [{ ciudad: 'Cusco', noches: 1 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 2 }] },
+  lineas: [modo === 'fd' ? linea({ dia: 3, descripcion: 'Machu Picchu Full Day', web_producto_id: 'mapi-fd', origen_precio: 'web' }) : linea({ dia: 2, descripcion: 'Valle Sagrado VIP + Machu Picchu 2D/1N', web_producto_id: 'mp2', origen_precio: 'web' })] });
+const pasosConFoto = (d) => d.flujo.filter((x) => x.t === 'dia').flatMap((x) => x.momentos || []).map((m) => [m.title, (m.image || '').replace(/^.*\//, '').replace(/-\d+\.webp$/, '')]);
+const sinRepetir = (d) => { const u = d.flujo.flatMap((x) => (x.t === 'dia' ? [...(x.momentos || []).map((m) => m.image), ...(x.galeria || []).map((g) => g.src)] : [])).filter(Boolean); assert.equal(new Set(u).size, u.length, u.join()); };
+await test('full day a Machu Picchu: tren, bus y ciudadela con foto; los traslados sin foto; ninguna repetida', () => {
+  const d = armarDatos({ vista: vistaMP('fd'), catalogo, web: webMP, hoy: '2026-11-13' });
+  assert.deepEqual(Object.fromEntries(pasosConFoto(d)), { 'Recojo en tu hotel': '', 'Traslado a la estación de Ollantaytambo': '', 'Tren de Ollantaytambo a Aguas Calientes': 'tren', 'Bus de subida a Machu Picchu': 'bus-machu-picchu',
+    'Visita guiada a Machu Picchu': 'machu-picchu', 'Almuerzo en Aguas Calientes': 'aguas-calientes', 'Tren de regreso a Ollantaytambo': 'tren', 'Traslado a Cusco': '' });
+  sinRepetir(d);
+});
+await test('2 días con noche en Aguas Calientes: el pueblo con su propia foto, no la de Machu Picchu', () => {
+  const d = armarDatos({ vista: vistaMP('2d'), catalogo, web: webMP, hoy: '2026-11-13' });
+  const f = Object.fromEntries(pasosConFoto(d));
+  assert.equal(f['Noche en Aguas Calientes'], 'aguas-calientes');
+  assert.equal(f['Tren a Aguas Calientes'], 'tren');
+  assert.equal(f['Bus de subida a Machu Picchu'], 'bus-machu-picchu');
+  assert.equal(f['Traslado a Cusco'], '');
+  sinRepetir(d);
 });
 
 await test('el texto base del día sale de la ficha de la web', () => {
@@ -94,19 +137,27 @@ await test('lo interno no llega a datos_json ni a la página: netos, notas, már
 await test('la página armada con datos reales se dibuja completa', () => {
   const h = renderPagina(armar(), { slug: 'ana-abc123', hoy: '2026-11-13' });
   for (const id of ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'reserva', 'confianza', 'preguntas']) assert.ok(h.includes(`id="${id}"`), id);
-  assert.ok(h.includes('Ana, Perú te está esperando.'));
+  assert.ok(h.includes('Ana, Perú los está esperando.'));          // son 2: en plural
+  const sola = vistaBase(); sola.pedido.pasajeros = 1;
+  assert.ok(renderPagina(armarDatos({ vista: sola, catalogo, web, hoy: '2026-11-13' }), { slug: 'ana-abc123', hoy: '2026-11-13' }).includes('Ana, Perú te está esperando.'));
   assert.ok(h.includes('Hotel Plaza Cusco'));
   assert.equal((h.match(/class="day day--/g) || []).length, 6);
 });
 
-await test('bloqueos: sin aprobar, de prueba, precios web sin confirmar, ilustraciones, paquete, versión vieja', () => {
+await test('bloqueos: versión vieja, sin precio e ilustrativas; sin aprobar, de prueba y sin confirmar solo avisan', () => {
   assert.deepEqual(bloqueosDe(vistaBase()), []);
   const v = vistaBase();
   v.cotizacion.estado = 'borrador'; v.cotizacion.usa_prueba = 1; v.totales.problemas = 1;
   v.pendientes = { ilustrativas: 1, sin_confirmar: 2, paquete_web: 1, total: 4 };
   const b = bloqueosDe(v, { vigente: false });
-  assert.equal(b.length, 7);
-  assert.ok(/PRECIOS DE PRUEBA/.test(bandaDe(b)));
+  assert.equal(b.length, 3);
+  for (const re of [/versión más nueva/, /líneas sin precio/, /ilustrativa/]) assert.ok(b.some((x) => re.test(x)), String(re));
+  assert.ok(/^BORRADOR/.test(bandaDe(b)));
+  const a = avisosDe(v);
+  assert.equal(a.length, 4);
+  for (const re of [/no está aprobada/, /precios de prueba/, /sin confirmar/, /paquete no está confirmado/]) assert.ok(a.some((x) => re.test(x)), String(re));
+  assert.deepEqual(avisosDe(vistaBase()), []);
+  assert.ok(/^Se puede publicar/.test(bandaDe([], a)));
   assert.equal(bandaDe([]), null);
   assert.ok(/^BORRADOR/.test(bandaDe(['La cotización no está aprobada'])));
 });

@@ -1,0 +1,447 @@
+// Pre-pedido día por día -> líneas de la versión 1 de la cotización. Funciones puras: no tocan la base, se prueban solas
+// (crm/probar-plan.mjs). Por qué existe: docs/adr/0001-pre-pedido-explicito.md.
+//
+// El Pre-pedido dice todo: cada día va de Desde a Hasta (la noche es en Hasta) con sus tours. Lo único que agrega el
+// sistema es lo lógico: los traslados de cada cambio de ciudad (tabla ct_rutas) y los hoteles del Nivel elegido.
+// No adivina nada más: no llena días libres, no suma el vuelo a Lima, no mueve tours entre ciudades.
+//
+// plan = { hoteles: bool, nivel: 'economico'|'confort'|'premium', paquete_web_id, dias: [
+//   { dia, desde, hasta, medio, tours: [{ servicio_id } | { web_id } | { web_id, web_dia } | { texto, sin_confirmar } | { parte, de }] } ] }
+//   - desde del día 1 puede ser "Llegada"; hasta del último, "Salida".
+//   - un tour de varios días va en su primer día; los siguientes llevan { parte: 2, de: 2 } (solo para mostrarlo).
+//   - { texto, pendiente: true } = lo que el cliente pidió y no se reconoció (ámbar): no se puede crear el pedido así.
+import { armarBorrador, sumarDias, descontarNochesIncluidas, diasDe } from './cotizar.js';
+import { normCiudad, armarPaquete, lineaDeCandidato, llenarHuecos, candidatosDe, buscarTour } from './ct-armado.js';
+import { leerExcursion, esAguasCalientes } from './ct-lugares.js';
+
+export const NIVELES = ['economico', 'confort', 'premium'];
+export const NIVEL_TXT = { economico: 'Básico', confort: 'Intermedio', premium: 'Lujo' };
+export const MEDIOS = { avion: 'Avión', bus: 'Bus', bus_turistico: 'Bus turístico', tren: 'Tren', auto: 'Auto/Van', propio: 'Por su cuenta', incluido: 'Lo lleva el tour' };
+export const LLEGADA = 'Llegada', SALIDA = 'Salida';
+export const esLlegada = (c) => normCiudad(c) === 'llegada';
+export const esSalida = (c) => normCiudad(c) === 'salida';
+// Mismo lugar, distinta escritura.
+export const claveCiudad = (c) => (esAguasCalientes(c) ? 'aguas calientes' : normCiudad(c).replace(/^cuzco$/, 'cusco'));
+const misma = (a, b) => !!a && !!b && claveCiudad(a) === claveCiudad(b);
+const esLima = (c) => /^(lima|callao)$/.test(normCiudad(c));
+const texto = (v, max) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s ? s.slice(0, max) : ''; };
+
+// ---------- rutas ----------
+// filas de ct_rutas -> buscar(a, b) = { fila, invertida, medio, servicio_id, punto(a), punto(b) } | null
+export function indexarRutas(filas = []) {
+  const activas = filas.filter((r) => r && (r.activo === undefined || r.activo));
+  const buscar = (a, b) => {
+    for (const r of activas) {
+      if (misma(r.desde, a) && misma(r.hasta, b)) return vistaRuta(r, false);
+      if (misma(r.desde, b) && misma(r.hasta, a)) return vistaRuta(r, true);
+    }
+    return null;
+  };
+  // Estación o aeropuerto de una ciudad para un medio (Puno vuela por Juliaca), mirando todas las rutas que la tocan.
+  const puntoDe = (ciudad, medio) => {
+    for (const r of activas) {
+      if (r.medio !== medio) continue;
+      if (misma(r.desde, ciudad) && r.punto_desde) return r.punto_desde;
+      if (misma(r.hasta, ciudad) && r.punto_hasta) return r.punto_hasta;
+    }
+    return null;
+  };
+  return { buscar, puntoDe, filas: activas };
+}
+function vistaRuta(r, invertida) {
+  return {
+    id: r.id, medio: r.medio, servicio_id: r.servicio_id || null, nota: r.nota || null, invertida,
+    puntoA: (invertida ? r.punto_hasta : r.punto_desde) || null, puntoB: (invertida ? r.punto_desde : r.punto_hasta) || null,
+    trasladoA: (invertida ? r.traslado_hasta_id : r.traslado_desde_id) || null, trasladoB: (invertida ? r.traslado_desde_id : r.traslado_hasta_id) || null,
+  };
+}
+
+// ---------- tours ----------
+// Qué es cada tour del plan: { nombre, ciudad, dias, termina, pasos (texto de la ficha para ver por dónde pasa) } o null.
+export function infoTour(t, { catalogo, web }) {
+  if (!t || t.parte) return null;
+  const ficha = (id) => web.find((p) => p.id === id) || null;
+  const textoFicha = (p, dia) => (p ? (p.dias_detalle || []).filter((d) => !dia || d.dia === dia).map((d) => `${d.titulo || ''} ${d.pasos || ''} ${d.relato || ''}`).join(' ') : '');
+  if (t.servicio_id) {
+    const s = (catalogo.servicios || []).find((x) => x.id === Number(t.servicio_id));
+    if (!s) return null;
+    const p = s.web_id ? ficha(s.web_id) : null;
+    return { nombre: s.nombre, ciudad: s.ciudad, dias: s.web_dia ? 1 : diasDe(s.duracion), termina: s.termina_en || s.ciudad, pasos: textoFicha(p, s.web_dia), servicio: s, ficha: p };
+  }
+  if (t.web_id) {
+    const p = ficha(t.web_id);
+    if (!p) return null;
+    if (t.web_dia) {
+      const d = (p.dias_detalle || []).find((x) => x.dia === Number(t.web_dia));
+      return { nombre: `${p.nombre} · día ${t.web_dia}${d && d.titulo ? `: ${d.titulo}` : ''}`.slice(0, 200), ciudad: (d && d.ciudad) || p.ciudad_base, dias: 1, termina: null, pasos: textoFicha(p, Number(t.web_dia)), ficha: p };
+    }
+    return { nombre: p.nombre, ciudad: p.ciudad_base, dias: Math.max(1, Number(p.dias) || 1), termina: p.ciudad_base, pasos: textoFicha(p), ficha: p };
+  }
+  if (t.texto) return { nombre: t.texto, ciudad: null, dias: 1, termina: null, pasos: '' };
+  return null;
+}
+
+// ¿El tour es el servicio de la ruta de ese día? (la Ruta del Sol elegida como tour, en cualquier sentido): es el viaje.
+export function rutaDelTour(x, d, ctx) {
+  if (!x || !x.servicio || !ctx.rutas || misma(d.desde, d.hasta)) return null;
+  const rutas = ctx.rutas.buscar ? ctx.rutas : indexarRutas(ctx.rutas);
+  const r = rutas.buscar(d.desde, d.hasta);
+  return r && r.servicio_id === x.servicio.id ? r : null;
+}
+
+// Por día: { continua (un tour de varios días sigue mañana: el traslado lo hace el tour), fin (dónde deja el último tour), pasos }.
+export function coberturaDe(dias, ctx) {
+  const out = dias.map(() => ({ continua: false, fin: null, pasos: '' }));
+  dias.forEach((d, i) => {
+    for (const t of d.tours || []) {
+      const x = infoTour(t, ctx);
+      if (!x) continue;
+      out[i].pasos += ` ${x.nombre} ${x.pasos}`;
+      const ult = Math.min(dias.length - 1, i + x.dias - 1);
+      for (let k = i; k < ult; k++) out[k].continua = true;
+      if (rutaDelTour(x, d, ctx)) out[ult].fin = d.hasta;
+      else if (x.termina) out[ult].fin = x.termina;
+      for (let k = i + 1; k <= ult; k++) out[k].pasos += ` ${x.pasos}`;
+    }
+  });
+  return out;
+}
+const pasaPor = (pasos, punto) => !!punto && ` ${normCiudad(pasos)} `.includes(` ${normCiudad(punto)} `);
+
+// ¿Hace falta un traslado ese día y desde dónde? -> { desde, hasta, llegada, salida } o null.
+export function trasladoDelDia(d, cob) {
+  if (esLlegada(d.desde)) return { desde: null, hasta: d.hasta, llegada: true };
+  if (cob.continua) return null;
+  const inicio = cob.fin || d.desde;
+  if (esSalida(d.hasta)) return { desde: inicio, hasta: null, salida: true };
+  if (misma(inicio, d.hasta)) return null;
+  return { desde: inicio, hasta: d.hasta };
+}
+
+// ---------- validación ----------
+// Devuelve { errores, plan } con el plan limpio (días numerados de 1 en adelante).
+export function leerPlan(b) {
+  const errores = [];
+  const crudo = Array.isArray(b && b.dias) ? b.dias.slice(0, 90) : [];
+  if (!crudo.length) errores.push('el Pre-pedido no tiene días');
+  const dias = crudo.map((d, i) => {
+    const tours = (Array.isArray(d && d.tours) ? d.tours : []).slice(0, 12).map((t) => {
+      if (t && t.parte) return { parte: Number(t.parte) || 2, de: Number(t.de) || Number(t.parte) || 2 };
+      const o = {};
+      if (t && Number.isInteger(Number(t.servicio_id)) && Number(t.servicio_id) > 0) o.servicio_id = Number(t.servicio_id);
+      else if (t && texto(t.web_id, 80)) { o.web_id = texto(t.web_id, 80); if (Number.isInteger(Number(t.web_dia)) && Number(t.web_dia) > 0) o.web_dia = Number(t.web_dia); }
+      const tx = texto(t && t.texto, 160);
+      if (tx) o.texto = tx;
+      if (t && t.pendiente && !o.servicio_id && !o.web_id) o.pendiente = true;
+      if (!o.servicio_id && !o.web_id && o.texto && !o.pendiente) o.sin_confirmar = true;
+      return o;
+    }).filter((o) => o.parte || o.servicio_id || o.web_id || o.texto);
+    const medio = MEDIOS[d && d.medio] ? d.medio : null;
+    return { dia: i + 1, desde: texto(d && d.desde, 60), hasta: texto(d && d.hasta, 60), medio, tours };
+  });
+  dias.forEach((d, i) => {
+    const n = d.dia;
+    if (!d.desde || !d.hasta) errores.push(`día ${n}: falta ${!d.desde ? 'desde dónde sale' : 'dónde duerme'}`);
+    if (i > 0 && d.desde && dias[i - 1].hasta && !misma(d.desde, dias[i - 1].hasta)) errores.push(`día ${n}: sale de ${d.desde} pero el día ${n - 1} termina en ${dias[i - 1].hasta}`);
+    if (esLlegada(d.desde) && i > 0) errores.push(`día ${n}: "Llegada" va solo en el día 1`);
+    if (esSalida(d.hasta) && i < dias.length - 1) errores.push(`día ${n}: "Salida" va solo en el último día`);
+    if (esLlegada(d.hasta) || esSalida(d.desde)) errores.push(`día ${n}: Llegada y Salida van solo al principio y al final`);
+    for (const t of d.tours) if (t.pendiente) errores.push(`día ${n}: elegí un tour para "${t.texto}" o dejalo A confirmar`);
+  });
+  const nivel = NIVELES.includes(b && b.nivel) ? b.nivel : 'confort';
+  const plan = { hoteles: b && b.hoteles !== undefined ? !!b.hoteles : true, nivel, paquete_web_id: texto(b && b.paquete_web_id, 80) || null, dias };
+  return { errores, plan };
+}
+
+// Lo que falta del plan que depende del catálogo: tours que no existen, días de un tour largo que no entran, medio sin elegir.
+export function revisarPlan(plan, ctx) {
+  const errores = [];
+  const cob = coberturaDe(plan.dias, ctx);
+  plan.dias.forEach((d, i) => {
+    for (const t of d.tours) {
+      if (t.parte || t.pendiente || (!t.servicio_id && !t.web_id)) continue;
+      const x = infoTour(t, ctx);
+      if (!x) { errores.push(`día ${d.dia}: el tour elegido ya no está en el tarifario ni en la web`); continue; }
+      if (i + x.dias > plan.dias.length) errores.push(`día ${d.dia}: ${x.nombre} dura ${x.dias} días y el viaje termina antes`);
+    }
+    const tr = trasladoDelDia(d, cob[i]);
+    if (tr && !d.medio) errores.push(`día ${d.dia}: elegí cómo va de ${tr.desde || 'la llegada'} a ${tr.hasta || 'la salida'}`);
+  });
+  return errores;
+}
+
+// ---------- lo que se deriva del plan ----------
+// Noches por ciudad, en orden: la noche de cada día es en su Hasta (el último día no tiene noche).
+export function destinosDePlan(plan) {
+  const out = [];
+  plan.dias.forEach((d, i) => {
+    const ultimo = i === plan.dias.length - 1;
+    if (ultimo) {
+      // El último día termina en una ciudad nueva (no Lima de conexión ni Salida): queda en el recorrido, sin noche.
+      const u = out[out.length - 1];
+      if (!esSalida(d.hasta) && !esLima(d.hasta) && !(u && misma(u.ciudad, d.hasta))) out.push({ ciudad: d.hasta, noches: 0 });
+      return;
+    }
+    const u = out[out.length - 1];
+    if (u && misma(u.ciudad, d.hasta)) u.noches += 1; else out.push({ ciudad: d.hasta, noches: 1 });
+  });
+  if (!out.length && plan.dias.length) out.push({ ciudad: esLlegada(plan.dias[0].desde) ? plan.dias[0].hasta : plan.dias[0].desde, noches: 0 });
+  return out;
+}
+// Los tours como "Nombre (día N)", para lo que todavía lee `excursiones` (análisis, listas).
+export function excursionesDePlan(plan, ctx) {
+  const out = [];
+  for (const d of plan.dias) for (const t of d.tours) { const x = infoTour(t, ctx); if (x) out.push(`${x.nombre} (día ${d.dia})`.slice(0, 80)); }
+  return out.slice(0, 20);
+}
+
+// ---------- paquete de la web ----------
+// El Pre-pedido que sale de un paquete: sus días con la ciudad de cada uno y el día de la ficha como tour.
+export function planDePaquete(p, { rutas = null } = {}) {
+  const det = [...(p.dias_detalle || [])].sort((a, b) => a.dia - b.dia);
+  const n = Math.max(1, Number(p.dias) || 0, det.length);
+  const ciudad = [];
+  for (let k = 1; k <= n; k++) ciudad[k] = (det.find((d) => d.dia === k) || {}).ciudad || ciudad[k - 1] || p.ciudad_base;
+  const dias = [];
+  for (let k = 1; k <= n; k++) {
+    const desde = k === 1 ? LLEGADA : ciudad[k - 1];
+    const hasta = k < n ? ciudad[k] : (misma(ciudad[n], ciudad[n - 1] || ciudad[n]) ? SALIDA : ciudad[n]);
+    const medio = k === 1 || (k === n && esSalida(hasta)) ? 'avion' : misma(desde, hasta) ? null : 'incluido';
+    dias.push({ dia: k, desde, hasta, medio, tours: [{ web_id: p.id, web_dia: k }] });
+  }
+  return { hoteles: true, nivel: 'confort', paquete_web_id: p.id, dias };
+}
+// ¿El plan sigue siendo el paquete tal cual? (mismos días, ciudades y tours; el medio no cuenta)
+export function planEsPaquete(plan, p) {
+  if (!p || plan.paquete_web_id !== p.id) return false;
+  const base = planDePaquete(p).dias;
+  if (base.length !== plan.dias.length) return false;
+  return base.every((b, i) => {
+    const d = plan.dias[i];
+    const t = d.tours.filter((x) => !x.parte);
+    return misma(b.desde, d.desde) && misma(b.hasta, d.hasta) && t.length === 1 && t[0].web_id === p.id && Number(t[0].web_dia) === b.dia;
+  });
+}
+
+// ---------- armado ----------
+const fechaDe = (pedido, dia) => (pedido.fecha_inicio ? sumarDias(pedido.fecha_inicio, dia - 1) : null);
+
+function lineaDeTour(t, x, { dia, fecha, pax, ctx }) {
+  const base = { dia, fecha, pasajeros: pax, cantidad: 1 };
+  const aConfirmar = (nota) => ({ ...base, tipo: 'manual', origen_precio: 'pedido', sin_confirmar: 1, precio_es_venta: 0, neto_cent: 0, venta_cent: 0, nota });
+  if (t.servicio_id) {
+    const s = x.servicio;
+    const conTarifa = (s.tarifas || []).some((y) => !y.es_ilustrativa);
+    if (s.activo && conTarifa) return { ...base, tipo: s.tipo, servicio_id: s.id, descripcion: s.nombre, origen_precio: 'tarifario', web_producto_id: s.web_id || null };
+    return { ...aConfirmar('Sin tarifa en el tarifario: A confirmar. Poné el precio (Editar) o cargalo en el tarifario.'), descripcion: s.nombre, servicio_id: s.id, web_producto_id: s.web_id || null, web_dia: s.web_dia || null };
+  }
+  if (t.web_id && t.web_dia) return { ...aConfirmar('Un día de la ficha de la web, sin precio propio: A confirmar.'), descripcion: x.nombre, web_producto_id: t.web_id, web_dia: Number(t.web_dia) };
+  if (t.web_id) {
+    const cand = candidatosDe({ catalogo: { servicios: [] }, web: [x.ficha] })[0] || { origen: 'web', producto: x.ficha, servicio: null };
+    return lineaDeCandidato(cand, { dia, fecha, pax, orden: 0 });
+  }
+  return { ...aConfirmar('Lo pidió el cliente y no está en el tarifario ni en la web: A confirmar.'), descripcion: t.texto };
+}
+
+// Líneas de transporte de un día. tr = trasladoDelDia; medio = el del plan.
+function lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo, pasos }) {
+  const out = [];
+  const medio = d.medio;
+  if (!medio || medio === 'propio' || medio === 'incluido') return out;
+  const servs = (catalogo.servicios || []).filter((s) => s.activo && ['traslado', 'tren'].includes(s.tipo));
+  const porNombre = (n) => servs.find((s) => normCiudad(s.nombre) === normCiudad(n));
+  const porId = (id) => (id ? (catalogo.servicios || []).find((s) => s.id === Number(id)) : null);
+  const base = { dia: d.dia, fecha, pasajeros: pax, cantidad: 1, modalidad: 'PRI' };
+  const deServicio = (s, desc) => ({ ...base, tipo: s.tipo, servicio_id: s.id, descripcion: desc || s.nombre, origen_precio: 'tarifario' });
+  const aConfirmar = (desc, nota = 'Sin precio en el tarifario: A confirmar. Ponelo con Editar.') => ({ ...base, tipo: 'manual', descripcion: desc.slice(0, 200), origen_precio: 'pedido', sin_confirmar: 1, precio_es_venta: 0, neto_cent: 0, venta_cent: 0, nota });
+  const r = tr.desde && tr.hasta ? rutas.buscar(tr.desde, tr.hasta) : null;
+  const vale = r && r.medio === medio;
+  const puntoA = tr.desde ? (vale ? r.puntoA : rutas.puntoDe(tr.desde, medio)) : null;
+  const puntoB = tr.hasta ? (vale ? r.puntoB : rutas.puntoDe(tr.hasta, medio)) : null;
+  // Traslado entre el hotel y la estación/aeropuerto/terminal de una punta. lado: 'sale' | 'llega'.
+  const traslado = (ciudad, punto, lado, fijo) => {
+    // Auto y bus turístico (Ruta del Sol) van de hotel a hotel; en Aguas Calientes la estación está en el pueblo.
+    if (medio === 'auto' || medio === 'bus_turistico' || esAguasCalientes(ciudad)) return;
+    const f = porId(fijo);
+    if (f) { out.push(deServicio(f)); return; }
+    if (medio === 'tren') {
+      if (!punto || misma(punto, ciudad)) return;
+      if (lado === 'sale' && pasaPor(pasos, punto)) return;   // el tour del día pasa por la estación: sube ahí
+      const n = lado === 'sale' ? `Traslado ${ciudad} → ${punto}` : `Traslado ${punto} → ${ciudad}`;
+      const s = porNombre(n); out.push(s ? deServicio(s) : aConfirmar(n)); return;
+    }
+    const lugar = medio === 'avion' ? `aeropuerto de ${punto || ciudad}` : `terminal de ${punto || ciudad}`;
+    const nombres = lado === 'sale' ? [`Traslado ${lugar}`, `Traslado hotel → ${lugar}`] : [`Recojo ${lugar}`, `Traslado ${lugar} → hotel`];
+    const s = nombres.map(porNombre).find(Boolean);
+    out.push(s ? deServicio(s) : aConfirmar(lado === 'sale' ? `Traslado hotel → ${lugar}` : `Traslado ${lugar} → hotel`));
+  };
+  if (tr.llegada) { traslado(tr.hasta, puntoB, 'llega'); return out; }
+  if (tr.salida) { traslado(tr.desde, puntoA, 'sale'); return out; }
+  traslado(tr.desde, puntoA, 'sale', vale && r.trasladoA);
+  const lugar = (c, p) => (medio === 'tren' ? p || c : p ? `${c} (${p})` : c);
+  const desc = `${{ avion: 'Vuelo', bus: 'Bus', bus_turistico: 'Bus turístico', tren: 'Tren', auto: 'Auto privado' }[medio]} ${lugar(tr.desde, puntoA)} → ${lugar(tr.hasta, puntoB)}${vale && r.nota ? ` (${r.nota})` : ''}`;
+  const s = vale && r.servicio_id ? porId(r.servicio_id) : null;
+  const conTarifa = s && s.activo && (s.tarifas || []).some((y) => !y.es_ilustrativa);
+  out.push(conTarifa ? deServicio(s, desc) : aConfirmar(desc, vale ? 'Sin precio en el tarifario: A confirmar. Ponelo con Editar.' : 'Esta ruta no está en la tabla de Rutas con ese medio: A confirmar.'));
+  if (!ultimo) traslado(tr.hasta, puntoB, 'llega', vale && r.trasladoB);   // el último día no duerme: no va al hotel
+  return out;
+}
+
+// pedido = { pasajeros, fecha_inicio, ... }, plan ya leído. -> { lineas, avisos, precio_modo, paquete_web_cent, destinos }
+export function armarDesdePlan({ pedido, plan, catalogo, web, rutas: filasRutas = [], reglas = null }) {
+  const ctx = { catalogo, web };
+  const rutas = filasRutas.buscar ? filasRutas : indexarRutas(filasRutas);
+  const pax = Math.max(1, Number(pedido.pasajeros) || 1);
+  const destinos = destinosDePlan(plan);
+  const categoria = plan.hoteles ? plan.nivel : 'sin_hotel';
+  const avisos = [];
+
+  // Paquete de la web sin tocar: se cotiza con su precio.
+  const p = plan.paquete_web_id ? web.find((x) => x.id === plan.paquete_web_id) : null;
+  if (p && planEsPaquete(plan, p)) {
+    const r = armarPaquete({ pedido: { ...pedido, categoria_hotel: categoria, traslados: [], dias: plan.dias.length }, p, catalogo, reglas: reglas || { alturas: new Map(), conexiones: new Map(), aclimatacion: {}, hayPrueba: false }, sinVuelta: true });
+    return { lineas: r.lineas, avisos: r.avisos.filter((a) => !/^(No hay altura|No hay regla de traslado)/.test(a)), precio_modo: r.precio_modo, paquete_web_cent: r.paquete_web_cent, paquete_web_id: p.id, destinos };
+  }
+  if (p) avisos.push(`Se cambió el paquete "${p.nombre}": se cotiza por componentes. Los días del paquete sin precio propio quedan A confirmar.`);
+
+  const ctxR = { ...ctx, rutas };
+  const cob = coberturaDe(plan.dias, ctxR);
+  const tours = [], transporte = [];
+  plan.dias.forEach((d, i) => {
+    const fecha = fechaDe(pedido, d.dia);
+    let o = 0;
+    const antes = [], despues = [];
+    for (const t of d.tours) {
+      if (t.parte) continue;
+      const x = infoTour(t, ctx);
+      if (!x) { avisos.push(`Día ${d.dia}: un tour del Pre-pedido ya no está en el catálogo.`); continue; }
+      const l = lineaDeTour(t, x, { dia: d.dia, fecha, pax, ctx });
+      const rt = rutaDelTour(x, d, ctxR);
+      if (rt) {   // es el viaje: con el sentido del día y sin noches de hotel propias
+        l.descripcion = `${{ avion: 'Vuelo', bus: 'Bus', bus_turistico: 'Bus turístico', tren: 'Tren', auto: 'Auto privado' }[rt.medio] || 'Traslado'} ${d.desde} → ${d.hasta}${rt.nota ? ` (${rt.nota})` : ''}`;
+        l.es_viaje = true;
+      }
+      // Un tour de la ciudad a la que se llega va después del viaje; el resto, antes.
+      (x.ciudad && misma(x.ciudad, d.hasta) && !misma(x.ciudad, d.desde) && !esLlegada(d.desde) ? despues : antes).push(l);
+    }
+    const tr = trasladoDelDia(d, cob[i]);
+    const mov = tr ? lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo: i === plan.dias.length - 1, pasos: cob[i].pasos }) : [];
+    const enOrden = esLlegada(d.desde) ? [...mov, ...antes, ...despues] : [...antes, ...mov, ...despues];
+    for (const l of enOrden) { l.orden = d.dia * 100 + o++; (mov.includes(l) ? transporte : tours).push(l); }
+  });
+
+  // Hoteles del Nivel en cada noche; las que ya trae un tour (2D/1N) se sacan.
+  const { lineas: hoteles, avisos: avH } = armarBorrador({ ...pedido, destinos, categoria_hotel: categoria, servicios: [] }, catalogo);
+  hoteles.forEach((h) => { h.orden = h.dia * 100 + 90 + (h.orden % 10); h.origen_precio = 'tarifario'; });
+  // Un día 2 de una ficha "2D/1N" no trae otra noche: solo cuentan el tour entero o su primer día.
+  const conNoches = [...hoteles, ...tours.filter((l) => !(l.web_dia > 1) && !l.es_viaje)];
+  const avN = descontarNochesIncluidas(conNoches, catalogo, []);
+  tours.forEach((l) => { delete l.es_viaje; });
+  const lineas = [...conNoches.filter((l) => l.tipo === 'hotel'), ...tours, ...transporte].sort((a, b) => (a.dia - b.dia) || (a.orden - b.orden));
+  lineas.forEach((l, k) => { l.orden = k; });
+  return {
+    lineas, precio_modo: 'componentes', paquete_web_cent: null, paquete_web_id: p ? p.id : null, destinos,
+    avisos: [...avisos, ...avN, ...avH.filter((a) => !/fechas dan/.test(a))],
+  };
+}
+
+// ---------- precarga desde el chat ----------
+// datos = { destinos: [{ciudad, noches}], excursiones: ['City Tour Cusco (día 1)', …], dias, paquete_web_id, categoria_hotel }
+// -> plan con los tours reconocidos elegidos y lo dudoso en ámbar ({ texto, pendiente: true }).
+export function precargarPlan(datos, { catalogo, web, rutas: filasRutas = [] }) {
+  const rutas = filasRutas.buscar ? filasRutas : indexarRutas(filasRutas);
+  const ctx = { catalogo, web };
+  const cat = datos.categoria_hotel;
+  const hoteles = cat !== 'sin_hotel', nivel = NIVELES.includes(cat) ? cat : 'confort';
+  const p = datos.paquete_web_id ? web.find((x) => x.id === datos.paquete_web_id) : null;
+  if (p && !(datos.excursiones || []).length) {
+    const plan = planDePaquete(p);
+    return { ...plan, hoteles, nivel };
+  }
+  const destinos = (datos.destinos || []).filter((d) => d && d.ciudad && !esLlegada(d.ciudad) && !esSalida(d.ciudad))
+    .map((d) => ({ ciudad: String(d.ciudad).replace(/^otro:\s*/i, '').trim(), noches: Math.max(0, Number(d.noches) || 0) }));
+  if (!destinos.length) return { hoteles, nivel, paquete_web_id: null, dias: [{ dia: 1, desde: LLEGADA, hasta: '', medio: 'avion', tours: [] }] };
+  const noches = [];
+  for (const d of destinos) for (let k = 0; k < d.noches; k++) noches.push(d.ciudad);
+  const total = Math.max(noches.length + 1, Number(datos.dias) || 0, 1);
+  const ultima = destinos[destinos.length - 1].ciudad;
+  while (noches.length < total - 1) noches.push(ultima);
+  const dias = [];
+  for (let k = 1; k <= total; k++) {
+    const desde = k === 1 ? LLEGADA : noches[k - 2];
+    const hasta = k < total ? noches[k - 1] : esLima(desde) ? SALIDA : 'Lima';
+    dias.push({ dia: k, desde, hasta, medio: null, tours: [] });
+  }
+  if (total === 1) dias[0].hasta = destinos[0].ciudad;
+
+  // Excursiones: cada una en su día; sin día, en el primer día libre de su ciudad.
+  const cands = candidatosDe({ catalogo, web, incluirSinTarifa: true });
+  const ocupado = (i) => dias[i].tours.length > 0;
+  const comoTour = (c) => (c.servicio ? { servicio_id: c.servicio.id } : { web_id: c.producto.id });
+  const sinDia = [];
+  for (const e of datos.excursiones || []) {
+    const { texto: txt, dia } = leerExcursion(e);
+    if (!txt) continue;
+    if (!dia || dia > dias.length) { sinDia.push(txt); continue; }
+    poner(dia - 1, txt);
+  }
+  for (const txt of sinDia) {
+    const hit = buscarTour(txt, cands, { soloNombre: true })[0];
+    let i = hit ? dias.findIndex((d, k) => !ocupado(k) && misma(d.desde, hit.ciudad) && misma(d.hasta, hit.ciudad)) : -1;
+    if (i < 0) i = hit ? dias.findIndex((d, k) => !ocupado(k) && (misma(d.hasta, hit.ciudad) || misma(d.desde, hit.ciudad))) : -1;
+    if (i < 0) i = dias.findIndex((d, k) => !ocupado(k) && k > 0 && misma(d.desde, d.hasta));
+    poner(i < 0 ? 0 : i, txt);
+  }
+  function poner(i, txt) {
+    const d = dias[i];
+    const ciudades = [esLlegada(d.desde) ? d.hasta : d.desde];
+    const hit = buscarTour(txt, cands, { ciudades, soloNombre: true })[0];
+    if (!hit || dias.slice(i + 1, i + hit.dias).some((x) => x.tours.some((t) => !t.parte))) { d.tours.push({ texto: txt, pendiente: true }); return; }
+    d.tours.push(comoTour(hit));
+    for (let k = 1; k < hit.dias && i + k < dias.length; k++) dias[i + k].tours.push({ parte: k + 1, de: hit.dias });
+  }
+
+  const plan = { hoteles, nivel, paquete_web_id: p ? p.id : null, dias };
+  completarMedios(plan, { ...ctx, rutas });
+  return plan;
+}
+
+// Pone el medio de cada día que lo necesita y no lo tiene: el de la tabla de Rutas, "avión" en la llegada y la salida.
+export function completarMedios(plan, { catalogo, web, rutas: filasRutas }) {
+  const rutas = filasRutas.buscar ? filasRutas : indexarRutas(filasRutas);
+  const cob = coberturaDe(plan.dias, { catalogo, web, rutas });
+  plan.dias.forEach((d, i) => {
+    const tr = trasladoDelDia(d, cob[i]);
+    if (!tr) { if (!misma(d.desde, d.hasta) && !d.medio) d.medio = 'incluido'; return; }
+    if (d.medio) return;
+    if (tr.llegada || tr.salida) d.medio = 'avion';
+    else { const r = rutas.buscar(tr.desde, tr.hasta); d.medio = r ? r.medio : null; }
+  });
+  return plan;
+}
+
+// ---------- "Sugerir tours para los días libres" ----------
+// Días del plan sin tour, que no son de viaje ni de llegada/salida y que en la cotización no tienen actividad.
+// -> { lineas (a agregar), avisos }. elegir = la IA (opcional), como en llenarHuecos.
+export async function sugerirParaLibres({ plan, lineasActuales = [], pedido, catalogo, web, elegir = null }) {
+  const ctx = { catalogo, web };
+  const cob = coberturaDe(plan.dias, ctx);
+  const conActividad = new Set(lineasActuales.filter((l) => l.tipo !== 'hotel' && l.tipo !== 'traslado' && l.tipo !== 'tren' && !/(→|->)/.test(l.descripcion || '')).map((l) => l.dia));
+  const libre = plan.dias.map((d, i) => !d.tours.length && !cob[i].continua && !esLlegada(d.desde) && !esSalida(d.hasta) && misma(d.desde, d.hasta) && i < plan.dias.length - 1 && !conActividad.has(d.dia));
+  const tramos = [];
+  plan.dias.forEach((d, i) => {
+    if (!libre[i]) return;
+    const u = tramos[tramos.length - 1];
+    if (u && misma(u.ciudad, d.hasta) && u.hasta === d.dia) { u.hasta = d.dia + 1; u.noches += 1; }
+    else tramos.push({ ciudad: d.hasta, desde: d.dia - 1, hasta: d.dia + 1, noches: 2 });
+  });
+  if (!tramos.length) return { lineas: [], avisos: ['No hay días libres para sugerir.'] };
+  const ocupados = new Set(plan.dias.filter((d, i) => !libre[i]).map((d) => d.dia));
+  const usados = new Set(lineasActuales.map((l) => l.servicio_id).filter(Boolean));
+  const candidatos = candidatosDe({ catalogo, web }).filter((c) => !c.servicio || !usados.has(c.servicio.id));
+  const { elegidas, avisoIA } = await llenarHuecos({ tramos, candidatos, ocupados, pedido, elegir });
+  const pax = Math.max(1, Number(pedido.pasajeros) || 1);
+  const lineas = elegidas.map(({ c, slot }) => lineaDeCandidato(c, { dia: slot.dia, fecha: fechaDe(pedido, slot.dia), pax, orden: 0 }));
+  const sin = tramos.filter((t) => !elegidas.some((e) => misma(e.slot.ciudad, t.ciudad))).map((t) => t.ciudad);
+  return { lineas, avisos: [...(avisoIA ? [avisoIA] : []), ...(sin.length ? [`Sin tours cargados para sugerir en ${[...new Set(sin)].join(', ')}.`] : [])] };
+}

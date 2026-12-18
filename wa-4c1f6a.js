@@ -27,7 +27,7 @@
   let sel = null;                   // jid abierto
   let cursor = 0;                   // ms: "lo que cambió desde"
   let hayMas = true;                // hay mensajes más viejos para subir
-  let filtro = 'todos';             // todos | no_leidos | grupos | archivados
+  let filtro = 'interesados';       // interesados (sin curiosos ni no calificados) | no_leidos | todos | archivados
   let estadoF = '';                 // color del estado del lead (como en el Inbox) | sin_lead | '' = todos
   let porContactar = [];            // leads del formulario de la web a los que todavía nadie les escribió
   let tContactar = null, pContactar = Promise.resolve();
@@ -62,8 +62,9 @@
   }
   const seg = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
   // Estado del lead del chat: el mismo color y rótulo del Inbox (ibColorDe, en el panel). Sin lead, no hay.
-  const ESTADOS = [['nuevo', 'Nuevo · sin pedido'], ['pedido', 'Pedido derivado'], ['cotizado', 'Cotizado'], ['caliente', 'Lead caliente'], ['curioso', 'Curioso'], ['compro', 'Compró / reservó'], ['frio', 'No califica / perdido'], ['sin_lead', 'Sin lead']];
-  const estadoDe = (c) => (c && c.lead_id > 0 && !c.es_grupo && typeof ibColorDe === 'function' ? ibColorDe(c) : null);
+  const ESTADOS = [['sinresp', 'Sin responder'], ['nuevo', 'Nuevo · sin pedido'], ['pedido', 'Pedido derivado'], ['cotizado', 'Cotizado'], ['caliente', 'Lead caliente'], ['curioso', 'Curioso'], ['compro', 'Compró / reservó'], ['frio', 'No califica / perdido'], ['equipo', 'Equipo'], ['sin_lead', 'Sin lead']];
+  // Los números del equipo van en negro aunque no tengan lead.
+  const estadoDe = (c) => (c && !c.es_grupo && typeof ibColorDe === 'function' && (c.lead_id > 0 || (typeof ibEquipoDe === 'function' && ibEquipoDe(c))) ? ibColorDe(c) : null);
   const califLbl = (k) => (typeof ibCalifLbl === 'function' ? ibCalifLbl(k || '') : k || 'Sin calificar');
   const nombreChat = (c) => c.nombre || c.lead_nombre || (c.numero ? '+' + c.numero : c.es_grupo ? 'Grupo' : c.jid.split('@')[0]);
   const iniciales = (n) => (String(n || '?').replace(/^\+/, '').match(/\p{L}|\d/gu) || ['?']).slice(0, 2).join('').toUpperCase();
@@ -106,7 +107,8 @@
 .wa-qr ol{margin:0 0 10px;padding-left:18px;font-size:13px;line-height:1.6;color:var(--ink-2)}
 .wa-qr .hint{font-size:12px;color:var(--ink-3)}
 @media (max-width:760px){.wa-qr{grid-template-columns:1fr;justify-items:center;text-align:left}}
-.ib.wa{height:calc(100vh - 84px);min-height:420px;grid-template-columns:360px minmax(0,1fr)}
+.ib.wa{height:calc(100vh - 84px);min-height:420px;grid-template-columns:340px minmax(0,1fr) 290px}
+#wa-pedido{max-height:62%;overflow-y:auto}
 @media (max-width:1180px){.ib.wa{grid-template-columns:300px minmax(0,1fr)}}
 @media (max-width:760px){.ib.wa{grid-template-columns:1fr;height:calc(100dvh - 200px)}}
 .wa-busca{padding:8px 12px;border-bottom:1px solid var(--line)}
@@ -152,6 +154,9 @@
 .wa-sistema{align-self:center;max-width:80%;text-align:center;font-size:11.5px;color:var(--ink-3);padding:4px 10px;border-radius:8px;background:var(--surface)}
 .wa-mas{align-self:center;margin:4px 0 8px}
 .wa-salto{outline:2px solid var(--si);outline-offset:2px;transition:outline-color 1.2s}
+#wa-fup{display:flex;align-items:baseline;gap:10px;padding:6px 16px 0;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}
+#wa-fup[hidden]{display:none}
+#wa-fup button{flex:none;border:0;background:none;padding:4px 0;font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .wa-citando{display:flex;align-items:flex-start;gap:8px;padding:8px 16px 0;background:var(--surface-2)}
 .wa-citando[hidden]{display:none}
 .wa-citando .wa-cita{margin:0;cursor:default;flex:1}
@@ -163,15 +168,26 @@
 .wa-archivo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wa-head-acc{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .wa-busca{display:flex;gap:8px}
+.wa-busca #wa-nuevo{flex:none;white-space:nowrap}
+.wa-nuevo{margin:8px 12px}
+.wa-nuevo .wa-nuevo-lead{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2)}
+.wa-nuevo .wa-nuevo-lead input{width:auto;margin:0}
 .wa-busca input{flex:1;min-width:0}
 .wa-busca select{flex:none;max-width:44%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:12.5px;padding:7px 8px}
 .wa-busca select.on{color:var(--ink);border-color:var(--ink-3);font-weight:600}
+.wa-busca select{flex:0 1 120px;max-width:120px}
 .wa-item .wa-meta{display:block}
 .wa-sec{display:flex;align-items:center;gap:6px;padding:10px 14px 4px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
 .wa-sec i{font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink)}
 .wa-sec + .wa-sec,.wa-pc + .wa-sec{margin-top:4px;border-top:1px solid var(--line-soft)}
 .wa-pc .wa-av{background:var(--surface-sunk);color:var(--ink-2);border:1px dashed var(--ink-3)}
 .wa-off{padding:10px 16px;background:var(--surface-2);border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-2)}
+.wa-nl{display:grid;gap:10px;margin-top:10px}
+.wa-nl label{display:grid;gap:4px;font-size:11.5px;font-weight:600;color:var(--ink-3)}
+.wa-nl input{border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;font-weight:400;min-height:36px}
+.wa-nl input[readonly]{color:var(--ink-2);background:transparent}
+.wa-nl .hint{margin:0;font-size:12px}
+.wa-nl button{justify-self:start}
 .wa-visor{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.86);display:grid;place-items:center;cursor:zoom-out}
 .wa-visor img,.wa-visor video{max-width:94vw;max-height:90vh;border-radius:4px}
 `;
@@ -192,11 +208,19 @@
       <div class="ib wa" id="wa-root" data-abierto="0">
         <div class="ib-col ib-col-lista">
           <div class="wa-busca"><input type="search" id="wa-q" placeholder="Buscar chat o número" autocomplete="off" aria-label="Buscar chats">
-            <select id="wa-estado" aria-label="Filtrar por estado del lead"><option value="">Estado: todos</option>${ESTADOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+            <select id="wa-estado" aria-label="Filtrar por estado del lead"><option value="">Estado: todos</option>${ESTADOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+            <button type="button" class="btn btn-ghost btn-sm" id="wa-nuevo" aria-expanded="false" aria-controls="wa-nuevo-form" title="Agregar un contacto nuevo y abrir su chat">+ Contacto</button></div>
+          <form class="ib-nuevo wa-nuevo" id="wa-nuevo-form" hidden>
+            <input type="text" id="wa-nuevo-nombre" placeholder="Nombre" maxlength="80" autocomplete="off">
+            <input type="tel" id="wa-nuevo-num" placeholder="WhatsApp, con código de país: +51 982 360 927" required autocomplete="off">
+            ${window.crmRol !== 'cotizador' ? '<label class="wa-nuevo-lead"><input type="checkbox" id="wa-nuevo-lead" checked> Crear también el lead en el CRM</label>' : ''}
+            <div class="hint" id="wa-nuevo-res" aria-live="polite">Se abre el chat para escribirle desde acá. No se manda nada solo.</div>
+            <div class="ib-nuevo-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-nuevo-no">Cancelar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-nuevo-ok">Agregar</button></div>
+          </form>
           <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar chats">
-            <button type="button" data-f="todos" aria-pressed="true">Todos</button>
+            <button type="button" data-f="interesados" aria-pressed="true" title="Sin los curiosos ni los que no califican">Interesados<i id="wa-n-in"></i></button>
             <button type="button" data-f="no_leidos" aria-pressed="false">No leídos<i id="wa-n-nl"></i></button>
-            <button type="button" data-f="grupos" aria-pressed="false">Grupos</button>
+            <button type="button" data-f="todos" aria-pressed="false" title="El número cuenta solo los mensajes de curiosos y no calificados">Todos<i id="wa-n-cu"></i></button>
             <button type="button" data-f="archivados" aria-pressed="false">Archivados</button>
           </div>
           <div class="ib-lista" id="wa-lista"><div class="ib-vacio">Cargando…</div></div>
@@ -204,20 +228,56 @@
         <div class="ib-col ib-col-hilo">
           <div class="ib-head" id="wa-head"></div>
           <div class="ib-hilo" id="wa-hilo"><div class="ib-vacio">Elegí un chat de la lista.</div></div>
+          <form class="ib-leccion" id="wa-pedido" hidden>
+            <h4>Nuevo pedido de cotización</h4>
+            <div id="wa-np-cuerpo"></div>
+            <div class="hint" id="wa-np-res" aria-live="polite"></div>
+            <div class="ib-leccion-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-np-no">Cerrar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-np-ok">Crear pedido</button></div>
+          </form>
+          <div id="wa-fup" hidden></div>
           <div id="wa-pie"></div>
         </div>
+        <div class="ib-col ib-col-ficha"><div class="ib-ficha" id="wa-ficha"></div></div>
       </div>`;
+    $('wa-np-no').onclick = () => { $('wa-pedido').hidden = true; };
+    $('wa-pedido').addEventListener('submit', crearPedido);
     $('wa-q').addEventListener('input', (e) => { busca = e.target.value.trim().toLowerCase(); pintarLista(); });
     $('wa-estado').addEventListener('change', (e) => { estadoF = e.target.value; e.target.classList.toggle('on', !!estadoF); pintarLista(); });
     $('wa-filtros').addEventListener('click', (e) => {
       const b = e.target.closest('[data-f]'); if (!b) return;
-      filtro = b.dataset.f;
-      $('wa-filtros').querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      ponerFiltro(b.dataset.f);
       pintarLista();
     });
     $('wa-lista').addEventListener('click', (e) => {
       const pc = e.target.closest('[data-pc]'); if (pc) return abrirNumero(pc.dataset.pc);
       const b = e.target.closest('[data-jid]'); if (b) abrir(b.dataset.jid, true);
+    });
+    const nf = $('wa-nuevo-form');
+    const verNuevo = (abrirlo) => { nf.hidden = !abrirlo; $('wa-nuevo').setAttribute('aria-expanded', String(abrirlo)); if (abrirlo) $('wa-nuevo-nombre').focus(); };
+    $('wa-nuevo').onclick = () => verNuevo(nf.hidden);
+    $('wa-nuevo-no').onclick = () => verNuevo(false);
+    nf.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ok = $('wa-nuevo-ok'), res = $('wa-nuevo-res');
+      const num = $('wa-nuevo-num').value.replace(/\D/g, '').replace(/^00/, '');
+      if (num.length < 8 || num.length > 15) { res.textContent = 'Revisá el número: va con código de país, por ejemplo +51 982 360 927.'; $('wa-nuevo-num').focus(); return; }
+      if (!puedeEscribir()) { res.textContent = 'WhatsApp por QR está desconectado: no se puede verificar el número ahora.'; return; }
+      ok.disabled = true; res.textContent = 'Buscando el número en WhatsApp…';
+      try {
+        const lead = $('wa-nuevo-lead');
+        const r = await api('chat', { body: { numero: num, nombre: $('wa-nuevo-nombre').value.trim(), crear_lead: !!(lead && lead.checked) } });
+        chats.set(r.chat.jid, r.chat);
+        $('wa-nuevo-nombre').value = ''; $('wa-nuevo-num').value = '';
+        res.textContent = 'Se abre el chat para escribirle desde acá. No se manda nada solo.';
+        verNuevo(false);
+        aviso(!r.nuevo ? 'Ese número ya tenía chat: te lo abro' : r.lead && r.lead.creado ? 'Contacto y lead agregados' : r.lead ? 'Contacto agregado y unido a su lead' : 'Contacto agregado');
+        if (r.lead && typeof load === 'function') load();   // que Leads y la ficha ya lo tengan
+        pintarLista();
+        await abrir(r.chat.jid, true);
+        const t = $('wa-txt'); if (t) t.focus();
+      } catch (err) {
+        res.textContent = err.status === 404 || err.sin_whatsapp ? `+${num} no tiene WhatsApp.` : 'No se pudo agregar: ' + err.message;
+      } finally { ok.disabled = false; }
     });
     $('wa-hilo').addEventListener('click', clicHilo);
     $('wa-hilo').addEventListener('scroll', () => { if ($('wa-hilo').scrollTop < 60) masViejos(); });
@@ -279,10 +339,10 @@
     const v = $('wa-ver-qr'); if (v) v.onclick = () => { verQr = !verQr; pintarEstado(); };
     const r = $('wa-reconectar'); if (r) r.onclick = async () => { try { await api('estado', { body: { accion: 'reconectar' } }); aviso('Reconectando…'); setTimeout(cargarEstado, 2500); } catch (e) { aviso(e.message, true); } };
     const s = $('wa-salir'); if (s) s.onclick = async () => {
-      if (!confirm('¿Desvincular el CRM del WhatsApp de Luna Llena? Para volver a usar esta pestaña hay que escanear el QR de nuevo. El Inbox de Kapso sigue andando.')) return;
+      if (!await preguntar('¿Desvincular el CRM del WhatsApp de Luna Llena? Para volver a usar esta pestaña hay que escanear el QR de nuevo. El Inbox de Kapso sigue andando.')) return;
       try { await api('estado', { body: { accion: 'salir' } }); aviso('Desvinculado'); setTimeout(cargarEstado, 2500); } catch (e) { aviso(e.message, true); }
     };
-    pintarPie();
+    if (puedeEscribir() !== pieEscribible) pintarPie();
   }
   const puedeEscribir = () => !!(est && est.puente && est.conectado);
 
@@ -319,9 +379,18 @@
     for (const m of lista) porId.set(m.id, { ...(porId.get(m.id) || {}), ...m });
     msjs = [...porId.values()].sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1));
   }
+  function ponerFiltro(f) {
+    filtro = f;
+    $('wa-filtros').querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.f === f)));
+  }
+  // Curiosos y no calificados: no están en "Interesados", y sus mensajes sin leer se cuentan aparte, en "Todos".
+  const apartado = (c) => ['curioso', 'no_califica'].includes(c.ia_calificacion);
   function contarNoLeidos() {
-    let n = 0;
-    for (const c of chats.values()) if (c.no_leidos > 0 && !c.archivado) n++;
+    let n = 0, aparte = 0;
+    for (const c of chats.values()) if (c.no_leidos > 0 && !c.archivado) { n++; if (apartado(c)) aparte++; }
+    const ni = $('wa-n-in'), nc = $('wa-n-cu');
+    if (ni) ni.textContent = n - aparte ? String(n - aparte) : '';
+    if (nc) nc.textContent = aparte ? String(aparte) : '';
     const t = $('ib-tab-wa-tally'); if (t) t.textContent = n ? String(n) : '';
     const x = $('wa-n-nl'); if (x) x.textContent = n ? String(n) : '';
   }
@@ -332,7 +401,8 @@
     if (filtro === 'archivados') l = l.filter((c) => c.archivado);
     else l = l.filter((c) => !c.archivado || (busca && true));
     if (filtro === 'no_leidos') l = l.filter((c) => c.no_leidos > 0);
-    if (filtro === 'grupos') l = l.filter((c) => c.es_grupo);
+    // Con una búsqueda o un estado elegido se mira en todos: si no, un curioso parecería no existir.
+    if (filtro === 'interesados' && !busca && !estadoF) l = l.filter((c) => !apartado(c));
     if (estadoF) l = l.filter((c) => { const col = estadoDe(c); return estadoF === 'sin_lead' ? !c.es_grupo && !col : !!col && col.color === estadoF; });
     if (busca) {
       const d = busca.replace(/\D/g, '');
@@ -348,7 +418,7 @@
     const grupo = c.es_grupo && !(typeof f === 'string' && f) ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M2.5 19c.4-3.6 3.1-5.6 6.5-5.6s6.1 2 6.5 5.6zM15.6 13.6c2.9-.1 5.4 1.6 5.9 5.4h-4.6c-.2-2-.6-3.8-1.3-5.4z"/></svg>' : '';
     return `<span class="wa-av${chico ? ' wa-av-s' : ''}" data-foto="${esc(c.jid)}" style="background:${colorDe(c.jid)}">${grupo || img}</span>`;
   }
-  // Los del formulario que faltan contactar. Se piden al entrar a la pestaña y cada 5 minutos.
+  // Los del formulario y los de Instagram con número que faltan contactar. Se piden al entrar a la pestaña y cada 5 minutos.
   function cargarContactar() {
     clearTimeout(tContactar);
     pContactar = api('contactar').then((d) => { porContactar = d.leads || []; pintarLista(); }).catch(() => {});
@@ -362,7 +432,7 @@
     return m < 60 ? `hace ${m || 1} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} día${Math.round(m / 1440) === 1 ? '' : 's'}`;
   }
   function contactarHtml() {
-    if (filtro !== 'todos' || busca || estadoF || !porContactar.length) return '';
+    if (filtro !== 'interesados' || busca || estadoF || !porContactar.length) return '';
     return `<div class="wa-sec">Por contactar <i>${porContactar.length}</i></div>` + porContactar.map((p) => {
       const n = p.nombre || '+' + p.numero;
       const viaje = [p.destinos, p.personas ? `${p.personas} persona${p.personas === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
@@ -371,7 +441,7 @@
         <span class="wa-av">${esc(iniciales(n))}</span>
         <span>
           <span class="ib-item-top"><b>${esc(n)}</b><time>${esc(haceRato(p.creado_en))}</time></span>
-          <span class="ib-prev"><span>${p.a_medias ? 'Dejó el formulario a medias' : 'Completó el formulario'}${viaje ? ' · ' + esc(viaje) : ''}</span></span>
+          <span class="ib-prev"><span>${p.origen === 'instagram' ? 'Dejó su número en Instagram' : p.a_medias ? 'Dejó el formulario a medias' : 'Completó el formulario'}${viaje ? ' · ' + esc(viaje) : ''}</span></span>
         </span>
       </button>`; }).join('') + '<div class="wa-sec">Chats</div>';
   }
@@ -433,6 +503,7 @@
     pintarCabeza();
     $('wa-hilo').innerHTML = '<div class="ib-vacio">Cargando…</div>';
     pintarPie();
+    cargarFup(jid);
     try {
       const d = await api(`cambios?desde=0&jid=${encodeURIComponent(jid)}`);
       if (sel !== jid) return;
@@ -448,7 +519,7 @@
   function cerrar() {
     sel = null; msjs = [];
     if ($('wa-root')) $('wa-root').dataset.abierto = '0';
-    pintarCabeza(); pintarPie();
+    pintarCabeza(); pintarPie(); pintarFup(null);
     if ($('wa-hilo')) $('wa-hilo').innerHTML = '<div class="ib-vacio">Elegí un chat de la lista.</div>';
     pintarLista();
   }
@@ -475,9 +546,9 @@
   function pintarCabeza() {
     const h = $('wa-head'); if (!h) return;
     const c = sel && chats.get(sel);
-    if (!c) { h.innerHTML = ''; return; }
+    if (!c) { h.innerHTML = ''; fichaSiCambio(); return; }
     const col = estadoDe(c);
-    const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : '') + (col ? ' · ' + col.lbl : '');
+    const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : 'Número oculto por WhatsApp') + (col ? ' · ' + col.lbl : '');
     const equipo = window.crmRol !== 'cotizador';
     // Etiqueta del lead, tocable: el mismo control del Inbox.
     const cal = c.ia_calificacion || '';
@@ -487,7 +558,7 @@
         <span class="ib-calif-pop" id="wa-calif-pop" role="radiogroup" aria-label="Calificación" hidden>${califs.filter(([k]) => k !== cal).map(([k, lbl]) => `<button type="button" class="ib-chip-c" role="radio" aria-checked="false" data-c="${k}" data-calif="${k}">${lbl}</button>`).join('')}</span>
       </span>` : '';
     const lead = c.lead_id > 0 ? (window.crmRol === 'cotizador' ? `<span class="wa-tag">Lead: ${esc(c.lead_nombre || '#' + c.lead_id)}</span>` : `<button type="button" class="btn btn-ghost btn-sm" id="wa-lead">Ver lead${c.lead_nombre ? ': ' + esc(c.lead_nombre) : ''}</button>`)
-      : c.es_grupo ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="wa-buscar-lead" title="Busca en el CRM un lead con este número">Buscar lead</button>${equipo && c.numero ? '<button type="button" class="btn btn-ghost btn-sm" id="wa-crear-lead" title="Crea un lead con el nombre y el número de este chat, para poder darle estado">Crear lead</button>' : ''}`;
+      : c.es_grupo ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="wa-buscar-lead" title="Busca en el CRM un lead con este número">Buscar lead</button>${equipo ? '<button type="button" class="btn btn-ghost btn-sm" id="wa-crear-lead" title="Crea un lead con el nombre y el número de este chat, para poder darle estado">+ Crear lead</button>' : ''}`;
     h.innerHTML = `<button type="button" class="btn btn-ghost btn-sm ib-volver" id="wa-volver">Chats</button>
       ${avatar(c, true)}
       <div class="ib-head-quien"><b>${esc(nombreChat(c))}${calif}</b><small>${esc(sub)}</small></div>
@@ -498,15 +569,15 @@
       try { const r = await api('lead', { body: { jid: c.jid } }); if (r.lead_id) { aviso('Lead encontrado'); cursor = Math.max(0, cursor - 60000); poll(); } else aviso('No hay ningún lead con este número en el CRM'); }
       catch (e) { aviso(e.message, true); }
     };
-    const bc = $('wa-crear-lead'); if (bc) bc.onclick = async () => {
-      if (!confirm(`¿Crear un lead con ${nombreChat(c)} (+${c.numero})?`)) return;
-      bc.disabled = true;
-      try {
-        const r = await api('lead', { body: { jid: c.jid, accion: 'crear' } });
-        aviso(r.creado ? 'Lead creado' : 'Ya había un lead con este número: quedó unido al chat');
-        if (typeof load === 'function') load();   // que Leads y la ficha ya lo tengan
-        cursor = Math.max(0, cursor - 60000); poll();
-      } catch (e) { aviso(e.message, true); bc.disabled = false; }
+    const bc = $('wa-crear-lead'); if (bc) bc.onclick = () => {
+      // El formulario está en la ficha de la derecha; si la ficha no se ve (celular), se pregunta acá mismo.
+      const n = $('wa-nl-nombre');
+      if (n && n.offsetParent) { n.focus(); n.select(); return; }
+      const nombre = prompt('Nombre del lead:', nombreSugerido(c));
+      if (nombre === null) return;
+      let wa = c.numero ? '+' + c.numero : '';
+      if (!c.numero) { wa = prompt('WhatsApp con código de país (WhatsApp no muestra el número de este contacto; si no lo sabés, dejalo vacío):', ''); if (wa === null) return; }
+      crearLead(c, nombre, wa, bc);
     };
     const cf = $('wa-calif'), pop = $('wa-calif-pop');
     if (cf && pop) {
@@ -523,19 +594,43 @@
         const b = e.target.closest('[data-calif]'); if (!b) return;
         const nuevo = b.dataset.calif;
         cerrarPop();
-        if (!confirm(`¿Cambiar la calificación de ${nombreChat(c)} de "${califLbl(cal)}" a "${califLbl(nuevo)}"? La IA ya no la va a cambiar.`)) return;
+        if (!await preguntar(`¿Cambiar la calificación de ${nombreChat(c)} de "${califLbl(cal)}" a "${califLbl(nuevo)}"? La IA ya no la va a cambiar.`)) return;
         try {
           await api('lead', { body: { jid: c.jid, accion: 'calificacion', ia_calificacion: nuevo } });
           // El sondeo pudo haber cambiado el objeto del chat mientras tanto: se toca el que está en la lista ahora.
           for (const x of new Set([c, chats.get(c.jid) || c])) { x.ia_calificacion = nuevo || null; x.ia_calificacion_por = nuevo ? 'persona' : null; }
           // La ficha y el Inbox leen el mismo lead: se les avisa el cambio sin esperar la próxima recarga.
           try { const l = leads.find((x) => x.id === c.lead_id); if (l) { l.ia_calificacion = c.ia_calificacion; l.ia_calificacion_por = c.ia_calificacion_por; } } catch {}
-          pintarCabeza(); pintarLista();
+          pintarCabeza(); pintarLista(); contarNoLeidos();
           cursor = Math.max(0, cursor - 60000); poll();   // y se vuelve a pedir, por si venía una respuesta vieja en camino
         } catch (x) { aviso(x.message, true); }
       });
     }
     cargarFotos(h);
+    fichaSiCambio();
+  }
+
+  // Nombre para el lead nuevo: el del chat, o el que puso la persona en su WhatsApp (último mensaje suyo).
+  function nombreSugerido(c) {
+    if (c.nombre || c.lead_nombre) return c.nombre || c.lead_nombre;
+    for (let i = msjs.length - 1; i >= 0; i--) if (msjs[i].jid === c.jid && !msjs[i].de_mi && msjs[i].autor_nombre) return msjs[i].autor_nombre;
+    return '';
+  }
+  async function crearLead(c, nombre, whatsapp, boton) {
+    if (boton) boton.disabled = true;
+    try {
+      const r = await api('lead', { body: { jid: c.jid, accion: 'crear', nombre: String(nombre || '').trim(), whatsapp: String(whatsapp || '').trim() } });
+      aviso(r.creado ? 'Lead creado' : 'Ya había un lead con este número: quedó unido al chat');
+      for (const x of new Set([c, chats.get(c.jid) || c])) { x.lead_id = r.lead_id; if (nombre && !x.lead_nombre) x.lead_nombre = String(nombre).trim(); }
+      if (typeof load === 'function') load();   // que Leads y la ficha ya lo tengan
+      pintarCabeza(); pintarLista();
+      cursor = Math.max(0, cursor - 60000); poll();
+    } catch (e) { aviso(e.message, true); if (boton) boton.disabled = false; }
+  }
+  // Cuando llegan los mensajes, el nombre sugerido puede aparecer recién ahí.
+  function rellenarNombreLead() {
+    const n = $('wa-nl-nombre'), c = sel && chats.get(sel);
+    if (n && c && !n.value && !n.dataset.tocado) n.value = nombreSugerido(c);
   }
 
   function burbuja(m, prev) {
@@ -580,6 +675,7 @@
       prev = m;
     }
     h.innerHTML = html;
+    rellenarNombreLead();
     h.querySelectorAll('[data-auto]').forEach((n) => cargarMedia(n.dataset.media, n));
     if (!o.mantener || abajo) h.scrollTop = h.scrollHeight;
   }
@@ -632,16 +728,213 @@
     document.body.appendChild(d);
   }
 
+
+  // ---------- barra lateral: ficha del lead, pedidos y "Analizar chat" (la misma del Inbox) ----------
+  // Usa las piezas del Inbox del panel (ibColorDe, ibDatosViaje, wrBloque, ibPintarPedidoForm…); el análisis
+  // va a /api/waweb/radar porque lee los mensajes del QR. Al chat se lo nombra 'qr:<jid>'.
+  let fichaClave = null, fichaLead = null, fichaJid = null, fichaPedidos = [], ctActivo = true;
+  const panelApi = (ruta, opt) => window.api(ruta, opt);
+  const radarUrl = (jid, accion) => '/api/waweb/radar?jid=' + encodeURIComponent(jid) + (accion ? '&accion=' + accion : '');
+  function fichaSiCambio() {
+    const c = sel && chats.get(sel);
+    const clave = c && !c.es_grupo ? c.jid + ':' + (c.lead_id > 0 ? c.lead_id : 0) : '';
+    if (clave === fichaClave) return;
+    fichaClave = clave;
+    cargarFicha();
+  }
+  async function cargarFicha() {
+    const box = $('wa-ficha'); if (!box) return;
+    const f = $('wa-pedido'); if (f && f.dataset.jid !== sel) f.hidden = true;
+    const c = sel && chats.get(sel);
+    fichaLead = null; fichaJid = c ? c.jid : null; fichaPedidos = [];
+    if (!c) { box.innerHTML = ''; return; }
+    if (c.es_grupo) { box.innerHTML = '<h3>Grupo</h3><p>Los grupos no tienen lead.</p>'; return; }
+    if (!(c.lead_id > 0)) {
+      if (window.crmRol === 'cotizador') { box.innerHTML = '<h3>Lead</h3><p>Este chat todavía no tiene lead.</p>'; return; }
+      box.innerHTML = `<h3>Lead</h3><p>Este chat todavía no tiene lead. Crealo para darle estado, pedir cotización y analizar el chat.</p>
+        <form class="wa-nl" id="wa-nl">
+          <label>Nombre<input id="wa-nl-nombre" autocomplete="off" maxlength="120" value="${esc(nombreSugerido(c))}" placeholder="Nombre del cliente"></label>
+          <label>WhatsApp<input id="wa-nl-wa" type="tel" inputmode="tel" autocomplete="off" value="${c.numero ? '+' + esc(c.numero) : ''}" placeholder="+51 984 000 000"${c.numero ? ' readonly' : ''}></label>
+          ${c.numero ? '' : '<p class="hint">WhatsApp no muestra el número de este contacto (escribió desde su usuario). Si te lo pasó, ponelo; si no, el lead se crea igual sin número.</p>'}
+          <button type="submit" class="btn btn-primary btn-sm" id="wa-nl-ok">+ Crear lead</button>
+        </form>`;
+      $('wa-nl-nombre').addEventListener('input', (e) => { e.target.dataset.tocado = '1'; });
+      $('wa-nl').addEventListener('submit', (e) => { e.preventDefault(); crearLead(c, $('wa-nl-nombre').value, $('wa-nl-wa').value, $('wa-nl-ok')); });
+      return;
+    }
+    box.innerHTML = '<div class="hint">Cargando…</div>';
+    const jid = c.jid;
+    try {
+      const r = await panelApi(radarUrl(jid, 'ficha'), { method: 'POST', body: '{}' });
+      if (fichaJid !== jid) return;
+      fichaLead = r.lead;
+    } catch (e) { if (fichaJid === jid) box.innerHTML = `<div class="hint">No se pudo cargar la ficha: ${esc(e.message)}</div>`; return; }
+    pintarFicha();
+    cargarPedidos();
+  }
+  function pintarFicha() {
+    const box = $('wa-ficha'), l = fichaLead, c = fichaJid && chats.get(fichaJid);
+    if (!box || !c) return;
+    if (!l) { box.innerHTML = '<h3>Lead</h3><p>No se encontró el lead de este chat.</p>'; return; }
+    const etapa = typeof ETAPAS !== 'undefined' ? (ETAPAS.find((e) => e.key === l.etapa) || { label: l.etapa || '—' }).label : l.etapa;
+    const { itTxt, fecha, diasTot } = ibDatosViaje(l);
+    let col = { color: '', lbl: '' };
+    try { col = ibColorDe({ ...(leads.find((x) => x.id === l.id) || {}), ...l }); } catch {}
+    const grande = (k, v, cls = '') => `<div class="${cls}"><span>${k}</span>${v || v === 0 ? `<b${cls.includes('ib-ancho') && itTxt ? ' class="ib-itin"' : ''}>${esc(String(v))}</b>` : '<b class="ib-vacio-dato">—</b>'}</div>`;
+    const chico = (k, v) => v || v === 0 ? `<dt>${k}</dt><dd>${esc(String(v))}</dd>` : '';
+    const orig = typeof IB_ORIGEN_LBL !== 'undefined' ? IB_ORIGEN_LBL[l.ia_origen] || l.ia_origen : l.ia_origen;
+    const flecha = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    box.innerHTML = `
+      <div class="ib-ficha-cab" data-color="${esc(col.color)}"><h3>Lead</h3>${col.lbl ? `<span class="ib-estado">${esc(col.lbl)}</span>` : ''}${l.score ? `<span class="ib-score" title="Calificación del lead">${esc(String(l.score))}<small>/10</small></span>` : ''}</div>
+      <div class="ib-clave">
+        ${grande(itTxt ? 'Itinerario' : 'Destinos', itTxt || l.destinos, 'ib-ancho')}
+        ${grande('Fecha', fecha)}${grande('Días', diasTot)}
+        ${grande('Personas', l.personas)}${grande('País', l.pais)}
+        ${grande('Pasajes', l.pasajes, 'ib-ancho')}
+      </div>
+      <dl class="ib-chicos">
+        ${chico('Etapa', etapa)}${chico('Origen', orig)}${chico('WhatsApp', l.whatsapp)}
+        ${chico('Código web', l.codigo_web)}${chico('Mail', l.email)}${chico('Presupuesto', l.presupuesto_pp)}
+        ${chico('Residencia', l.residencia)}${chico('Ocasión', l.ocasion)}
+      </dl>
+      <div id="wa-pedidos"></div>
+      <div class="ib-ficha-acc"><button type="button" class="btn btn-primary btn-sm" id="wa-nuevo-pedido" title="Arma la cotización en Cotizaciones con lo que dice el chat"${ctActivo ? '' : ' hidden'}>Nuevo pedido</button><button type="button" class="btn btn-ghost btn-sm" id="wa-abrir-lead">Abrir panel lateral</button>${l.manychat_id && typeof MANYCHAT_CHAT === 'function' ? `<a class="btn btn-ghost btn-sm" href="${esc(MANYCHAT_CHAT(l.manychat_id))}" target="_blank" rel="noopener">Abrir chat en ManyChat</a>` : ''}</div>
+      <div id="wa-wr" style="margin-top:8px"></div>
+      ${l.ia_resumen ? `<details class="ib-desp"><summary>${flecha}Resumen de la IA</summary><p>${esc(l.ia_resumen)}</p></details>` : ''}`;
+    $('wa-nuevo-pedido').onclick = nuevoPedido;
+    $('wa-abrir-lead').onclick = () => {
+      if (window.crmRol === 'cotizador') return alert('La ficha completa del lead la ve el equipo. Los datos del viaje están en el pedido.');
+      if (typeof window.abrirDrawer === 'function') window.abrirDrawer(l.id); else location.hash = '#/leads/tabla';
+    };
+    pintarPedidos();
+    wrBloque('qr:' + c.jid, l.id, null, $('wa-wr'), String(c.ultimo_ts || ''));
+  }
+  async function cargarPedidos() {
+    const l = fichaLead, jid = fichaJid; if (!l) return;
+    try { const r = await panelApi('/api/ct/pedidos?lead=' + l.id); if (fichaJid !== jid) return; fichaPedidos = r.pedidos || []; ctActivo = true; }
+    catch (e) { if (e.message === 'unauthorized') return; fichaPedidos = []; ctActivo = false; }
+    pintarPedidos();
+  }
+  function pintarPedidos() {
+    const box = $('wa-pedidos'), b = $('wa-nuevo-pedido');
+    if (b) b.hidden = !ctActivo;
+    if (!box) return;
+    const est = typeof IB_PEDIDO_ESTADO !== 'undefined' ? IB_PEDIDO_ESTADO : {};
+    box.innerHTML = fichaPedidos.map((p) => `<a class="ib-ped-chip" data-estado="${esc(p.estado)}" href="#/cotizaciones/pedido/${p.id}" title="Abrir el pedido en Cotizaciones">
+      <b>Pedido #${p.id}</b> · ${esc(est[p.estado] || p.estado)}${p.fecha_tentativa ? ' · fecha tentativa' : ''}
+      <small>hace ${esc(ibHace(p.estado_desde))}${p.total_venta_cent ? ' · US$ ' + (p.total_venta_cent / 100).toLocaleString('es-PE', { maximumFractionDigits: 0 }) : ''}</small></a>`).join('');
+  }
+  // Lo mismo que hace el Inbox antes del pedido: si hay mensajes nuevos se analiza el chat y los cambios pasan al lead.
+  async function analisisParaPedido(jid) {
+    const id = 'qr:' + jid, c = chats.get(jid) || {}, clave = String(c.ultimo_ts || '');
+    let d = await panelApi(radarUrl(jid));
+    const habla = msjs.some((m) => m.jid === jid && !m.de_mi) || (!!c.ultimo_ts && !c.ultimo_de_mi);
+    let aviso = '';
+    // Sin chat, sale del formulario y del reporte de Instagram.
+    if ((habla || window.crmRol !== 'cotizador') && (!d.reporte || d.viejo)) {
+      try { d = await panelApi(radarUrl(jid), { method: 'POST', body: '{}' }); }
+      catch (e) { if (e.message === 'unauthorized' || (habla && !d.reporte)) throw e; aviso = !habla ? wrSinFicha(e) : 'No se pudo analizar los mensajes nuevos (' + e.message + '): sale con el análisis anterior.'; }
+    }
+    let dt = d.reporte && d.reporte.datos;
+    const aplicables = dt ? (dt.cambios || []).filter((x) => WR_APLICABLES.includes(x.dato)) : [];
+    if (aplicables.length && !d.reporte.aplicado_en && fichaLead) {
+      const r = await panelApi(radarUrl(jid, 'aplicar'), { method: 'POST', body: '{}' });
+      Object.assign(fichaLead, r.campos || {});
+      try { const enLista = leads.find((x) => x.id === fichaLead.id); if (enLista) Object.assign(enLista, r.campos || {}); } catch {}
+      d = await panelApi(radarUrl(jid));
+      dt = d.reporte && d.reporte.datos;
+      aviso += (aviso ? ' ' : '') + 'Ficha ajustada con el chat: ' + aplicables.map((x) => `${(WR_DATO[x.dato] || x.dato).toLowerCase()} ${x.antes} → ${x.ahora}`).join(', ') + '.';
+    }
+    wrCache[id] = { clave, d };
+    if ($('wa-wr') && fichaJid === jid) wrPintar(id, fichaLead && fichaLead.id, $('wa-wr'), d, clave);
+    if (!dt) return { an: null, aviso: aviso || (habla ? '' : 'La persona todavía no escribió: se precarga con lo que tiene la ficha.') };
+    if (dt.origen === 'ficha') aviso = [aviso, wrDeFicha(dt)].filter(Boolean).join(' ');
+    return { an: dt, aviso };
+  }
+  // "Nuevo pedido": abre el Pre-pedido (día por día) con este chat a la izquierda, precargado con el análisis del chat.
+  async function nuevoPedido() {
+    const jid = fichaJid, lead = fichaLead;
+    if (!jid || !lead) return;
+    const f = $('wa-pedido'); if (f) f.hidden = true;
+    const c0 = chats.get(jid) || {};
+    const cargando = (async () => {
+      let an = null, aviso = '';
+      try { ({ an, aviso } = await analisisParaPedido(jid)); }
+      catch (e) { if (e.message === 'unauthorized') throw e; aviso = 'No se pudo leer el chat (' + e.message + '): se precarga con lo que tiene la ficha.'; }
+      await cargarPedidos();
+      const ya = fichaJid === jid ? fichaPedidos.find((p) => !['cerrada', 'perdida'].includes(p.estado)) : null;
+      if (fichaJid === jid) pintarFicha();
+      return { datos: ibPrecargaPedido(fichaJid === jid && fichaLead ? fichaLead : lead, an),
+        aviso: [aviso, ya ? `Ya hay un pedido abierto (#${ya.id}). Si creás otro, queda aparte.` : ''].filter(Boolean).join(' ') };
+    })();
+    window.prePedido.abrir({ cargando, cargandoTxt: c0.ultimo_ts ? 'Leyendo el chat…' : 'Leyendo el formulario y el reporte de Instagram…',
+      chat: { nodo: $('wa-hilo'), titulo: lead.nombre || c0.nombre || '' },
+      extra: { origen: 'inbox', lead_id: lead.id, conversacion_id: null },
+      onListo: async (r) => { await cargarPedidos(); if (r && r.id) location.hash = '#/cotizaciones/pedido/' + r.id; } });
+  }
+  async function crearPedido(e) {
+    e.preventDefault();
+    const f = $('wa-pedido'), ok = $('wa-np-ok'), res = $('wa-np-res'), lead = fichaLead;
+    ibNpRaiz = f;
+    if (!lead || f.dataset.jid !== fichaJid || !ibNpValidar()) return;
+    const v = ibNpLeer();
+    ok.disabled = true; res.textContent = 'Creando y armando el borrador…';
+    let usuario = ''; try { usuario = localStorage.getItem('ct_usuario') || ''; } catch {}
+    try {
+      const r = await panelApi('/api/ct/pedidos', { method: 'POST', headers: { 'x-crm-usuario': encodeURIComponent(usuario) },
+        body: JSON.stringify({ ...v, servicios: [], origen: 'inbox', lead_id: lead.id, conversacion_id: null }) });
+      f.hidden = true;
+      if (typeof toast === 'function') toast('Pedido creado: borrador armado', { tipo: 'ok', ms: 5000 });
+      await cargarPedidos();
+      if (r && r.id) location.hash = '#/cotizaciones/pedido/' + r.id;
+    } catch (err) {
+      if (err.message === 'unauthorized') return;
+      res.textContent = 'No se pudo crear: ' + err.message;
+      ok.disabled = false;
+    }
+  }
+  // Lo llama el panel después de "Analizar chat" / "Actualizar el lead": la ficha muestra lo nuevo.
+  async function trasAnalisis(jid, d, campos) {
+    if (jid !== fichaJid || !fichaLead) return;
+    try { const r = await panelApi(radarUrl(jid, 'ficha'), { method: 'POST', body: '{}' }); if (fichaJid === jid && r.lead) fichaLead = r.lead; } catch {}
+    pintarFicha();
+    const f = $('wa-pedido');
+    if (f && !f.hidden && f.dataset.jid === jid && campos) { ibNpRaiz = f; ibPintarPedidoForm(ibPrecargaPedido(fichaLead, d.reporte && d.reporte.datos)); ibNpRaiz = f; ibNpValidar(); }
+  }
+
+  // ---------- seguimiento automático de la cotización (23 h) ----------
+  // Un renglón arriba de la caja, solo si hay uno programado en este chat.
+  function pintarFup(f) {
+    const d = $('wa-fup'); if (!d) return;
+    d.hidden = !f;
+    if (!f) { d.innerHTML = ''; return; }
+    d.innerHTML = `<span>Seguimiento automático: ${esc(window.fechaHoraPeru ? window.fechaHoraPeru(f.vence) : f.vence)}</span><button type="button" id="wa-fup-no">No mandarlo</button>`;
+    $('wa-fup-no').onclick = async () => {
+      const jid = sel;
+      try { await api('fup', { body: { jid } }); if (sel === jid) pintarFup(null); aviso('Listo: no se manda'); } catch (e) { aviso(e.message, true); }
+    };
+  }
+  async function cargarFup(jid) {
+    pintarFup(null);
+    try { const r = await api('fup?jid=' + encodeURIComponent(jid)); if (sel === jid) pintarFup(r.fup); } catch { /* el chat anda igual */ }
+  }
+
   // ---------- escribir ----------
   let archivo = null;   // { nombre, mime, base64, tam }
+  let pieEscribible = null;   // lo que mostraba el pie la última vez: así el chequeo de estado (cada 15 s) no lo repinta si no cambió
   function pintarPie() {
     const p = $('wa-pie'); if (!p) return;
+    pieEscribible = sel ? puedeEscribir() : null;
     if (!sel) { p.innerHTML = ''; return; }
     if (!puedeEscribir()) {
       p.innerHTML = `<div class="wa-off">WhatsApp por QR desconectado: no se puede escribir desde acá. ${chats.get(sel) && chats.get(sel).numero ? `<a href="#/inbox?numero=${esc(chats.get(sel).numero)}">Escribile desde el Inbox (respaldo)</a>.` : ''}</div>`;
       return;
     }
-    const borrador = $('wa-txt') ? $('wa-txt').value : '';
+    const viejo = $('wa-txt');
+    const borrador = viejo ? viejo.value : '';
+    // Si estaba escribiendo, el foco y el cursor vuelven a la caja nueva (antes se perdían cada vez que se repintaba).
+    const foco = !!(viejo && document.activeElement === viejo);
+    const ini = viejo ? viejo.selectionStart : 0, fin = viejo ? viejo.selectionEnd : 0;
     p.innerHTML = `
       <div class="wa-citando" ${cita ? '' : 'hidden'}>${cita ? `<div class="wa-cita"><b>${cita.de_mi ? 'Tú' : esc(cita.autor_nombre || nombreChat(chats.get(sel) || {}))}</b><span>${esc(cita.texto || '(' + cita.tipo + ')')}</span></div><button type="button" class="wa-x" id="wa-sin-cita" aria-label="No responder a ese mensaje">×</button>` : ''}</div>
       <div class="wa-archivo" ${archivo ? '' : 'hidden'}>${archivo ? `📎 <span>${esc(archivo.nombre)} · ${(archivo.tam / 1048576).toFixed(1)} MB</span><button type="button" class="wa-x" id="wa-sin-archivo" aria-label="Sacar el archivo">×</button>` : ''}</div>
@@ -653,6 +946,7 @@
       </form>`;
     const t = $('wa-txt');
     t.value = borrador;
+    if (foco) { t.focus(); try { t.setSelectionRange(ini, fin); } catch {} }
     const crecer = () => { t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; };
     crecer();
     t.addEventListener('input', crecer);
@@ -683,9 +977,11 @@
     const tmp = { jid, id: 'tmp-' + Date.now(), de_mi: 1, ts: Math.floor(Date.now() / 1000), tipo: arch ? (/^image\//.test(arch.mime) ? 'imagen' : 'documento') : 'texto', texto: texto || null, media_nombre: arch ? arch.nombre : null, estado: 1, enviado_por: usuario() || null, cita_id: citaId, cita_texto: cita ? cita.texto : null, cita_autor: cita ? (cita.de_mi ? 'Tú' : cita.autor_nombre) : null };
     juntar([tmp]); pintarHilo();
     t.value = ''; cita = null; archivo = null; pintarPie();
+    { const t2 = $('wa-txt'); if (t2) t2.focus(); }
     try {
       const r = await api('enviar', { body: { jid, texto, cita_id: citaId, archivo: arch ? { nombre: arch.nombre, mime: arch.mime, base64: arch.base64 } : null } });
       msjs = msjs.filter((m) => m.id !== tmp.id);
+      if (/vercel\.app\//.test(texto)) setTimeout(() => cargarFup(jid), 800);
       if (r.mensaje && sel === jid) juntar([{ ...r.mensaje, enviado_por: tmp.enviado_por }]);
       const cj = chats.get(jid);
       if (cj && contactarDe(cj.numero)) { porContactar = porContactar.filter((p) => sufijo(p.numero) !== sufijo(cj.numero)); pintarLista(); }
@@ -740,13 +1036,13 @@
     }
   }
   function mostrar() {
-    const recien = !$('wa-root');
     armar();
+    if (!visible) ponerFiltro('interesados');   // al entrar siempre arranca en Interesados
     visible = true;
     $('wa-banda').hidden = false;
     cargarContactar();
     // Los chats ya pueden estar cargados (el contador de la pestaña los trae de fondo): se pintan al armar.
-    if (recien && chats.size) { pintarLista(); contarNoLeidos(); }
+    if (chats.size) { pintarLista(); contarNoLeidos(); }
     const jid = leerHash(), num = jid ? null : numeroDelHash();
     if (num) abrirNumero(num, textoDelHash());
     else if (jid && jid !== sel) abrir(jid, false);
@@ -771,5 +1067,5 @@
     if (document.querySelector('#lead-body table') && typeof window.render === 'function') window.render();
     if (!tPoll && !visible) tPoll = setTimeout(poll, 1000);
   }
-  window.wa = { mostrar, ocultar, arrancarFondo };
+  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis };
 })();

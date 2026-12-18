@@ -100,6 +100,7 @@ export async function ingerir(env, b) {
   const ultimos = new Map();
   // Entrantes en vivo de chats 1 a 1 (ni grupos, ni propios, ni historial): los que se avisan.
   const entrantes = [];
+  const nombrados = new Set();
   for (const m of msjs) {
     if (!jidOk(m.jid) || !m.id || !m.ts || m.jid.endsWith('@broadcast')) continue;
     asegurarChat(m.jid);
@@ -118,6 +119,11 @@ export async function ingerir(env, b) {
     if (m.tipo !== 'sistema') {
       const u = ultimos.get(m.jid);
       if (!u || Number(m.ts) >= Number(u.ts)) ultimos.set(m.jid, m);
+    }
+    // Chats de un usuario de WhatsApp sin número a la vista (@lid): el nombre que puso la persona, para no mostrar el id.
+    if (!m.de_mi && m.autor_nombre && !m.jid.endsWith('@g.us') && !nombrados.has(m.jid)) {
+      nombrados.add(m.jid);
+      stmts.push(env.DB.prepare(`UPDATE waweb_chats SET nombre = ? WHERE jid = ? AND (nombre IS NULL OR nombre = '')`).bind(txt(m.autor_nombre, 120), m.jid));
     }
     if (m.nuevo && !m.de_mi) stmts.push(env.DB.prepare(`UPDATE waweb_chats SET no_leidos = no_leidos + 1, actualizado_en = ? WHERE jid = ?`).bind(t, m.jid));
     if (m.nuevo && !m.de_mi && m.tipo !== 'sistema' && /@(s\.whatsapp\.net|lid)$/.test(m.jid) && Number(m.ts) * 1000 > t - 600000) entrantes.push(m);
@@ -170,6 +176,10 @@ export async function ingerir(env, b) {
 
   for (let i = 0; i < stmts.length; i += 400) await env.DB.batch(stmts.slice(i, i + 400));
   await vincularLeads(env).catch(() => {});
+  // Si salió el link de una propuesta, queda programado el seguimiento de las 23 h. Se importa acá porque fup-propuesta usa este archivo.
+  if (msjs.some((m) => m.de_mi && /vercel\.app\//.test(m.texto || ''))) {
+    try { await (await import('./fup-propuesta.js')).programarDesdeMensajes(env, msjs); } catch (e) { console.log('fup propuesta:', e.message); }
+  }
   return { ok: true, escritos: stmts.length, entrantes };
 }
 
@@ -221,14 +231,19 @@ export async function jidDeNumero(env, numero) {
 
 // El chat de un número (el botón "Abrir WhatsApp" de un lead). Si ese número nunca escribió, se
 // crea el chat vacío: no se le manda nada, queda listo para escribirle.
-export async function chatDeNumero(env, numero) {
+// nombre (opcional, "+ Contacto"): queda como nombre del chat si WhatsApp todavía no le puso uno.
+export async function chatDeNumero(env, numero, nombre) {
   const d = String(numero || '').replace(/\D/g, '').replace(/^00/, '');
+  const nom = String(nombre || '').trim().slice(0, 120) || null;
   if (d.length < 8 || d.length > 15) throw Object.assign(new Error('número inválido'), { status: 400 });
   const ya = await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.es_grupo = 0 AND c.numero IS NOT NULL AND substr(c.numero, -9) = ?
     ORDER BY c.ultimo_ts DESC LIMIT 1`).bind(d.slice(-9)).first();
-  if (ya) return { chat: ya, nuevo: false };
+  if (ya) {
+    if (nom && !ya.nombre) { await env.DB.prepare(`UPDATE waweb_chats SET nombre = ?, actualizado_en = ? WHERE jid = ?`).bind(nom, ahoraMs(), ya.jid).run(); ya.nombre = nom; }
+    return { chat: ya, nuevo: false };
+  }
   const jid = await jidDeNumero(env, d);
-  await env.DB.prepare(`INSERT OR IGNORE INTO waweb_chats (jid, numero, es_grupo, actualizado_en) VALUES (?, ?, 0, ?)`).bind(jid, numeroDe(jid) || d, ahoraMs()).run();
+  await env.DB.prepare(`INSERT OR IGNORE INTO waweb_chats (jid, nombre, numero, es_grupo, actualizado_en) VALUES (?, ?, ?, 0, ?)`).bind(jid, nom, numeroDe(jid) || d, ahoraMs()).run();
   await vincularLeads(env, jid).catch(() => {});
   const chat = await env.DB.prepare(`SELECT ${COLS_CHAT} FROM ${DE_CHATS} WHERE c.jid = ?`).bind(jid).first();
   return { chat, nuevo: true };
@@ -254,31 +269,51 @@ export async function calificarLeadDeChat(env, jid, valor, por) {
 }
 
 // Lead nuevo desde un chat que no tiene (botón "Crear lead"). Antes busca uno con ese número, para no duplicar.
-export async function crearLeadDeChat(env, jid) {
+export async function crearLeadDeChat(env, jid, nombre, whatsapp) {
   const c = await env.DB.prepare(`SELECT jid, nombre, numero, es_grupo FROM waweb_chats WHERE jid = ?`).bind(String(jid || '')).first();
   if (!c) throw Object.assign(new Error('no existe el chat'), { status: 404 });
   if (c.es_grupo) throw Object.assign(new Error('un grupo no puede ser un lead'), { status: 400 });
-  if (!c.numero) throw Object.assign(new Error('este chat no tiene el número a la vista: crea el lead desde Leads'), { status: 400 });
-  const ya = await vincularLeads(env, c.jid);
-  if (ya) return { lead_id: ya, creado: false };
+  // Quien escribe desde un usuario de WhatsApp (@lid) no deja ver su número: se puede cargar a mano o dejarlo vacío.
+  const escrito = String(whatsapp || '').replace(/\D/g, '').replace(/^00/, '');
+  if (escrito && (escrito.length < 8 || escrito.length > 15)) throw Object.assign(new Error('el WhatsApp tiene que tener entre 8 y 15 dígitos, con el código de país'), { status: 400 });
+  const numero = c.numero || escrito || null;
+  if (c.numero) {
+    const ya = await vincularLeads(env, c.jid);
+    if (ya) return { lead_id: ya, creado: false };
+  } else if (numero) {
+    const ya = await env.DB.prepare(`SELECT id FROM leads WHERE whatsapp IS NOT NULL AND substr(replace(replace(replace(whatsapp, '+', ''), ' ', ''), '-', ''), -9) = ? AND unido_a IS NULL ORDER BY id LIMIT 1`)
+      .bind(numero.slice(-9)).first();
+    if (ya) {
+      await env.DB.prepare(`UPDATE waweb_chats SET lead_id = ?, numero = COALESCE(numero, ?), actualizado_en = ? WHERE jid = ?`).bind(ya.id, numero, ahoraMs(), c.jid).run();
+      return { lead_id: ya.id, creado: false };
+    }
+  }
+  let nom = String(nombre || '').trim().slice(0, 120) || c.nombre;
+  if (!nom) {
+    const m = await env.DB.prepare(`SELECT autor_nombre FROM waweb_mensajes WHERE jid = ? AND de_mi = 0 AND autor_nombre IS NOT NULL ORDER BY ts DESC LIMIT 1`).bind(c.jid).first();
+    nom = (m && m.autor_nombre) || (numero ? '+' + numero : 'Contacto de WhatsApp');
+  }
   const ahora = new Date().toISOString();
   const r = await env.DB.prepare(`INSERT INTO leads (nombre, whatsapp, fuente, etapa, fecha_alta, creado_en, actualizado_en) VALUES (?, ?, 'WhatsApp', 'lead_nuevo', ?, ?, ?)`)
-    .bind(c.nombre || '+' + c.numero, '+' + c.numero, ahora, ahora, ahora).run();
+    .bind(nom, numero ? '+' + numero : null, ahora, ahora, ahora).run();
   const id = r.meta.last_row_id;
   await env.DB.prepare(`INSERT INTO eventos (lead_id, etapa_desde, etapa_hasta, quien, creado_en) VALUES (?, NULL, 'lead_nuevo', 'whatsapp', ?)`).bind(id, ahora).run().catch(() => {});
-  await env.DB.prepare(`UPDATE waweb_chats SET lead_id = ?, actualizado_en = ? WHERE jid = ?`).bind(id, ahoraMs(), c.jid).run();
+  await env.DB.prepare(`UPDATE waweb_chats SET lead_id = ?, numero = COALESCE(numero, ?), actualizado_en = ? WHERE jid = ?`).bind(id, numero, ahoraMs(), c.jid).run();
   return { lead_id: id, creado: true };
 }
 
-// "Por contactar": los que completaron el formulario de la web (o lo dejaron pasado el paso del WhatsApp),
+// "Por contactar": los que completaron el formulario de la web (o lo dejaron pasado el paso del WhatsApp)
+// y los de Instagram (Radar de ManyChat) que dejaron su número en el chat aunque no hayan llenado el formulario,
 // siguen como lead nuevo y todavía nadie les escribió, ni por el WhatsApp del QR ni por el Inbox de Kapso.
 // Salen solos de la lista cuando se les manda el primer mensaje o cuando el lead cambia de etapa.
 // mensaje = el texto que se precarga al abrirles el chat (no se manda solo): la bienvenida de siempre
-// (setter_config.bienvenida_texto) o, si dejó el formulario a medias, una invitación a terminarlo por chat.
+// (setter_config.bienvenida_texto), si dejó el formulario a medias una invitación a terminarlo por chat,
+// y si viene de Instagram uno que retoma esa charla (setter_config.contacto_ig_texto o el de abajo).
+const INSTAGRAM_DEFECTO = 'Hola {nombre}! 👋 Te escribimos de Luna Llena Travel por lo que conversamos en Instagram sobre tu viaje. Seguimos por aquí con tu cotización.';
 const A_MEDIAS_DEFECTO = 'Hola {nombre}! 👋 Te escribimos de Luna Llena Travel. Vimos que empezaste a armar tu viaje a Perú en nuestra web. Si quieres, lo terminamos por aquí: cuéntanos qué tienes en mente y te ayudamos.';
 export async function porContactar(env) {
-  const { results } = await env.DB.prepare(`SELECT id, nombre, whatsapp, creado_en, destinos, personas, pais, meta_json FROM leads
-    WHERE fuente = 'Formulario viaje' AND etapa = 'lead_nuevo' AND unido_a IS NULL AND whatsapp IS NOT NULL AND whatsapp != ''
+  const { results } = await env.DB.prepare(`SELECT id, nombre, whatsapp, creado_en, destinos, personas, pais, meta_json, fuente FROM leads
+    WHERE fuente IN ('Formulario viaje', 'Instagram') AND etapa = 'lead_nuevo' AND unido_a IS NULL AND whatsapp IS NOT NULL AND whatsapp != ''
     ORDER BY creado_en DESC LIMIT 90`).all();
   const cand = results.map((l) => ({ ...l, numero: String(l.whatsapp).replace(/\D/g, '').replace(/^00/, '') })).filter((l) => l.numero.length >= 8 && l.numero.length <= 15);
   if (!cand.length) return [];
@@ -289,14 +324,17 @@ export async function porContactar(env) {
   const kapso = await env.DB.prepare(`SELECT DISTINCT lead_id FROM wa_conversaciones WHERE lead_id IN (${cand.map(() => '?').join(',')}) AND ultimo_out_en IS NOT NULL`)
     .bind(...cand.map((l) => l.id)).all().catch(() => ({ results: [] }));
   const yaQr = new Set(qr.results.map((r) => r.s)), yaKapso = new Set(kapso.results.map((r) => r.lead_id));
-  const cfg = await env.DB.prepare(`SELECT valor FROM setter_config WHERE clave = 'bienvenida_texto'`).first().catch(() => null);
+  const { results: cfgs } = await env.DB.prepare(`SELECT clave, valor FROM setter_config WHERE clave IN ('bienvenida_texto', 'contacto_ig_texto')`).all().catch(() => ({ results: [] }));
+  const cfg = Object.fromEntries(cfgs.filter((c) => c.valor).map((c) => [c.clave, c.valor]));
   const vistos = new Set();
   return cand.filter((l) => !yaQr.has(l.numero.slice(-9)) && !yaKapso.has(l.id) && !vistos.has(l.numero.slice(-9)) && vistos.add(l.numero.slice(-9))).map((l) => {
     let meta = {}; try { meta = JSON.parse(l.meta_json || '{}') || {}; } catch {}
-    const aMedias = meta.completo === false;
+    const instagram = l.fuente === 'Instagram';
+    const aMedias = !instagram && meta.completo === false;
     const nombre = String(l.nombre || '').trim().split(/\s+/)[0].replace(/^\+?\d+$/, '');
-    const mensaje = (aMedias ? A_MEDIAS_DEFECTO : (cfg && cfg.valor) || BIENVENIDA_DEFECTO).replace(/\{nombre\}/g, nombre).replace(/Hola !/, 'Hola!');
-    return { lead_id: l.id, nombre: l.nombre || '', numero: l.numero, creado_en: l.creado_en, destinos: l.destinos || '', personas: l.personas || null, pais: l.pais || '', a_medias: aMedias, mensaje };
+    const base = instagram ? cfg.contacto_ig_texto || INSTAGRAM_DEFECTO : aMedias ? A_MEDIAS_DEFECTO : cfg.bienvenida_texto || BIENVENIDA_DEFECTO;
+    const mensaje = base.replace(/\{nombre\}/g, nombre).replace(/Hola !/, 'Hola!');
+    return { lead_id: l.id, nombre: l.nombre || '', numero: l.numero, creado_en: l.creado_en, destinos: String(l.destinos || '').replace(/Otro:\s*/g, ''), personas: l.personas || null, pais: l.pais || '', a_medias: aMedias, origen: instagram ? 'instagram' : 'formulario', mensaje };
   });
 }
 

@@ -1302,7 +1302,9 @@
       $('eq-conv').innerHTML = `<div class="eq-esq" aria-label="Cargando">${'<i></i>'.repeat(9)}</div>`;
       await arrancarFondo();
     }
-    if (!activo) { if (location.hash.startsWith('#/equipo')) location.hash = window.crmRol === 'operativo' ? '#/op/hoy' : window.crmRol === 'cotizador' ? '#/cotizaciones/pedidos' : '#/leads/pipeline'; return; }
+    // Sin chat (no respondió al arrancar): se sale de Equipo DESPUÉS de que irA() termine. Hecho en el
+    // momento, irA() volvía a poner #/equipo al final y los dos se pasaban la dirección sin fin (CPU al 100%).
+    if (!activo) { setTimeout(() => { if (location.hash.startsWith('#/equipo')) location.hash = window.crmRol === 'operativo' ? '#/op/hoy' : window.crmRol === 'cotizador' ? '#/cotizaciones/pedidos' : '#/leads/pipeline'; }, 0); return; }
     huboMovimiento();
     pintarTodo();
     seguirRuta();
