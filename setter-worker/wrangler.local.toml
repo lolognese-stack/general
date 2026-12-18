@@ -46,3 +46,4 @@ SETTER_FINDE_NOMBRE = "Sofía"
 # Primera semana con el número real: de 9 a 21 (Argentina) contesta el equipo
 # y la IA no responde; de 21 a 9 atiende Sofía. Vacío = la IA contesta las 24 h.
 SETTER_SOLO_NOCHE = "1"
+SETTER_ESPERA_EQUIPO_MIN = "10"

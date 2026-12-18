@@ -40,10 +40,11 @@ async function evento(db, conv, tipo, detalle, ahora) {
     .bind(conv.id, conv.lead_id, tipo, detalle ?? null, ahora).run();
 }
 
-const NOTA_ESCUCHA = `[Nota del sistema, no la ve la persona: ya derivaste este chat al equipo y le preguntaste si tenía alguna consulta sobre el servicio. Esto es lo que respondió.
-- Si pregunta algo que está en la base de conocimiento o el catálogo, contéstalo en una o dos líneas. Si no está, dile que se lo confirman junto con la cotización.
-- Después usa calificar: "si" si pregunta algo concreto del viaje o ya tiene una fecha concreta; "curioso" si dice que no y la fecha es vaga o lejana. Si dice que no pero tiene una fecha concreta, no califiques.
-- No vuelvas a derivar. Es tu último mensaje en este chat: si solo dice que no, agradece en una línea.]`;
+const NOTA_ESCUCHA = `[Nota del sistema, no la ve la persona: ya derivaste este chat al equipo. Esto es lo que escribió después.
+- Si solo agradece, confirma ("ok", "perfecto", un emoji), se despide o es un mensaje automático: no respondas nada (deja la respuesta vacía).
+- Si pregunta algo que está en la base de conocimiento o el catálogo, contéstalo en una o dos líneas, sin pregunta al final. Si no está, dile que se lo confirman junto con la cotización.
+- Si da un dato nuevo del viaje, guárdalo con completar_lead y confírmalo en una línea.
+- Si pregunta algo concreto del viaje o da una fecha concreta, usa calificar con "si". No vuelvas a derivar. Es tu último mensaje en este chat.]`;
 
 async function transcribirPendientes(env, canal, mensajes) {
   if (!env.AI) return;
@@ -84,6 +85,42 @@ function elegirAgente(agentes, conv, lead, yaHabloIa) {
   return activos.find((x) => x.rol === 'jefe') || null;
 }
 
+// De día, la IA espera `esperaMin` minutos a que conteste el equipo, contados desde el
+// primer mensaje del lead sin respuesta. Si ya viene hablando en este chat (escribió
+// hace menos de VENTANA_IA_ACTIVA_MIN) sigue sin esperar. Devuelve los ms que faltan.
+const VENTANA_IA_ACTIVA_MIN = 60;
+// De noche la IA no retoma un chat si una persona le escribió al lead hace menos de esto.
+const PERSONA_RECIENTE_MIN = 120;
+export function esperaDelEquipo(mensajes, esperaMin, t0) {
+  const ahora = Date.parse(t0);
+  const ultimaIa = [...mensajes].reverse().find((m) => m.autor === 'ia');
+  if (ultimaIa && ahora - Date.parse(ultimaIa.creado_en) < VENTANA_IA_ACTIVA_MIN * 60000) return 0;
+  let i = mensajes.length;
+  while (i > 0 && mensajes[i - 1].direccion === 'in') i--;
+  if (i === mensajes.length) return 0;
+  return Math.max(0, Date.parse(mensajes[i].creado_en) + esperaMin * 60000 - ahora);
+}
+
+// Botón general de la web (home, Nosotros, guía): "Hola Luna Llena, quiero armar
+// mi viaje… (ref LL-######)". Si es lo único que hay en el chat, no contesta
+// Claude: sale el saludo fijo de Lorenzo con el link al formulario. Pedido de
+// Lorenzo 11/12/2026. Los botones de tours/paquetes ("quiero reservar…",
+// "quiero cotizar…") siguen con la IA.
+// Cuatro mensajes separados, con pausa de "tipeo" entre uno y otro.
+export const SALUDO_WEB_GENERAL = [
+  'Hola que tal!',
+  'Mi nombre es Lorenzo de Luna Llena Travel, un gusto',
+  'Buenisimo te comparto este link para que nos cuentes mas de tu viaje y podamos ayudarte a armarlo',
+  'https://lunallenatravel.vercel.app/cotizar/',
+];
+// De día el saludo espera 2 min a que conteste el equipo (el resto, SETTER_ESPERA_EQUIPO_MIN).
+export const ESPERA_SALUDO_WEB_MIN = 2;
+const RE_BOTON_WEB_GENERAL = /quiero armar mi viaje[^\n]*\(ref LL-\d{6}\)\s*$/i;
+export function esBotonWebGeneral(mensajes) {
+  const reales = mensajes.filter((m) => m.tipo !== 'nota');
+  return reales.length === 1 && reales[0].direccion === 'in' && RE_BOTON_WEB_GENERAL.test(String(reales[0].texto || '').trim());
+}
+
 // Devuelve un string con lo que pasó (para tests y setter_eventos).
 export async function correrTurno(env, canal, convId, { claude = null, dormir = dormirReal, ahora = () => new Date().toISOString() } = {}) {
   const db = env.DB;
@@ -94,10 +131,13 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   if (cfg.kill_switch === '1') return 'kill_switch';
   canal = canalPara(canal, conv.wa_id);
   const { envH, hora } = horarioDe(env, conv, cfg, t0);   // los chats de prueba eligen su horario
-  if (turnoDelEquipo(envH, hora)) return 'horario_equipo';
+  // De día contesta el equipo; con SETTER_ESPERA_EQUIPO_MIN la IA entra si pasa ese tiempo sin respuesta.
+  const diaEquipo = turnoDelEquipo(envH, hora);
+  const esperaMin = Number(envH.SETTER_ESPERA_EQUIPO_MIN) || 0;
+  if (diaEquipo && !esperaMin) return 'horario_equipo';
   // Con SETTER_SOLO_NOCHE, de noche la IA retoma los chats que de día
   // atendió una persona desde el celular (no los derivados ni los pausados a mano).
-  const retoma = !conv.ia_activa && !!envH.SETTER_SOLO_NOCHE && conv.ia_pausa_motivo === 'asesora_respondio';
+  const retoma = !diaEquipo && !conv.ia_activa && !!envH.SETTER_SOLO_NOCHE && conv.ia_pausa_motivo === 'asesora_respondio';
   if (!conv.ia_activa && !retoma) return 'pausada';
 
   const mensajes = (await db.prepare(
@@ -105,11 +145,31 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   ).bind(conv.id).all()).results;
   const ultimo = mensajes[mensajes.length - 1];
   if (!ultimo || ultimo.direccion !== 'in') return 'nada_que_responder';
+  // Si una persona del equipo escribió hace poco, está atendiendo ella: de
+  // noche la IA no le pisa la charla aunque sea "su" horario.
+  if (retoma) {
+    const ultimaPersona = [...mensajes].reverse().find((m) => m.autor === 'asesora_web' || m.autor === 'asesora_app');
+    if (ultimaPersona && Date.parse(t0) - Date.parse(ultimaPersona.creado_en) < PERSONA_RECIENTE_MIN * 60000) return 'pausada_persona_reciente';
+  }
   if (!conv.ventana_hasta || conv.ventana_hasta <= t0) return 'ventana_cerrada';
+  if (diaEquipo) {
+    const falta = esperaDelEquipo(mensajes, esBotonWebGeneral(mensajes) ? ESPERA_SALUDO_WEB_MIN : esperaMin, t0);
+    if (falta > 0) return 'esperando_equipo:' + falta;   // el Durable Object vuelve a sonar entonces
+  }
   if (retoma) {
     await db.prepare('UPDATE wa_conversaciones SET ia_activa = 1, ia_pausa_motivo = NULL, actualizado_en = ? WHERE id = ?').bind(t0, conv.id).run();
     await evento(db, conv, 'reanuda', 'fuera del horario del equipo: la IA retoma el chat', t0);
     conv.ia_activa = 1; conv.ia_pausa_motivo = null;
+  }
+
+  if (esBotonWebGeneral(mensajes)) {
+    if (ultimo.provider_id) canal.markRead(ultimo.provider_id, { escribiendo: true }).catch(() => {});
+    for (let i = 0; i < SALUDO_WEB_GENERAL.length; i++) {
+      if (i > 0) await dormir(pausaEntreBurbujas(SALUDO_WEB_GENERAL[i]));
+      await enviar(env, canal, { conversacionId: conv.id, texto: SALUDO_WEB_GENERAL[i], autor: 'ia', agenteClave: 'luna' }, ahora());
+    }
+    await evento(db, conv, 'saludo_web', 'botón general de la web: saludo fijo con link a /cotizar/', ahora());
+    return 'saludo_web';
   }
 
   const mes = t0.slice(0, 7);
@@ -145,8 +205,8 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   // "Escribiendo…" mientras piensa. Si Meta no lo acepta, sigue igual.
   if (ultimo.provider_id) canal.markRead(ultimo.provider_id, { escribiendo: true }).catch(() => {});
 
-  // Ya derivado: la IA lee solo la respuesta a "¿tiene alguna consulta sobre
-  // el servicio?", la contesta si puede, califica y se calla.
+  // Ya derivado: la IA lee el mensaje siguiente del lead, lo contesta solo si
+  // hace falta (preguntas o datos nuevos; ante gracias/ok calla) y se calla.
   const escucha = lead.ia_estado === 'derivado';
   const ctx = { db, conv, lead, agente, agentes, recursos, ahora: t0, salidas: [], estado: {} };
   const res = await correrAgentes({
@@ -161,7 +221,7 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   const cerrarEscucha = async () => {
     if (!escucha) return;
     await db.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = 'handoff', actualizado_en = ? WHERE id = ? AND ia_activa = 1`).bind(ahora(), conv.id).run();
-    await evento(db, conv, 'pausa', 'derivado: la IA ya leyó la respuesta a la consulta sobre el servicio', ahora());
+    await evento(db, conv, 'pausa', 'derivado: la IA ya leyó el mensaje siguiente a la derivación', ahora());
   };
   if (res.error) {
     await cerrarEscucha();
@@ -193,13 +253,23 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   }
 
   let enviados = 0;
+  // Entre burbuja y burbuja se fija si alguien tocó "Pausar IA" o escribió a
+  // mano: en ese caso corta ahí y no manda el resto.
+  const sigueActiva = async () => ctx.estado.derivado || ctx.estado.descartado ||
+    !!(await db.prepare('SELECT ia_activa FROM wa_conversaciones WHERE id = ?').bind(conv.id).first())?.ia_activa;
+  let cortada = false;
   for (let i = 0; i < burbujas.length; i++) {
-    if (i > 0) await dormir(pausaEntreBurbujas(burbujas[i]));
+    if (i > 0) {
+      await dormir(pausaEntreBurbujas(burbujas[i]));
+      if (!(await sigueActiva())) { cortada = true; break; }
+    }
     await enviar(env, canal, { conversacionId: conv.id, texto: burbujas[i], autor: 'ia', agenteClave: agente.clave }, ahora());
     enviados++;
   }
-  for (const { recurso: rec } of ctx.salidas) {
+  if (cortada) await evento(db, conv, 'turno_cortado', `pausada a mitad de respuesta: se mandaron ${enviados} de ${burbujas.length} mensajes`, ahora());
+  for (const { recurso: rec } of cortada ? [] : ctx.salidas) {
     await dormir(1500);
+    if (!(await sigueActiva())) break;
     try {
       const salida = await salidaDeRecurso(env, canal, rec);
       await enviar(env, canal, { conversacionId: conv.id, autor: 'ia', agenteClave: agente.clave, recursoId: rec.id, ...salida }, ahora());

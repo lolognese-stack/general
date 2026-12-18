@@ -10,6 +10,10 @@ export class ErrorEnvio extends Error {
   constructor(msg, status = 400) { super(msg); this.status = status; }
 }
 
+// Regla general de Lorenzo (14/12/2026): nunca doble signo de pregunta, solo el del final; el "¿" se lee a IA.
+// Se aplica acá, por donde sale todo lo que escribe la IA, para que no dependa de que el modelo se acuerde.
+export const sinSignoApertura = (t) => (typeof t === 'string' ? t.replace(/¿\s*/g, '') : t);
+
 // pedido: { conversacionId | waId, texto? | media? | plantilla?: { nombre, idioma, params }, autor, agenteClave?, recursoId? }
 export async function enviar(env, canal, pedido, ahora = new Date().toISOString()) {
   const db = env.DB;
@@ -24,7 +28,10 @@ export async function enviar(env, canal, pedido, ahora = new Date().toISOString(
   }
 
   canal = canalPara(canal, conv.wa_id);
-  const { texto, media, plantilla } = pedido;
+  const deIA = pedido.autor === 'ia';
+  const { plantilla } = pedido;
+  const texto = deIA ? sinSignoApertura(pedido.texto) : pedido.texto;
+  const media = deIA && pedido.media?.caption ? { ...pedido.media, caption: sinSignoApertura(pedido.media.caption) } : pedido.media;
   if (!texto && !media && !plantilla) throw new ErrorEnvio('nada para enviar');
   // Fuera de la ventana de 24 h, WhatsApp solo acepta plantillas aprobadas. Los envíos
   // automáticos (IA, seguimientos) lo respetan; el equipo puede mandar igual con

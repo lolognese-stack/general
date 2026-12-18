@@ -58,29 +58,43 @@ export class MetaCloudAdapter {
     return iguales(header.slice(7), await firmaHmac(this.env.META_APP_SECRET, raw));
   }
 
+  // Quien tiene un username de WhatsApp no comparte su número: el webhook trae
+  // solo su BSUID (p. ej. "PE.996264106291552") en from_user_id / user_id /
+  // recipient_user_id / to_user_id, y `from`, `wa_id`, `recipient_id` o `to`
+  // vienen omitidos. Ese BSUID hace de wa_id.
   parseInbound(body) {
     const eventos = [];
+    const idDe = (...c) => c.find((x) => typeof x === 'string' && x) || null;
     for (const entry of body?.entry || []) {
       for (const change of entry.changes || []) {
         const v = change.value || {};
         if (change.field === 'messages') {
-          const nombres = Object.fromEntries((v.contacts || []).map((c) => [c.wa_id, c.profile?.name || null]));
+          const nombres = {};
+          for (const c of v.contacts || []) {
+            for (const k of [c.wa_id, c.user_id]) if (k) nombres[k] = c.profile?.name || c.profile?.username || null;
+          }
           for (const m of v.messages || []) {
+            const waId = idDe(m.from, m.from_user_id, m.user_id);
+            if (!waId) continue;
             eventos.push({
-              tipo: 'mensaje', waId: m.from, nombre: nombres[m.from] || null, providerId: m.id,
+              tipo: 'mensaje', waId, nombre: nombres[waId] || null, providerId: m.id,
               en: isoDe(m.timestamp), referral: m.referral || null, ...contenido(m),
             });
           }
           for (const s of v.statuses || []) {
+            const waId = idDe(s.recipient_id, s.recipient_user_id);
+            if (!waId) continue;
             eventos.push({
-              tipo: 'estado', providerId: s.id, waId: s.recipient_id, estado: s.status,
+              tipo: 'estado', providerId: s.id, waId, estado: s.status,
               en: isoDe(s.timestamp), error: s.errors?.[0] ? `${s.errors[0].code} ${s.errors[0].title}` : null,
             });
           }
         } else if (change.field === 'smb_message_echoes') {
           // Coexistencia: lo que la asesora manda desde la app WhatsApp Business.
           for (const m of v.message_echoes || []) {
-            eventos.push({ tipo: 'echo', waId: m.to, providerId: m.id, en: isoDe(m.timestamp), ...contenido(m) });
+            const waId = idDe(m.to, m.to_user_id);
+            if (!waId) continue;
+            eventos.push({ tipo: 'echo', waId, providerId: m.id, en: isoDe(m.timestamp), ...contenido(m) });
           }
         }
       }
@@ -106,7 +120,9 @@ export class MetaCloudAdapter {
   }
 
   async #enviar(to, payload) {
-    const data = await this.#post({ recipient_type: 'individual', to, ...payload });
+    // A un número va en `to`; a un BSUID (usuario con username) va en `recipient`.
+    const destino = /^\d+$/.test(String(to)) ? { to } : { recipient: to };
+    const data = await this.#post({ recipient_type: 'individual', ...destino, ...payload });
     return { providerId: data.messages?.[0]?.id };
   }
 
