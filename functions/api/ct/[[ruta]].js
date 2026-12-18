@@ -32,7 +32,7 @@ import {
 } from '../../_lib/tarifario.js';
 import {
   listarPedidos, pedidosDe, crearPedido, cambiarDiasCotizacion, crearPedidoExcel, verPedido, editarPedido, borrarPedido, estadoPedido, rearmar, nuevaVersion,
-  vistaCotizacion, editarCotizacion, agregarLinea, editarLinea, borrarLinea, cambiosCotizacion, chatDePedido, ordenarLineas,
+  vistaCotizacion, editarCotizacion, agregarLinea, editarLinea, borrarLinea, cambiarTraslado, cambiosCotizacion, chatDePedido, ordenarLineas,
   sugerirLibres, cargarRutas,
 } from '../../_lib/ct-cotizaciones.js';
 import { leerPlan, precargarPlan, armarDesdePlan, revisarPlan, completarMedios, MEDIOS, NIVEL_TXT, coberturaDe, infoTour } from '../../_lib/ct-plan.js';
@@ -452,6 +452,8 @@ export async function onRequest({ request, env, params }) {
       if (sub === 'lineas' && !subId && m === 'POST') return agregarLinea(env, id, body, por);
       if (sub === 'lineas' && subId && m === 'PUT') return editarLinea(env, id, subId, body, por);
       if (sub === 'lineas' && subId && m === 'DELETE') return borrarLinea(env, id, subId, por);
+      // Itinerario › Cambiar traslado (otro servicio, lugar o sacarlo): queda en el plan para que Rearmar lo respete.
+      if (sub === 'traslado' && subId && m === 'POST') return cambiarTraslado(env, id, subId, body, por);
       if (sub === 'orden' && m === 'POST') return ordenarLineas(env, id, body);
       if (sub === 'dias' && m === 'POST') return cambiarDiasCotizacion(env, id, body, por);
       if (sub === 'nueva-version' && m === 'POST') return nuevaVersion(env, id, por);

@@ -9,7 +9,7 @@ import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
 import { puenteActivo } from './puente.js';
 import { leerEdades, viajerosDe } from './edades.js';
 import { asegurarEsquemaEdad } from './ct-esquema-edad.js';
-import { leerPlan, revisarPlan, destinosDePlan, excursionesDePlan, armarDesdePlan, sugerirParaLibres } from './ct-plan.js';
+import { leerPlan, revisarPlan, destinosDePlan, excursionesDePlan, armarDesdePlan, sugerirParaLibres, leerTrasladosMano } from './ct-plan.js';
 import { cambiarDias, diasDelViaje } from './ct-dias.js';
 
 export const ESTADOS_PEDIDO = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada', 'perdida'];
@@ -519,7 +519,11 @@ export async function editarPedido(env, id, body, por) {
   // Lo que el formulario no manda (conversación, origen, días, fecha tentativa) se conserva.
   const base = { menores: parse(actual.menores, []), conversacion_id: actual.conversacion_id, origen: actual.origen, dias: actual.dias, fecha_tentativa: actual.fecha_tentativa, traslados: parse(actual.traslados, []) };
   // Con plan (Pre-pedido) se guarda el plan y lo que sale de él. Sin plan, el plan guardado queda como estaba.
-  const conPlan = body && body.plan ? await pedidoConPlan(env, body, base) : null;
+  // Los traslados cambiados a mano en el Itinerario viajan con el plan guardado: Rearmar los respeta aunque el Pre-pedido no los mande.
+  const planGuardado = parse(actual.plan, null);
+  const planBody = body && body.plan && !Array.isArray(body.plan.traslados_mano) && planGuardado && planGuardado.traslados_mano
+    ? { ...body.plan, traslados_mano: planGuardado.traslados_mano } : body && body.plan;
+  const conPlan = body && body.plan ? await pedidoConPlan(env, { ...body, plan: planBody }, base) : null;
   // Sin plan (formulario "Datos del pedido"): los días, la salida y las noches por destino no se editan acá,
   // salen del Itinerario (POST cotizaciones/:id/dias). La salida se recalcula con la fecha de llegada.
   let fijos = {};
@@ -968,6 +972,48 @@ export async function cambiarDiasCotizacion(env, cotId, body, por) {
   await env.DB.batch(st);
   if (borradas.some((l) => l.tipo !== 'hotel') || accion === 'insertar') await dejarPaquete(env, cot, por, que);
   return json({ ...(await vistaCotizacion(env, cotId)), aviso_dias: r.aviso });
+}
+
+// Itinerario › "Cambiar traslado" (se habilita manteniendo apretado): otro servicio del tarifario, otro lugar de
+// recojo o destino, o sacarlo. body = { sacar } | { servicio_id, desde, hasta }. Queda anotado en el plan del pedido
+// (traslados_mano) para que "Rearmar desde el Pre-pedido" lo respete.
+export const esLineaTraslado = (l) => !!l && l.tipo !== 'hotel' && (l.tipo === 'traslado' || /^(traslado|recojo)\b/i.test(String(l.descripcion || '').trim()));
+export async function cambiarTraslado(env, cotId, lid, body, por) {
+  const { cot, err } = await cotEditable(env, cotId);
+  if (err) return err;
+  const l = await env.DB.prepare(`SELECT * FROM ct_lineas WHERE id = ? AND cotizacion_id = ?`).bind(lid, cotId).first();
+  if (!l) return json({ error: 'No existe la línea' }, 404);
+  if (!esLineaTraslado(l)) return json({ error: 'Esta línea no es un traslado' }, 400);
+  if (!l.dia) return json({ error: 'El traslado no tiene día' }, 400);
+  const ped = await env.DB.prepare(`SELECT id, plan FROM ct_pedidos WHERE id = ?`).bind(cot.pedido_id).first();
+  const plan = parse(ped && ped.plan, null);
+  const mano = leerTrasladosMano(plan && plan.traslados_mano);
+  // Si ya se había cambiado, se sigue atando a lo que puso el armado (original), no a la versión cambiada.
+  const previo = mano.find((o) => o.dia === l.dia && !o.sacar && o.descripcion && o.descripcion.toLowerCase() === String(l.descripcion).toLowerCase());
+  const original = previo ? previo.original : l.descripcion;
+  const resto = mano.filter((o) => o !== previo && !(o.dia === l.dia && o.original === original));
+  let nuevo, st = [], log;
+  if (body && body.sacar) {
+    nuevo = { dia: l.dia, original, sacar: true };
+    st.push(env.DB.prepare(`DELETE FROM ct_lineas WHERE id = ?`).bind(lid));
+    log = ['traslado sacado a mano', l.descripcion, null];
+  } else {
+    const sid = body && body.servicio_id ? Number(body.servicio_id) : null;
+    const s = sid ? await env.DB.prepare(`SELECT id, nombre, tipo FROM ct_servicios WHERE id = ? AND activo = 1`).bind(sid).first() : null;
+    if (sid && !s) return json({ error: 'Ese servicio no está en el tarifario' }, 400);
+    const desde = texto(body && body.desde, 80), hasta = texto(body && body.hasta, 80);
+    const desc = desde && hasta ? `${/^recojo/i.test(l.descripcion) && !s ? 'Recojo' : 'Traslado'} ${desde} → ${hasta}` : s ? s.nombre : null;
+    if (!desc) return json({ error: 'Elegí otro servicio, o de dónde sale y a dónde va' }, 400);
+    nuevo = { dia: l.dia, original, sacar: false, servicio_id: s ? s.id : (l.servicio_id || null), descripcion: desc };
+    if (s) st.push(env.DB.prepare(`UPDATE ct_lineas SET tipo = ?, servicio_id = ?, descripcion = ?, origen_precio = 'tarifario', sin_confirmar = 0, pisado_neto = 0, pisado_venta = 0, nota = 'Traslado cambiado a mano.' WHERE id = ?`).bind(s.tipo, s.id, desc, lid));
+    else st.push(env.DB.prepare(`UPDATE ct_lineas SET descripcion = ?, nota = 'Traslado cambiado a mano.' WHERE id = ?`).bind(desc, lid));
+    log = ['traslado cambiado a mano', l.descripcion, desc];
+  }
+  const lista = [...resto, nuevo];
+  if (plan) st.push(env.DB.prepare(`UPDATE ct_pedidos SET plan = ?, actualizado_en = ${ahora} WHERE id = ?`).bind(JSON.stringify({ ...plan, traslados_mano: lista }), ped.id));
+  st.push(env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('linea', ?, ?, ?, ?, ?)`).bind(`${cotId}:${lid}`, log[0], log[1], log[2], por));
+  await env.DB.batch(st);
+  return json({ ...(await vistaCotizacion(env, cotId)), traslados_mano: lista, sin_plan: !plan });
 }
 
 export async function borrarLinea(env, cotId, lid, por) {

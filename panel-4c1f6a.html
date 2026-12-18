@@ -3188,6 +3188,20 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd .it-cab .it-mas,#view-cotizaciones .pd .dia-cab .it-mas{margin-left:auto}
 #view-cotizaciones .pd .it-cab .it-quitar-dia{color:var(--ink-3);margin-left:auto}
 #view-cotizaciones .pd .it-cab .it-quitar-dia+.it-mas{margin-left:0}
+/* Cambiar traslado (Plan A, 17/12): se habilita manteniendo apretado; editor en el mismo ítem */
+#view-cotizaciones .pd .chip.mano{background:var(--surface-sunk);border-color:var(--brand);color:var(--brand-ink)}
+#view-cotizaciones .pd .chip.sin-aer{background:var(--masomenos-bg);border-color:var(--masomenos);color:var(--masomenos)}
+#view-cotizaciones .pd .it-aer{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+#view-cotizaciones .pd .it-aer label{display:flex;flex-direction:column;gap:2px;font-size:11.5px;font-weight:600;color:var(--masomenos)}
+#view-cotizaciones .pd .it-aer input{min-height:32px;padding:4px 8px;border:1px solid var(--masomenos);border-radius:var(--radius-sm);background:var(--masomenos-bg);color:var(--ink);font:inherit;font-size:13px;width:150px}
+#view-cotizaciones .pd .it-aer input[type=time]{width:110px}
+#view-cotizaciones .pd .it-tras-ed{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 2px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2)}
+#view-cotizaciones .pd .it-tras-ed .ct-tras-hoy{grid-column:1/-1;margin:0;font-size:12.5px;color:var(--ink-2)}
+#view-cotizaciones .pd .it-tras-ed label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-3)}
+#view-cotizaciones .pd .it-tras-ed select,#view-cotizaciones .pd .it-tras-ed input{min-height:36px;padding:6px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+#view-cotizaciones .pd .it-tras-ed .ct-tras-acc{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#view-cotizaciones .pd .it-tras-ed .ct-tras-sacar{margin-right:auto;color:var(--danger,#b42318)}
+@media (max-width:720px){#view-cotizaciones .pd .it-tras-ed{grid-template-columns:minmax(0,1fr)}}
 /* Mantener apretado para confirmar, en el mismo botón: la barra roja se llena de izquierda a derecha */
 #view-cotizaciones .mantener{position:relative;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none}
 #view-cotizaciones .mantener::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--danger,#b42318) 22%,transparent);transform-origin:left;transform:scaleX(0);transition:transform .25s ease;pointer-events:none}
@@ -3450,6 +3464,68 @@ body.pp-abierto{overflow:hidden}
   .pp-dia{grid-template-columns:minmax(0,1fr) auto}
   .pp-dia-n{grid-column:1/-1;flex-direction:row;gap:8px;padding:0}
   .pp-mas-in{grid-template-columns:minmax(0,1fr)}
+}
+/* Pre-pedido en línea de tiempo (Plan A, 17/12): cada día es una frase editable; lo que se arma va debajo de cada día */
+.pp .pp-w{min-height:30px!important;padding:2px 4px!important;border:0!important;border-bottom:1.5px dashed var(--ink-3)!important;border-radius:0!important;background:transparent!important;font-weight:600;color:var(--ink);field-sizing:content;min-width:3ch;max-width:100%}
+.pp .pp-w:hover{border-bottom-color:var(--ink)!important}
+.pp .pp-w:focus{outline:none;border-bottom:1.5px solid var(--brand)!important;background:var(--surface-sunk)!important}
+.pp select.pp-w{padding-right:4px!important;cursor:pointer}
+.pp .pp-w.pp-falta{border-bottom-color:var(--masomenos)!important;background:var(--masomenos-bg)!important}
+.pp .pp-w::placeholder{color:var(--ink-3);font-weight:500}
+.pp-frase{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;padding:var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);font-size:15px;line-height:1.9;color:var(--ink-2)}
+.pp-frase .pp-check{font-size:12.5px}
+.pp-frase #pp-paq{max-width:min(420px,100%)}
+.pp-frase .pp-mas{margin-top:4px}
+.pp-dias-caja{margin-top:var(--s4)}
+.pp-dias-cab{flex-wrap:wrap}
+.pp-tl{padding:6px var(--s4) 4px!important}
+.pp-tl .pp-dia{grid-template-columns:86px 22px minmax(0,1fr);gap:0 10px;padding:0;border-top:0}
+.pp-tl .pp-dia.pp-con-error{box-shadow:none}
+.pp-tl .pp-dia.pp-con-error .pp-eje i{border-color:var(--masomenos);background:var(--masomenos-bg)}
+.pp-tl .pp-dia-n{align-items:flex-end;text-align:right;padding-top:16px}
+.pp-eje{position:relative}
+.pp-eje::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--line)}
+.pp-tl .pp-dia:first-child .pp-eje::before{top:22px}
+.pp-tl .pp-dia:last-child .pp-eje::before{bottom:calc(100% - 22px)}
+.pp-eje i{position:absolute;left:4px;top:19px;width:14px;height:14px;border-radius:50%;background:var(--surface);border:2px solid var(--ink-3)}
+.pp-tl .pp-viaja .pp-eje i{border-color:var(--brand);background:var(--brand)}
+.pp-tl .pp-dia-cuerpo{min-width:0;padding:12px 0 14px;border-bottom:1px solid var(--line-soft)}
+.pp-tl .pp-dia:last-child .pp-dia-cuerpo{border-bottom:0}
+.pp-titular{gap:4px 6px!important;font-size:15.5px;line-height:1.9;color:var(--ink-2)}
+.pp-titular .pp-desde{min-width:0;font-size:15.5px;font-weight:600;color:var(--ink)}
+.pp .pp-titular .pp-hasta,.pp .pp-titular .pp-desde-in,.pp .pp-titular .pp-medio{flex:0 1 auto;min-width:3ch}
+.pp-fila{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:6px}
+.pp-fila[hidden]{display:none}
+.pp-que{flex:none;width:52px;font-size:12px;color:var(--ink-3)}
+.pp-fila .pp-tours{margin-top:0;flex:1;min-width:0}
+.pp-vuelo .pp-w{font-size:13px}
+.pp-vuelo .pp-v:placeholder-shown{border-bottom-color:var(--masomenos)!important;background:var(--masomenos-bg)!important}
+.pp-arma{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--ink-2);transition:opacity .15s ease}
+.pp-arma li{display:flex;gap:8px;align-items:baseline}
+.pp-arma-ico{flex:none;width:16px;text-align:center;color:var(--ink-3)}
+.pp-arma-hotel{color:var(--ink)}
+.pp-tag-conf{background:var(--masomenos-bg);color:var(--masomenos)}
+.pp-tl .pp-dia-acc{margin-top:10px;padding:0}
+.pp-mantener{position:relative;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none}
+.pp-mantener::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--danger,#b42318) 22%,transparent);transform-origin:left;transform:scaleX(0);transition:transform .25s ease;pointer-events:none}
+.pp-mantener.apretado::before{transform:scaleX(1);transition:transform var(--mant,1.1s) linear}
+.pp-mantener.apretado{color:var(--danger,#b42318)}
+.pp-mantener>*{position:relative}
+.pp-entre{display:grid;grid-template-columns:86px 22px minmax(0,1fr);gap:0 10px;list-style:none}
+.pp-entre button{grid-column:3;justify-self:start;margin:2px 0;padding:2px 0;border:0;background:none;color:var(--ink-3);font:inherit;font-size:12px;cursor:pointer}
+.pp-entre button:hover{color:var(--ink)}
+.pp-tl-pie{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.pp-resumen p{margin:0}
+@media (max-width:960px){
+  .pp-tl{padding:4px var(--s3)!important}
+  .pp-tl .pp-dia,.pp-entre{grid-template-columns:18px minmax(0,1fr);gap:0 8px}
+  .pp-tl .pp-dia-n{grid-row:1;grid-column:2;flex-direction:row;align-items:baseline;gap:8px;padding:12px 0 0;text-align:left}
+  .pp-tl .pp-eje{grid-row:1/span 2;grid-column:1}
+  .pp-eje i{left:2px}.pp-eje::before{left:8px}
+  .pp-tl .pp-dia-cuerpo{grid-column:2;padding-top:2px}
+  .pp-entre button{grid-column:2}
+  .pp-frase{font-size:14px}
+  .pp-titular{font-size:14.5px}
 }
 @media (prefers-reduced-motion:reduce){.pp,.pp *{animation:none!important;transition:none!important}}
 </style>
@@ -20856,6 +20932,10 @@ function horasVuelo(l) {
   const hh = (h, mm) => Number(h) < 24 && Number(mm) < 60 ? `${String(h).padStart(2, '0')}:${mm}` : '';
   return m ? { sal: hh(m[1], m[2]), lleg: hh(m[3], m[4]) } : { sal: '', lleg: '' };
 }
+// Traslados del arranque y del final (los pone el armado): se cambian con "Cambiar traslado" (mantener apretado).
+const esTrasladoLin = (l) => !!l && l.tipo !== 'hotel' && (l.tipo === 'traslado' || /^(traslado|recojo)\b/i.test(String(l.descripcion || '').trim()));
+const planDelPedido = () => { const x = ped && ped.pedido && ped.pedido.plan; if (!x) return null; if (typeof x === 'string') { try { return JSON.parse(x); } catch { return null; } } return x; };
+const trasladoAMano = (l) => l.nota === 'Traslado cambiado a mano.' || ((planDelPedido() || {}).traslados_mano || []).some((o) => o.dia === l.dia && !o.sacar && String(o.descripcion || '').toLowerCase() === String(l.descripcion || '').toLowerCase());
 const horasVueloTxt = (l) => { const h = horasVuelo(l); return h.sal && h.lleg ? `${h.sal} → ${h.lleg}` : h.sal ? `Sale ${h.sal}` : h.lleg ? `Llega ${h.lleg}` : (l.horario || ''); };
 
 function itinerarioHtml(nDias, porDia, ed) {
@@ -20879,16 +20959,21 @@ function itinerarioHtml(nDias, porDia, ed) {
       ? `Check-in · ${l.unidades} ${esc(l.habitacion || '')} · ${l.cantidad} ${l.cantidad === 1 ? 'noche' : 'noches'} (hasta el día ${d + l.cantidad})`
       : [esVueloLin(l) ? (l.aerolinea || 'Aerolínea sin cargar') : '', TIPO_IT[l.tipo] || l.tipo, mod(l.modalidad), s && s.duracion ? s.duracion : '', `${l.pasajeros} pax`].filter(Boolean).map(esc).join(' · ');
     const inc = !hotel && s && s.incluye ? `<span class="it-inc">Incluye: ${esc(s.incluye)}</span>` : '';
-    const marcas = `${l.origen_precio === 'ilustrativa' ? ' <span class="prueba">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado">falta el precio</span>' : ' <span class="chip pisado">precio web sin confirmar</span>') : ''}`;
+    const tras = esTrasladoLin(l), aMano = tras && trasladoAMano(l);
+    const sinAer = esVueloLin(l) && !l.aerolinea;
+    const marcas = `${l.origen_precio === 'ilustrativa' ? ' <span class="prueba">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado">falta el precio</span>' : ' <span class="chip pisado">precio web sin confirmar</span>') : ''}${aMano ? ' <span class="chip mano" title="Rearmar desde el Pre-pedido lo mantiene">cambiado a mano</span>' : ''}${sinAer ? ' <span class="chip sin-aer">Falta aerolínea</span>' : ''}`;
+    // Vuelo sin aerolínea: los campos quedan a la vista (antes estaban solo en Cambiar o en la vista Excel).
+    const aer = sinAer && ed ? `<div class="it-aer" data-aer="${l.id}"><label>Aerolínea<input data-k="aerolinea" maxlength="60" placeholder="LATAM, Sky, JetSMART…" value=""></label><label>Sale<input data-k="hora_salida" type="time" value="${esc(horasVuelo(l).sal)}"></label><label>Llega<input data-k="hora_llegada" type="time" value="${esc(horasVuelo(l).lleg)}"></label></div>` : '';
     const mov = ed && !hotel;
     return `<div class="it-item ${l.problema ? 'err' : ''} ${mov ? 'mov' : ed ? 'pad' : ''}" id="ct-it-${l.id}" data-lin="${l.id}">
       ${ed && !mov ? '<span aria-hidden="true"></span>' : ''}
       ${mov ? `<button type="button" class="it-asa" aria-label="Mover en el día (flechas arriba y abajo)" title="Arrastrá para cambiar el orden en el día"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>` : ''}
       <div class="it-hora ${l.horario || (esVueloLin(l) && horasVueloTxt(l)) ? '' : 'vacia'}">${esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : (hotel ? 'Noche' : 'Sin horario')}</div>
       ${fotoLinea(l)}
-      <div class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${sub}</span>${inc}
-        ${l.nota ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}</div>
+      <div class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${sub}</span>${inc}${aer}
+        ${l.nota && !(aMano && l.nota === 'Traslado cambiado a mano.') ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}</div>
       <div class="it-acc">${ed ? `<span class="it-mov" role="group" aria-label="Cambiar de día"><button type="button" class="chico" data-mover="${l.id}" data-a="${d - 1}" ${d <= 1 ? 'disabled' : ''} title="Pasar al día anterior" aria-label="Pasar al día ${Math.max(1, d - 1)}">${ICO.subir}Día ${Math.max(1, d - 1)}</button><button type="button" class="chico" data-mover="${l.id}" data-a="${d + 1}" ${d >= nDias ? 'disabled' : ''} title="Pasar al día siguiente" aria-label="Pasar al día ${Math.min(nDias, d + 1)}">${ICO.bajar}Día ${Math.min(nDias, d + 1)}</button></span>
+        ${tras ? `<button type="button" class="chico it-cambiar-tras" data-tras="${l.id}" title="Mantené apretado: elegís otro servicio, otro lugar o lo sacás" aria-label="Cambiar traslado (mantener apretado)"><span>Cambiar traslado</span></button>` : ''}
         <button type="button" class="chico" data-ed-lin="${l.id}">Cambiar</button>` : ''}</div></div>`;
   };
   // Actividades de varios días (2D/1N, 3D/2N…): la línea vive en su primer día y se repite en los siguientes como
@@ -21620,6 +21705,14 @@ function dibujarCotizacion() {
   RAIZ().querySelectorAll('[data-ins-dia]').forEach((b) => b.addEventListener('click', () => cambiarDia(b, 'insertar', Number(b.dataset.insDia))));
   // Sacar día lleva fricción (pedido de Lorenzo, 17/12): mantener apretado en el mismo botón, sin ventana.
   RAIZ().querySelectorAll('[data-quitar-dia]').forEach((b) => mantenerParaConfirmar(b, () => cambiarDia(b, 'quitar', Number(b.dataset.quitarDia))));
+  // Cambiar traslado: mismo gesto que Sacar día (mantener apretado) para que no se cambie por error.
+  RAIZ().querySelectorAll('[data-tras]').forEach((b) => mantenerParaConfirmar(b, () => editorTraslado(c, cot.lineas.find((l) => l.id == b.dataset.tras))));
+  // Vuelo sin aerolínea: se guarda al salir de cada campo (mismo PUT que Editar línea).
+  RAIZ().querySelectorAll('[data-aer]').forEach((caja) => caja.querySelectorAll('input').forEach((inp) => inp.addEventListener('change', async () => {
+    if (!usuario()) { elegirSoy(); return; }
+    try { cot = await api(`cotizaciones/${c.id}/lineas/${caja.dataset.aer}`, { method: 'PUT', body: { [inp.dataset.k]: inp.value } }); if (inp.dataset.k === 'aerolinea' && inp.value.trim()) { dibujarCotizacion(); toast('Aerolínea guardada'); } }
+    catch (x) { alert(x.message); }
+  })));
   // Itinerario: ↑ ↓ pasa la actividad al día anterior o siguiente (mismo PUT que Editar línea).
   RAIZ().querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
@@ -21889,6 +21982,49 @@ function agregarLineaDlg(dia) {
     f.querySelectorAll('[data-t]').forEach((d) => { d.hidden = d.dataset.t !== f.tipo.value; });
     f.querySelector('[data-no-hotel]').hidden = f.tipo.value === 'hotel';
     if (f.tipo.value === 'servicio') buscador.focus();
+  });
+}
+
+// Editor de "Cambiar traslado" dentro del ítem del Itinerario: otro servicio del tarifario, de dónde sale y a dónde va, o sacarlo.
+// Queda anotado en el plan del pedido: "Rearmar desde el Pre-pedido" lo mantiene (si el día ya no existe, avisa).
+function editorTraslado(c, l) {
+  if (!l) return;
+  if (!usuario()) { elegirSoy(); return; }
+  const item = document.getElementById('ct-it-' + l.id);
+  if (!item) return;
+  const ya = item.querySelector('.it-tras-ed');
+  if (ya) { ya.remove(); return; }
+  const partes = String(l.descripcion || '').replace(/^(traslado|recojo)\s*/i, '').split(/\s*(?:→|->)\s*/);
+  const desde0 = partes.length > 1 ? partes[0] : '', hasta0 = partes.length > 1 ? partes.slice(1).join(' → ') : '';
+  const servs = (datos && datos.servicios || []).filter((s) => (s.activo && ['traslado', 'tren'].includes(s.tipo)) || s.id === l.servicio_id)
+    .sort((a, b) => (a.ciudad || '').localeCompare(b.ciudad || '', 'es') || a.nombre.localeCompare(b.nombre, 'es'));
+  const ciudades = [...new Set(((cot.pedido && cot.pedido.destinos) || []).map((d) => d.ciudad).filter(Boolean))];
+  const lugares = [...new Set(['Hotel', ...ciudades.flatMap((x) => [`aeropuerto de ${x}`, `terminal de ${x}`, `hotel en ${x}`]), 'estación de Ollantaytambo', 'estación de Poroy', 'aeropuerto de Juliaca'])];
+  const ed = document.createElement('div');
+  ed.className = 'it-tras-ed';
+  ed.innerHTML = `<p class="ct-tras-hoy">Hoy: <b>${esc(l.descripcion)}</b>${l.venta_cent ? ` · ${usd(l.venta_cent)}` : ''}</p>
+    <label>Servicio del tarifario<select data-k="servicio"><option value="">${l.servicio_id ? 'El mismo' : 'Sin servicio (A confirmar)'}</option>${servs.map((s) => `<option value="${s.id}" ${s.id === l.servicio_id ? 'selected' : ''}>${esc(s.nombre)}${s.tarifas && s.tarifas.length ? '' : ' (sin tarifa)'}</option>`).join('')}</select></label>
+    <label>Sale de<input data-k="desde" list="ct-tras-lugares" maxlength="80" value="${esc(desde0)}" placeholder="aeropuerto, terminal, hotel…"></label>
+    <label>Va a<input data-k="hasta" list="ct-tras-lugares" maxlength="80" value="${esc(hasta0)}" placeholder="hotel, estación…"></label>
+    <datalist id="ct-tras-lugares">${lugares.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div class="ct-tras-acc"><button type="button" class="chico ct-tras-sacar">Sacar este traslado (va por su cuenta)</button><button type="button" class="chico ct-tras-no">Cancelar</button><button type="button" class="chico prim ct-tras-ok">Guardar</button></div>`;
+  item.appendChild(ed);
+  const sel = ed.querySelector('[data-k=servicio]'), inD = ed.querySelector('[data-k=desde]'), inH = ed.querySelector('[data-k=hasta]');
+  sel.focus();
+  const enviar = async (body, b) => {
+    b.disabled = true;
+    try { cot = await api(`cotizaciones/${c.id}/traslado/${l.id}`, { method: 'POST', body }); if (ped && ped.pedido && cot.traslados_mano) ped.pedido.plan = { ...(planDelPedido() || {}), traslados_mano: cot.traslados_mano }; dibujarCotizacion(); toast(body.sacar ? 'Traslado sacado' : 'Traslado cambiado'); }
+    catch (x) { alert(x.message); b.disabled = false; }
+  };
+  ed.querySelector('.ct-tras-no').addEventListener('click', () => ed.remove());
+  ed.querySelector('.ct-tras-sacar').addEventListener('click', (e) => enviar({ sacar: true }, e.currentTarget));
+  ed.querySelector('.ct-tras-ok').addEventListener('click', (e) => {
+    const sid = sel.value ? Number(sel.value) : null;
+    const d = inD.value.trim(), h = inH.value.trim();
+    const cambiaLugar = d && h && (d !== desde0 || h !== hasta0);
+    const cambiaServ = sid && sid !== l.servicio_id;
+    if (!cambiaLugar && !cambiaServ) { ed.remove(); return; }
+    enviar({ ...(cambiaServ ? { servicio_id: sid } : {}), ...(cambiaLugar ? { desde: d, hasta: h } : {}) }, e.currentTarget);
   });
 }
 

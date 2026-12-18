@@ -161,7 +161,7 @@
       fecha_inicio: v.fecha_inicio || '', fecha_tentativa: !!v.fecha_tentativa, pedidos_especiales: v.pedidos_especiales || '',
       hoteles: plan.hoteles !== false, nivel: plan.nivel || 'confort', paquete_web_id: plan.paquete_web_id || null,
     };
-    st.dias = (plan.dias || []).map((d) => ({ desde: d.desde || '', hasta: d.hasta || '', medio: d.medio || null, tours: (d.tours || []).map((t) => ({ ...t })) }));
+    st.dias = (plan.dias || []).map((d) => ({ desde: d.desde || '', hasta: d.hasta || '', medio: d.medio || null, vuelo: d.vuelo ? { ...d.vuelo } : null, tours: (d.tours || []).map((t) => ({ ...t })) }));
     if (!st.dias.length) st.dias = [{ desde: 'Llegada', hasta: '', medio: 'avion', tours: [] }];
     // Cada fila de traslados pedidos en el chat queda visible como nota: el traslado lo pone la tabla de Rutas.
     st.traslados = (v.traslados || []).map((t) => t.que || t).filter(Boolean);
@@ -183,24 +183,18 @@
     const v = st.viaje, d = st.datos;
     const paqs = d.paquetes || [];
     const opPaq = (p) => `<option value="${esc(p.id)}" ${p.id === v.paquete_web_id ? 'selected' : ''}>${esc(p.nombre)} · ${p.dias === 1 ? '1 día' : p.dias + ' días'}</option>`;
+    const campoW = (id, k, val, extra = '') => `<input id="${id}" class="pp-w" data-v="${k}" value="${esc(val)}" ${extra}>`;
     cuerpo.innerHTML = `
       ${st.aviso ? `<p class="pp-aviso">${esc(st.aviso)}</p>` : ''}
-      <section class="pp-viaje" aria-label="Datos del viaje">
-        <div class="pp-campo pp-c-nombre"><label for="pp-nombre">Cliente *</label><input id="pp-nombre" data-v="nombre" maxlength="120" value="${esc(v.nombre)}" autocomplete="off"></div>
-        <div class="pp-campo pp-c-num"><label for="pp-adultos">Adultos *</label><input id="pp-adultos" data-v="adultos" type="number" min="1" max="60" inputmode="numeric" value="${esc(v.adultos)}"></div>
-        <div class="pp-campo pp-c-men"><label for="pp-menores">Edades de menores</label><input id="pp-menores" data-v="menores" maxlength="120" placeholder="ej. 7, 3" value="${esc(v.menores)}"></div>
-        <div class="pp-campo pp-c-fecha"><label for="pp-fecha">Llega *</label><input id="pp-fecha" data-v="fecha_inicio" type="date" value="${esc(v.fecha_inicio)}">
-          <label class="pp-check"><input type="checkbox" data-v="fecha_tentativa" ${v.fecha_tentativa ? 'checked' : ''}> Tentativa</label></div>
-        <fieldset class="pp-campo pp-c-hotel"><legend>Hoteles</legend>
-          <div class="pp-hotel-fila"><div class="pp-seg" role="radiogroup" aria-label="Lleva hoteles">
-            <label><input type="radio" name="pp-hoteles" value="si" ${v.hoteles ? 'checked' : ''}><span>Sí</span></label>
-            <label><input type="radio" name="pp-hoteles" value="no" ${v.hoteles ? '' : 'checked'}><span>No</span></label>
-          </div>
-          <select id="pp-nivel" data-v="nivel" aria-label="Nivel de hotel" ${v.hoteles ? '' : 'disabled'}>${Object.entries(d.niveles || {}).map(([k, n]) => `<option value="${k}" ${k === v.nivel ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-        </fieldset>
-        <div class="pp-campo pp-c-paq"><label for="pp-paq">Paquete de la web</label>
-          <select id="pp-paq"><option value="">A medida</option>${paqs.filter((p) => p.tipo !== 'tour').length ? `<optgroup label="Paquetes">${paqs.filter((p) => p.tipo !== 'tour').map(opPaq).join('')}</optgroup>` : ''}${paqs.filter((p) => p.tipo === 'tour').length ? `<optgroup label="Tours">${paqs.filter((p) => p.tipo === 'tour').map(opPaq).join('')}</optgroup>` : ''}</select>
-          <span class="pp-ayuda" id="pp-paq-nota"></span></div>
+      <section class="pp-frase" aria-label="Datos del viaje">
+        ${campoW('pp-nombre', 'nombre', v.nombre, 'maxlength="120" autocomplete="off" placeholder="Nombre del cliente" aria-label="Cliente"')}
+        <span>· viajan</span> ${campoW('pp-adultos', 'adultos', v.adultos, 'type="number" min="1" max="60" inputmode="numeric" placeholder="?" aria-label="Adultos" style="width:4.5ch"')} <span>adultos</span>
+        <span>· edades de menores</span> ${campoW('pp-menores', 'menores', v.menores, 'maxlength="120" placeholder="ninguno" aria-label="Edades de menores (ej. 7, 3)"')}<span>.</span>
+        <span>Llega el</span> ${campoW('pp-fecha', 'fecha_inicio', v.fecha_inicio, 'type="date" aria-label="Fecha de llegada"')}
+        <label class="pp-check"><input type="checkbox" data-v="fecha_tentativa" ${v.fecha_tentativa ? 'checked' : ''}> tentativa</label><span>.</span>
+        <span>Hoteles</span> <select id="pp-nivel" class="pp-w" aria-label="Nivel de hotel">${Object.entries(d.niveles || {}).map(([k, n]) => `<option value="${k}" ${v.hoteles && k === v.nivel ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="sin_hotel" ${v.hoteles ? '' : 'selected'}>sin hotel (aloja por su cuenta)</option></select><span>,</span>
+        <span>viaje</span> <select id="pp-paq" class="pp-w" aria-label="Paquete de la web"><option value="">a medida</option>${paqs.filter((p) => p.tipo !== 'tour').length ? `<optgroup label="Paquetes">${paqs.filter((p) => p.tipo !== 'tour').map(opPaq).join('')}</optgroup>` : ''}${paqs.filter((p) => p.tipo === 'tour').length ? `<optgroup label="Tours">${paqs.filter((p) => p.tipo === 'tour').map(opPaq).join('')}</optgroup>` : ''}</select><span>.</span>
+        <span class="pp-ayuda" id="pp-paq-nota"></span>
         <details class="pp-mas"><summary>País y pedidos especiales</summary>
           <div class="pp-mas-in">
             <div class="pp-campo"><label for="pp-pais">País</label><input id="pp-pais" data-v="pais" maxlength="60" value="${esc(v.pais)}"></div>
@@ -208,17 +202,13 @@
           </div></details>
       </section>
       ${st.traslados && st.traslados.length ? `<p class="pp-nota-tras">Pidió en el chat: ${esc(st.traslados.join(' · '))}. Los traslados salen solos de la tabla de Rutas al cambiar de ciudad; si falta alguno, se agrega después en la cotización.</p>` : ''}
-      <div class="pp-grilla">
-        <section class="pp-dias-caja" aria-labelledby="pp-dias-tit">
-          <div class="pp-dias-cab"><h3 id="pp-dias-tit">Días</h3><span class="pp-ayuda" id="pp-cuenta"></span></div>
-          <ol class="pp-dias" id="pp-dias"></ol>
-          <button type="button" class="btn btn-ghost btn-sm" id="pp-mas-dia">+ Agregar un día antes del último</button>
-        </section>
-        <aside class="pp-previa" aria-labelledby="pp-previa-tit">
-          <h3 id="pp-previa-tit">Lo que se va a armar</h3>
-          <div id="pp-previa" class="pp-previa-in" aria-live="polite"><p class="pp-ayuda">Calculando…</p></div>
-        </aside>
-      </div>
+      <section class="pp-dias-caja" aria-labelledby="pp-dias-tit">
+        <div class="pp-dias-cab"><h3 id="pp-dias-tit">El viaje, día por día</h3><span class="pp-ayuda" id="pp-cuenta"></span>
+          <span class="pp-ayuda">Lo subrayado se cambia ahí mismo. Debajo de cada día, lo que se va a armar.</span></div>
+        <ol class="pp-dias pp-tl" id="pp-dias"></ol>
+        <div class="pp-tl-pie"><button type="button" class="btn btn-ghost btn-sm" id="pp-mas-dia">+ Agregar un día antes del último</button>
+          <div id="pp-previa" class="pp-resumen" aria-live="polite"><p class="pp-ayuda">Calculando…</p></div></div>
+      </section>
       <datalist id="pp-ciudades">${(d.ciudades || []).map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <datalist id="pp-ciudades-ini"><option value="Llegada">${(d.ciudades || []).map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <datalist id="pp-ciudades-fin"><option value="Salida"><option value="Lima">${(d.ciudades || []).filter((c) => !/^lima$/i.test(c)).map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`;
@@ -254,11 +244,12 @@
         cambio();
       });
     });
-    cuerpo.querySelectorAll('[name=pp-hoteles]').forEach((r) => r.addEventListener('change', () => {
-      st.viaje.hoteles = r.value === 'si' && r.checked;
-      cuerpo.querySelector('#pp-nivel').disabled = !st.viaje.hoteles;
+    cuerpo.querySelector('#pp-nivel').addEventListener('change', (e) => {
+      const x = e.target.value;
+      st.viaje.hoteles = x !== 'sin_hotel';
+      if (x !== 'sin_hotel') st.viaje.nivel = x;
       cambio();
-    }));
+    });
     cuerpo.querySelector('#pp-paq').addEventListener('change', async (e) => {
       const id = e.target.value || null;
       if (!id) { st.viaje.paquete_web_id = null; cambio(); return; }
@@ -290,39 +281,50 @@
     st.dias.forEach((d, i) => { if (i > 0) d.desde = st.dias[i - 1].hasta; });
     const n = st.dias.length;
     const medios = st.datos.medios || {};
+    const medioTx = (k) => String(medios[k] || k).toLowerCase();
     ol.innerHTML = st.dias.map((d, i) => {
       const ultimo = i === n - 1;
       const partes = d.tours.filter((t) => t.parte);
       const propios = d.tours.map((t, k) => ({ t, k })).filter((x) => !x.t.parte);
       const medioVal = d.medio || (st.previa && st.previa.medios && st.previa.medios[i]) || '';
-      return `<li class="pp-dia" data-i="${i}">
+      const va = viaja(d);
+      const hastaIn = `<input class="pp-hasta pp-w" data-k="hasta" list="${ultimo ? 'pp-ciudades-fin' : 'pp-ciudades'}" value="${esc(d.hasta)}" aria-label="Día ${i + 1}: ${ultimo ? 'dónde termina (Lima para el vuelo de regreso, o Salida)' : 'dónde duerme'}" placeholder="${ultimo ? 'Lima o Salida' : 'dónde duerme'}">`;
+      const medioSel = va ? `<span>en</span> <select class="pp-medio pp-w" data-k="medio" aria-label="Día ${i + 1}: cómo viaja"><option value="">¿cómo va?</option>${Object.entries(medios).map(([k]) => `<option value="${k}" ${k === medioVal ? 'selected' : ''}>${esc(medioTx(k))}</option>`).join('')}</select>` : '';
+      const desdeTx = i === 0
+        ? `${esLlegada(d.desde) ? '' : '<span>De</span> '}<input class="pp-desde-in pp-w" data-k="desde" list="pp-ciudades-ini" value="${esc(d.desde)}" aria-label="Día 1: desde dónde sale (Llegada si llega desde afuera del país)" placeholder="Llegada">`
+        : `<span>De</span> <span class="pp-desde" title="Sale de donde durmió la noche anterior">${esc(d.desde || '—')}</span>`;
+      // Cada día es una frase: "De Cusco a Aguas Calientes en tren", "Se queda en Cusco", "Llegada a Cusco en avión".
+      const titular = va || i === 0
+        ? `${desdeTx} <span>${esSalida(d.hasta) ? '→' : 'a'}</span> ${hastaIn} ${medioSel}${ultimo && va ? ' <span>y se va</span>' : ''}`
+        : `<span>Se queda en</span> ${hastaIn}`;
+      const v = d.vuelo || {};
+      const vuelo = va ? `<div class="pp-fila pp-vuelo" ${medioVal === 'avion' ? '' : 'hidden'}><span class="pp-que">Vuelo</span>
+          <input class="pp-w pp-v" data-vk="aerolinea" maxlength="40" value="${esc(v.aerolinea || '')}" placeholder="aerolínea" aria-label="Día ${i + 1}: aerolínea">
+          <input class="pp-w pp-v" data-vk="numero" maxlength="12" value="${esc(v.numero || '')}" placeholder="n.º de vuelo" aria-label="Día ${i + 1}: número de vuelo">
+          <input class="pp-w pp-v" data-vk="hora" type="time" value="${esc(v.hora || '')}" aria-label="Día ${i + 1}: hora de ${esLlegada(d.desde) ? 'llegada' : 'salida'} del vuelo">
+          <span class="pp-ayuda">${esLlegada(d.desde) ? 'hora en que aterriza' : 'hora en que sale'} · opcional, pasa al traslado y a la propuesta</span></div>` : '';
+      return `<li class="pp-dia${va ? ' pp-viaja' : ''}" data-i="${i}">
         <div class="pp-dia-n"><b>Día ${i + 1}</b><span class="pp-dia-f">${esc(fechaDia(i))}</span></div>
+        <div class="pp-eje" aria-hidden="true"><i></i></div>
         <div class="pp-dia-cuerpo">
-          <div class="pp-ruta">
-            ${i === 0 ? `<input class="pp-desde-in" data-k="desde" list="pp-ciudades-ini" value="${esc(d.desde)}" aria-label="Día 1: desde dónde sale (Llegada si llega en avión)" placeholder="Llegada">`
-              : `<span class="pp-desde" title="Sale de donde durmió la noche anterior">${esc(d.desde || '—')}</span>`}
-            <span class="pp-flecha" aria-hidden="true">→</span>
-            <input class="pp-hasta" data-k="hasta" list="${ultimo ? 'pp-ciudades-fin' : 'pp-ciudades'}" value="${esc(d.hasta)}" aria-label="Día ${i + 1}: ${ultimo ? 'dónde termina (Lima para el vuelo de regreso, o Salida)' : 'dónde duerme'}" placeholder="${ultimo ? 'Lima o Salida' : 'Dónde duerme'}">
-            ${viaja(d) ? `<select class="pp-medio" data-k="medio" aria-label="Día ${i + 1}: cómo viaja">
-                <option value="">Elegí cómo va…</option>${Object.entries(medios).map(([k, t]) => `<option value="${k}" ${k === medioVal ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
-          </div>
-          <div class="pp-tours">
+          <div class="pp-ruta pp-titular">${titular}</div>
+          ${vuelo}
+          <div class="pp-fila"><span class="pp-que">Hace</span><div class="pp-tours">
             ${partes.map((t) => { const x = parteInfo(i, t); return `<span class="pp-tour pp-parte"><span class="pp-tag">Día ${t.parte} de ${t.de}</span>${esc(x)}</span>`; }).join('')}
             ${propios.map(({ t, k }) => tourHtml(t, i, k)).join('')}
-            ${!d.tours.length && !viaja(d) && !ultimo && i > 0 ? '<span class="pp-libre">Día libre</span>' : ''}
+            ${!d.tours.length && !va && !ultimo && i > 0 ? '<span class="pp-libre">Día libre</span>' : ''}
             <div class="pp-busca">
               <input class="pp-buscar" data-k="buscar" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="pp-ops-${i}" aria-label="Día ${i + 1}: agregar un tour" placeholder="+ Tour" autocomplete="off">
               <ul class="pp-ops" id="pp-ops-${i}" role="listbox" hidden></ul>
             </div>
-          </div>
+          </div></div>
           <div class="pp-dia-err" id="pp-err-${i}" role="alert"></div>
+          <ul class="pp-arma" id="pp-arma-${i}" aria-label="Día ${i + 1}: lo que se va a armar"></ul>
+          ${n > 1 ? `<div class="pp-dia-acc"><button type="button" class="btn btn-ghost btn-sm pp-mantener" data-acc="quitar" title="Mantené apretado para sacar el día" aria-label="Sacar el día ${i + 1} (mantener apretado)"><span>× Sacar día</span></button></div>` : ''}
         </div>
-        <div class="pp-dia-acc">
-          <button type="button" class="pp-ico" data-acc="despues" title="Agregar un día después de este" aria-label="Agregar un día después del día ${i + 1}">+</button>
-          ${n > 1 ? `<button type="button" class="pp-ico" data-acc="quitar" title="Quitar este día" aria-label="Quitar el día ${i + 1}">${ICO_X}</button>` : ''}
-        </div>
-      </li>`;
+      </li>${ultimo ? '' : `<li class="pp-entre"><button type="button" data-despues="${i}" aria-label="Agregar un día después del día ${i + 1}">+ Agregar un día acá</button></li>`}`;
     }).join('');
+    ol.querySelectorAll('[data-despues]').forEach((b) => b.addEventListener('click', () => agregarDespues(Number(b.dataset.despues))));
     ol.querySelectorAll('.pp-dia').forEach(enlazarDia);
     pintarErrores();
     pintarCuenta();
@@ -376,10 +378,14 @@
     const desde = li.querySelector('.pp-desde-in');
     if (desde) desde.addEventListener('change', () => { d.desde = canon(desde.value) || 'Llegada'; d.medio = null; cambio(); pintarDias(); });
     const medio = li.querySelector('.pp-medio');
-    if (medio) medio.addEventListener('change', () => { d.medio = medio.value || null; cambio(); });
+    if (medio) medio.addEventListener('change', () => { d.medio = medio.value || null; mostrarVuelo(li, d.medio); cambio(); });
+    li.querySelectorAll('[data-vk]').forEach((x) => x.addEventListener('change', () => {
+      d.vuelo = { ...(d.vuelo || {}), [x.dataset.vk]: x.value.trim() };
+      st.sucio = true;
+    }));
     li.querySelectorAll('[data-hacer]').forEach((b) => b.addEventListener('click', () => accionTour(i, Number(b.dataset.tour), b.dataset.hacer)));
-    li.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => {
-      if (b.dataset.acc === 'quitar') {
+    li.querySelectorAll('[data-acc="quitar"]').forEach((b) => mantener(b, () => {
+      {
         if (st.dias.length < 2) return;
         // Un día con parte de un tour de varios días no se saca: primero se quita el tour.
         const largo = d.tours.find((t) => t.parte) || d.tours.find((t) => !t.parte && !t.pendiente && (infoDe(t).dias || 1) > 1);
@@ -400,17 +406,49 @@
         cambio(); pintarDias();
         const x = document.querySelector(`#pp-dias .pp-dia[data-i="${Math.min(i, st.dias.length - 1)}"] .pp-hasta`);
         if (x) x.focus();
-      } else {
-        const c = esSalida(d.hasta) ? d.desde : d.hasta;
-        st.dias.splice(i + 1, 0, { desde: c, hasta: c, medio: null, tours: [] });
-        if (esSalida(d.hasta) || (i === st.dias.length - 2 && /^lima$/i.test(d.hasta))) { st.dias[i + 1].hasta = d.hasta; d.hasta = c; }
-        if (st.dias[i + 2]) st.dias[i + 2].medio = null;
-        cambio(); pintarDias();
-        const x = document.querySelector(`#pp-dias .pp-dia[data-i="${i + 1}"] .pp-hasta`);
-        if (x) x.focus();
       }
     }));
     montarBuscador(li, i);
+  }
+
+  // "+ Agregar un día acá": un día vacío después del día i, durmiendo donde durmió ese día.
+  function agregarDespues(i) {
+    const d = st.dias[i];
+    if (!d) return;
+    const c = esSalida(d.hasta) ? d.desde : d.hasta;
+    st.dias.splice(i + 1, 0, { desde: c, hasta: c, medio: null, tours: [] });
+    if (esSalida(d.hasta) || (i === st.dias.length - 2 && /^lima$/i.test(d.hasta))) { st.dias[i + 1].hasta = d.hasta; d.hasta = c; }
+    if (st.dias[i + 2]) st.dias[i + 2].medio = null;
+    cambio(); pintarDias();
+    const x = document.querySelector(`#pp-dias .pp-dia[data-i="${i + 1}"] .pp-hasta`);
+    if (x) x.focus();
+  }
+
+  function mostrarVuelo(li, medio) { const f = li.querySelector('.pp-vuelo'); if (f) f.hidden = medio !== 'avion'; }
+
+  // Mantener apretado para confirmar (Sacar día), en el mismo botón: una barra se llena y al completarse corre accion().
+  function mantener(b, accion, ms = 1100) {
+    b.style.setProperty('--mant', ms + 'ms');
+    const span = b.querySelector('span'), txt = span ? span.textContent : '';
+    let timer = null, aviso = null;
+    const empezar = (e) => {
+      if (b.disabled || timer) return;
+      if (e && e.type === 'pointerdown') { if (e.button !== 0) return; try { b.setPointerCapture(e.pointerId); } catch (x) {} }
+      b.classList.add('apretado');
+      timer = setTimeout(() => { timer = null; b.classList.remove('apretado'); if (span) span.textContent = txt; if (navigator.vibrate) try { navigator.vibrate(18); } catch (x) {} accion(); }, ms);
+    };
+    const soltar = () => {
+      if (!timer) return;
+      clearTimeout(timer); timer = null; b.classList.remove('apretado');
+      if (span) { span.textContent = 'Mantené apretado'; clearTimeout(aviso); aviso = setTimeout(() => { span.textContent = txt; }, 1600); }
+    };
+    b.addEventListener('pointerdown', empezar);
+    b.addEventListener('pointerup', soltar);
+    b.addEventListener('pointercancel', soltar);
+    b.addEventListener('lostpointercapture', soltar);
+    b.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); empezar(e); } });
+    b.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') soltar(); });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   // La ciudad tal como está en la lista (mayúsculas y tildes), si la escribieron parecida.
@@ -546,7 +584,7 @@
     return {
       hoteles: !!st.viaje.hoteles, nivel: st.viaje.nivel, paquete_web_id: st.viaje.paquete_web_id || null,
       dias: st.dias.map((d, i) => ({ desde: d.desde, hasta: d.hasta, medio: d.medio || (conMedios && viaja(d) ? medios[i] || null : null) || null,
-        tours: d.tours.map((t) => ({ ...t })) })),
+        ...(d.vuelo && viaja(d) ? { vuelo: { ...d.vuelo } } : {}), tours: d.tours.map((t) => ({ ...t })) })),
     };
   }
 
@@ -559,6 +597,7 @@
     const seq = ++st.seq, plan = planActual(false);
     const caja = document.getElementById('pp-previa');
     if (caja) caja.classList.add('pp-viejo');
+    document.querySelectorAll('.pp-arma').forEach((x) => x.classList.add('pp-viejo'));
     try {
       const r = await api('pre-pedido/previa', { body: { plan, pasajeros: pasajeros(), fecha_inicio: st.viaje.fecha_inicio || null } });
       if (!st || seq !== st.seq) return null;
@@ -575,7 +614,7 @@
       if (!st || seq !== st.seq) return null;
       if (caja) caja.innerHTML = `<p class="pp-error" role="alert">No se pudo calcular: ${esc(e.message)}</p>`;
       return null;
-    } finally { if (caja && st && seq === st.seq) caja.classList.remove('pp-viejo'); }
+    } finally { if (caja && st && seq === st.seq) { caja.classList.remove('pp-viejo'); document.querySelectorAll('.pp-arma').forEach((x) => x.classList.remove('pp-viejo')); } }
   }
 
   function refrescarNombres() {
@@ -600,8 +639,9 @@
     const medios = (st.previa && st.previa.medios) || [];
     document.querySelectorAll('#pp-dias .pp-dia').forEach((li) => {
       const i = Number(li.dataset.i), d = st.dias[i], sel = li.querySelector('.pp-medio');
-      if (!sel || !d || d.medio) return;
-      sel.value = medios[i] || '';
+      if (!sel || !d) return;
+      if (!d.medio) sel.value = medios[i] || '';
+      mostrarVuelo(li, d.medio || medios[i] || '');
     });
   }
 
@@ -670,19 +710,19 @@
     if (nota) nota.textContent = !st.viaje.paquete_web_id ? '' : r.precio_modo === 'paquete_web'
       ? `Se cotiza con el precio del paquete${paq && paq.precio_web_cent ? ` (US$ ${(paq.precio_web_cent / 100).toLocaleString('es-PE')} por persona en la web)` : ''} mientras no cambies sus días.`
       : 'Cambiaste el paquete: se cotiza por componentes.';
-    if (!r.lineas.length) { caja.innerHTML = '<p class="pp-ayuda">Completá los días para ver qué se arma.</p>'; return; }
     const porDia = new Map();
     for (const l of r.lineas) (porDia.get(l.dia) || porDia.set(l.dia, []).get(l.dia)).push(l);
-    const n = st.dias.length;
-    let html = '<ol class="pp-pv">';
-    for (let d = 1; d <= n; d++) {
-      const ls = porDia.get(d) || [];
-      html += `<li><span class="pp-pv-d">Día ${d}</span><ul>${ls.length ? ls.map((l) => `<li class="pp-pv-${esc(l.tipo)}">${esc(l.descripcion)}${l.cantidad > 1 && l.tipo === 'hotel' ? ` <span class="pp-ayuda">× ${l.cantidad}</span>` : ''}${l.sin_confirmar ? ' <span class="pp-tag">A confirmar</span>' : ''}</li>`).join('') : '<li class="pp-ayuda">Nada que armar</li>'}</ul></li>`;
-    }
-    html += '</ol>';
+    const ico = (l) => (l.tipo === 'hotel' ? '☾' : /^(vuelo|avi[oó]n)/i.test(l.descripcion) ? '✈' : /^(traslado|recojo|tren|bus|auto)/i.test(l.descripcion) || ['traslado', 'tren'].includes(l.tipo) ? '⇢' : '•');
+    st.dias.forEach((_, i) => {
+      const ul = document.getElementById('pp-arma-' + i);
+      if (!ul) return;
+      const ls = porDia.get(i + 1) || [];
+      ul.innerHTML = ls.map((l) => `<li class="pp-arma-${esc(l.tipo)}"><span class="pp-arma-ico" aria-hidden="true">${ico(l)}</span><span>${l.tipo === 'hotel' ? 'Noche en ' : ''}${esc(l.descripcion)}${l.cantidad > 1 && l.tipo === 'hotel' ? ` <span class="pp-ayuda">× ${l.cantidad}</span>` : ''}${l.sin_confirmar ? ' <span class="pp-tag pp-tag-conf">A confirmar</span>' : ''}</span></li>`).join('');
+    });
     const conf = r.lineas.filter((l) => l.sin_confirmar).length;
-    caja.innerHTML = (r.precio_modo === 'paquete_web' ? '<p class="pp-ayuda">Precio: el del paquete de la web.</p>' : '')
-      + html + (conf ? `<p class="pp-ayuda">${conf} ${conf === 1 ? 'cosa queda' : 'cosas quedan'} A confirmar: sin precio, fuera del total y visibles en la propuesta.</p>` : '');
+    caja.innerHTML = !r.lineas.length ? '<p class="pp-ayuda">Completá los días para ver qué se arma.</p>'
+      : (r.precio_modo === 'paquete_web' ? '<p class="pp-ayuda">Precio: el del paquete de la web.</p>' : '')
+        + (conf ? `<p class="pp-ayuda">${conf} ${conf === 1 ? 'cosa queda' : 'cosas quedan'} A confirmar: sin precio, fuera del total y visibles en la propuesta.</p>` : '');
   }
 
   // ---------- crear / rearmar ----------

@@ -95,6 +95,8 @@ export function cambiarDias({ accion, dia, lineas, destinos, plan, servicioDe = 
       const c = base.hasta;
       planNuevo.dias.splice(d, 0, { dia: d + 1, desde: c, hasta: c, medio: null, tours: [] });
       encadenar(planNuevo.dias);
+      // Los traslados cambiados a mano se corren con su día.
+      if (planNuevo.traslados_mano) planNuevo.traslados_mano = planNuevo.traslados_mano.map((o) => (o.dia > d ? { ...o, dia: o.dia + 1 } : o));
     }
   } else if (accion === 'quitar') {
     if (nDias < 2) return { error: 'El viaje tiene un solo día' };
@@ -126,6 +128,7 @@ export function cambiarDias({ accion, dia, lineas, destinos, plan, servicioDe = 
       }
       if (d === 1 && planNuevo.dias.length) planNuevo.dias[0].medio = null;
       encadenar(planNuevo.dias, d === 1 && esLlegada(primerDesde) ? primerDesde : null);
+      if (planNuevo.traslados_mano) planNuevo.traslados_mano = planNuevo.traslados_mano.filter((o) => o.dia !== d).map((o) => (o.dia > d ? { ...o, dia: o.dia - 1 } : o));
     }
   } else return { error: 'Acción no válida' };
 
