@@ -150,7 +150,7 @@ export function armarDatos(args, reservar = null) {
 // Paquetes que ya traen la noche en un hotel (servicio_id -> nombre del hotel, tal como está en Hoteles). En la propuesta el
 // hotel va aparte, con sus fotos y el precio de cada habitación, y al paquete se le descuenta eso: el total no cambia
 // (Lorenzo, 18/12/2026, pedido 34). Si esa noche ya tiene un hotel cargado a mano (ej. Luz Garden), manda ese.
-export const HOTEL_DEL_PAQUETE = { 2: 'Hotel Vista Machupicchu' };
+export const HOTEL_DEL_PAQUETE = { 2: 'Hotel Vista Machupicchu', 224: 'Hotel Vista Machupicchu' };   // 224: el mismo paquete cargado para el #42
 // Habitaciones para n personas: triples y, lo que sobra, dobles (5 = 1 doble + 1 triple; 4 = 2 dobles; 1 = simple).
 export function habitacionesPara(n) {
   const out = [];

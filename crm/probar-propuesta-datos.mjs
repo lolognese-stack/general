@@ -118,6 +118,9 @@ await test('paquete con noche en el Vista: el hotel va aparte, con fotos y su pr
   // Con la noche ya en otro hotel cargado a mano, no se agrega el Vista.
   const v2 = clonar(v); v2.lineas.push(linea({ tipo: 'hotel', dia: 3, descripcion: 'Hotel Luz Garden · 1 hab. doble', hotel_id: 9, cantidad: 1, habitacion: 'DBL', venta_cent: 6133 }));
   assert.equal(conHotelDelPaquete(v2.lineas, cat, 5, v2.cotizacion.config).length, 2);
+  // El mismo paquete cargado como servicio 224 (#42) también trae el Vista.
+  const v3 = clonar(v); v3.lineas[0].servicio_id = 224;
+  assert.equal(conHotelDelPaquete(v3.lineas, cat, 5, v3.cotizacion.config).filter((l) => l.tipo === 'hotel').length, 2);
 });
 
 await test('con precio de paquete: una sola fila y el total del paquete', () => {
