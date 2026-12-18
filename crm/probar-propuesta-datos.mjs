@@ -1,6 +1,6 @@
 // Pruebas del armado de la propuesta desde la cotización (ct-propuesta-datos.js). Uso: node crm/probar-propuesta-datos.mjs
 import assert from 'node:assert/strict';
-import { armarDatos, bloqueosDe, avisosDe, bandaDe, validarTextos, aplicarCambios, slugDe, datosParaIA, FOTO_RESPALDO, FOTO_HOTEL } from '../functions/_lib/ct-propuesta-datos.js';
+import { armarDatos, habitacionesPara, conHotelDelPaquete, bloqueosDe, avisosDe, bandaDe, validarTextos, aplicarCambios, slugDe, datosParaIA, FOTO_RESPALDO, FOTO_HOTEL } from '../functions/_lib/ct-propuesta-datos.js';
 import { renderPagina } from '../functions/_lib/propuesta-pagina.js';
 
 let n = 0;
@@ -94,6 +94,30 @@ await test('chips: si esa noche va en otro hotel cargado aparte, no se nombra el
   v2.lineas.push(linea({ tipo: 'hotel', dia: 2, descripcion: 'Hotel Luz Garden · 1 hab. doble', hotel_id: 3, cantidad: 1, habitacion: 'DBL', venta_cent: 6000 }));
   assert.ok(!chips3(v2).some((x) => /Vista/.test(x)));
   assert.ok(c.includes('Entrada a Machu Picchu'));
+});
+
+await test('paquete con noche en el Vista: el hotel va aparte, con fotos y su precio, descontado del paquete (Lorenzo, #34)', () => {
+  assert.deepEqual(habitacionesPara(5), ['TPL', 'DBL']);
+  assert.deepEqual(habitacionesPara(4), ['DBL', 'DBL']);
+  assert.deepEqual(habitacionesPara(1), ['SGL']);
+  const vista = { id: 34, nombre: 'Hotel Vista Machupicchu', categoria: 'confort', tarifas: [
+    { habitacion: 'DBL', neto_cent: 24000, moneda: 'PEN', es_ilustrativa: 0 }, { habitacion: 'TPL', neto_cent: 28000, moneda: 'PEN', es_ilustrativa: 0 }] };
+  const cat = { ...catalogo, hoteles: [...catalogo.hoteles, vista], servicios: [...catalogo.servicios, { id: 2, nombre: 'Valle Sagrado VIP + Maras y Moray + Machu Picchu 2D/1N', incluye: 'noche en hotel' }] };
+  const v = vistaBase(); v.pedido.pasajeros = 5; v.cotizacion.config = { tc_pen_por_usd: 3.75 };
+  v.pedido.destinos = [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Aguas Calientes', noches: 1 }, { ciudad: 'Cusco', noches: 2 }];
+  v.lineas = [linea({ tipo: 'paquete', dia: 3, descripcion: 'Valle Sagrado VIP + Maras y Moray + Machu Picchu 2D/1N', servicio_id: 2, venta_cent: 197500 })];
+  v.totales = { modo: 'componentes', venta_cent: 197500, problemas: 0 };
+  const d = armarDatos({ vista: v, catalogo: cat, web, hoy: '2026-11-13' });
+  const h = d.flujo.find((x) => x.t === 'hotel');
+  assert.equal(h.nombre, 'Hotel Vista Machupicchu');
+  assert.ok(/vista-machupicchu-1/.test(h.foto), h.foto);
+  assert.equal(d.precio.totalPP, 395);   // el total no cambia
+  const [aloj, tours] = d.precio.filas;
+  assert.deepEqual(aloj.items.map((x) => [x.t, x.total]), [['Hotel Vista Machupicchu · hab. triple · 1 noche', 74.67], ['Hotel Vista Machupicchu · hab. doble · 1 noche', 64]]);
+  assert.equal(tours.items[0].pp, Math.round((197500 - 7467 - 6400) / 5) / 100);
+  // Con la noche ya en otro hotel cargado a mano, no se agrega el Vista.
+  const v2 = clonar(v); v2.lineas.push(linea({ tipo: 'hotel', dia: 3, descripcion: 'Hotel Luz Garden · 1 hab. doble', hotel_id: 9, cantidad: 1, habitacion: 'DBL', venta_cent: 6133 }));
+  assert.equal(conHotelDelPaquete(v2.lineas, cat, 5, v2.cotizacion.config).length, 2);
 });
 
 await test('con precio de paquete: una sola fila y el total del paquete', () => {

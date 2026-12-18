@@ -147,9 +147,51 @@ export function armarDatos(args, reservar = null) {
   if (!reservar) return armarDatos(args, reservadasDe(armarDatos(args, new Set())));
   return armarUnaVez(args, reservar);
 }
+// Paquetes que ya traen la noche en un hotel (servicio_id -> nombre del hotel, tal como está en Hoteles). En la propuesta el
+// hotel va aparte, con sus fotos y el precio de cada habitación, y al paquete se le descuenta eso: el total no cambia
+// (Lorenzo, 18/12/2026, pedido 34). Si esa noche ya tiene un hotel cargado a mano (ej. Luz Garden), manda ese.
+export const HOTEL_DEL_PAQUETE = { 2: 'Hotel Vista Machupicchu' };
+// Habitaciones para n personas: triples y, lo que sobra, dobles (5 = 1 doble + 1 triple; 4 = 2 dobles; 1 = simple).
+export function habitacionesPara(n) {
+  const out = [];
+  let r = Math.max(1, Math.floor(Number(n) || 1));
+  while (r > 0) {
+    if (r === 1) { out.push('SGL'); r = 0; } else if (r === 2 || r === 4) { out.push('DBL'); r -= 2; } else { out.push('TPL'); r -= 3; }
+  }
+  return out;
+}
+export function conHotelDelPaquete(lineas, catalogo, pax, config = {}) {
+  const tc = Number(config && config.tc_pen_por_usd) || 0;
+  const out = lineas.slice();
+  for (const l of lineas) {
+    const nombre = l.tipo !== 'hotel' && HOTEL_DEL_PAQUETE[l.servicio_id];
+    if (!nombre || !l.dia) continue;
+    if (lineas.some((h) => h.tipo === 'hotel' && (h.dia || 0) <= l.dia && l.dia < (h.dia || 0) + (Number(h.cantidad) || 1))) continue;
+    const hotel = (catalogo.hoteles || []).find((h) => normalizar(h.nombre) === normalizar(nombre));
+    if (!hotel) continue;
+    const precio = (hab) => {
+      const tf = (hotel.tarifas || []).find((x) => x.habitacion === hab && !x.es_ilustrativa);
+      if (!tf) return null;
+      const c = Number(tf.neto_cent) || 0;
+      return tf.moneda === 'PEN' ? (tc > 0 ? Math.round(c / tc) : null) : c;
+    };
+    const habs = habitacionesPara(pax);
+    const precios = habs.map(precio);
+    if (precios.some((x) => !(x > 0))) continue;
+    const suma = precios.reduce((a, b) => a + b, 0);
+    if (suma >= (Number(l.venta_cent) || 0)) continue;
+    const grupos = [...new Set(habs)].map((hab) => ({ hab, n: habs.filter((x) => x === hab).length, c: precios[habs.indexOf(hab)] }));
+    out.splice(out.indexOf(l), 1, { ...l, venta_cent: (Number(l.venta_cent) || 0) - suma });
+    for (const g of grupos) out.push({ tipo: 'hotel', dia: l.dia, orden: (l.orden ?? 0) + 0.5, hotel_id: hotel.id, habitacion: g.hab, cantidad: 1, unidades: g.n,
+      venta_cent: g.c * g.n, neto_cent: 0, descripcion: `${hotel.nombre} · ${g.n} hab. ${HAB[g.hab] || ''} × 1 noche`, del_paquete: true });
+  }
+  return out;
+}
+
 function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [], textos = {}, hoy, numero, previo = null }, reservar) {
-  const { cotizacion: c, pedido: p, lineas, totales: t } = vista;
+  const { cotizacion: c, pedido: p, totales: t } = vista;
   const pax = Math.max(1, Number(p.pasajeros) || 1);
+  const lineas = conHotelDelPaquete(vista.lineas, catalogo, pax, c.config);
   const tentativa = Boolean(p.fecha_tentativa);   // fecha elegida al crear el pedido, sin pasajes todavía
   const inicio = p.fecha_inicio || null;
   const { dest, n: nDias, ciudadIdx } = diasDe(p, lineas);
