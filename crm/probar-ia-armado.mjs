@@ -15,6 +15,8 @@ const DOMINGO_MADRUGADA = new Date('2026-12-20T08:00:00Z');
 const MARTES_MADRUGADA = new Date('2026-12-22T07:00:00Z');   // 02:00 en Lima
 const MARTES_TARDE = new Date('2026-12-22T20:00:00Z');
 const MARTES_NOCHE = new Date('2026-12-23T03:30:00Z');       // martes 22:30 en Lima: espera al equipo
+const MARTES_21 = new Date('2026-12-23T02:30:00Z');          // martes 21:30 en Lima: se manda
+const SABADO_21 = new Date('2026-12-27T02:30:00Z');          // sábado 21:30 en Lima
 
 // Claude de mentira: Haiku devuelve la lectura del chat; Sonnet (textos de la propuesta) falla → quedan los textos base.
 let pedidosClaude = [];
@@ -55,7 +57,12 @@ function base({ respuestas = { fecha: '14 de marzo', dias: 4, hotel: 'confort', 
 }
 const correrHasta = async (env, ahora, max = 6) => { const out = []; for (let i = 0; i < max; i++) { const r = await correrArmado(env, { ahora }); if (!r) break; out.push(r); if (r.error || r.cancelado) break; } return out; };
 
-await test('horario: madrugada lun a sáb 00:01-8:00 y domingo entero; de 21 a 24 no', () => {
+await test('horario: lun a sáb 21-22 y 00:01-8:00, domingo entero; de 22 a 24 no', () => {
+  assert.equal(esMadrugada(MARTES_21), true);
+  assert.equal(esMadrugada(new Date('2026-12-23T01:59:00Z')), false);  // martes 20:59
+  assert.equal(esMadrugada(new Date('2026-12-23T03:00:00Z')), false);  // martes 22:00 en punto
+  assert.equal(cuandoSeAprueba(MARTES_21), 'mañana a las 9');
+  assert.equal(cuandoSeAprueba(SABADO_21), 'el lunes a las 9');
   assert.equal(esMadrugada(DOMINGO_MADRUGADA), true);
   assert.equal(esMadrugada(new Date('2026-12-20T20:00:00Z')), true);   // domingo 15:00
   assert.equal(esMadrugada(MARTES_MADRUGADA), true);
@@ -163,7 +170,7 @@ await test('de día: arma todo pero no publica ni manda nada', async () => {
   assert.equal(DB.sqlite.prepare('SELECT ia_pendiente FROM ct_propuestas').get().ia_pendiente, 0);
 });
 
-await test('de 21 a 24 tampoco manda: espera al equipo', async () => {
+await test('de 22 a 24 tampoco manda: espera al equipo', async () => {
   const { DB, env } = base();
   await correrHasta(env, MARTES_NOCHE);
   assert.equal(DB.sqlite.prepare('SELECT estado FROM ct_propuestas').get().estado, 'borrador');

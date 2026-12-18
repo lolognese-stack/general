@@ -29,7 +29,8 @@ const ANTES_DE_ENVIADA = ['lead_nuevo', 'curioso', 'contactado', 'propuesta_pend
 const iaDeFila = (r) => {
   if (!r || !r.ia_pendiente) return null;
   const t = Date.parse(r.ia_enviada_en || r.ia_armada_en || '') || Date.now();
-  return { pendiente: true, cuando: new Date(t - 5 * 3600e3).getUTCDay() === 0 ? 'el lunes a las 9' : 'a las 9' };
+  const x = new Date(t - 5 * 3600e3);
+  return { pendiente: true, cuando: x.getUTCDay() === 0 || (x.getUTCDay() === 6 && x.getUTCHours() >= 21) ? 'el lunes a las 9' : 'a las 9' };
 };
 
 export async function configPlantilla(env) {

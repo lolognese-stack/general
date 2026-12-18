@@ -6,7 +6,8 @@
 //   datos      lee el chat con Haiku (wa-radar.js) y junta todo: respuestas numeradas > formulario/lead > chat. Plan del Pre-pedido.
 //   pedido     pedido + cotización desde el plan (crearPedido, sin IA).
 //   propuesta  propuesta con textos de Sonnet 5.5, esfuerzo medio (las del equipo siguen en bajo). Queda ia_pendiente = 1.
-//   envio      madrugada (lun a sáb 00:01-8:00, domingo todo el día, hora de Perú): publica y la manda al cliente con el aviso.
+//   envio      noche (lun a sáb 21:00-22:00 y 00:01-8:00, domingo todo el día, hora de Perú): publica y la manda con el aviso.
+//              De 22 a 24 espera al equipo (decisión del dueño, 18/12: antes era de 21 a 24).
 //              De día: no publica ni manda nada; avisa al equipo para que la revise.
 // Si falta un dato o algo da error, no arma: el chat queda en rojo para una persona y se avisa al celular.
 //
@@ -39,14 +40,17 @@ export function horaPeru(fecha = new Date()) {
   const x = new Date(fecha.getTime() - 5 * 3600e3);
   return { dow: x.getUTCDay(), min: x.getUTCHours() * 60 + x.getUTCMinutes(), iso: x.toISOString().slice(0, 10) };
 }
-// Madrugada = se manda solo: lunes a sábado de 00:01 a 8:00 y domingo todo el día. De 21 a 24 espera al equipo.
+// Se manda solo: lunes a sábado de 21:00 a 22:00 y de 00:01 a 8:00, y domingo todo el día. De 22 a 24 espera al equipo.
 export function esMadrugada(fecha = new Date()) {
   const { dow, min } = horaPeru(fecha);
-  return dow === 0 || (min >= 1 && min < 8 * 60);
+  return dow === 0 || (min >= 1 && min < 8 * 60) || (min >= 21 * 60 && min < 22 * 60);
 }
-// Cuándo la aprueba un agente: de lunes a sábado, ese día a las 9; domingo (o sábado a la noche, que ya es domingo), el lunes.
+// Cuándo la aprueba un agente: madrugada de lunes a sábado, ese día a las 9; de 21 a 22, al día siguiente;
+// domingo o sábado a la noche, el lunes a las 9.
 export function cuandoSeAprueba(fecha = new Date()) {
-  return horaPeru(fecha).dow === 0 ? 'el lunes a las 9' : 'hoy a las 9';
+  const { dow, min } = horaPeru(fecha);
+  if (dow === 0 || (dow === 6 && min >= 21 * 60)) return 'el lunes a las 9';
+  return min >= 21 * 60 ? 'mañana a las 9' : 'hoy a las 9';
 }
 
 // ---------- textos al cliente (sin "¿" ni "¡") ----------
