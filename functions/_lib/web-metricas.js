@@ -234,13 +234,14 @@ export async function metricasWeb(db, desde, hasta) {
        FROM leads l WHERE l.codigo_web IS NOT NULL AND l.creado_en >= ?1 AND l.creado_en < ?2
       GROUP BY 1`, a, b);
   const eventosPorSlug = await todas(db,
-    `SELECT p.slug, sum(e.tipo = 'click_whatsapp') AS whatsapp, sum(e.tipo = 'cotizar_abierto') AS cotizar,
-            sum(e.tipo = 'lead_enviado') AS cotizaciones
-       FROM (SELECT DISTINCT e.ruta, json_extract(e.datos_json, '$.paquete') AS slug
-               ${E} AND e.tipo = 'page_view' AND json_extract(e.datos_json, '$.paquete') IS NOT NULL) p
-       JOIN eventos_web e ON e.ruta = p.ruta
-       JOIN sesiones_web s ON s.sesion_id = e.sesion_id
-      WHERE ${FILTRO} AND e.creado_en >= ?1 AND e.creado_en < ?3
+    // Primero se cuenta por ruta dentro del período y después se cruza con la ficha. El JOIN viejo (ficha × todos los
+    // eventos de esa ruta, de siempre) leía 1,2 M de filas por corrida y agotó el cupo diario de D1 el 18/12/2026.
+    `SELECT p.slug, sum(x.whatsapp) AS whatsapp, sum(x.cotizar) AS cotizar, sum(x.cotizaciones) AS cotizaciones
+       FROM (SELECT e.ruta, sum(e.tipo = 'click_whatsapp') AS whatsapp, sum(e.tipo = 'cotizar_abierto') AS cotizar,
+                    sum(e.tipo = 'lead_enviado') AS cotizaciones
+               ${E} AND e.tipo IN ('click_whatsapp', 'cotizar_abierto', 'lead_enviado') GROUP BY e.ruta) x
+       JOIN (SELECT DISTINCT e.ruta, json_extract(e.datos_json, '$.paquete') AS slug
+               ${E} AND e.tipo = 'page_view' AND json_extract(e.datos_json, '$.paquete') IS NOT NULL) p ON p.ruta = x.ruta
       GROUP BY p.slug`, a, b, finE);
   const porSlug = (lista) => Object.fromEntries(lista.filter((x) => x.slug).map((x) => [x.slug, x]));
   const ev = porSlug(eventosPorSlug), ld = porSlug(leadsPorSlug), vt = porSlug(ventasPaquete);
