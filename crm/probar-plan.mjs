@@ -67,6 +67,15 @@ test('Lima → Cusco con 2D/1N: traslados del vuelo, y el 2D/1N sin tren duplica
   assert.ok(!r.lineas.some((l) => /Tren/.test(l.descripcion)));
 });
 
+test('Vuelo con aerolínea y número: la línea del vuelo y el recojo llevan el número aparte', () => {
+  const d2 = { ...dia('Lima', 'Cusco', 'avion'), vuelo: { aerolinea: 'LATAM', numero: 'la 2047', hora: '10:30' } };
+  const r = armar([dia('Llegada', 'Lima', 'avion'), d2, dia('Cusco', 'Lima', 'avion')]);
+  const v = r.lineas.find((l) => /^Vuelo Lima/.test(l.descripcion));
+  assert.equal(v.aerolinea, 'LATAM'); assert.equal(v.numero_vuelo, 'LA2047');
+  assert.equal(r.lineas.find((l) => /^Recojo aeropuerto de Cusco/.test(l.descripcion)).numero_vuelo, 'LA2047');
+  assert.equal(r.lineas.find((l) => /^Traslado aeropuerto de Lima/.test(l.descripcion) && l.dia === 2).numero_vuelo, undefined);
+});
+
 test('Valle VIP que pasa por Ollantaytambo + noche en Aguas: solo el tren', () => {
   const r = armar([dia('Llegada', 'Cusco', 'avion'), dia('Cusco', 'Aguas Calientes', 'tren', [{ servicio_id: 33 }]), dia('Aguas Calientes', 'Cusco', 'incluido', [{ servicio_id: 92 }]), dia('Cusco', 'Salida', 'avion')]);
   assert.deepEqual(noHotel(r, 2), ['Valle Sagrado VIP + Maras Moray', 'Tren Ollantaytambo → Aguas Calientes']);

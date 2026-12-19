@@ -3195,6 +3195,7 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd .it-aer label{display:flex;flex-direction:column;gap:2px;font-size:11.5px;font-weight:600;color:var(--masomenos)}
 #view-cotizaciones .pd .it-aer input{min-height:32px;padding:4px 8px;border:1px solid var(--masomenos);border-radius:var(--radius-sm);background:var(--masomenos-bg);color:var(--ink);font:inherit;font-size:13px;width:150px}
 #view-cotizaciones .pd .it-aer input[type=time]{width:110px}
+#view-cotizaciones .pd .it-aer input[data-k=numero_vuelo]{width:96px;text-transform:uppercase}
 #view-cotizaciones .pd .it-tras-ed{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 2px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2)}
 #view-cotizaciones .pd .it-tras-ed .ct-tras-hoy{grid-column:1/-1;margin:0;font-size:12.5px;color:var(--ink-2)}
 #view-cotizaciones .pd .it-tras-ed label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-3)}
@@ -20951,6 +20952,9 @@ function horasVuelo(l) {
 const esTrasladoLin = (l) => !!l && l.tipo !== 'hotel' && (l.tipo === 'traslado' || /^(traslado|recojo)\b/i.test(String(l.descripcion || '').trim()));
 const planDelPedido = () => { const x = ped && ped.pedido && ped.pedido.plan; if (!x) return null; if (typeof x === 'string') { try { return JSON.parse(x); } catch { return null; } } return x; };
 const trasladoAMano = (l) => l.nota === 'Traslado cambiado a mano.' || ((planDelPedido() || {}).traslados_mano || []).some((o) => o.dia === l.dia && !o.sacar && String(o.descripcion || '').toLowerCase() === String(l.descripcion || '').toLowerCase());
+// Aerolínea y número juntos ("LATAM LA2047"); traslados al aeropuerto: solo el número.
+const vueloTxt = (l) => [l.aerolinea, l.numero_vuelo].filter(Boolean).join(' ');
+const esAeropuertoLin = (l) => !!l && esTrasladoLin(l) && /aeropuerto/i.test(String(l.descripcion || ''));
 const horasVueloTxt = (l) => { const h = horasVuelo(l); return h.sal && h.lleg ? `${h.sal} → ${h.lleg}` : h.sal ? `Sale ${h.sal}` : h.lleg ? `Llega ${h.lleg}` : (l.horario || ''); };
 
 function itinerarioHtml(nDias, porDia, ed) {
@@ -20972,13 +20976,14 @@ function itinerarioHtml(nDias, porDia, ed) {
     const hotel = l.tipo === 'hotel';
     const sub = hotel
       ? `Check-in · ${l.unidades} ${esc(l.habitacion || '')} · ${l.cantidad} ${l.cantidad === 1 ? 'noche' : 'noches'} (hasta el día ${d + l.cantidad})`
-      : [esVueloLin(l) ? (l.aerolinea || 'Aerolínea sin cargar') : '', TIPO_IT[l.tipo] || l.tipo, mod(l.modalidad), s && s.duracion ? s.duracion : '', `${l.pasajeros} pax`].filter(Boolean).map(esc).join(' · ');
+      : [esVueloLin(l) ? (vueloTxt(l) || 'Aerolínea sin cargar') : esAeropuertoLin(l) && l.numero_vuelo ? `Vuelo ${l.numero_vuelo}` : '', TIPO_IT[l.tipo] || l.tipo, mod(l.modalidad), s && s.duracion ? s.duracion : '', `${l.pasajeros} pax`].filter(Boolean).map(esc).join(' · ');
     const inc = !hotel && s && s.incluye ? `<span class="it-inc">Incluye: ${esc(s.incluye)}</span>` : '';
     const tras = esTrasladoLin(l), aMano = tras && trasladoAMano(l);
     const sinAer = esVueloLin(l) && !l.aerolinea;
     const marcas = `${l.origen_precio === 'ilustrativa' ? ' <span class="prueba">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado">falta el precio</span>' : ' <span class="chip pisado">precio web sin confirmar</span>') : ''}${aMano ? ' <span class="chip mano" title="Cambiado a mano en el Itinerario: queda anotado en el plan del pedido">cambiado a mano</span>' : ''}${sinAer ? ' <span class="chip sin-aer">Falta aerolínea</span>' : ''}`;
     // Vuelo sin aerolínea: los campos quedan a la vista (antes estaban solo en Cambiar o en la vista Excel).
-    const aer = sinAer && ed ? `<div class="it-aer" data-aer="${l.id}"><label>Aerolínea<input data-k="aerolinea" maxlength="60" placeholder="LATAM, Sky, JetSMART…" value=""></label><label>Sale<input data-k="hora_salida" type="time" value="${esc(horasVuelo(l).sal)}"></label><label>Llega<input data-k="hora_llegada" type="time" value="${esc(horasVuelo(l).lleg)}"></label></div>` : '';
+    // También queda a la vista mientras falte el número de vuelo.
+    const aer = esVueloLin(l) && (sinAer || !l.numero_vuelo) && ed ? `<div class="it-aer" data-aer="${l.id}"><label>Aerolínea<input data-k="aerolinea" maxlength="60" placeholder="LATAM, Sky, JetSMART…" value="${esc(l.aerolinea || '')}"></label><label>Nº de vuelo<input data-k="numero_vuelo" maxlength="12" placeholder="LA2047" value="${esc(l.numero_vuelo || '')}"></label><label>Sale<input data-k="hora_salida" type="time" value="${esc(horasVuelo(l).sal)}"></label><label>Llega<input data-k="hora_llegada" type="time" value="${esc(horasVuelo(l).lleg)}"></label></div>` : '';
     const mov = ed && !hotel;
     return `<div class="it-item ${l.problema ? 'err' : ''} ${mov ? 'mov' : ed ? 'pad' : ''}" id="ct-it-${l.id}" data-lin="${l.id}">
       ${ed && !mov ? '<span aria-hidden="true"></span>' : ''}
@@ -21086,8 +21091,8 @@ function excelHtml(nDias, porDia, ed) {
     : `<span class="xl-ro">${f.mod}</span>`;
   // Vuelo: aerolínea y las dos horas con selector, en la misma celda del horario.
   const xlVuelo = (f) => { const h = horasVuelo(f.l); return ed
-    ? `<div class="xl-vuelo">${inp(f, 'aer', f.l.aerolinea || '', 'xl-txt', 'maxlength="60" placeholder="Aerolínea"')}<span class="xl-horas">${inp(f, 'hsal', h.sal, 'xl-hora', 'type="time"')}<span aria-hidden="true">→</span>${inp(f, 'hlleg', h.lleg, 'xl-hora', 'type="time"')}</span></div>`
-    : `<span class="xl-ro">${esc([f.l.aerolinea, horasVueloTxt(f.l)].filter(Boolean).join(' · '))}</span>`; };
+    ? `<div class="xl-vuelo">${inp(f, 'aer', f.l.aerolinea || '', 'xl-txt', 'maxlength="60" placeholder="Aerolínea"')}${inp(f, 'nvue', f.l.numero_vuelo || '', 'xl-txt', 'maxlength="12" placeholder="Nº vuelo" style="text-transform:uppercase"')}<span class="xl-horas">${inp(f, 'hsal', h.sal, 'xl-hora', 'type="time"')}<span aria-hidden="true">→</span>${inp(f, 'hlleg', h.lleg, 'xl-hora', 'type="time"')}</span></div>`
+    : `<span class="xl-ro">${esc([vueloTxt(f.l), horasVueloTxt(f.l)].filter(Boolean).join(' · '))}</span>`; };
   const marca = (l) => `${l.pisado_neto || l.pisado_venta ? '<i class="xl-mano" title="Precio cambiado a mano"></i>' : ''}${l.origen_precio === 'ilustrativa' ? '<i class="xl-falta" title="Ilustración: hay que ponerle precio"></i>' : l.sin_confirmar ? '<i class="xl-falta" title="Precio sin confirmar"></i>' : ''}`;
   const filaHtml = (f, nCell) => `<tr class="${f.l.problema ? 'xl-err' : ''}" ${f.l.problema ? `title="${esc(f.l.problema)}"` : ''}>${nCell}
       <td>${inp(f, 'desc', f.l.descripcion, 'xl-txt')}</td>
@@ -21161,6 +21166,7 @@ function enlazarExcel(c) {
     if (k === 'desc') { if (!v.trim()) { toast('El itinerario no puede quedar vacío'); el.value = el.dataset.orig; return; } body = { descripcion: v.trim() }; }
     else if (k === 'hora') body = { horario: v.trim() };
     else if (k === 'aer') body = { aerolinea: v.trim() };
+    else if (k === 'nvue') body = { numero_vuelo: v.trim() };
     else if (k === 'hsal' || k === 'hlleg') { const h = horasVuelo(l); body = { hora_salida: k === 'hsal' ? v : h.sal, hora_llegada: k === 'hlleg' ? v : h.lleg }; }
     else if (k === 'mod') { if ((l.modalidad || '') === v) return; body = { modalidad: v }; }
     else {
@@ -21540,7 +21546,7 @@ function dibujarCotizacion() {
   const fila = (l) => `<tr id="ct-lin-${l.id}" class="${l.problema ? 'fila-err' : ''}">
       <td class="full">${fotoLinea(l)}<b>${esc(l.descripcion)}</b> <span class="chip">${esc(l.tipo === 'hotel' ? 'hotel' : TIPOS[l.tipo] || l.tipo)}</span>
         ${l.origen_precio === 'ilustrativa' ? '<span class="prueba" title="La web no publica este destino: hay que armarlo y ponerle precio">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado" title="Lo pidió el cliente y no está en el tarifario: poné el precio con Editar">falta el precio</span>' : ' <span class="chip pisado" title="Precio publicado en la web, sin tarifa propia: confirmalo o corregilo antes de aprobar">precio web sin confirmar</span>') : l.origen_precio === 'web' && l.web_dia ? ' <span class="chip">de la web</span>' : ''}${l.pisado_neto || l.pisado_venta ? ' <span class="chip pisado" title="Precio cambiado a mano">a mano</span>' : ''}${l.precio_es_venta ? ' <span class="chip" title="Tarifa ya es precio de venta">propio</span>' : ''}
-        ${l.horario || l.modalidad || (esVueloLin(l) && l.aerolinea) ? `<div class="lin-sub">${[esVueloLin(l) && l.aerolinea ? esc(l.aerolinea) : '', esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : '', l.modalidad ? (l.modalidad === 'PRI' ? 'Privado' : 'Grupal') : ''].filter(Boolean).join(' · ')}</div>` : ''}
+        ${l.horario || l.modalidad || (esVueloLin(l) && vueloTxt(l)) || (esAeropuertoLin(l) && l.numero_vuelo) ? `<div class="lin-sub">${[esVueloLin(l) && vueloTxt(l) ? esc(vueloTxt(l)) : esAeropuertoLin(l) && l.numero_vuelo ? esc(`Vuelo ${l.numero_vuelo}`) : '', esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : '', l.modalidad ? (l.modalidad === 'PRI' ? 'Privado' : 'Grupal') : ''].filter(Boolean).join(' · ')}</div>` : ''}
         ${l.problema ? `<div class="err">${esc(l.problema)}</div>` : ''}${l.aviso_edad ? `<div class="nota" style="margin:0;color:#b45309">⚠ ${esc(l.aviso_edad)}</div>` : ''}${l.ajuste_hab ? `<div class="nota" style="margin:0">${esc(l.ajuste_hab)}</div>` : ''}${l.nota ? `<div class="nota" style="margin:0">${esc(l.nota)}</div>` : ''}</td>
       <td data-t="Pax">${l.tipo === 'hotel' ? `${l.unidades} ${l.habitacion} × ${l.cantidad} n` : l.pasajeros}${desgloseTxt(l) ? `<small class="nota" style="display:block;margin:0">${esc(desgloseTxt(l))}</small>` : ''}</td>
       <td data-t="Neto" class="num">${usd(l.neto_cent)}${l.tipo === 'hotel' && l.cantidad && l.unidades ? `<small class="nota" style="display:block;margin:0">${usd(Math.round(l.neto_cent / (l.cantidad * l.unidades)))} / hab. noche</small>` : ''}${ppLinea(l) ? `<small class="nota" style="display:block;margin:0">${usd(ppLinea(l).neto)} ${ppLinea(l).et}</small>` : ''}</td>
@@ -21723,10 +21729,10 @@ function dibujarCotizacion() {
   RAIZ().querySelectorAll('[data-quitar-dia]').forEach((b) => mantenerParaConfirmar(b, () => cambiarDia(b, 'quitar', Number(b.dataset.quitarDia))));
   // Cambiar traslado: mismo gesto que Sacar día (mantener apretado) para que no se cambie por error.
   RAIZ().querySelectorAll('[data-tras]').forEach((b) => mantenerParaConfirmar(b, () => editorTraslado(c, cot.lineas.find((l) => l.id == b.dataset.tras))));
-  // Vuelo sin aerolínea: se guarda al salir de cada campo (mismo PUT que Editar línea).
+  // Vuelo sin aerolínea o sin número: se guarda al salir de cada campo (mismo PUT que Editar línea).
   RAIZ().querySelectorAll('[data-aer]').forEach((caja) => caja.querySelectorAll('input').forEach((inp) => inp.addEventListener('change', async () => {
     if (!usuario()) { elegirSoy(); return; }
-    try { cot = await api(`cotizaciones/${c.id}/lineas/${caja.dataset.aer}`, { method: 'PUT', body: { [inp.dataset.k]: inp.value } }); if (inp.dataset.k === 'aerolinea' && inp.value.trim()) { dibujarCotizacion(); toast('Aerolínea guardada'); } }
+    try { cot = await api(`cotizaciones/${c.id}/lineas/${caja.dataset.aer}`, { method: 'PUT', body: { [inp.dataset.k]: inp.value } }); if (inp.dataset.k === 'aerolinea' && inp.value.trim()) { dibujarCotizacion(); toast('Aerolínea guardada'); } else if (inp.dataset.k === 'numero_vuelo' && inp.value.trim()) { dibujarCotizacion(); toast('Número de vuelo guardado'); } }
     catch (x) { alert(x.message); }
   })));
   // Itinerario: ↑ ↓ pasa la actividad al día anterior o siguiente (mismo PUT que Editar línea).
@@ -22067,7 +22073,7 @@ function editarLineaDlg(l) {
   if (!usuario()) { elegirSoy(); return; }
   const c = cot.cotizacion;
   const hotel = l.tipo === 'hotel';
-  const vuelo = esVueloLin(l), hv = vuelo ? horasVuelo(l) : null;
+  const vuelo = esVueloLin(l), hv = vuelo ? horasVuelo(l) : null, aerop = !vuelo && esAeropuertoLin(l);
   abrirDialogo(`<h3>Editar línea</h3><p class="nota" style="margin:0">${esc(l.descripcion)}</p>
     <div class="fila"><label>Día<input name="dia" type="number" min="1" value="${l.dia}"></label>
       ${hotel ? `<label>Noches<input name="noches" type="number" min="1" value="${l.cantidad}"></label>` : `<label>Pasajeros<input name="pasajeros" type="number" min="1" value="${l.pasajeros}"></label>`}</div>
@@ -22075,10 +22081,12 @@ function editarLineaDlg(l) {
       <div class="fila"><label>Habitación<select name="habitacion">${opcionesHab(l.habitacion)}</select></label>
       <label>Habitaciones<input name="unidades" type="number" min="1" value="${l.unidades}"></label></div>` : ''}
     ${l.tipo === 'manual' ? `<label>Descripción<input name="descripcion" maxlength="200" value="${esc(l.descripcion)}"></label>` : ''}
-    ${vuelo ? `<label>Aerolínea<input name="aerolinea" maxlength="60" value="${esc(l.aerolinea || '')}" placeholder="LATAM, Sky, JetSMART…"></label>
+    ${vuelo ? `<div class="fila"><label>Aerolínea<input name="aerolinea" maxlength="60" value="${esc(l.aerolinea || '')}" placeholder="LATAM, Sky, JetSMART…"></label>
+      <label>Nº de vuelo<input name="numero_vuelo" maxlength="12" value="${esc(l.numero_vuelo || '')}" placeholder="LA2047" style="text-transform:uppercase"></label></div>
     <div class="fila"><label>Hora de salida<input name="hora_salida" type="time" value="${esc(hv.sal)}"></label>
       <label>Hora de llegada<input name="hora_llegada" type="time" value="${esc(hv.lleg)}"></label></div>
     ${!l.hora_salida && !l.hora_llegada && l.horario && !hv.sal && !hv.lleg ? `<p class="nota" style="margin:0">Horario escrito antes: "${esc(l.horario)}". Al poner las horas, se reemplaza.</p>` : ''}` : ''}
+    ${aerop ? `<label>Nº de vuelo (para el recojo)<input name="numero_vuelo" maxlength="12" value="${esc(l.numero_vuelo || '')}" placeholder="LA2047" style="text-transform:uppercase"></label>` : ''}
     <div class="fila">${vuelo ? '' : `<label>Horario<input name="horario" maxlength="60" value="${esc(l.horario || '')}" placeholder="08:00 a 13:00, según vuelo…"></label>`}
       <label>Modalidad<select name="modalidad">${[['', '—'], ['PRI', 'PRI · privado'], ['GRU', 'GRU · grupal']].map(([k, n]) => `<option value="${k}" ${k === (l.modalidad || '') ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
     ${hotel ? `<div class="fila"><label>Neto por habitación y noche (USD)<input name="neto_noche" inputmode="decimal" value="${(l.neto_cent / 100 / Math.max(1, l.cantidad * l.unidades)).toFixed(2)}"></label>
@@ -22096,10 +22104,10 @@ function editarLineaDlg(l) {
     async (f) => {
       const body = { dia: Number(f.dia.value), nota: f.nota.value, motivo: f.motivo.value, modalidad: f.modalidad.value };
       if (vuelo) {
-        body.aerolinea = f.aerolinea.value;
+        body.aerolinea = f.aerolinea.value; body.numero_vuelo = f.numero_vuelo.value;
         // Solo se mandan las horas si cambiaron (un vuelo viejo con horario escrito lo conserva hasta que pongan horas).
         if (f.hora_salida.value !== hv.sal || f.hora_llegada.value !== hv.lleg || l.hora_salida || l.hora_llegada) Object.assign(body, { hora_salida: f.hora_salida.value, hora_llegada: f.hora_llegada.value });
-      } else body.horario = f.horario.value;
+      } else { body.horario = f.horario.value; if (aerop) body.numero_vuelo = f.numero_vuelo.value; }
       if (hotel) Object.assign(body, { noches: Number(f.noches.value), hotel_id: Number(f.hotel_id.value), habitacion: f.habitacion.value, unidades: Number(f.unidades.value) });
       else body.pasajeros = Number(f.pasajeros.value);
       if (l.tipo === 'manual') body.descripcion = f.descripcion.value;
