@@ -287,7 +287,7 @@ async function crearCotizacion(env, pedido, por, { version = 1, lineas = null, c
 const COLS_LINEA = ['dia', 'orden', 'fecha', 'tipo', 'servicio_id', 'hotel_id', 'descripcion', 'pasajeros', 'cantidad', 'habitacion', 'unidades',
   'neto_cent', 'venta_cent', 'margen_fijo', 'pisado_neto', 'pisado_venta', 'nota',
   'precio_es_venta', 'es_ilustrativa', 'origen_precio', 'sin_confirmar', 'web_producto_id', 'web_dia', 'horario', 'modalidad',
-  'aerolinea', 'hora_salida', 'hora_llegada', 'numero_vuelo'];
+  'aerolinea', 'hora_salida', 'hora_llegada', 'numero_vuelo', 'circuito_mp'];
 // Noches de alojamiento que trae una actividad (2D/1N = 1), con su servicio del catálogo.
 async function nochesDeLinea(env, l) {
   if (!l || l.tipo === 'hotel' || !l.dia) return 0;
@@ -848,6 +848,12 @@ export async function editarLinea(env, cotId, lid, body, por) {
   if (body.horario !== undefined) set('horario', texto(body.horario, 60));
   // Vuelos: aerolínea y horas (HH:MM). El horario de texto se arma con las dos horas para lo que sigue leyéndolo.
   if (body.aerolinea !== undefined) set('aerolinea', texto(body.aerolinea, 60));
+  // Circuito de Machu Picchu (opcional): ruta oficial 1-A … 3-D; vacío = sin aclarar.
+  if (body.circuito_mp !== undefined) {
+    const c = String(body.circuito_mp || '').trim().toUpperCase();
+    if (c && !/^(1-[A-D]|2-[AB]|3-[A-D])$/.test(c)) return json({ error: 'circuito no válido: usá una ruta como 2-A' }, 400);
+    set('circuito_mp', c || null);
+  }
   // Número de vuelo (LA2047): en mayúsculas y sin espacios.
   if (body.numero_vuelo !== undefined) set('numero_vuelo', texto(String(body.numero_vuelo || '').toUpperCase().replace(/\s+/g, ''), 12) || null);
   if (body.hora_salida !== undefined || body.hora_llegada !== undefined) {
