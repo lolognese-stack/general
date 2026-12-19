@@ -6232,7 +6232,9 @@ function renderPlanificadorCalendario(lista){
       const d = new Date(bucket.lunes.getFullYear(), bucket.lunes.getMonth(), bucket.lunes.getDate() + i);
       const iso = pzFmtFecha(d);
       const items = bucket.items.filter(p => p.fecha === iso);
-      return `<div class="pz-cal-day pz-plan-dia${iso === hoy ? ' es-hoy' : ''}" data-fecha="${iso}">
+      // Personalizado: los días de la semana que quedan afuera del rango, apagados.
+      const fuera = rango && (iso < rango.desde || iso > rango.hasta);
+      return `<div class="pz-cal-day pz-plan-dia${iso === hoy ? ' es-hoy' : ''}${fuera ? ' pz-cal-fuera' : ''}" data-fecha="${iso}">
         <div class="pz-plan-dia-h">
           <span class="pz-plan-dia-n">${nombreDia.charAt(0) + nombreDia.slice(1).toLowerCase()}</span>
           <span class="pz-plan-dia-f">${d.getDate()} ${MESES[d.getMonth()].slice(0, 3).toLowerCase()}</span>
@@ -6243,7 +6245,9 @@ function renderPlanificadorCalendario(lista){
     }).join('');
     // Sin título: la semana ya está arriba, al lado de ‹ Hoy ›. Barras arriba;
     // lunes a miércoles y jueves a domingo (o los siete en fila sin ideas).
+    // En Personalizado sí va el título: puede haber dos o tres semanas.
     return `<div class="ag-block" style="margin-bottom:var(--s3)">
+      ${rango ? `<div class="pz-cal-head-row"><h3 style="margin:0">${esc(bucket.label)}</h3></div>` : ''}
       ${pzPlanDistHtml(bucket.items)}
       <div class="pz-plan-semana">${dias}</div>
     </div>`;
@@ -7684,9 +7688,16 @@ let pzBandeja = { filtro:'pendientes', q:'', orden:'recientes', formato:'', angu
 let pzPlanScroll = 0;
 // Lo mismo para la semana de la izquierda, que también tiene su scroll.
 let pzPlanSemScroll = 0;
-// La semana del calendario es siempre esta vista (la grilla vieja de 7
-// columnas queda solo para Mes, Todo y Personalizado).
-function pzPlanActivo(){ return pzVista === 'calendario' && pzFiltro.periodoTipo === 'semana' && !!pzFiltro.periodo; }
+// La semana del calendario es siempre esta vista, y también Personalizado
+// cuando el rango es de hasta 2 semanas (14 días). La grilla vieja de 7
+// columnas queda para Mes, Todo y rangos más largos.
+const PZ_PLAN_MAX_DIAS = 14;
+function pzPlanActivo(){
+  if(pzVista !== 'calendario') return false;
+  if(pzFiltro.periodoTipo === 'semana') return !!pzFiltro.periodo;
+  const r = pzRango();
+  return !!r && pzRangoDias(r) <= PZ_PLAN_MAX_DIAS;
+}
 // Con o sin la portada en las tarjetas de la semana. Queda guardado.
 function pzPlanSinPortada(){ try{ return localStorage.getItem('pz_plan_sin_portada') === '1'; }catch(e){ return false; } }
 function pzSetPlanSinPortada(v){ try{ localStorage.setItem('pz_plan_sin_portada', v ? '1' : '0'); }catch(e){} }
