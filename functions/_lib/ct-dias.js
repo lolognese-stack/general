@@ -7,7 +7,7 @@
 // se corren uno para atrás y el destino de esa noche pierde una (si queda en 0, se va).
 // Un día que tiene parte de una actividad o tour de varios días no se saca ni se parte: primero se quita el tour.
 import { hotelConNoches } from './cotizar.js';
-import { esSalida } from './ct-plan.js';
+import { esSalida, destinosDePlan, ponerPaqueteEnPlan } from './ct-plan.js';
 
 const esLima = (c) => /^(lima|callao)$/i.test(String(c || '').trim());
 const esLlegada = (c) => /^llegada$/i.test(String(c || '').trim());
@@ -136,4 +136,43 @@ export function cambiarDias({ accion, dia, lineas, destinos, plan, servicioDe = 
   const dias = diasDelViaje(dest, lineasNuevas);
   const aviso = planViejo ? 'El Pre-pedido guardado no tenía los mismos días que el Itinerario, así que no se tocó: si usás "Rearmar desde el Pre-pedido", este cambio de días no queda.' : null;
   return { cambiadas: [...cambiadas.values()].filter((l) => !borradas.includes(l.id)), borradas, destinos: dest, plan: planNuevo, dias, aviso };
+}
+
+// "+ Paquete desde este día" en el Itinerario: lo mismo que en el Pre-pedido (ponerPaqueteEnPlan), sobre las líneas de la
+// versión que se está editando. Lo cargado en los días que pisa el paquete se borra (menos el hotel); si el paquete llega
+// hasta el último día, se agregan días antes del último (con cambiarDias) y ese día y sus líneas quedan después.
+// La línea del paquete la inserta quien llama, en `dia` (y corta el hotel en las noches que trae).
+// paq = paqueteDeServicio(...). -> { error } | { borradas, cambiadas, destinos, plan, dias, de, a } (+ `ocupadas`: líneas que se van)
+export function paqueteEnItinerario({ dia, paq, lineas, destinos, plan, servicioDe = () => null }) {
+  const nDias = diasDelViaje(destinos, lineas);
+  const d = Number(dia), n = Math.max(1, Number(paq && paq.dias) || 1);
+  if (!paq || !Number.isInteger(d) || d < 1 || d > nDias) return { error: 'Día no válido' };
+  const antes = lineas.find((l) => l.dia && l.dia < d && l.tipo !== 'hotel' && l.dia + diasDeLinea(l, l.servicio_id ? servicioDe(l.servicio_id) : null) - 1 >= d);
+  if (antes) return { error: `El día ${d} es parte de ${antes.descripcion}: quitala primero.` };
+  const fin = d + n - 1, alarga = fin >= nDias;
+  if (alarga && nDias < 2) return { error: 'El viaje tiene un solo día: agregá un día antes de poner un paquete.' };
+  const hastaPisa = alarga ? nDias - 1 : fin;
+  const ocupadas = lineas.filter((l) => l.tipo !== 'hotel' && l.dia && l.dia >= d && l.dia <= hastaPisa);
+  let resto = lineas.filter((l) => !ocupadas.includes(l));
+  const cambiadas = new Map();
+  let dest = destinos;
+  const extra = alarga ? fin + 1 - nDias : 0;   // días nuevos: el viaje pasa a tener fin + 1 días
+  for (let k = 0; k < extra; k++) {
+    const n0 = diasDelViaje(dest, resto);
+    const r = cambiarDias({ accion: 'insertar', dia: n0 - 1, lineas: resto, destinos: dest, plan: null, servicioDe });
+    if (r.error) return { error: r.error };
+    for (const l of r.cambiadas) cambiadas.set(l.id, l);
+    resto = resto.map((l) => r.cambiadas.find((x) => x.id === l.id) || l);
+    dest = r.destinos;
+  }
+  let planNuevo = null, avisos = [];
+  if (plan && Array.isArray(plan.dias) && plan.dias.length === nDias) {
+    const r = ponerPaqueteEnPlan(plan, d, paq);
+    if (r.error) return { error: r.error };
+    planNuevo = r.plan; avisos = r.avisos || [];
+    dest = destinosDePlan(planNuevo);
+  } else if (plan) avisos.push('El Pre-pedido guardado no tenía los mismos días que el Itinerario: no se tocó.');
+  if ((paq.noches_incluidas || 0) < n - 1) avisos.push(`${paq.nombre} no trae todas sus noches de hotel: revisá los hoteles de los días ${d} a ${fin}.`);
+  const dias = Math.max(diasDelViaje(dest, resto), fin + (alarga ? 1 : 0));
+  return { borradas: ocupadas.map((l) => l.id), ocupadas, cambiadas: [...cambiadas.values()], destinos: dest, plan: planNuevo, dias, de: nDias, a: dias, avisos };
 }

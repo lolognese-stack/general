@@ -21,6 +21,8 @@
 //   GET    /api/ct/pre-pedido/datos            ciudades, rutas, tours y medios para la pantalla de Pre-pedido
 //   POST   /api/ct/pre-pedido/precarga         { destinos, excursiones, dias, paquete_web_id, categoria_hotel } -> plan
 //   POST   /api/ct/pre-pedido/previa           { plan, pasajeros, fecha_inicio } -> líneas que se van a armar (sin guardar)
+//   POST   /api/ct/pre-pedido/paquete          { plan, dia, servicio_id } -> { plan, ocupados, de, a, avisos } (+ Paquete desde este día)
+//   POST   /api/ct/cotizaciones/:id/paquete    { dia, servicio_id, reemplazar } -> lo mismo en el Itinerario (409 { confirmar } si pisa algo)
 //   GET|POST /api/ct/rutas   PUT|DELETE /api/ct/rutas/:id      tabla de rutas (medio entre ciudades)
 //   POST   /api/ct/cotizaciones/:id/sugerir    tours para los días libres del Pre-pedido
 //   GET|POST /api/ct/pedidos/:id/propuesta     ver / generar la propuesta del cliente (IA)   GET /api/ct/propuestas[/:id[/vista]]   POST …/fotos (fotos del banco sin tocar el texto)   PUT|POST …/publicar|retirar
@@ -33,9 +35,9 @@ import {
 import {
   listarPedidos, pedidosDe, crearPedido, cambiarDiasCotizacion, crearPedidoExcel, verPedido, editarPedido, borrarPedido, estadoPedido, rearmar, nuevaVersion,
   vistaCotizacion, editarCotizacion, agregarLinea, editarLinea, borrarLinea, cambiarTraslado, cambiosCotizacion, chatDePedido, ordenarLineas,
-  sugerirLibres, cargarRutas,
+  sugerirLibres, cargarRutas, paqueteEnCotizacion,
 } from '../../_lib/ct-cotizaciones.js';
-import { leerPlan, precargarPlan, armarDesdePlan, revisarPlan, completarMedios, MEDIOS, NIVEL_TXT, coberturaDe, infoTour } from '../../_lib/ct-plan.js';
+import { leerPlan, precargarPlan, armarDesdePlan, revisarPlan, completarMedios, MEDIOS, NIVEL_TXT, coberturaDe, infoTour, paquetesDelTarifario, paqueteDeServicio, ponerPaqueteEnPlan } from '../../_lib/ct-plan.js';
 import { candidatosDe, indexarReglas } from '../../_lib/ct-armado.js';
 import { mandarARevision, aprobar, pedirCambios } from '../../_lib/ct-revision.js';
 import { cerrarAprobaciones } from '../../_lib/chat-objetos.js';
@@ -318,7 +320,8 @@ async function datosPrePedido(env) {
   }));
   const ciudades = [...new Set([...rutas.flatMap((r) => [r.desde, r.hasta]), ...(catalogo.hoteles || []).filter((h) => h.activo).map((h) => h.ciudad),
     ...tours.map((t) => t.ciudad), ...web.flatMap((p) => p.ciudades || [])].filter(Boolean).map((c) => String(c).trim()))].sort((a, b) => a.localeCompare(b, 'es'));
-  return { ciudades, rutas, tours, medios: MEDIOS, niveles: NIVEL_TXT };
+  const paquetes_tarifario = paquetesDelTarifario({ catalogo, web }).map((p) => ({ servicio_id: p.servicio_id, nombre: p.nombre, dias: p.dias, inicio: p.inicio, termina: p.termina, con_precio: p.con_precio }));
+  return { ciudades, rutas, tours, paquetes_tarifario, medios: MEDIOS, niveles: NIVEL_TXT };
 }
 const MEDIOS_RUTA = ['avion', 'bus', 'bus_turistico', 'tren', 'auto', 'propio'];
 async function guardarRuta(env, id, b) {
@@ -371,6 +374,15 @@ export async function onRequest({ request, env, params }) {
       if (idTxt === 'precarga' && m0 === 'POST') {
         const [catalogo, web, rutas] = [await cargarCatalogo(env), await cargarWeb(env), await cargarRutas(env)];
         return json({ plan: precargarPlan(cuerpo, { catalogo, web, rutas }) });
+      }
+      // "+ Paquete desde este día": devuelve el plan con el paquete puesto; la pantalla pregunta si pisa tours.
+      if (idTxt === 'paquete' && m0 === 'POST') {
+        const { plan } = leerPlan(cuerpo.plan || {});
+        const [catalogo, web] = [await cargarCatalogo(env), await cargarWeb(env)];
+        const s = catalogo.servicios.find((x) => x.id === Number(cuerpo.servicio_id) && x.activo && x.tipo === 'paquete');
+        if (!s) return json({ error: 'Ese paquete no está en el tarifario' }, 400);
+        const r = ponerPaqueteEnPlan(plan, Number(cuerpo.dia), paqueteDeServicio(s, { catalogo, web }));
+        return r.error ? json({ error: r.error }, 409) : json(r);
       }
       if (idTxt === 'previa' && m0 === 'POST') {
         const { errores, plan } = leerPlan(cuerpo.plan || {});
@@ -494,6 +506,7 @@ export async function onRequest({ request, env, params }) {
       if (sub === 'revision' && m === 'POST') return soloEquipo(rol) || mandarARevision(env, id, body, por, { origen: new URL(request.url).origin });
       if (sub === 'elegir-variante' && m === 'POST') return elegirVariante(env, id, por);
       if (sub === 'sugerir' && m === 'POST') return sugerirLibres(env, id, por);
+      if (sub === 'paquete' && m === 'POST') return paqueteEnCotizacion(env, id, body, por);
       // Álvaro aprueba o pide cambios desde el mismo editor (antes era desde el link /r/). Queda registrado quién fue.
       if ((sub === 'aprobar' || sub === 'pedir-cambios') && m === 'POST') {
         const cot = await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE id = ?`).bind(id).first();

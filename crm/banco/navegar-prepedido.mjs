@@ -37,154 +37,191 @@ await p.evaluateOnNewDocument(() => { try { localStorage.setItem('crm_token', 't
 
 // Espera a que la previa del servidor termine (sin la clase pp-viejo y con contenido).
 const previaLista = async () => { await pausa(450); await p.waitForFunction(() => { const x = document.getElementById('pp-previa'); return x && !x.classList.contains('pp-viejo') && x.textContent.trim() && !/Calculando/.test(x.textContent); }, { timeout: 15000 }); };
-const dia = (i) => `#pp-dias .pp-dia[data-i="${i}"]`;
+const dia = (i) => `#pp-dias .pp-card[data-i="${i}"]`;
 const valor = (sel) => p.$eval(sel, (x) => x.value);
-const ponerCiudad = async (i, ciudad) => {
-  const s = `${dia(i)} .pp-hasta`;
-  await p.click(s, { clickCount: 3 }); await p.keyboard.press('Backspace');
-  await p.type(s, ciudad); await p.keyboard.press('Tab');
-  await previaLista();
-};
-const agregarTour = async (i, q, contiene) => {
-  const s = `${dia(i)} .pp-buscar`;
-  await p.click(s); await p.type(s, q);
-  await p.waitForSelector(`${dia(i)} .pp-ops:not([hidden]) li`);
+const ponerCiudad = async (i, ciudad) => { await p.select(`${dia(i)} .pp-hasta`, ciudad); await previaLista(); };
+// Abre una lista (+ Tour / + Paquete desde este día), escribe si hace falta y elige la opción que contiene `contiene`.
+const elegirDeLista = async (i, cual, q, contiene) => {
+  await p.click(`${dia(i)} [data-pop="${cual}"]`);
+  await p.waitForSelector(`${dia(i)} .pp-pop input`);
+  if (q) await p.type(`${dia(i)} .pp-pop input`, q);
+  await p.waitForSelector(`${dia(i)} .pp-pop li[data-op]`);
   const ok = await p.evaluate((sel, txt) => {
-    const li = [...document.querySelectorAll(sel + ' .pp-ops li')].find((x) => x.textContent.includes(txt));
-    if (!li) return [...document.querySelectorAll(sel + ' .pp-ops li')].map((x) => x.textContent);
+    const li = [...document.querySelectorAll(sel + ' .pp-pop li[data-op]')].find((x) => x.textContent.includes(txt));
+    if (!li) return [...document.querySelectorAll(sel + ' .pp-pop li')].map((x) => x.textContent);
     li.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return true;
   }, dia(i), contiene);
   assert.equal(ok, true, 'no está en la lista: ' + JSON.stringify(ok));
-  await previaLista();
 };
+const aceptarPregunta = async () => { await p.waitForSelector('.mv-dlg-fondo .mv-si', { timeout: 8000 }); await pausa(150); await p.click('.mv-dlg-fondo .mv-si'); await pausa(300); };
 
-await paso('abre el Pre-pedido como el Inbox: chat a la izquierda, días precargados desde el chat', async () => {
+await paso('abre el Pre-pedido como el Inbox: chat angosto a la izquierda, datos arriba, una tarjeta por día', async () => {
   await p.goto(`${base}/panel-4c1f6a#/cotizaciones/pedidos`, { waitUntil: 'domcontentloaded' });
   await p.waitForFunction(() => window.prePedido && document.querySelector('#ct-raiz'));
   await p.evaluate(() => {
+    try { localStorage.removeItem('pp_chat_plegado'); } catch (e) {}
     const hilo = document.createElement('div'); hilo.className = 'ib-hilo'; hilo.id = 'hilo-falso';
-    hilo.innerHTML = ['Hola! Somos 2, llegamos a Cusco el 13 de enero', 'Queremos City Tour el primer día, el Valle Sagrado VIP y Machu Picchu', 'También un paseo en globo si se puede', 'Volvemos a Lima el 18']
+    hilo.innerHTML = ['Hola! Somos 2 de Argentina, llegamos a Cusco el 13 de enero', 'Queremos City Tour el primer día, el Valle Sagrado VIP y Machu Picchu', 'También un paseo en globo si se puede', 'Y una noche en Pueblo Inventado', 'Volvemos a Lima el 18']
       .map((t, i) => `<div class="ib-msg ${i % 2 ? 'mio' : ''}"><div class="ib-burbuja">${t}</div><button>Responder</button></div>`).join('');
-    window.prePedido.abrir({ datos: { nombre: 'Saul (prueba Pre-pedido)', pasajeros: 2, fecha_inicio: '2027-01-13', dias: 6, categoria_hotel: 'confort',
-      destinos: [{ ciudad: 'Cusco', noches: 5 }], excursiones: ['City Tour Cusco (día 1)', 'Paseo en globo (día 2)', 'Valle Sagrado VIP (día 3)', 'Cuatrimotos Montaña de Colores (día 5)'] },
+    window.prePedido.abrir({ datos: { nombre: 'Saul (prueba Pre-pedido)', pais: 'argentina', pasajeros: 2, fecha_inicio: '2027-01-13', dias: 6, categoria_hotel: 'confort',
+      destinos: [{ ciudad: 'Cusco', noches: 4 }, { ciudad: 'Pueblo Inventado', noches: 1 }], excursiones: ['City Tour Cusco (día 1)', 'Paseo en globo (día 2)', 'Valle Sagrado VIP (día 3)', 'Cuatrimotos Montaña de Colores (día 5)'] },
       chat: { nodo: hilo, titulo: 'Saul' }, extra: { origen: 'manual' }, onListo: (r) => { location.hash = '#/cotizaciones/pedido/' + r.id; } });
   });
-  await p.waitForSelector('#pp .pp-dia');
+  await p.waitForSelector('#pp .pp-card');
   await previaLista();
-  assert.equal(await p.$$eval('#pp-dias .pp-dia', (x) => x.length), 6);
+  assert.equal(await p.$$eval('#pp-dias .pp-card', (x) => x.length), 6);
   assert.equal(await valor(`${dia(0)} .pp-desde-in`), 'Llegada');
   assert.equal(await valor(`${dia(0)} .pp-hasta`), 'Cusco');
   assert.equal(await valor(`${dia(5)} .pp-hasta`), 'Lima');
+  assert.equal(await p.$eval(`${dia(1)} .pp-hasta`, (x) => x.tagName), 'SELECT', 'las ciudades son <select>, no input + datalist');
+  assert.equal(await valor('#pp-pais'), 'Argentina', 'País es un <select> y reconoce el país del chat');
+  assert.equal(await p.$eval('#pp-adultos', (x) => x.textContent), '2');
   assert.match(await p.$eval('.pp-chat', (x) => x.textContent), /paseo en globo/);
-  assert.equal(await p.$$eval('.pp-chat button', (x) => x.length), 0, 'el chat copiado no tiene botones');
+  assert.equal(await p.$$eval('.pp-chat-hilo button', (x) => x.length), 0, 'el chat copiado no tiene botones');
+  assert.ok((await p.$eval('.pp-chat', (x) => x.getBoundingClientRect().width)) <= 310, 'chat angosto');
   assert.match(await p.$eval(dia(0), (x) => x.textContent), /City Tour/);
   assert.match(await p.$eval(dia(2), (x) => x.textContent), /Valle Sagrado VIP/);
+  assert.equal(await p.$$eval('#pp .pp-vuelo, #pp [data-vk]', (x) => x.length), 0, 'sin aerolínea, número ni hora de vuelo');
   await foto(p, '1-precarga');
 });
 
-await paso('lo que no reconoce queda en ámbar y no deja crear', async () => {
-  assert.match(await p.$eval(`${dia(1)} .pp-ambar`, (x) => x.textContent), /Paseo en globo/);
-  assert.equal(await p.$eval('#pp-ok', (x) => x.disabled), true);
-  assert.match(await p.$eval('#pp-estado', (x) => x.textContent), /Paseo en globo/);
-  assert.match(await p.$eval(`${dia(4)}`, (x) => x.textContent), /Cuatrimoto/);
+await paso('una ciudad del chat que no está en la lista queda en ámbar con "Elegí de la lista" y no deja crear', async () => {
+  assert.equal(await valor(`${dia(4)} .pp-hasta`), 'Pueblo Inventado');
+  assert.equal(await p.$eval(`${dia(4)} .pp-hasta`, (x) => x.classList.contains('pp-falta')), true);
+  assert.match(await p.$eval(`${dia(4)} .pp-dia-err`, (x) => x.textContent), /Elegí de la lista/);
+  await ponerCiudad(4, 'Cusco');
+  assert.doesNotMatch(await p.$eval('#pp-estado', (x) => x.textContent), /Elegí de la lista/);
 });
 
-await paso('"Dejar A confirmar" resuelve el ámbar', async () => {
+await paso('lo que no reconoce queda en ámbar; "Dejar A confirmar" lo resuelve', async () => {
+  assert.match(await p.$eval(`${dia(1)} .pp-ambar`, (x) => x.textContent), /Paseo en globo/);
+  assert.equal(await p.$eval('#pp-ok', (x) => x.disabled), true);
   await p.click(`${dia(1)} .pp-ambar [data-hacer="confirmar"]`);
   await previaLista();
   assert.equal(await p.$(`${dia(1)} .pp-ambar`), null);
   assert.match(await p.$eval(dia(1), (x) => x.textContent), /A confirmar/);
 });
 
+await paso('adultos con − / +, menores como chips', async () => {
+  await p.click('#pp-adultos-g [data-ad="1"]');
+  assert.equal(await p.$eval('#pp-adultos', (x) => x.textContent), '3');
+  await p.click('#pp-adultos-g [data-ad="-1"]');
+  assert.equal(await p.$eval('#pp-adultos', (x) => x.textContent), '2');
+  await p.type('#pp-men-in', '7'); await p.keyboard.press('Enter');
+  assert.match(await p.$eval('#pp-chips', (x) => x.textContent), /7 años/);
+  await p.click('#pp-chips [data-men="0"]');
+  assert.doesNotMatch(await p.$eval('#pp-chips', (x) => x.textContent), /7 años/);
+  await previaLista();
+});
+
+await paso('el chat se pliega y se vuelve a abrir', async () => {
+  await p.click('#pp-chat-plegar');
+  assert.ok((await p.$eval('.pp-chat', (x) => x.getBoundingClientRect().width)) < 60);
+  await foto(p, '2-chat-plegado');
+  await p.click('#pp-chat-abrir');
+  assert.ok((await p.$eval('.pp-chat', (x) => x.getBoundingClientRect().width)) > 200);
+});
+
 await paso('día 3 duerme en Aguas Calientes: el medio sale de la tabla de Rutas (tren) y el día 4 sale de ahí', async () => {
   await ponerCiudad(2, 'Aguas Calientes');
   assert.equal(await valor(`${dia(2)} .pp-medio`), 'tren');
-  assert.match(await p.$eval(`${dia(3)} .pp-desde`, (x) => x.textContent), /Aguas Calientes/);
+  assert.match(await p.$eval(`${dia(3)} .pp-ruta`, (x) => x.textContent), /Aguas Calientes/);
 });
 
-await paso('buscar un tour y elegirlo: Machu Picchu desde Aguas Calientes el día 4', async () => {
-  await agregarTour(3, 'machu picchu aguas', 'regreso a Cusco');
-  const previa = await p.$eval('#pp-previa', (x) => x.textContent);
+await paso('"+ Tour" muestra los tours de la ciudad sin escribir, y se elige uno buscando', async () => {
+  await p.click(`${dia(3)} [data-pop="tour"]`);
+  await p.waitForSelector(`${dia(3)} .pp-pop li[data-op]`);
+  const sinEscribir = await p.$$eval(`${dia(3)} .pp-pop li[data-op]`, (x) => x.map((y) => y.textContent));
+  assert.ok(sinEscribir.length >= 2, 'lista sin escribir: ' + sinEscribir.length);
+  assert.ok(sinEscribir.slice(0, 3).some((t) => /Aguas Calientes|Cusco/.test(t)), sinEscribir.slice(0, 3).join(' | '));
+  await pausa(600);
+  await foto(p, '3-lista-tours');
+  await p.keyboard.press('Escape');
+  await elegirDeLista(3, 'tour', 'machu picchu aguas', 'regreso a Cusco');
+  await previaLista();
+  const previa = await p.$eval('#pp-dias', (x) => x.textContent);
   assert.match(previa, /Tren Ollantaytambo → Aguas Calientes/);
-  assert.match(previa, /Machu Picchu/);
   assert.doesNotMatch(previa, /Traslado Cusco → Ollantaytambo/, 'el Valle VIP pasa por Ollantaytambo: no hay traslado a la estación');
-  assert.equal(await p.$eval('#pp-ok', (x) => x.disabled), false, await p.$eval('#pp-estado', (x) => x.textContent));
-  await foto(p, '2-listo');
 });
 
-let pedidoId = null;
-await paso('Crear pedido: arma la versión 1 y abre el pedido', async () => {
+await paso('"+ Paquete desde este día" en el día 5: pregunta antes de pisar tours y alarga el viaje de 6 a 7 días', async () => {
+  await elegirDeLista(4, 'paquete', 'maras machu', 'Valle Sagrado VIP + Maras y Moray + Machu Picchu');
+  await aceptarPregunta();   // el día 5 tenía Cuatrimotos
+  await previaLista();
+  assert.equal(await p.$$eval('#pp-dias .pp-card', (x) => x.length), 7);
+  assert.equal(await valor(`${dia(4)} .pp-hasta`), 'Aguas Calientes');
+  assert.equal(await valor(`${dia(5)} .pp-hasta`), 'Cusco');
+  assert.equal(await valor(`${dia(6)} .pp-hasta`), 'Lima', 'el último día sigue siendo el regreso');
+  assert.match(await p.$eval(dia(5), (x) => x.textContent), /Día 2 de 2/);
+  assert.doesNotMatch(await p.$eval(dia(4), (x) => x.textContent), /Cuatrimoto/);
+  assert.match(await p.$eval('#pp-cuenta', (x) => x.textContent), /7 días/);
+  const arma = await p.$eval(dia(4), (x) => x.querySelector('.pp-arma').textContent);
+  assert.doesNotMatch(arma, /Noche en/, 'la noche en Aguas Calientes la trae el paquete');
+  assert.equal(await p.$eval('#pp-ok', (x) => x.disabled), false, await p.$eval('#pp-estado', (x) => x.textContent));
+  await foto(p, '4-paquete');
+  await p.screenshot({ path: path.join(salida, 'pp-4b-paquete-alto.png'), fullPage: false });
+});
+
+let pedidoId = null, cotId = null;
+await paso('Crear pedido: arma la versión 1, abre el pedido y ya no hay "Rearmar desde el Pre-pedido"', async () => {
   await p.click('#pp-ok');
   await p.waitForFunction(() => /pedido\/\d+/.test(location.hash) && !document.getElementById('pp'), { timeout: 20000 });
   pedidoId = Number(await p.evaluate(() => location.hash.match(/pedido\/(\d+)/)[1]));
   const ped = await apiCt(`pedidos/${pedidoId}`);
   assert.ok(ped.pedido.plan, 'el pedido guarda el plan');
-  assert.equal(ped.pedido.plan.dias.length, 6);
-  assert.equal(ped.cotizaciones.length, 1);
-  const v = await apiCt(`cotizaciones/${ped.cotizaciones[0].id}`);
+  assert.equal(ped.pedido.plan.dias.length, 7);
+  assert.equal(ped.pedido.pais, 'Argentina');
+  cotId = ped.cotizaciones[0].id;
+  const v = await apiCt(`cotizaciones/${cotId}`);
   const ds = v.lineas.map((l) => `${l.dia} ${l.descripcion}`).join('\n');
   assert.match(ds, /3 Tren Ollantaytambo → Aguas Calientes/);
   assert.match(ds, /2 Paseo en globo/);
-  assert.ok(v.lineas.some((l) => l.tipo === 'hotel'), 'lleva hoteles (Sí, Intermedio)');
-  await p.waitForSelector('#ct-rearmar-pp', { timeout: 15000 });
-  await foto(p, '3-pedido');
+  assert.equal(v.lineas.filter((l) => l.servicio_id === 2).length, 1, 'el paquete es una sola línea');
+  await p.waitForSelector('[data-paq-dia]', { timeout: 15000 });
+  assert.equal(await p.$('#ct-rearmar-pp'), null);
+  assert.ok(await p.$('#ct-sugerir'), 'queda "Sugerir tours para los días libres"');
+  await foto(p, '5-pedido');
 });
 
-await paso('Rearmar desde el Pre-pedido: abre los días guardados y arma la versión 2', async () => {
-  await p.click('#ct-rearmar-pp');
-  await p.waitForSelector('#pp .pp-dia');
-  await previaLista();
-  assert.equal(await p.$$eval('#pp-dias .pp-dia', (x) => x.length), 6);
-  assert.equal(await valor(`${dia(2)} .pp-hasta`), 'Aguas Calientes');
-  // Sin el tour de cuatrimotos: el día 5 queda libre.
-  await p.click(`${dia(4)} .pp-tour [data-hacer="quitar"]`);
-  await previaLista();
-  assert.match(await p.$eval(dia(4), (x) => x.textContent), /Día libre/);
-  // Hoteles: No.
-  await p.click('[name=pp-hoteles][value=no]');
-  await previaLista();
-  await foto(p, '4-rearmar');
-  await p.click('#pp-ok');
-  await p.waitForFunction(() => !document.getElementById('pp'), { timeout: 20000 });
+await paso('Itinerario: "Paquete desde este día" en el día 2 pregunta, borra lo de esos días y queda en la misma versión', async () => {
+  await p.click('[data-paq-dia="2"]');
+  await p.waitForSelector('#ct-dlg[open] select[name=servicio_id]');
+  const id = await p.$eval('#ct-dlg select[name=servicio_id]', (s) => [...s.options].find((o) => /Cusco Tradicional/.test(o.textContent)).value);
+  await p.select('#ct-dlg select[name=servicio_id]', id);
+  await foto(p, '6-itinerario-dlg');
+  await p.click('#ct-dlg button[value=ok]');
+  await aceptarPregunta();
+  await p.waitForFunction(() => !document.querySelector('#ct-dlg[open]'), { timeout: 15000 });
   await pausa(800);
   const ped = await apiCt(`pedidos/${pedidoId}`);
-  assert.equal(ped.cotizaciones.length, 2, 'hay versión 2');
-  const v2 = ped.cotizaciones.find((c) => c.version === 2);
-  assert.ok(v2);
-  assert.equal(ped.cotizaciones.find((c) => c.version === 1).estado, 'reemplazada');
-  const v = await apiCt(`cotizaciones/${v2.id}`);
-  assert.ok(!v.lineas.some((l) => l.tipo === 'hotel'), 'sin hoteles');
-  assert.ok(!v.lineas.some((l) => /Cuatrimoto/i.test(l.descripcion)));
+  assert.equal(ped.cotizaciones.length, 1, 'sin versión nueva');
+  const v = await apiCt(`cotizaciones/${cotId}`);
+  assert.equal(v.lineas.filter((l) => /Cusco Tradicional/.test(l.descripcion)).length, 1);
+  assert.equal(v.lineas.find((l) => /Cusco Tradicional/.test(l.descripcion)).dia, 2);
+  assert.ok(!v.lineas.some((l) => /Paseo en globo/.test(l.descripcion)), 'lo del día 2 se borró');
+  assert.ok(ped.pedido.plan.dias.length >= 7);
+  await foto(p, '7-itinerario-paquete');
 });
 
-await paso('Sugerir tours para los días libres: llena el día 5 y no toca los demás', async () => {
-  await p.waitForSelector('#ct-sugerir', { timeout: 15000 });
-  await p.click('#ct-sugerir');
-  await pausa(2500);
-  const ped = await apiCt(`pedidos/${pedidoId}`);
-  const v2 = ped.cotizaciones.find((c) => c.version === 2);
-  const v = await apiCt(`cotizaciones/${v2.id}`);
-  const sug = v.lineas.filter((l) => /día libre/i.test(l.nota || ''));
-  assert.ok(sug.length >= 1, 'sugirió algo');
-  assert.ok(sug.every((l) => l.dia === 5), 'solo el día libre: ' + sug.map((l) => l.dia + ' ' + l.descripcion).join(', '));
-  await foto(p, '5-sugerido');
-});
-
-await paso('pantalla angosta: el chat se abre con "Ver el chat"', async () => {
-  await p.setViewport({ width: 900, height: 860 });
+await paso('celular: el chat se abre con "Ver el chat" y las tarjetas entran en el ancho', async () => {
+  await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await p.evaluate(() => {
     const hilo = document.createElement('div'); hilo.className = 'ib-hilo'; hilo.innerHTML = '<div class="ib-msg">Hola, somos 4</div>';
-    window.prePedido.abrir({ datos: { nombre: 'Angosto', pasajeros: 4, fecha_inicio: '2027-05-02', dias: 4, destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Lima', noches: 1 }] }, chat: { nodo: hilo, titulo: 'X' } });
+    window.prePedido.abrir({ datos: { nombre: 'Celular', pasajeros: 4, fecha_inicio: '2027-05-02', dias: 4, destinos: [{ ciudad: 'Cusco', noches: 2 }, { ciudad: 'Lima', noches: 1 }] }, chat: { nodo: hilo, titulo: 'X' } });
   });
-  await p.waitForSelector('#pp .pp-dia');
+  await p.waitForSelector('#pp .pp-card');
   await previaLista();
   assert.equal(await p.$eval('.pp-chat', (x) => getComputedStyle(x).display), 'none');
+  await foto(p, '8-celular');
   await p.click('#pp-ver-chat');
   assert.equal(await p.$eval('.pp-chat', (x) => getComputedStyle(x).display), 'flex');
+  await foto(p, '9-celular-chat');
   await p.click('#pp-ver-chat');
-  // Cusco → Lima: avión por la tabla de Rutas.
-  assert.equal(await valor(`${dia(2)} .pp-medio`), 'avion');
-  await foto(p, '6-angosto');
+  assert.equal(await valor(`${dia(2)} .pp-medio`), 'avion', 'Cusco → Lima: avión por la tabla de Rutas');
+  const ancho = await p.evaluate(() => Math.max(...[...document.querySelectorAll('#pp .pp-card')].map((x) => x.getBoundingClientRect().right)));
+  assert.ok(ancho <= 390, 'las tarjetas no se salen: ' + ancho);
+  await p.evaluate(() => document.getElementById('pp-cuerpo').scrollTo(0, 400));
+  await foto(p, '10-celular-dias');
   await p.keyboard.press('Escape');
 });
 

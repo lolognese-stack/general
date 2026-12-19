@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const TABLAS = ['ct_servicios', 'ct_tarifas', 'ct_hoteles', 'ct_hotel_tarifas', 'ct_web_productos', 'ct_web_dias', 'ct_reglas', 'ct_config', 'ct_temporadas'];
+export const TABLAS = ['ct_servicios', 'ct_tarifas', 'ct_hoteles', 'ct_hotel_tarifas', 'ct_web_productos', 'ct_web_dias', 'ct_reglas', 'ct_config', 'ct_temporadas', 'ct_servicio_hoteles'];
 
 export function cargarReales(DB, carpeta, { tablas = TABLAS } = {}) {
   const db = DB.sqlite;

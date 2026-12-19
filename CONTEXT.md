@@ -5,7 +5,7 @@ Cómo se pasa del pedido de un cliente (en el chat o en el formulario) a una cot
 ## Pedido y Pre-pedido
 
 **Pre-pedido**:
-El viaje escrito día por día (Desde → Hasta y los tours de cada día) antes de crear el pedido. Lo que dice el Pre-pedido es lo que se arma.
+El viaje escrito día por día (Desde → Hasta y los tours de cada día) antes de crear el pedido. Lo que dice el Pre-pedido es lo que se arma. Solo sirve para arrancar: después de crear el pedido, los cambios se hacen en el Itinerario.
 _Evitar_: borrador del pedido, formulario de pedido
 
 **Pedido**:
@@ -57,8 +57,12 @@ _Evitar_: sin precio, pendiente
 Un tour del Pre-pedido que no se reconoció en el tarifario ni en la web. Hay que elegir el tour o dejarlo A confirmar antes de crear el pedido.
 _Evitar_: error, desconocido
 
+**Paquete desde este día**:
+Un paquete del tarifario (2 días o más) puesto desde un día del Pre-pedido o del Itinerario: ocupa ese día y los siguientes con sus ciudades y entra como una sola línea; sus noches incluidas no se cobran dos veces. Si llega al último día, el viaje se alarga y el último día queda después.
+_Evitar_: cargar paquete, insertar paquete
+
 **Paquete de la web**:
 Un paquete publicado en la web que carga sus días en el Pre-pedido. Se cotiza a su precio mientras sus días queden igual; si se tocan, se cotiza por componentes.
 
 **Versión**:
-Una cotización del pedido. Rearmar desde el Pre-pedido crea una versión nueva; la anterior queda en el historial.
+Una cotización del pedido. "Nueva versión" copia la actual y la deja editable; la anterior queda en el historial.
