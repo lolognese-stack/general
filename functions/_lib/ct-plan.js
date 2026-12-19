@@ -402,6 +402,7 @@ function lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo, pasos })
     if (!l || !v) return;
     if (l.tipo === 'traslado' || /^(traslado|recojo)/i.test(l.descripcion || '')) {
       if (v.hora) l.horario = lado === 'llega' ? v.hora : null;
+      if (v.numero) l.numero_vuelo = String(v.numero).toUpperCase().replace(/\s+/g, '');
       l.nota = [vueloTxt ? `Vuelo ${vueloTxt}` : 'Vuelo', v.hora ? `${lado === 'llega' ? 'llega' : 'sale'} ${v.hora}` : ''].filter(Boolean).join(' ') + '.';
     }
   };
@@ -413,9 +414,12 @@ function lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo, pasos })
   const s = vale && r.servicio_id ? porId(r.servicio_id) : null;
   const conTarifa = s && s.activo && (s.tarifas || []).some((y) => !y.es_ilustrativa);
   const tramo = conTarifa ? deServicio(s, desc) : aConfirmar(desc, vale ? 'Sin precio en el tarifario: A confirmar. Ponelo con Editar.' : 'Esta ruta no está en la tabla de Rutas con ese medio: A confirmar.');
-  if (v) { if (vueloTxt) tramo.aerolinea = vueloTxt; if (v.hora) { tramo.hora_salida = v.hora; tramo.horario = `Sale ${v.hora}`; } }
+  if (v) { if (v.aerolinea) tramo.aerolinea = v.aerolinea; if (v.numero) tramo.numero_vuelo = String(v.numero).toUpperCase().replace(/\s+/g, ''); if (v.hora) { tramo.hora_salida = v.hora; tramo.horario = `Sale ${v.hora}`; } }
   out.push(tramo);
   if (!ultimo) traslado(tr.hasta, puntoB, 'llega', vale && r.trasladoB);   // el último día no duerme: no va al hotel
+  // El recojo al aterrizar lleva el número del vuelo (la hora guardada es la de salida: esa no se copia).
+  const recojo = !ultimo && out[out.length - 1];
+  if (v && v.numero && recojo && recojo !== tramo && /aeropuerto/i.test(recojo.descripcion || '')) recojo.numero_vuelo = String(v.numero).toUpperCase().replace(/\s+/g, '');
   return out;
 }
 
