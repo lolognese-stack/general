@@ -14,6 +14,7 @@ import { claudeJson } from '../../_lib/claude.js';
 import { enPeru } from '../../_lib/radar.js';
 import { ESQUEMA, promptSistema, mensajeUsuario, chatComoTexto, armarReporteWa, camposParaAplicar } from '../../_lib/wa-radar.js';
 import { analizarFicha, fichaVieja, hayFicha, radarDe } from '../../_lib/ficha-radar.js';
+import { chatPermitido, noDerivado } from '../../_lib/waweb.js';
 
 const MAX_MENSAJES = 250;
 const MAX_CHAT = 100000;
@@ -55,6 +56,7 @@ export async function onRequestGet({ request, env }) {
   if (!rolDeCotizaciones(request, env)) return json({ error: 'unauthorized' }, 401);
   const chat = await chatDe(env, request);
   if (!chat) return json({ error: 'no existe el chat' }, 404);
+  if (!(await chatPermitido(request, env, chat.jid))) return noDerivado();
   const fila = await env.DB.prepare('SELECT * FROM waweb_reportes WHERE jid = ?').bind(chat.jid).first();
   return json(await respuesta(env.DB, fila, chat));
 }

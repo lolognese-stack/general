@@ -66,3 +66,12 @@ Un paquete publicado en la web que carga sus días en el Pre-pedido. Se cotiza a
 
 **Versión**:
 Una cotización del pedido. "Nueva versión" copia la actual y la deja editable; la anterior queda en el historial.
+
+## WhatsApp
+
+**Chat derivado**:
+Un chat del WhatsApp de Luna Llena (el del QR) que el equipo le pasa a Álvaro con "Derivar a Álvaro", desde la pestaña WhatsApp o la ficha del lead. Álvaro lo ve y lo contesta desde su celular con el mismo número, le llegan sus avisos, y la IA de ese chat queda en pausa. "Quitar derivación" se lo saca y, si la IA estaba en pausa por la derivación, vuelve a contestar. Álvaro no ve ningún otro chat.
+_Evitar_: asignar, transferir
+
+**Nota de voz**:
+Audio grabado manteniendo apretado el micrófono. Llega al cliente como nota de voz de WhatsApp, no como archivo.

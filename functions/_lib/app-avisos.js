@@ -22,6 +22,8 @@ const guardar = (env, clave, valor) => env.DB.prepare(`INSERT INTO app_estado (c
 // La misma etiqueta para el mismo número venga por donde venga: un aviso reemplaza al otro.
 const sufijo = (n) => String(n || '').replace(/\D/g, '').slice(-9);
 const tagChat = (numero, resto) => 'chat-' + (sufijo(numero).length >= 8 ? sufijo(numero) : resto);
+// Avisos de chats: los derivados a Álvaro (migración 092) le llegan a él y al equipo; el resto, solo al equipo.
+export const EQUIPO = ['admin', 'cliente'];
 const ESPERA_QR_MS = 20000;      // lo que se le da al puente para subir el mismo mensaje antes de avisar por Kapso
 const VENTANA_QR_SEG = 300;
 
@@ -40,14 +42,14 @@ export async function avisosEntrantes(env, entrantes) {
   for (const m of entrantes) { if (!porChat.has(m.jid)) porChat.set(m.jid, []); porChat.get(m.jid).push(m); }
   const jids = [...porChat.keys()].slice(0, 50);
   if (!jids.length) return [];
-  const { results } = await env.DB.prepare(`SELECT c.jid, c.nombre, c.numero, l.nombre AS lead_nombre FROM waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
+  const { results } = await env.DB.prepare(`SELECT c.jid, c.nombre, c.numero, c.asignado_a, l.nombre AS lead_nombre FROM waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
     WHERE c.jid IN (${jids.map(() => '?').join(',')})`).bind(...jids).all();
   const datos = new Map(results.map((c) => [c.jid, c]));
   return jids.map((jid) => {
     const ms = porChat.get(jid).sort((a, b) => Number(a.ts) - Number(b.ts)); const u = ms[ms.length - 1]; const c = datos.get(jid) || {};
     const quien = c.lead_nombre || c.nombre || u.autor_nombre || (c.numero ? '+' + c.numero : 'WhatsApp');
     const texto = corto(vistaPrevia(u)) || 'Mensaje nuevo';
-    return { tipo: 'inbox', titulo: quien, texto: ms.length > 1 ? `${ms.length} mensajes · ${texto}` : texto, url: `${APP}#/whatsapp?c=${encodeURIComponent(jid)}`, tag: tagChat(c.numero, jid.split('@')[0].slice(-20)) };
+    return { tipo: 'inbox', titulo: quien, texto: ms.length > 1 ? `${ms.length} mensajes · ${texto}` : texto, url: `${APP}#/whatsapp?c=${encodeURIComponent(jid)}`, tag: tagChat(c.numero, jid.split('@')[0].slice(-20)), ...(c.asignado_a ? {} : { roles: EQUIPO }) };
   });
 }
 export async function avisarEntrantes(env, entrantes, fetchImpl) {
@@ -84,7 +86,7 @@ export async function avisosInbox(env) {
     const u = ms[ms.length - 1];
     const quien = u.lead_nombre || u.alias || u.nombre_perfil || '+' + u.wa_id;
     const texto = u.texto ? corto(u.texto) : ({ image: '📷 Foto', audio: '🎤 Audio', video: '🎬 Video', document: '📎 Archivo', sticker: 'Sticker', location: '📍 Ubicación' }[u.tipo] || 'Mensaje nuevo');
-    return { tipo: 'inbox', titulo: `${u.espera_persona ? '🙋 ' : ''}${quien}`, texto: ms.length > 1 ? `${ms.length} mensajes · ${texto}` : texto, url: `${APP}#/inbox?c=${u.conversacion_id}`, tag: tagChat(u.wa_id, u.conversacion_id) };
+    return { tipo: 'inbox', titulo: `${u.espera_persona ? '🙋 ' : ''}${quien}`, texto: ms.length > 1 ? `${ms.length} mensajes · ${texto}` : texto, url: `${APP}#/inbox?c=${u.conversacion_id}`, tag: tagChat(u.wa_id, u.conversacion_id), roles: EQUIPO };   // Álvaro: solo lo derivado, por el QR
   });
 }
 

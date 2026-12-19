@@ -20,6 +20,10 @@
     return d;
   }
   const aviso = (t, error) => (window.toast ? window.toast(t, error ? { tipo: 'error' } : {}) : console.log(t));
+  // Álvaro (rol cotizador): ve solo los chats que el equipo le derivó (migración 092), en una vista como la de
+  // WhatsApp (lista, chat con burbujas, clip, notas de voz), sin la ficha del lead ni los pedidos.
+  const cel = () => window.crmRol === 'cotizador';
+  const DERIVADO = { alvaro: 'Álvaro' };
 
   // ---------- estado ----------
   const chats = new Map();          // jid → chat
@@ -216,6 +220,81 @@
 .wa-nl button{justify-self:start}
 .wa-visor{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.86);display:grid;place-items:center;cursor:zoom-out}
 .wa-visor img,.wa-visor video{max-width:94vw;max-height:90vh;border-radius:4px}
+.wa-deriv{flex:none;font-style:normal;font-size:10.5px;font-weight:650;color:var(--ink);border:1px solid var(--ink-3);border-radius:4px;padding:0 5px;line-height:16px}
+
+/* ---------- Vista de Álvaro: como WhatsApp ---------- */
+.wa-cel-cab{display:none}
+#wa-root[data-cel="1"]{--wa-fondo:#EFEAE2;--wa-out:#D9FDD3;--wa-in:#FFFFFF;--wa-verde:#1DAA61;--wa-tilde:#53BDEB;--wa-tinta:#111B21;--wa-gris:#667781;
+  grid-template-columns:minmax(300px,380px) minmax(0,1fr);max-width:1200px;margin:0 auto;width:100%}
+:root[data-theme="dark"] #wa-root[data-cel="1"]{--wa-fondo:#0B141A;--wa-out:#005C4B;--wa-in:#202C33;--wa-tinta:#E9EDEF;--wa-gris:#8696A0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #wa-root[data-cel="1"]{--wa-fondo:#0B141A;--wa-out:#005C4B;--wa-in:#202C33;--wa-tinta:#E9EDEF;--wa-gris:#8696A0}}
+#wa-root[data-cel="1"] .ib-col-ficha,#wa-root[data-cel="1"] .wa-filtros,#wa-root[data-cel="1"] #wa-estado,#wa-root[data-cel="1"] #wa-nuevo,
+#wa-root[data-cel="1"] #wa-nuevo-form,#wa-root[data-cel="1"] #wa-pedido,#wa-root[data-cel="1"] #wa-espera,#wa-root[data-cel="1"] #wa-fup,#wa-root[data-cel="1"] .wa-resp{display:none!important}
+#wa-root[data-cel="1"] .wa-cel-cab{display:flex;align-items:baseline;gap:10px;padding:14px 16px 6px}
+#wa-root[data-cel="1"] .wa-cel-cab h2{margin:0;font-size:22px;font-weight:700;color:var(--wa-tinta)}
+#wa-root[data-cel="1"] .wa-cel-cab small{font-size:12px;color:var(--wa-gris)}
+#wa-root[data-cel="1"] .wa-cel-cab small[data-tono="mal"]{color:var(--danger)}
+#wa-root[data-cel="1"] .wa-busca{border-bottom:0;padding:4px 12px 8px}
+#wa-root[data-cel="1"] .wa-busca input{border:0;border-radius:20px;background:var(--surface-sunk);padding:9px 14px}
+#wa-root[data-cel="1"] .ib-lista .wa-item{grid-template-columns:50px minmax(0,1fr);padding:9px 14px;border-bottom:0}
+#wa-root[data-cel="1"] .wa-item .wa-av{width:50px;height:50px;font-size:17px}
+#wa-root[data-cel="1"] .wa-item > span:last-child{border-bottom:1px solid var(--line-soft);padding-bottom:10px}
+#wa-root[data-cel="1"] .ib-item-top b{font-size:16px;font-weight:500;color:var(--wa-tinta)}
+#wa-root[data-cel="1"] .ib-item-top time{font-size:12px;color:var(--wa-gris)}
+#wa-root[data-cel="1"] .wa-item[data-noleido="1"] .ib-item-top time{color:var(--wa-verde);font-weight:600}
+#wa-root[data-cel="1"] .ib-prev{font-size:14px;color:var(--wa-gris);display:flex;gap:4px;align-items:center;margin-top:2px}
+#wa-root[data-cel="1"] .ib-prev > span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wa-root[data-cel="1"] .ib-nl{min-width:20px;height:20px;border-radius:10px;background:var(--wa-verde);color:#fff;font-size:11.5px}
+#wa-root[data-cel="1"] .ib-head{flex-wrap:nowrap;gap:10px;padding:8px 10px;min-height:58px;background:var(--surface)}
+#wa-root[data-cel="1"] .ib-head-quien{flex:1;min-width:0;display:flex;flex-direction:column}
+#wa-root[data-cel="1"] .ib-head-quien b{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wa-root[data-cel="1"] .ib-head-quien small{font-size:12.5px;color:var(--wa-gris)}
+#wa-root[data-cel="1"] .ib-hilo{background:var(--wa-fondo);padding:10px 4% 14px;gap:2px}
+#wa-root[data-cel="1"] .ib-dia{background:var(--wa-in);color:var(--wa-gris);text-transform:none;letter-spacing:0;font-weight:500;font-size:12px;padding:5px 12px;border-radius:8px;box-shadow:0 1px .5px rgba(11,20,26,.13);margin:10px 0 6px}
+#wa-root[data-cel="1"] .wa-msj{max-width:min(82%,520px);border:0;border-radius:8px;padding:6px 8px 4px 9px;font-size:14.5px;line-height:1.4;color:var(--wa-tinta);background:var(--wa-in);box-shadow:0 1px .5px rgba(11,20,26,.13);margin-top:4px;-webkit-user-select:none;user-select:none}
+#wa-root[data-cel="1"] .wa-msj[data-dir="out"]{background:var(--wa-out)}
+#wa-root[data-cel="1"] .wa-msj .wa-txt{-webkit-user-select:text;user-select:text}
+#wa-root[data-cel="1"] .ib-msj-pie{color:var(--wa-gris);font-size:11px;margin-top:1px}
+#wa-root[data-cel="1"] .wa-tl-leido{color:var(--wa-tilde)}
+#wa-root[data-cel="1"] .wa-cita{border-left-color:var(--wa-verde);background:color-mix(in srgb,var(--wa-tinta) 6%,transparent)}
+#wa-root[data-cel="1"] .wa-cita b{color:var(--wa-verde)}
+#wa-root[data-cel="1"] .wa-msj.wa-tocado{filter:brightness(.93)}
+#wa-root[data-cel="1"] #wa-pie{background:var(--wa-fondo);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+#wa-root[data-cel="1"] .wa-citando,#wa-root[data-cel="1"] .wa-archivo{background:var(--surface);border-radius:12px 12px 0 0;margin:0 52px 0 0;padding:8px 10px}
+#wa-root[data-cel="1"] .ib-comp{border:0;padding:0;gap:6px;align-items:flex-end}
+.wa-caja[hidden]{display:none}
+.wa-caja{flex:1;min-width:0;display:flex;align-items:flex-end;gap:2px;background:var(--surface);border-radius:24px;padding:2px 4px 2px 12px;box-shadow:0 1px .5px rgba(11,20,26,.13)}
+#wa-root[data-cel="1"] .wa-caja textarea{flex:1;border:0;background:none;resize:none;padding:10px 4px;min-height:44px;max-height:140px;font-size:16px;line-height:1.35;color:var(--wa-tinta);outline:none}
+#wa-root[data-cel="1"] .wa-adj{width:40px;height:44px;border-radius:50%;color:var(--wa-gris)}
+.wa-redondo{flex:none;width:48px;height:48px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--wa-verde,#1DAA61);color:#fff;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.wa-redondo:disabled{opacity:.6}
+.wa-redondo[data-grabando="1"]{transform:scale(1.25);background:var(--danger)}
+.wa-grabando{flex:1;display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:24px;background:var(--surface);font-size:15px;color:var(--wa-tinta,var(--ink))}
+.wa-grabando i{width:10px;height:10px;border-radius:50%;background:var(--danger);animation:wa-lat 1s ease-in-out infinite}
+.wa-grabando span{font-variant-numeric:tabular-nums}
+.wa-grabando small{margin-left:auto;color:var(--wa-gris,var(--ink-3));font-size:13px}
+.wa-grabando[data-cancela="1"] small{color:var(--danger)}
+@keyframes wa-lat{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.wa-grabando i{animation:none}}
+.wa-menu-adj{position:absolute;bottom:62px;left:8px;z-index:30;display:grid;gap:2px;padding:6px;border-radius:14px;background:var(--surface);box-shadow:0 8px 30px rgba(0,0,0,.22);min-width:190px}
+.wa-menu-adj button{display:flex;align-items:center;gap:12px;border:0;background:none;padding:11px 12px;border-radius:10px;font:inherit;font-size:15px;color:var(--ink);text-align:left;cursor:pointer}
+.wa-menu-adj button:hover{background:var(--surface-2)}
+.wa-menu-adj i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal}
+#wa-pie{position:relative}
+html.wa-cel #ib-tabs{display:none!important}
+/* Celular: una sola pantalla a la vez, a pantalla completa, sin la barra de arriba ni la de abajo dentro del chat. */
+@media (max-width:760px){
+  html.wa-cel .topbar,html.wa-cel #kpis,html.wa-cel #ib-tabs{display:none!important}
+  html.wa-cel #view-whatsapp{padding:0!important}
+  html.wa-cel .main{padding-bottom:0!important}
+  html.wa-cel #wa-root[data-cel="1"]{grid-template-columns:1fr;height:calc(100dvh - 64px - env(safe-area-inset-bottom));border:0;border-radius:0;box-shadow:none;margin:0}
+  html.wa-cel.wa-cel-chat .rail{display:none!important}
+  html.wa-cel.wa-cel-chat #wa-root[data-cel="1"]{height:100dvh}
+  html.wa-cel #wa-root[data-cel="1"] .ib-head{padding-top:calc(8px + env(safe-area-inset-top))}
+  html.wa-cel #wa-root[data-cel="1"] .wa-cel-cab{padding-top:calc(14px + env(safe-area-inset-top))}
+  html.wa-cel #wa-root[data-cel="1"] .ib-volver{font-size:0!important;width:34px;height:40px;padding:0!important;border:0!important;background:none!important;flex:none}
+  html.wa-cel #wa-root[data-cel="1"] .ib-volver::before{content:"‹";font-size:34px;line-height:30px;font-weight:300;color:var(--ink)}
+}
 `;
 
   // ---------- esqueleto ----------
@@ -231,9 +310,10 @@
     }
     R().innerHTML = `
       <div class="wa-qr" id="wa-qr" hidden></div>
-      <div class="ib wa" id="wa-root" data-abierto="0">
+      <div class="ib wa" id="wa-root" data-abierto="0"${cel() ? ' data-cel="1"' : ''}>
         <div class="ib-col ib-col-lista">
-          <div class="wa-busca"><input type="search" id="wa-q" placeholder="Buscar chat o número" autocomplete="off" aria-label="Buscar chats">
+          <div class="wa-cel-cab"><h2>Chats</h2><small id="wa-cel-estado" aria-live="polite"></small></div>
+          <div class="wa-busca"><input type="search" id="wa-q" placeholder="${cel() ? 'Buscar' : 'Buscar chat o número'}" autocomplete="off" aria-label="Buscar chats">
             <select id="wa-estado" aria-label="Filtrar por estado del lead"><option value="">Estado: todos</option>${ESTADOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
             <button type="button" class="btn btn-ghost btn-sm" id="wa-nuevo" aria-expanded="false" aria-controls="wa-nuevo-form" title="Agregar un contacto nuevo y abrir su chat">+ Contacto</button></div>
           <form class="ib-nuevo wa-nuevo" id="wa-nuevo-form" hidden>
@@ -308,6 +388,23 @@
       } finally { ok.disabled = false; }
     });
     $('wa-hilo').addEventListener('click', clicHilo);
+    // Vista de Álvaro: mantener apretado un mensaje = responderlo (citarlo), como en WhatsApp.
+    let tApretar = null, nApretado = null;
+    const soltarMsj = () => { clearTimeout(tApretar); tApretar = null; if (nApretado) nApretado.classList.remove('wa-tocado'); nApretado = null; };
+    $('wa-hilo').addEventListener('pointerdown', (e) => {
+      if (!cel() || !puedeEscribir() || e.target.closest('button,a,audio,video')) return;
+      const n = e.target.closest('.wa-msj'); if (!n || n.dataset.borrado === '1') return;
+      nApretado = n; n.classList.add('wa-tocado');
+      tApretar = setTimeout(() => {
+        const id = n.id.replace(/^wam-/, ''); soltarMsj();
+        cita = msjs.find((m) => m.id === id) || null; if (!cita) return;
+        try { navigator.vibrate && navigator.vibrate(15); } catch {}
+        pintarPie(); const t = $('wa-txt'); if (t) t.focus();
+      }, 450);
+    });
+    ['pointerup', 'pointercancel', 'scroll'].forEach((ev) => $('wa-hilo').addEventListener(ev, soltarMsj, true));
+    $('wa-hilo').addEventListener('pointermove', (e) => { if (tApretar && (Math.abs(e.movementX) + Math.abs(e.movementY) > 6)) soltarMsj(); });
+    $('wa-hilo').addEventListener('contextmenu', (e) => { if (cel() && e.target.closest('.wa-msj')) e.preventDefault(); });
     $('wa-hilo').addEventListener('scroll', () => { if ($('wa-hilo').scrollTop < 60) masViejos(); });
   }
 
@@ -356,7 +453,10 @@
     b.title = detalle;
     b.dataset.tono = tono;
     txt.innerHTML = t;
-    acc.innerHTML = botones;
+    acc.innerHTML = cel() ? '' : botones;   // desvincular, QR y reconectar: solo el equipo
+    const ce = $('wa-cel-estado');
+    if (ce) { ce.dataset.tono = tono; ce.textContent = tono === 'ok' ? '' : tono === 'mal' ? 'Sin conexión con el WhatsApp de Luna Llena' : 'WhatsApp desvinculado: avisa al equipo'; }
+    if (cel()) verQr = false;
     if (verQr && est && est.qr_png) {
       qr.hidden = false;
       qr.innerHTML = `<div class="wa-qr-img"><img src="${est.qr_png}" alt="Código QR para vincular WhatsApp"></div>
@@ -385,6 +485,9 @@
       cursor = d.cursor;
       let cambioLista = false;
       for (const c of d.chats) { chats.set(c.jid, c); cambioLista = true; }
+      // Vista de Álvaro: los chats a los que les sacaron la derivación se van de la lista.
+      for (const j of d.quitados || []) { if (chats.delete(j)) cambioLista = true; if (j === sel) { cerrar(); aviso('Ese chat ya no está derivado a ti'); } }
+      marcarHtml();
       if (primera || cambioLista) pintarLista();
       // El estado del chat abierto pudo cambiar (desde el Inbox o desde Leads): se repinta la cabecera, salvo con el menú abierto.
       if (sel && d.chats.some((c) => c.jid === sel) && !($('wa-calif-pop') && !$('wa-calif-pop').hidden)) pintarCabeza();
@@ -397,6 +500,7 @@
       }
     } catch (e) {
       if (e.status === 401 || e.status === 404) parado = true;
+      if (e.status === 403 && sel) { chats.delete(sel); cerrar(); aviso('Ese chat ya no está derivado a ti'); }
     } finally {
       cargando = false;
       if (!parado) tPoll = setTimeout(poll, visible && document.visibilityState === 'visible' ? 3000 : 20000);
@@ -427,6 +531,11 @@
 
   // ---------- lista ----------
   function visibles() {
+    if (cel()) {   // Álvaro: todos los suyos (son pocos), con o sin mensajes, sin filtros de estado
+      let l = [...chats.values()].filter((c) => c.asignado_a);
+      if (busca) { const d = busca.replace(/\D/g, ''); l = l.filter((c) => nombreChat(c).toLowerCase().includes(busca) || (d.length >= 3 && (c.numero || '').includes(d)) || (c.ultimo_texto || '').toLowerCase().includes(busca)); }
+      return l.sort((a, b) => (b.ultimo_ts || 0) - (a.ultimo_ts || 0));
+    }
     let l = [...chats.values()].filter((c) => c.ultimo_ts);
     if (filtro === 'archivados') l = l.filter((c) => c.archivado);
     else l = l.filter((c) => !c.archivado || (busca && true));
@@ -481,12 +590,13 @@
     const l = visibles();
     const pc = contactarHtml();
     if (!l.length && pc) { host.innerHTML = pc + '<div class="ib-vacio">Todavía no hay chats.</div>'; return; }
+    if (!l.length && cel()) { host.innerHTML = `<div class="ib-vacio">${busca ? 'No hay chats con esa búsqueda.' : 'Todavía no te derivaron ningún chat. Cuando el equipo te pase uno, aparece acá y te llega el aviso.'}</div>`; return; }
     if (!l.length) {
       host.innerHTML = `<div class="ib-vacio">${chats.size ? 'No hay chats con ese filtro.' : est && est.conectado ? 'Trayendo los chats del WhatsApp… (la primera vez tarda unos minutos)' : 'Todavía no hay chats. Escaneá el QR para traerlos.'}</div>`;
       return;
     }
     host.innerHTML = pc + l.slice(0, 400).map((c) => {
-      const col = estadoDe(c);
+      const col = cel() ? null : estadoDe(c);
       // El estado va también en texto, no solo en el color (igual que en el Inbox).
       const rotulo = !col ? '' : col.espera
         ? `<span class="wa-espera-tag">${col.espera === 'todo' ? '● ' : ''}${esc(col.lbl)} · hace ${haceMin(col.desde)}</span>`
@@ -498,7 +608,7 @@
         ${avatar(c)}
         <span>
           <span class="ib-item-top"><b>${esc(nombreChat(c))}</b><time>${esc(cuandoLista(c.ultimo_ts))}</time></span>
-          <span class="ib-prev">${c.ultimo_de_mi ? tildes(c.ultimo_estado || 2) : ''}<span>${esc(c.ultimo_texto || '')}</span>${c.lead_id > 0 && !col ? '<i class="wa-tag">Lead</i>' : ''}${c.fijado ? '<svg class="wa-fij" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="Fijado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-5-5 5-1-1 5-5-5-4 1-2 5 1 4-4z"/></svg>' : ''}${c.no_leidos > 0 ? `<i class="ib-nl">${c.no_leidos}</i>` : ''}</span>
+          <span class="ib-prev">${c.ultimo_de_mi ? tildes(c.ultimo_estado || 2) : ''}<span>${esc(c.ultimo_texto || '')}</span>${c.asignado_a && !cel() ? `<i class="wa-deriv" title="Derivado: lo atiende ${esc(DERIVADO[c.asignado_a] || c.asignado_a)} desde su celular">${esc(DERIVADO[c.asignado_a] || c.asignado_a)}</i>` : ''}${c.lead_id > 0 && !col && !cel() ? '<i class="wa-tag">Lead</i>' : ''}${c.fijado ? '<svg class="wa-fij" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="Fijado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-5-5 5-1-1 5-5-5-4 1-2 5 1 4-4z"/></svg>' : ''}${c.no_leidos > 0 ? `<i class="ib-nl">${c.no_leidos}</i>` : ''}</span>
           ${rotulo ? `<span class="ib-meta wa-meta">${rotulo}</span>` : ''}
         </span>
       </button>`; }).join('');
@@ -530,6 +640,7 @@
     if (sel !== jid) { msjs = []; hayMas = true; cita = null; archivo = null; }
     sel = jid;
     $('wa-root').dataset.abierto = '1';
+    marcarHtml();
     const nuevo = '#/whatsapp?c=' + encodeURIComponent(jid);
     if (location.hash !== nuevo) { if (empujar) history.pushState({ waChat: 1 }, '', nuevo); else history.replaceState(history.state, '', nuevo); }
     $('wa-lista').querySelectorAll('[data-jid]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.jid === jid)));
@@ -551,6 +662,7 @@
   }
   function cerrar() {
     sel = null; msjs = [];
+    marcarHtml();
     if ($('wa-root')) $('wa-root').dataset.abierto = '0';
     pintarCabeza(); pintarPie(); pintarFup(null);
     if ($('wa-hilo')) $('wa-hilo').innerHTML = '<div class="ib-vacio">Elegí un chat de la lista.</div>';
@@ -594,9 +706,32 @@
       } catch (er) { b.disabled = false; aviso(er.message, true); }
     };
   }
+  // Vista de Álvaro: clases en <html> para la pantalla completa del celular (lista o chat abierto).
+  function marcarHtml() {
+    // El rol puede llegar después de armar la pestaña (/api/yo responde tarde): el modo se ajusta acá.
+    const w = $('wa-root');
+    if (w && (w.dataset.cel === '1') !== cel()) {
+      if (cel()) w.dataset.cel = '1'; else delete w.dataset.cel;
+      const q = $('wa-q'); if (q) q.placeholder = cel() ? 'Buscar' : 'Buscar chat o número';
+      pintarLista(); pintarCabeza(); pintarPie();
+    }
+    const r = document.documentElement;
+    r.classList.toggle('wa-cel', visible && cel());
+    r.classList.toggle('wa-cel-chat', visible && cel() && !!sel);
+  }
   function pintarCabeza() {
     const h = $('wa-head'); if (!h) return;
     const c = sel && chats.get(sel);
+    marcarHtml();
+    if (cel()) {   // Álvaro: volver, foto, nombre y número; nada más
+      if (!c) { h.innerHTML = ''; return; }
+      h.innerHTML = `<button type="button" class="btn btn-ghost btn-sm ib-volver" id="wa-volver">Chats</button>
+        ${avatar(c, true)}
+        <div class="ib-head-quien"><b>${esc(nombreChat(c))}</b><small>${esc(c.numero ? '+' + c.numero : 'Número oculto por WhatsApp')}</small></div>`;
+      $('wa-volver').onclick = () => { if (history.state && history.state.waChat) history.back(); else { cerrar(); history.replaceState(null, '', '#/whatsapp'); } };
+      cargarFotos(h);
+      return;
+    }
     pintarEspera(c);
     if (!c) { h.innerHTML = ''; fichaSiCambio(); return; }
     const col = estadoDe(c);
@@ -611,11 +746,16 @@
       </span>` : '';
     const lead = c.lead_id > 0 ? (window.crmRol === 'cotizador' ? `<span class="wa-tag">Lead: ${esc(c.lead_nombre || '#' + c.lead_id)}</span>` : `<button type="button" class="btn btn-ghost btn-sm" id="wa-lead">Ver lead${c.lead_nombre ? ': ' + esc(c.lead_nombre) : ''}</button>`)
       : c.es_grupo ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="wa-buscar-lead" title="Busca en el CRM un lead con este número">Buscar lead</button>${equipo ? '<button type="button" class="btn btn-ghost btn-sm" id="wa-crear-lead" title="Crea un lead con el nombre y el número de este chat, para poder darle estado">+ Crear lead</button>' : ''}`;
+    // Derivar a Álvaro: lo atiende él desde su celular y la IA de este chat se pausa.
+    const deriv = c.es_grupo || !equipo ? '' : c.asignado_a
+      ? `<button type="button" class="btn btn-ghost btn-sm" id="wa-derivar" data-a="" title="Derivado: lo atiende ${esc(DERIVADO[c.asignado_a] || c.asignado_a)} desde su celular. Al quitarlo deja de verlo y, si la IA estaba pausada por la derivación, vuelve a contestar.">Quitar derivación a ${esc(DERIVADO[c.asignado_a] || c.asignado_a)}</button>`
+      : `<button type="button" class="btn btn-ghost btn-sm" id="wa-derivar" data-a="alvaro" title="Álvaro lo ve y lo contesta desde su celular, con el número de Luna Llena. La IA de este chat queda en pausa.">Derivar a Álvaro</button>`;
     h.innerHTML = `<button type="button" class="btn btn-ghost btn-sm ib-volver" id="wa-volver">Chats</button>
       ${avatar(c, true)}
       <div class="ib-head-quien"><b>${esc(nombreChat(c))}${calif}</b><small>${esc(sub)}</small></div>
-      <div class="wa-head-acc">${lead}${!c.es_grupo && c.numero ? `<a class="btn btn-ghost btn-sm" href="#/inbox?numero=${esc(c.numero)}" title="El mismo chat en el Inbox de Kapso (con IA, plantillas y pedidos)">Abrir en Inbox</a>` : ''}</div>`;
+      <div class="wa-head-acc">${deriv}${lead}${!c.es_grupo && c.numero ? `<a class="btn btn-ghost btn-sm" href="#/inbox?numero=${esc(c.numero)}" title="El mismo chat en el Inbox de Kapso (con IA, plantillas y pedidos)">Abrir en Inbox</a>` : ''}</div>`;
     const v = $('wa-volver'); if (v) v.onclick = () => { if (history.state && history.state.waChat) history.back(); else { cerrar(); history.replaceState(null, '', '#/whatsapp'); } };
+    const dv = $('wa-derivar'); if (dv) dv.onclick = () => derivar({ jid: c.jid, a: dv.dataset.a || null, nombre: nombreChat(c) });
     const l = $('wa-lead'); if (l) l.onclick = () => { if (typeof window.abrirDrawer === 'function') window.abrirDrawer(c.lead_id); else location.hash = '#/leads/tabla'; };
     const bl = $('wa-buscar-lead'); if (bl) bl.onclick = async () => {
       try { const r = await api('lead', { body: { jid: c.jid } }); if (r.lead_id) { aviso('Lead encontrado'); cursor = Math.max(0, cursor - 60000); poll(); } else aviso('No hay ningún lead con este número en el CRM'); }
@@ -661,6 +801,25 @@
     cargarFotos(h);
     fichaSiCambio();
   }
+
+  // "Derivar a Álvaro" / "Quitar derivación" (también desde la ficha del lead: window.wa.derivar con lead_id).
+  async function derivar({ jid = null, lead_id = null, a, nombre = '' }) {
+    const quien = nombre ? ` de ${nombre}` : '';
+    const ok = await preguntar(a
+      ? `Derivar el chat${quien} a Álvaro. Lo ve y lo contesta desde su celular con el número de Luna Llena, le llegan los avisos y la IA de este chat queda en pausa.`
+      : `Quitar la derivación del chat${quien}. Álvaro deja de verlo; si la IA estaba pausada por la derivación, vuelve a contestar.`);
+    if (!ok) return null;
+    try {
+      const r = await api('derivar', { body: { jid, lead_id, a } });
+      const c = chats.get(r.jid); if (c) c.asignado_a = r.asignado_a;
+      aviso(a ? 'Derivado a Álvaro' + (r.ia_cambiada ? ': la IA quedó en pausa' : '') : 'Derivación quitada' + (r.ia_cambiada ? ': la IA vuelve a contestar' : ''));
+      cursor = Math.max(0, cursor - 60000);
+      if (sel === r.jid) pintarCabeza();
+      pintarLista(); poll();
+      return r;
+    } catch (e) { aviso('No se pudo: ' + e.message, true); return null; }
+  }
+  const derivadoDeLead = (leadId) => { for (const c of chats.values()) if (c.lead_id === leadId && !c.es_grupo && c.asignado_a) return c.asignado_a; return null; };
 
   // Nombre para el lead nuevo: el del chat, o el que puso la persona en su WhatsApp (último mensaje suyo).
   function nombreSugerido(c) {
@@ -789,6 +948,7 @@
   const panelApi = (ruta, opt) => window.api(ruta, opt);
   const radarUrl = (jid, accion) => '/api/waweb/radar?jid=' + encodeURIComponent(jid) + (accion ? '&accion=' + accion : '');
   function fichaSiCambio() {
+    if (cel()) return;
     const c = sel && chats.get(sel);
     const clave = c && !c.es_grupo ? c.jid + ':' + (c.lead_id > 0 ? c.lead_id : 0) : '';
     if (clave === fichaClave) return;
@@ -979,6 +1139,7 @@
     const p = $('wa-pie'); if (!p) return;
     pieEscribible = sel ? puedeEscribir() : null;
     if (!sel) { p.innerHTML = ''; return; }
+    if (!puedeEscribir() && cel()) { p.innerHTML = '<div class="wa-off">Sin conexión con el WhatsApp de Luna Llena: por ahora no se puede escribir. Avisa al equipo.</div>'; return; }
     if (!puedeEscribir()) {
       p.innerHTML = `<div class="wa-off">WhatsApp por QR desconectado: no se puede escribir desde acá. ${chats.get(sel) && chats.get(sel).numero ? `<a href="#/inbox?numero=${esc(chats.get(sel).numero)}">Escribile desde el Inbox (respaldo)</a>.` : ''}</div>`;
       return;
@@ -988,6 +1149,7 @@
     // Si estaba escribiendo, el foco y el cursor vuelven a la caja nueva (antes se perdían cada vez que se repintaba).
     const foco = !!(viejo && document.activeElement === viejo);
     const ini = viejo ? viejo.selectionStart : 0, fin = viejo ? viejo.selectionEnd : 0;
+    if (cel()) return pieCel(p, borrador, foco, ini, fin);
     p.innerHTML = `
       <div class="wa-citando" ${cita ? '' : 'hidden'}>${cita ? `<div class="wa-cita"><b>${cita.de_mi ? 'Tú' : esc(cita.autor_nombre || nombreChat(chats.get(sel) || {}))}</b><span>${esc(cita.texto || '(' + cita.tipo + ')')}</span></div><button type="button" class="wa-x" id="wa-sin-cita" aria-label="No responder a ese mensaje">×</button>` : ''}</div>
       <div class="wa-archivo" ${archivo ? '' : 'hidden'}>${archivo ? `📎 <span>${esc(archivo.nombre)} · ${(archivo.tam / 1048576).toFixed(1)} MB</span><button type="button" class="wa-x" id="wa-sin-archivo" aria-label="Sacar el archivo">×</button>` : ''}</div>
@@ -1012,6 +1174,113 @@
     // Pegar una captura o arrastrar un archivo al chat también adjunta.
     t.addEventListener('paste', (e) => { const f = [...(e.clipboardData && e.clipboardData.files || [])][0]; if (f) { e.preventDefault(); elegirArchivo(f); } });
   }
+  // ---------- pie de la vista de Álvaro: clip (fotos o archivo), texto y micrófono (mantener apretado) ----------
+  const IC = {
+    clip: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7L10 17.7a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>',
+    mic: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5a3.5 3.5 0 0 0-7 0v6a3.5 3.5 0 0 0 3.5 3.5z"/><path d="M18.5 11a.9.9 0 0 0-1.8 0 4.7 4.7 0 0 1-9.4 0 .9.9 0 0 0-1.8 0 6.5 6.5 0 0 0 5.6 6.4V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.6a6.5 6.5 0 0 0 5.6-6.4z"/></svg>',
+    enviar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.4-7.5c.8-.4.8-1.5 0-1.9L3.4 3.6c-.7-.3-1.4.2-1.4.9L2 9.1c0 .5.4.9.9 1l12.1 1.9-12.1 1.9c-.5.1-.9.5-.9 1l.1 4.6c0 .7.7 1.2 1.3.9z"/></svg>',
+    foto: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+    doc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>',
+  };
+  function pieCel(p, borrador, foco, ini, fin) {
+    p.innerHTML = `
+      <div class="wa-citando" ${cita ? '' : 'hidden'}>${cita ? `<div class="wa-cita"><b>${cita.de_mi ? 'Tú' : esc(cita.autor_nombre || nombreChat(chats.get(sel) || {}))}</b><span>${esc(cita.texto || '(' + cita.tipo + ')')}</span></div><button type="button" class="wa-x" id="wa-sin-cita" aria-label="No responder a ese mensaje">×</button>` : ''}</div>
+      <div class="wa-archivo" ${archivo ? '' : 'hidden'}>${archivo ? `📎 <span>${esc(archivo.nombre)} · ${(archivo.tam / 1048576).toFixed(1)} MB</span><button type="button" class="wa-x" id="wa-sin-archivo" aria-label="Sacar el archivo">×</button>` : ''}</div>
+      <form class="ib-comp" id="wa-form">
+        <div class="wa-caja" id="wa-caja">
+          <textarea id="wa-txt" rows="1" placeholder="${archivo ? 'Comentario (opcional)' : 'Mensaje'}" aria-label="Mensaje"></textarea>
+          <button type="button" class="wa-adj" id="wa-adj" aria-label="Adjuntar foto o documento" aria-haspopup="true" aria-expanded="false">${IC.clip}</button>
+        </div>
+        <input type="file" id="wa-file-foto" accept="image/jpeg,image/png,image/webp,video/mp4" hidden>
+        <input type="file" id="wa-file-doc" hidden>
+        <button type="submit" class="wa-redondo" id="wa-send" aria-label="Enviar">${IC.enviar}</button>
+      </form>`;
+    const t = $('wa-txt'), b = $('wa-send');
+    t.value = borrador;
+    if (foco) { t.focus(); try { t.setSelectionRange(ini, fin); } catch {} }
+    // Sin texto ni archivo, el botón redondo es el micrófono: se mantiene apretado para grabar.
+    const modo = () => {
+      const mic = !t.value.trim() && !archivo && grabable();
+      if (b.dataset.mic === String(mic)) return;
+      b.dataset.mic = String(mic);
+      b.innerHTML = mic ? IC.mic : IC.enviar;
+      b.setAttribute('aria-label', mic ? 'Mantén apretado para grabar una nota de voz' : 'Enviar');
+      b.type = mic ? 'button' : 'submit';
+    };
+    const crecer = () => { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; modo(); };
+    crecer();
+    t.addEventListener('input', crecer);
+    t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer:fine)').matches) { e.preventDefault(); enviar(); } });
+    $('wa-form').addEventListener('submit', (e) => { e.preventDefault(); if (b.dataset.mic !== 'true') enviar(); });
+    $('wa-adj').onclick = menuAdjuntar;
+    $('wa-file-foto').onchange = (e) => { const f = e.target.files[0]; if (f) elegirArchivo(f); };
+    $('wa-file-doc').onchange = (e) => { const f = e.target.files[0]; if (f) elegirArchivo(f); };
+    const sc = $('wa-sin-cita'); if (sc) sc.onclick = () => { cita = null; pintarPie(); };
+    const sa = $('wa-sin-archivo'); if (sa) sa.onclick = () => { archivo = null; pintarPie(); };
+    b.addEventListener('pointerdown', (e) => { if (b.dataset.mic === 'true') grabar(e, b); });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  function menuAdjuntar() {
+    const btn = $('wa-adj'), viejo = document.querySelector('.wa-menu-adj');
+    if (viejo) { viejo.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+    const m = document.createElement('div'); m.className = 'wa-menu-adj'; m.setAttribute('role', 'menu');
+    m.innerHTML = `<button type="button" role="menuitem" data-t="foto"><i style="background:#007BFC">${IC.foto}</i>Fotos y videos</button>
+      <button type="button" role="menuitem" data-t="doc"><i style="background:#7F66FF">${IC.doc}</i>Documento</button>`;
+    $('wa-pie').appendChild(m); btn.setAttribute('aria-expanded', 'true');
+    const cerrarM = () => { m.remove(); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', fuera, true); };
+    const fuera = (e) => { if (!e.target.closest('.wa-menu-adj') && !e.target.closest('#wa-adj')) cerrarM(); };
+    document.addEventListener('pointerdown', fuera, true);
+    m.onclick = (e) => { const x = e.target.closest('[data-t]'); if (!x) return; cerrarM(); $(x.dataset.t === 'foto' ? 'wa-file-foto' : 'wa-file-doc').click(); };
+    m.querySelector('button').focus();
+  }
+
+  // Nota de voz: el navegador graba (webm/opus en Android y Chrome, mp4 en iPhone) y el puente la pasa a
+  // ogg/opus para que llegue como nota de voz de WhatsApp. Soltar = mandar; deslizar a la izquierda = cancelar.
+  const grabable = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  let grab = null;
+  async function grabar(ev, boton) {
+    if (grab || !sel) return;
+    ev.preventDefault();
+    try { boton.setPointerCapture(ev.pointerId); } catch {}
+    const x0 = ev.clientX, jid = sel;
+    grab = { cancelado: false, soltado: false, partes: [], t0: Date.now(), x0 };
+    const g = grab;
+    const caja = $('wa-caja'), barra = document.createElement('div');
+    barra.className = 'wa-grabando'; barra.innerHTML = '<i></i><span>0:00</span><small>‹ Desliza para cancelar</small>';
+    const mover = (e) => { if (e.pointerId !== ev.pointerId) return; const lejos = x0 - e.clientX > 90; barra.dataset.cancela = lejos ? '1' : ''; g.cancelado = lejos; };
+    const soltar = (e) => { if (e.pointerId !== ev.pointerId) return; g.soltado = true; terminar(); };
+    const limpiar = () => {
+      boton.removeEventListener('pointermove', mover); boton.removeEventListener('pointerup', soltar); boton.removeEventListener('pointercancel', soltar);
+      clearInterval(g.reloj); boton.dataset.grabando = ''; barra.remove(); if (caja) caja.hidden = false;
+      if (g.stream) g.stream.getTracks().forEach((tr) => tr.stop());
+      grab = null;
+    };
+    const terminar = () => { if (g.rec && g.rec.state === 'recording') g.rec.stop(); else if (!g.rec) limpiar(); };
+    boton.addEventListener('pointermove', mover); boton.addEventListener('pointerup', soltar); boton.addEventListener('pointercancel', soltar);
+    boton.dataset.grabando = '1';
+    if (caja) { caja.hidden = true; caja.parentNode.insertBefore(barra, caja); }
+    try { g.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { limpiar(); aviso('Sin permiso para el micrófono: actívalo en el navegador', true); return; }
+    if (g.soltado) { limpiar(); aviso('Mantén apretado el micrófono mientras hablas'); return; }
+    const tipo = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+    g.rec = new MediaRecorder(g.stream, tipo ? { mimeType: tipo, audioBitsPerSecond: 32000 } : undefined);
+    g.rec.ondataavailable = (e) => { if (e.data && e.data.size) g.partes.push(e.data); };
+    g.rec.onstop = async () => {
+      const seg = Math.round((Date.now() - g.t0) / 1000), cancelado = g.cancelado, mime = (g.rec.mimeType || tipo || 'audio/webm').split(';')[0];
+      const blob = new Blob(g.partes, { type: mime });
+      limpiar();
+      if (cancelado) return;
+      if (seg < 1 || blob.size < 1500) { aviso('Mantén apretado el micrófono mientras hablas'); return; }
+      if (sel !== jid) return;
+      const base64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.readAsDataURL(blob); });
+      archivo = { nombre: 'nota-de-voz.' + (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'), mime, base64, tam: blob.size, nota_voz: true, seg };
+      enviar();
+    };
+    g.t0 = Date.now();
+    g.rec.start(250);
+    g.reloj = setInterval(() => { const s2 = Math.floor((Date.now() - g.t0) / 1000); const sp = barra.querySelector('span'); if (sp) sp.textContent = `${Math.floor(s2 / 60)}:${String(s2 % 60).padStart(2, '0')}`; if (s2 >= 900) terminar(); }, 250);
+  }
+
   function elegirArchivo(f) {
     if (f.size > 16 * 1048576) { aviso('El archivo pasa los 16 MB', true); return; }
     const lector = new FileReader();
@@ -1021,18 +1290,18 @@
   let mandando = false;
   async function enviar() {
     const t = $('wa-txt'); if (!t || !sel || mandando) return;
-    const texto = t.value.trim();
+    const texto = archivo && archivo.nota_voz ? '' : t.value.trim();
     if (!texto && !archivo) return;
     mandando = true;
     $('wa-send').disabled = true;
     const jid = sel, citaId = cita ? cita.id : null, arch = archivo;
     // Se ve al toque, con el relojito; cuando el puente responde pasa a una tilde.
-    const tmp = { jid, id: 'tmp-' + Date.now(), de_mi: 1, ts: Math.floor(Date.now() / 1000), tipo: arch ? (/^image\//.test(arch.mime) ? 'imagen' : 'documento') : 'texto', texto: texto || null, media_nombre: arch ? arch.nombre : null, estado: 1, enviado_por: usuario() || null, cita_id: citaId, cita_texto: cita ? cita.texto : null, cita_autor: cita ? (cita.de_mi ? 'Tú' : cita.autor_nombre) : null };
+    const tmp = { jid, id: 'tmp-' + Date.now(), de_mi: 1, ts: Math.floor(Date.now() / 1000), tipo: arch ? (arch.nota_voz ? 'audio' : /^image\//.test(arch.mime) ? 'imagen' : 'documento') : 'texto', media_seg: arch && arch.seg ? arch.seg : null, texto: texto || null, media_nombre: arch ? arch.nombre : null, estado: 1, enviado_por: usuario() || null, cita_id: citaId, cita_texto: cita ? cita.texto : null, cita_autor: cita ? (cita.de_mi ? 'Tú' : cita.autor_nombre) : null };
     juntar([tmp]); pintarHilo();
     t.value = ''; cita = null; archivo = null; pintarPie();
     { const t2 = $('wa-txt'); if (t2) t2.focus(); }
     try {
-      const r = await api('enviar', { body: { jid, texto, cita_id: citaId, archivo: arch ? { nombre: arch.nombre, mime: arch.mime, base64: arch.base64 } : null } });
+      const r = await api('enviar', { body: { jid, texto, cita_id: citaId, archivo: arch ? { nombre: arch.nombre, mime: arch.mime, base64: arch.base64, ...(arch.nota_voz ? { nota_voz: true } : {}) } : null } });
       msjs = msjs.filter((m) => m.id !== tmp.id);
       if (/vercel\.app\//.test(texto)) setTimeout(() => cargarFup(jid), 800);
       if (r.mensaje && sel === jid) juntar([{ ...r.mensaje, enviado_por: tmp.enviado_por }]);
@@ -1092,6 +1361,7 @@
     armar();
     if (!visible) ponerFiltro('interesados');   // al entrar siempre arranca en Interesados
     visible = true;
+    marcarHtml();
     $('wa-banda').hidden = false;
     cargarContactar();
     // Los chats ya pueden estar cargados (el contador de la pestaña los trae de fondo): se pintan al armar.
@@ -1103,7 +1373,7 @@
     cargarEstado();
     clearTimeout(tPoll); poll();
   }
-  function ocultar() { visible = false; clearTimeout(tEstado); clearTimeout(tContactar); const tb = $('wa-banda'); if (tb) tb.hidden = true; }
+  function ocultar() { visible = false; marcarHtml(); clearTimeout(tEstado); clearTimeout(tContactar); const tb = $('wa-banda'); if (tb) tb.hidden = true; }
   window.addEventListener('popstate', () => { if (visible && !leerHash() && sel) cerrar(); });
   document.addEventListener('visibilitychange', () => { if (visible && document.visibilityState === 'visible') { clearTimeout(tPoll); poll(); } });
 
@@ -1117,8 +1387,14 @@
     const b = document.querySelector('#ib-tabs [data-ib="whatsapp"]');
     if (b) b.hidden = false;
     window.wa.activa = true;   // el panel muestra "Abrir WhatsApp" en los leads
+    // Álvaro: el botón del menú pasa a ser "WhatsApp" (sus chats derivados) en lugar del Inbox de Kapso.
+    if (cel()) {
+      const n = document.getElementById('nav-inbox');
+      if (n) { n.hidden = false; const sp = n.querySelector('span:not(.tally)'); if (sp) sp.textContent = 'WhatsApp'; }
+      if (/^#\/inbox/.test(location.hash)) location.hash = '#/whatsapp';
+    }
     if (document.querySelector('#lead-body table') && typeof window.render === 'function') window.render();
     if (!tPoll && !visible) tPoll = setTimeout(poll, 1000);
   }
-  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis };
+  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis, derivar, derivadoDeLead };
 })();
