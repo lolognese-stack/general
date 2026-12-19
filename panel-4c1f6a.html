@@ -2908,6 +2908,7 @@ dialog.pp-mp::backdrop{background:rgba(0,0,0,.45)}
 #view-cotizaciones table.xl .xl-c{text-align:center}
 #view-cotizaciones table.xl td.xl-c,#view-cotizaciones table.xl td.xl-gris,#view-cotizaciones table.xl .xl-ro,#view-cotizaciones table.xl .xl-sub td,#view-cotizaciones table.xl .xl-tot td,#view-cotizaciones table.xl .xl-sec td{padding:0 8px}
 #view-cotizaciones table.xl .xl-gris{color:var(--muted)}
+#view-cotizaciones table.xl tr.xl-sigue td:not(.xl-dia){padding-left:9px}
 #view-cotizaciones table.xl .xl-dia{font-weight:700;padding:4px 8px;background:var(--surface-sunk);vertical-align:top;white-space:nowrap}
 #view-cotizaciones table.xl .xl-dia.err{color:var(--danger)}
 #view-cotizaciones table.xl .xl-dest{display:block;margin-top:2px;font-size:.68rem;font-weight:600;line-height:1.25;white-space:normal;color:var(--ink2)}
@@ -21019,12 +21020,7 @@ function itinerarioHtml(nDias, porDia, ed) {
   };
   // Actividades de varios días (2D/1N, 3D/2N…): la línea vive en su primer día y se repite en los siguientes como
   // "día 2 de 2" (solo se muestra; el precio va una vez, en la línea original).
-  const diasLinea = (l) => {
-    if (l.tipo === 'hotel') return 1;
-    const s = l.servicio_id ? servicio(l.servicio_id) : null;
-    const m = String(s && s.duracion || '').match(/(\d+)\s*D/i) || String(l.descripcion || '').match(/\b(\d+)\s*D\s*\/\s*\d+\s*N\b/i) || String(l.descripcion || '').match(/\b(\d+)\s*d[ií]as\b/i);
-    return m ? Math.min(15, Math.max(1, +m[1])) : 1;
-  };
+  const diasLinea = (l) => diasDeLineaCot(l, l.servicio_id ? servicio(l.servicio_id) : null);
   // Noches que trae la actividad (2D/1N = 1): esas noches no duerme en el hotel.
   const nochesLinea = (l) => {
     if (l.tipo === 'hotel') return 0;
@@ -21072,6 +21068,12 @@ function itinerarioHtml(nDias, porDia, ed) {
 // (mismo PUT que "Editar línea"). Se baja como .xlsx con fórmulas o se copia para pegar en Google Sheets.
 const XL_MOD = { PRI: 'PRIVADO', GRU: 'GRUPAL' };
 const xlOrden = (a, b) => ((a.dia || 999) - (b.dia || 999)) || ((a.orden ?? 0) - (b.orden ?? 0)) || (a.id - b.id);
+// Días que dura una actividad (2D/1N = 2), con su servicio del tarifario o lo que dice el nombre. Hotel = 1.
+function diasDeLineaCot(l, s) {
+  if (!l || l.tipo === 'hotel') return 1;
+  const m = String(s && s.duracion || '').match(/(\d+)\s*D/i) || String(l.descripcion || '').match(/\b(\d+)\s*D\s*\/\s*\d+\s*N\b/i) || String(l.descripcion || '').match(/\b(\d+)\s*d[ií]as\b/i);
+  return m ? Math.min(15, Math.max(1, +m[1])) : 1;
+}
 function xlModelo(nDias, porDia) {
   const p = cot.pedido;
   const servicio = (id) => (datos && datos.servicios || []).find((x) => x.id === id);
@@ -21086,8 +21088,14 @@ function xlModelo(nDias, porDia) {
       dur: hotel ? `${l.cantidad} ${l.cantidad === 1 ? 'noche' : 'noches'}` : (s && s.duracion) || '',
       mod: XL_MOD[l.modalidad] || '' };
   };
+  // Actividades de varios días (2D/1N…): el día 2 muestra "día 2 de 2" (sin precio: va una vez, en su primer día).
+  const sigue = new Map();
+  for (const l of cot.lineas.filter((x) => x.dia && !['hotel', 'entrada'].includes(x.tipo)).sort(xlOrden)) {
+    const n = diasDeLineaCot(l, l.servicio_id ? servicio(l.servicio_id) : null);
+    for (let k = 1; k < n && l.dia + k <= nDias; k++) (sigue.get(l.dia + k) || sigue.set(l.dia + k, []).get(l.dia + k)).push({ l, k: k + 1, n });
+  }
   const dias = [];
-  for (let d = 1; d <= nDias; d++) dias.push({ d, filas: (porDia.get(d) || []).filter((l) => !['hotel', 'entrada'].includes(l.tipo)).sort(xlOrden).map(fila) });
+  for (let d = 1; d <= nDias; d++) dias.push({ d, sigue: sigue.get(d) || [], filas: (porDia.get(d) || []).filter((l) => !['hotel', 'entrada'].includes(l.tipo)).sort(xlOrden).map(fila) });
   const fuera = cot.lineas.filter((l) => !['hotel', 'entrada'].includes(l.tipo) && (!l.dia || l.dia > nDias)).sort(xlOrden).map(fila);
   const entradas = cot.lineas.filter((l) => l.tipo === 'entrada').sort(xlOrden).map(fila);
   const hoteles = cot.lineas.filter((l) => l.tipo === 'hotel').sort(xlOrden).map(fila);
@@ -21128,9 +21136,12 @@ function excelHtml(nDias, porDia, ed) {
   const masDia = (d) => ed ? `<button type="button" class="link xl-mas" data-mas="${d}" title="Agregar al día ${d}" aria-label="Agregar al día ${d}">+</button>` : '';
   const xlDest = (d) => { const dd = destinoDelDiaCot(p, porDia, d); return dd ? `<small class="xl-dest">${esc(dd.txt)}</small>` : ''; };
   let filas = '';
-  for (const { d, filas: fs } of m.dias) {
-    if (!fs.length) { filas += `<tr class="xl-libre"><td class="xl-dia">${xlDia(d)}${masDia(d)}${xlDest(d)}</td><td colspan="9" class="xl-gris">Libre</td></tr>`; continue; }
-    fs.forEach((f, i) => { filas += filaHtml(f, i ? '' : `<td class="xl-dia" rowspan="${fs.length}">${xlDia(d)}${masDia(d)}${xlDest(d)}</td>`); });
+  const sigueHtml = ({ l, k, n }, nCell) => `<tr class="xl-sigue">${nCell}<td>${esc(l.descripcion)} <span class="xl-gris">· día ${k} de ${n}</span></td><td colspan="8" class="xl-gris">Sigue del día ${l.dia} · el precio va en ese día</td></tr>`;
+  for (const { d, filas: fs, sigue } of m.dias) {
+    if (!fs.length && !sigue.length) { filas += `<tr class="xl-libre"><td class="xl-dia">${xlDia(d)}${masDia(d)}${xlDest(d)}</td><td colspan="9" class="xl-gris">Libre</td></tr>`; continue; }
+    const nFil = sigue.length + fs.length, cel = (i) => i ? '' : `<td class="xl-dia" rowspan="${nFil}">${xlDia(d)}${masDia(d)}${xlDest(d)}</td>`;
+    sigue.forEach((x, i) => { filas += sigueHtml(x, cel(i)); });
+    fs.forEach((f, i) => { filas += filaHtml(f, cel(sigue.length + i)); });
   }
   if (m.fuera.length) m.fuera.forEach((f, i) => { filas += filaHtml(f, i ? '' : `<td class="xl-dia err" rowspan="${m.fuera.length}" title="Fuera de los días del viaje">FUERA</td>`); });
   const extra = [...m.entradas, ...m.hoteles];
@@ -21327,15 +21338,18 @@ function xlHoja() {
     { e, t: 1, z: par, alto: Math.max(altoMin, 15 * Math.ceil(String(l.descripcion || '').length / 50) + 5) });
   };
   const tours = [], hoteles = [];
-  for (const { d, filas: fs } of m.dias) {
+  for (const { d, filas: fs, sigue } of m.dias) {
     const dd = destinoDelDiaCot(p, porDia, d), iso = fechaDe(d);
     const dia = { rico: [[xlDia(d) + (iso ? ' · ' + diaTxt(iso) : ''), 'diaT'], ...(dd ? [['\n' + dd.txt, 'diaD']] : [])], e: 'dia' };
     const altoDia = dd ? 34 : 20;
     par = d % 2 === 0;
-    if (!fs.length) { add([dia, { v: 'Día libre', e: 'libre' }], { e: 'ini', t: 1, z: par, alto: altoDia }); continue; }
-    const r0 = filas.length + 1;
-    fs.forEach((f, i) => tours.push(filaLinea(f, i ? null : dia, i ? 'lin' : 'ini', fs.length === 1 ? altoDia : 20)));
-    if (fs.length > 1) unir(r0, 1, r0 + fs.length - 1, 1);
+    if (!fs.length && !sigue.length) { add([dia, { v: 'Día libre', e: 'libre' }], { e: 'ini', t: 1, z: par, alto: altoDia }); continue; }
+    const r0 = filas.length + 1, nFil = sigue.length + fs.length;
+    // "Día 2 de 2" de una actividad de varios días: sin montos (no entra en las sumas).
+    sigue.forEach(({ l, k, n }, i) => add([i ? null : dia, { v: `${l.descripcion} · día ${k} de ${n}`, e: 'txt' }, { v: `Sigue del día ${l.dia} · el precio va en ese día`, e: 'libre' }],
+      { e: i ? 'lin' : 'ini', t: 1, z: par, alto: nFil === 1 ? altoDia : Math.max(20, 15 * Math.ceil(String(l.descripcion || '').length / 50) + 5) }));
+    fs.forEach((f, i) => tours.push(filaLinea(f, sigue.length + i ? null : dia, sigue.length + i ? 'lin' : 'ini', nFil === 1 ? altoDia : 20)));
+    if (nFil > 1) unir(r0, 1, r0 + nFil - 1, 1);
   }
   if (m.fuera.length) {
     const r0 = filas.length + 1; par = false;
