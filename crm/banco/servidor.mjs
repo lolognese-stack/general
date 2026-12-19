@@ -32,8 +32,9 @@ import * as wawebLeer from '../../functions/api/waweb/leer.js';
 import * as wawebMedia from '../../functions/api/waweb/media.js';
 import * as wawebMensajes from '../../functions/api/waweb/mensajes.js';
 import * as wawebRadar from '../../functions/api/waweb/radar.js';
+import * as wawebResumen from '../../functions/api/waweb/resumen.js';
 const WAWEB = { atendido: wawebAtendido, cambios: wawebCambios, chat: wawebChat, contactar: wawebContactar, derivar: wawebDerivar, enviar: wawebEnviar, estado: wawebEstado,
-  foto: wawebFoto, fup: wawebFup, lead: wawebLead, leer: wawebLeer, media: wawebMedia, mensajes: wawebMensajes, radar: wawebRadar };
+  foto: wawebFoto, fup: wawebFup, lead: wawebLead, leer: wawebLeer, media: wawebMedia, mensajes: wawebMensajes, radar: wawebRadar, resumen: wawebResumen };
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const puerto = Number(process.argv[2]) || 8799;
@@ -43,6 +44,8 @@ export { TOKENS };
 // La base entera del CRM (schema + migraciones + tarifario de ejemplo), con un lead, un pedido con cotización y un viaje.
 const { DB, env } = baseCompleta();
 env.CHAT_ACTIVO = process.env.CHAT_ACTIVO ?? '1';
+// Claude: solo si se le pasa una key (o un lanzador que intercepta fetch a api.anthropic.com).
+if (process.env.ANTHROPIC_API_KEY) env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 // Clave de prueba para los datos cifrados de pasajeros (formulario de pasajeros, 17/12/2026).
 env.PASAPORTES_KEY = Buffer.alloc(32, 7).toString('base64');
 const interno = async (fn, zona, ruta, body, nombre = 'Lorenzo') => (await fn({ request: new Request(`http://x/api/${zona}/${ruta}`, { method: 'POST', headers: { 'x-crm-token': TOKENS.admin, 'x-crm-usuario': encodeURIComponent(nombre), 'content-type': 'application/json' }, body: JSON.stringify(body) }), env, params: { ruta: ruta.split('/') } })).json();
