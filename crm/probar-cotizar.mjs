@@ -8,7 +8,7 @@ const t = (nombre, fn) => { try { fn(); ok++; } catch (e) { console.error('FALLA
 const VIG = { vigente_desde: '2026-01-01', vigente_hasta: '2027-12-31' };
 const tar = (id, cent, desde, hasta, extra = {}) => ({ id, neto_cent: cent, moneda: 'USD', pax_desde: desde, pax_hasta: hasta, temporada: 'todas', es_ilustrativa: 0, ...VIG, ...extra });
 const TEMPS = [{ temporada: 'alta', desde_md: '06-01', hasta_md: '08-31' }, { temporada: 'alta', desde_md: '12-20', hasta_md: '01-05' }];
-const CONFIG = { margen_pct: 25, tc_pen_por_usd: 3.75, recargo_tarjeta_pct: 5, igv_pct: 18, temporadas: TEMPS };
+const CONFIG = { margen_pct: 25, tc_pen_por_usd: 3.75, recargo_tarjeta_pct: 6, igv_pct: 18, temporadas: TEMPS };
 
 const cityTour = { id: 1, nombre: 'City Tour Cusco', ciudad: 'Cusco', tipo: 'tour', duracion: 'Medio día', pax_min: 1, precio_es_venta: 0, activo: 1,
   tarifas: [tar(11, 4000, 1, 1), tar(12, 2800, 2, 3), tar(13, 2200, 4, 6), tar(14, 1800, 7, null)] };
@@ -139,7 +139,7 @@ t('totales, por persona, IGV y tarjeta', () => {
   const ls = [{ neto_cent: 10000, venta_cent: 12500 }, { neto_cent: 5400, venta_cent: 5400, problema: 'x' }];
   const r = totales(ls, { pax: 2, config: CONFIG });
   assert.equal(r.venta_cent, 17900); assert.equal(r.neto_cent, 15400); assert.equal(r.ganancia_cent, 2500);
-  assert.equal(r.venta_por_persona_cent, 8950); assert.equal(r.con_factura_cent, 21122); assert.equal(r.con_tarjeta_cent, 18795);
+  assert.equal(r.venta_por_persona_cent, 8950); assert.equal(r.con_factura_cent, 21122); assert.equal(r.con_tarjeta_cent, 18974);
   assert.equal(r.problemas, 1); assert.equal(r.margen_efectivo_pct, 16.2);
 });
 
@@ -275,6 +275,30 @@ t('servicio de venta con ganancia: costo = precio - ganancia, venta = precio, si
   // precio pisado a mano: no se toca con la ganancia
   const pis = precioLinea({ tipo: 'paquete', servicio_id: 5, pasajeros: 2, fecha: '2027-03-10', pisado_neto: 1, neto_cent: 50000 }, ctx5);
   assert.equal(pis.neto_cent, 50000); assert.equal(pis.venta_cent, 50000);
+});
+
+t('paquete en base doble: la triple se cobra con la tarifa triple del hotel', () => {
+  const pen = (id, hab, soles) => ({ id, habitacion: hab, neto_cent: soles * 100, moneda: 'PEN', temporada: 'todas', es_ilustrativa: 0, ...VIG });
+  const vista = { id: 34, nombre: 'Hotel Vista Machupicchu', ciudad: 'Aguas Calientes', precio_es_venta: 1, activo: 1, tarifas: [pen(1, 'SGL', 200), pen(2, 'DBL', 240), pen(3, 'TPL', 280)] };
+  const lima = { id: 25, nombre: 'Hotel 3★ Lima', ciudad: 'Lima', precio_es_venta: 1, activo: 1, tarifas: [{ ...tar(4, 7000, null, null), habitacion: 'DBL' }] };
+  const conexion = { id: 7, nombre: 'Machu Picchu Conexión 2D/1N', ciudad: 'Cusco', tipo: 'paquete', duracion: '2D/1N', pax_min: 1, precio_es_venta: 1, activo: 1,
+    tarifas: [tar(70, 39500, 1, null, { ganancia_cent: 5500 })], hoteles: [{ hotel_id: 34, noches: 1, orden: 0 }] };
+  const conLima = { ...conexion, id: 8, hoteles: [{ hotel_id: 25, noches: 2, orden: 0 }, { hotel_id: 34, noches: 1, orden: 1 }] };
+  const cat = { servicios: [conexion, conLima], hoteles: [vista, lima] };
+  const linea = (id, pax) => precioLinea({ tipo: 'paquete', servicio_id: id, pasajeros: pax, fecha: '2027-03-10' }, { catalogo: cat, config: CONFIG, pax });
+  // (240 / 2 − 280 / 3) / 3,75 = 7,11 USD menos por persona en triple
+  const dos = linea(7, 2), tres = linea(7, 3), cinco = linea(7, 5);
+  assert.equal(dos.venta_cent, 79000); assert.equal(dos.ajuste_hab, null);
+  assert.equal(tres.venta_cent, 3 * 39500 - 3 * 711);
+  assert.equal(tres.venta_cent - tres.neto_cent, 3 * 5500, 'la ganancia no cambia');
+  assert.match(tres.ajuste_hab, /7\.11 menos por persona/);
+  assert.equal(cinco.venta_cent, 5 * 39500 - 3 * 711, 'DBL + TPL: solo bajan los 3 de la triple');
+  // Lima sin triple cargada: avisa y esas noches quedan en doble; Vista sí se ajusta.
+  const l3 = linea(8, 3);
+  assert.equal(l3.venta_cent, 3 * 39500 - 3 * 711);
+  assert.match(l3.aviso_edad, /Falta tarifa triple de Hotel 3★ Lima/);
+  // Un paquete sin hoteles cargados no cambia.
+  assert.equal(precioLinea({ tipo: 'paquete', servicio_id: 2, pasajeros: 3, fecha: '2027-03-10' }, { catalogo: CAT, config: CONFIG, pax: 3 }).ajuste_hab, null);
 });
 
 console.log(`${ok} tests ok`);

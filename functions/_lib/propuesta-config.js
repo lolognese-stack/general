@@ -40,7 +40,7 @@ export const CONFIG_PROPUESTA = {
     "reservaOnline": false,
     "señaPorcentaje": 50,
     "saldoCuando": "al llegar a Cusco",
-    "recargoTarjeta": 5,
+    "recargoTarjeta": 6,
     "igvFactura": 18,
     "minimoPasajeros": 2,
     "mediosDePago": [

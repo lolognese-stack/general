@@ -527,6 +527,8 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     updatedAt: previo ? previo.updatedAt : hoy,
     changelog: previo ? previo.changelog : [{ version: 1, fecha: hoy, texto: 'Propuesta enviada.' }],
     videoUrl: previo ? previo.videoUrl : null,
+    // Condiciones de pago fijadas a mano para esta propuesta (p. ej. el pedido 34 sigue con 5 % de recargo): sobreviven al regenerar.
+    ...(previo && previo.pago && Object.keys(previo.pago).length ? { pago: previo.pago } : {}),
     tags: [...tags],
     viaje: {
       nombre: `Perú: ${listaY(ciudadesNombre)}`, pais: 'Perú', paisOrigen: p.pais || '', inicio, fin, pasajeros: pax,

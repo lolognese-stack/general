@@ -95,7 +95,7 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true, conse
   const hoy = hoyLima();
   const previa = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE pedido_id = ? ORDER BY id DESC LIMIT 1`).bind(pedidoId).first();
   const ant = previa ? parse(previa.borrador_json, null) : null;
-  const previo = ant ? { validUntil: ant.validUntil, version: ant.version, updatedAt: ant.updatedAt, changelog: ant.changelog, videoUrl: ant.videoUrl } : null;
+  const previo = ant ? { validUntil: ant.validUntil, version: ant.version, updatedAt: ant.updatedAt, changelog: ant.changelog, videoUrl: ant.videoUrl, pago: ant.pago } : null;
   const numero = ant ? `CT-${pedidoId}-v${vista.cotizacion.version}` : undefined;
 
   let datos = armarDatos({ vista, catalogo, web, hoy, numero, previo });

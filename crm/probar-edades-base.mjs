@@ -21,7 +21,7 @@ const res = async (r) => ({ status: r.status, ...(await r.json()) });
 
 // Catálogo: PeruRail (75% a los niños por regla pública), entrada MP (sin tarifa de menor cargada) y un hotel.
 const q = db.sqlite;
-q.exec(`INSERT INTO ct_config (clave, valor) VALUES ('margen_pct','25'),('tc_pen_por_usd','3.75'),('recargo_tarjeta_pct','5'),('igv_pct','18')`);
+q.exec(`INSERT INTO ct_config (clave, valor) VALUES ('margen_pct','25'),('tc_pen_por_usd','3.75'),('recargo_tarjeta_pct','6'),('igv_pct','18')`);
 q.exec(`INSERT INTO ct_servicios (id, clave, nombre, ciudad, tipo, duracion) VALUES
   (1, 'tren|cusco|perurail expedition', 'PeruRail Expedition Ollantaytambo - Aguas Calientes', 'Cusco', 'tren', '1D'),
   (2, 'entrada|cusco|entrada machu picchu', 'Entrada Machu Picchu', 'Cusco', 'entrada', '1D')`);

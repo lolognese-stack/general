@@ -565,7 +565,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const v = f.venta; const p = f.plata;
     const sug = p.vencido || (p.proxima && p.proxima.monto) || p.saldo;
     const o = await modal('Link de pago con tarjeta', `<p class="op-mut">Calculo cuánto cobrar con el recargo, generas el link en tu pasarela (Izipay, Mercado Pago…) por ese monto, lo pegas y lo mandas. Cuando pague, registras el pago.</p>
-      <div class="op-2">${campo('Se abona a la venta (USD)', inp('monto', deCent(sug)))}${campo('Recargo %', inp('recargo', cfg.recargo_tarjeta_pct ?? 5, 'type="number" min="0"'))}</div>
+      <div class="op-2">${campo('Se abona a la venta (USD)', inp('monto', deCent(sug)))}${campo('Recargo %', inp('recargo', cfg.recargo_tarjeta_pct ?? 6, 'type="number" min="0"'))}</div>
       <div id="op-lp-calc" class="op-aviso"></div>${campo('Link generado en la pasarela', inp('link', '', 'placeholder="https://…"'))}`, {
       ok: 'Mandar por WhatsApp',
       alAbrir: (d) => { const c = () => { const m = aCent(d.querySelector('[name="monto"]').value) || 0; const r = Number(d.querySelector('[name="recargo"]').value) || 0; d.querySelector('#op-lp-calc').innerHTML = `Cobrar en el link: <b>${money(Math.round(m * (1 + r / 100)))}</b>`; }; d.querySelectorAll('input').forEach((x) => { x.oninput = c; }); c(); },

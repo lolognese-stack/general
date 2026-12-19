@@ -93,8 +93,11 @@ async function getTarifario(env) {
   for (const x of t.results) (porServ.get(x.servicio_id) || porServ.set(x.servicio_id, []).get(x.servicio_id)).push(x);
   for (const x of ht.results) (porHotel.get(x.hotel_id) || porHotel.set(x.hotel_id, []).get(x.hotel_id)).push(x);
   const ilustrativas = t.results.filter((x) => x.es_ilustrativa).length + ht.results.filter((x) => x.es_ilustrativa).length;
+  // Hotel de cada paquete en base doble (migración 091): sin la tabla, ninguno.
+  const sh = await env.DB.prepare(`SELECT servicio_id, hotel_id, noches, orden FROM ct_servicio_hoteles ORDER BY servicio_id, orden`).all().then((r) => r.results).catch(() => []);
+  const hotelesDe = (id) => sh.filter((x) => x.servicio_id === id).map(({ hotel_id, noches, orden }) => ({ hotel_id, noches, orden }));
   return {
-    servicios: s.results.map((x) => ({ ...x, tarifas: porServ.get(x.id) || [] })),
+    servicios: s.results.map((x) => ({ ...x, tarifas: porServ.get(x.id) || [], hoteles: hotelesDe(x.id) })),
     hoteles: h.results.map((x) => ({ ...x, tarifas: porHotel.get(x.id) || [] })),
     resumen: { ilustrativas, reales: t.results.length + ht.results.length - ilustrativas },
   };
@@ -120,13 +123,37 @@ async function guardarServicio(env, id, body) {
   const otro = await env.DB.prepare(`SELECT id FROM ct_servicios WHERE clave = ? AND id IS NOT ?`).bind(clave, id).first();
   if (otro) return json({ error: 'Ya existe un servicio con ese tipo, ciudad y nombre' }, 409);
   const vals = [clave, d.nombre, d.ciudad, d.tipo, d.duracion, d.incluye, d.no_incluye, d.pax_min, d.noches_incluidas, d.precio_es_venta, d.activo, d.termina_en];
+  const hoteles = hotelesDelPaquete(body.hoteles);
+  if (hoteles && hoteles.error) return json({ error: hoteles.error }, 400);
   if (id) {
     const r = await env.DB.prepare(`UPDATE ct_servicios SET clave=?, nombre=?, ciudad=?, tipo=?, duracion=?, incluye=?, no_incluye=?, pax_min=?, noches_incluidas=?, precio_es_venta=?, activo=?, termina_en=?, actualizado_en=${ahora} WHERE id=?`).bind(...vals, id).run();
     if (!r.meta.changes) return json({ error: 'No existe' }, 404);
+    if (hoteles) await guardarHotelesPaquete(env, id, hoteles);
     return json({ ok: true, id });
   }
   const r = await env.DB.prepare(`INSERT INTO ct_servicios (clave, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, termina_en) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(...vals).run();
+  if (hoteles) await guardarHotelesPaquete(env, r.meta.last_row_id, hoteles);
   return json({ ok: true, id: r.meta.last_row_id });
+}
+
+// Hoteles del paquete: [{ hotel_id, noches }] en orden. undefined = no se tocan.
+function hotelesDelPaquete(lista) {
+  if (lista === undefined || lista === null) return null;
+  if (!Array.isArray(lista) || lista.length > 10) return { error: 'hoteles del paquete: lista no válida' };
+  const r = [];
+  for (const x of lista) {
+    const hotel_id = Number(x && x.hotel_id), noches = Number(x && x.noches);
+    if (!Number.isInteger(hotel_id) || hotel_id < 1) continue;
+    if (!Number.isInteger(noches) || noches < 1 || noches > 30) return { error: 'hoteles del paquete: las noches van de 1 a 30' };
+    r.push({ hotel_id, noches, orden: r.length });
+  }
+  return r;
+}
+async function guardarHotelesPaquete(env, id, hoteles) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM ct_servicio_hoteles WHERE servicio_id = ?').bind(id),
+    ...hoteles.map((h) => env.DB.prepare('INSERT INTO ct_servicio_hoteles (servicio_id, hotel_id, noches, orden) VALUES (?,?,?,?)').bind(id, h.hotel_id, h.noches, h.orden)),
+  ]);
 }
 
 function validarHotel(b) {
