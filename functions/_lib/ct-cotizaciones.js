@@ -9,8 +9,8 @@ import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
 import { puenteActivo } from './puente.js';
 import { leerEdades, viajerosDe } from './edades.js';
 import { asegurarEsquemaEdad } from './ct-esquema-edad.js';
-import { leerPlan, revisarPlan, destinosDePlan, excursionesDePlan, armarDesdePlan, sugerirParaLibres, leerTrasladosMano } from './ct-plan.js';
-import { cambiarDias, diasDelViaje } from './ct-dias.js';
+import { leerPlan, revisarPlan, destinosDePlan, excursionesDePlan, armarDesdePlan, sugerirParaLibres, leerTrasladosMano, paqueteDeServicio } from './ct-plan.js';
+import { cambiarDias, diasDelViaje, paqueteEnItinerario } from './ct-dias.js';
 
 export const ESTADOS_PEDIDO = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada', 'perdida'];
 const EDITABLES = ['borrador', 'cambios_pedidos', 'en_revision'];
@@ -975,6 +975,45 @@ export async function cambiarDiasCotizacion(env, cotId, body, por) {
   await env.DB.batch(st);
   if (borradas.some((l) => l.tipo !== 'hotel') || accion === 'insertar') await dejarPaquete(env, cot, por, que);
   return json({ ...(await vistaCotizacion(env, cotId)), aviso_dias: r.aviso });
+}
+
+// Itinerario › "+ Paquete desde este día": el paquete del tarifario ocupa ese día y los siguientes en la versión que se
+// edita (sin versión nueva). body = { dia, servicio_id, reemplazar }. Si los días que pisa tienen algo cargado y no vino
+// `reemplazar`, devuelve 409 con { confirmar: [descripciones] } para que la pantalla pregunte.
+export async function paqueteEnCotizacion(env, cotId, body, por) {
+  const { cot, err } = await cotEditable(env, cotId);
+  if (err) return err;
+  const sib = await hermana(env, cot);
+  if (sib && EDITABLES.includes(sib.estado)) return json({ error: 'Elegí primero entre la variante A y la B' }, 409);
+  const catalogo = await cargarCatalogo(env);
+  const s = catalogo.servicios.find((x) => x.id === Number(body && body.servicio_id) && x.activo && x.tipo === 'paquete');
+  if (!s) return json({ error: 'Ese paquete no está en el tarifario' }, 400);
+  const paq = paqueteDeServicio(s, { catalogo, web: await cargarWeb(env) });
+  const p = pedidoDe(await env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(cot.pedido_id).first());
+  const lineas = (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ?`).bind(cotId).all()).results;
+  const r = paqueteEnItinerario({ dia: body && body.dia, paq, lineas, destinos: p.destinos, plan: p.plan, servicioDe: (id) => catalogo.servicios.find((x) => x.id === id) });
+  if (r.error) return json({ error: r.error }, 409);
+  if (r.ocupadas.length && !(body && body.reemplazar)) return json({ confirmar: r.ocupadas.map((l) => `Día ${l.dia}: ${l.descripcion}`) }, 409);
+  const fin = p.fecha_inicio ? sumarDias(p.fecha_inicio, r.dias - 1) : p.fecha_fin;
+  const dia = Number(body.dia);
+  const max = await env.DB.prepare(`SELECT COALESCE(MAX(orden), -1) + 1 AS o FROM ct_lineas WHERE cotizacion_id = ?`).bind(cotId).first();
+  const linea = { dia, orden: max.o, fecha: fechaDia(p.fecha_inicio, dia), tipo: s.tipo, servicio_id: s.id, descripcion: s.nombre, pasajeros: cot.pasajeros };
+  const st = [
+    ...r.borradas.map((id) => env.DB.prepare(`DELETE FROM ct_lineas WHERE id = ? AND cotizacion_id = ?`).bind(id, cotId)),
+    ...r.cambiadas.map((l) => env.DB.prepare(`UPDATE ct_lineas SET dia = ?, cantidad = ?, descripcion = ?, neto_cent = ?, venta_cent = ? WHERE id = ? AND cotizacion_id = ?`)
+      .bind(l.dia, l.cantidad, l.descripcion, l.neto_cent, l.venta_cent, l.id, cotId)),
+    insertarLinea(env, cotId, linea),
+    env.DB.prepare(`UPDATE ct_pedidos SET destinos = ?, dias = ?, fecha_fin = ?, actualizado_en = ${ahora} WHERE id = ?`).bind(JSON.stringify(r.destinos), r.dias, fin, p.id),
+  ];
+  if (r.plan) st.push(env.DB.prepare(`UPDATE ct_pedidos SET plan = ? WHERE id = ?`).bind(JSON.stringify(r.plan), p.id));
+  if (p.fecha_inicio) st.push(env.DB.prepare(`UPDATE ct_lineas SET fecha = date(?, '+' || (dia - 1) || ' days') WHERE cotizacion_id = ? AND dia IS NOT NULL`).bind(p.fecha_inicio, cotId));
+  st.push(env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, ?, ?, ?, ?)`)
+    .bind(String(cotId), `itinerario · paquete desde el día ${dia}`.slice(0, 200), r.ocupadas.length ? `se borró: ${r.ocupadas.map((l) => l.descripcion).join(' · ')}`.slice(0, 500) : null, `${s.nombre} · ${r.dias} días`.slice(0, 500), por));
+  await env.DB.batch(st);
+  await ajustarHotel(env, cotId, 'quitar', dia, await nochesDeLinea(env, linea));
+  await dejarPaquete(env, cot, por, `puso ${s.nombre}`);
+  const avisos = [...(r.a > r.de ? [`El viaje pasó de ${r.de} a ${r.a} días.`] : []), ...r.avisos];
+  return json({ ...(await vistaCotizacion(env, cotId)), aviso_dias: avisos.join(' ') || null });
 }
 
 // Itinerario › "Cambiar traslado" (se habilita manteniendo apretado): otro servicio del tarifario, otro lugar de

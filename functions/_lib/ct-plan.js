@@ -268,6 +268,81 @@ export function planEsPaquete(plan, p) {
   });
 }
 
+// ---------- "+ Paquete desde este día" ----------
+// Un paquete del tarifario (tipo 'paquete', 2 días o más) visto como días: dónde duerme cada noche y dónde termina.
+// Las noches salen de sus hoteles (ct_servicio_hoteles, en orden); si no tiene, de la ficha de la web (la ciudad del día
+// siguiente); si tampoco, de la ciudad donde termina. -> { servicio_id, nombre, dias, inicio, hastas: [una por día] }
+export function paqueteDeServicio(s, { catalogo, web = [] }) {
+  if (!s) return null;
+  const n = Math.max(1, diasDe(s.duracion));
+  const termina = s.termina_en || s.ciudad;
+  const noches = [];
+  for (const h of [...(s.hoteles || [])].sort((a, b) => (a.orden || 0) - (b.orden || 0))) {
+    const ho = (catalogo.hoteles || []).find((x) => x.id === h.hotel_id);
+    for (let k = 0; k < (Number(h.noches) || 0) && ho; k++) noches.push(ho.ciudad);
+  }
+  const ficha = s.web_id ? web.find((p) => p.id === s.web_id) : null;
+  const ciudadFicha = (dia) => { const d = ficha && (ficha.dias_detalle || []).find((x) => Number(x.dia) === dia); return (d && d.ciudad) || null; };
+  const hastas = [];
+  for (let k = 1; k <= n; k++) {
+    if (k === n) { hastas.push(termina); break; }
+    hastas.push(noches[k - 1] || ciudadFicha(k + 1) || termina);
+  }
+  return { servicio_id: s.id, nombre: s.nombre, dias: n, inicio: s.ciudad, termina, hastas, noches_incluidas: Number(s.noches_incluidas) || 0 };
+}
+
+// Los paquetes que se pueden poner desde un día: del tarifario, activos y de 2 días o más.
+export function paquetesDelTarifario(ctx) {
+  return (ctx.catalogo.servicios || []).filter((s) => s.activo && s.tipo === 'paquete' && diasDe(s.duracion) >= 2)
+    .map((s) => ({ ...paqueteDeServicio(s, ctx), con_precio: (s.tarifas || []).some((t) => !t.es_ilustrativa) }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+// Pone el paquete desde el día `dia` (1 en adelante): ese día y los siguientes pasan a ser los del paquete, con sus
+// ciudades, y el paquete va como un solo tour (el primer día) con sus partes. El último día del viaje siempre sigue
+// siendo el último: si el paquete llega hasta él, el viaje se alarga y ese día queda después del paquete.
+// No pregunta nada: devuelve qué días tenían tours (`ocupados`) para que la pantalla pregunte antes de usarlo.
+// -> { error } | { plan, ocupados: [n.º de día], de, a, avisos }
+export function ponerPaqueteEnPlan(plan, dia, paq) {
+  const dias = plan.dias.map((d) => ({ ...d, tours: (d.tours || []).map((t) => ({ ...t })) }));
+  const N = dias.length, i = Number(dia) - 1, n = Math.max(1, Number(paq && paq.dias) || 1);
+  if (!paq || !Number.isInteger(i) || i < 0 || i >= N) return { error: 'Día no válido' };
+  if (dias[i].tours.some((t) => t.parte)) return { error: `El día ${i + 1} es parte de un tour de varios días: quitá ese tour primero.` };
+  const ultimo = N - 1, fin = i + n - 1;
+  const alarga = fin >= ultimo;
+  // Días que el paquete pisa: desde i hasta su último día, sin contar el último del viaje (ese se corre).
+  const hastaPisa = alarga ? ultimo - 1 : fin;
+  const pisados = []; for (let k = i; k <= hastaPisa; k++) pisados.push(k);
+  const ocupados = pisados.filter((k) => dias[k].tours.length).map((k) => k + 1);
+  const tour = paq.servicio_id ? { servicio_id: paq.servicio_id } : { web_id: paq.web_id };
+  const nuevos = [];
+  for (let k = 0; k < n; k++) nuevos.push({ desde: '', hasta: paq.hastas[k] || paq.termina || paq.inicio, medio: null, tours: k === 0 ? [tour] : [{ parte: k + 1, de: n }], _paq: true });
+  // Los días que quedan después: los que siguen al paquete (o el último del viaje). Sin partes de tours que se pisaron.
+  const despuesIdx = alarga ? [ultimo] : dias.map((_, k) => k).filter((k) => k > fin);
+  const despues = despuesIdx.map((k) => ({ ...dias[k], _de: k, tours: dias[k].tours.filter((t) => !(t.parte && pisados.includes(k - (t.parte - 1)))) }));
+  const out = [...dias.slice(0, i), ...nuevos, ...despues];
+  const avisos = [];
+  out.forEach((d, k) => {
+    if (k === 0) { if (d._paq) d.desde = dias[0].desde || LLEGADA; }
+    else {
+      const desde = out[k - 1].hasta;
+      if (!d._paq && !misma(d.desde, desde)) d.medio = null;
+      d.desde = desde;
+    }
+    if (d._paq) d.medio = esLlegada(d.desde) ? (dias[i].medio || 'avion') : misma(d.desde, d.hasta) ? null : 'incluido';
+  });
+  const primero = out[i];
+  if (!esLlegada(primero.desde) && primero.desde && !misma(primero.desde, paq.inicio)) avisos.push(`${paq.nombre} sale de ${paq.inicio} y el día ${i + 1} arranca en ${primero.desde}: revisá cómo llega.`);
+  // Traslados cambiados a mano: los de días pisados se van; los de días que se corrieron, se corren con su día.
+  let mano = plan.traslados_mano;
+  if (Array.isArray(mano)) {
+    const corrido = new Map(); out.forEach((d, k) => { if (d._de !== undefined) corrido.set(d._de + 1, k + 1); });
+    mano = mano.filter((o) => !pisados.includes(o.dia - 1)).map((o) => (o.dia - 1 < i ? o : corrido.has(o.dia) ? { ...o, dia: corrido.get(o.dia) } : null)).filter(Boolean);
+  }
+  const limpio = out.map((d, k) => { const { _paq, _de, ...x } = d; return { ...x, dia: k + 1 }; });
+  return { plan: { ...plan, dias: limpio, ...(mano ? { traslados_mano: mano } : {}) }, ocupados, de: N, a: limpio.length, avisos };
+}
+
 // ---------- armado ----------
 const fechaDe = (pedido, dia) => (pedido.fecha_inicio ? sumarDias(pedido.fecha_inicio, dia - 1) : null);
 

@@ -1,6 +1,7 @@
 // Pre-pedido día por día -> líneas (functions/_lib/ct-plan.js). Uso: node crm/probar-plan.mjs
 import assert from 'node:assert/strict';
-import { leerPlan, revisarPlan, destinosDePlan, armarDesdePlan, precargarPlan, planDePaquete, planEsPaquete, completarMedios, sugerirParaLibres } from '../functions/_lib/ct-plan.js';
+import { leerPlan, revisarPlan, destinosDePlan, armarDesdePlan, precargarPlan, planDePaquete, planEsPaquete, completarMedios, sugerirParaLibres, paqueteDeServicio, paquetesDelTarifario, ponerPaqueteEnPlan } from '../functions/_lib/ct-plan.js';
+import { paqueteEnItinerario } from '../functions/_lib/ct-dias.js';
 let n = 0;
 const pendientes = [];
 const test = (nombre, fn) => pendientes.push(Promise.resolve().then(fn).then(() => { n++; }, (e) => { console.error(`FALLA: ${nombre}\n`, e.message); process.exitCode = 1; }));
@@ -11,7 +12,8 @@ const S = (id, nombre, ciudad, tipo, duracion, extra = {}) => ({ id, nombre, ciu
 const catalogo = {
   servicios: [
     S(1, 'City Tour Cusco', 'Cusco', 'tour', 'Medio día', { web_id: 'city-tour' }),
-    S(2, 'Valle Sagrado VIP + Machu Picchu 2D/1N', 'Cusco', 'paquete', '2D/1N', { noches_incluidas: 1 }),
+    S(2, 'Valle Sagrado VIP + Machu Picchu 2D/1N', 'Cusco', 'paquete', '2D/1N', { noches_incluidas: 1, termina_en: 'Cusco', hoteles: [{ hotel_id: 3, noches: 1, orden: 0 }] }),
+    S(204, 'Paquete Cusco Tradicional 5D/4N', 'Cusco', 'paquete', '5D/4N', { noches_incluidas: 4, hoteles: [{ hotel_id: 2, noches: 4, orden: 0 }] }),
     S(23, 'Recojo aeropuerto de Lima', 'Lima', 'traslado', 'Privado'),
     S(24, 'Traslado aeropuerto de Lima', 'Lima', 'traslado', 'Privado'),
     S(25, 'Recojo aeropuerto de Cusco', 'Cusco', 'traslado', 'Privado'),
@@ -190,6 +192,91 @@ test('sugerir tours solo en los días libres de verdad', async () => {
   const r = await sugerirParaLibres({ plan, lineasActuales: [{ dia: 3, tipo: 'tour', servicio_id: 1, descripcion: 'City Tour Cusco' }], pedido, catalogo, web });
   assert.deepEqual(r.lineas.map((l) => l.dia), [2]);
   assert.notEqual(r.lineas[0].servicio_id, 1, 'no repite un tour que ya está');
+});
+
+// ---------- "+ Paquete desde este día" ----------
+const seisDias = () => leerPlan({ hoteles: true, nivel: 'confort', dias: [dia('Llegada', 'Lima', 'avion'), dia('Lima', 'Cusco', 'avion'), dia('Cusco', 'Cusco'),
+  dia('Cusco', 'Cusco', null, [{ servicio_id: 1 }]), dia('Cusco', 'Cusco'), dia('Cusco', 'Lima', 'avion')] }).plan;
+const paq = (id) => paqueteDeServicio(catalogo.servicios.find((s) => s.id === id), { catalogo, web });
+
+test('paquete del tarifario: noches según sus hoteles y dónde termina', () => {
+  assert.deepEqual(paq(2).hastas, ['Aguas Calientes', 'Cusco']);
+  assert.deepEqual(paq(204).hastas, ['Cusco', 'Cusco', 'Cusco', 'Cusco', 'Cusco']);
+  assert.deepEqual(paq(31).hastas, ['Puno', 'Puno'], 'sin hoteles ni ficha: duerme donde termina');
+  assert.deepEqual(paquetesDelTarifario({ catalogo, web }).map((p) => p.servicio_id).sort(), [2, 204, 31]);
+});
+
+test('paquete desde el día 3 que alarga el viaje: 6 → 8 días, el último sigue último, avisa lo pisado', () => {
+  const r = ponerPaqueteEnPlan(seisDias(), 3, paq(204));
+  assert.equal(r.error, undefined);
+  assert.equal(r.de, 6); assert.equal(r.a, 8);
+  assert.deepEqual(r.ocupados, [4], 'el día 4 tenía el City Tour');
+  assert.deepEqual(r.plan.dias.map((d) => `${d.desde}>${d.hasta}`), ['Llegada>Lima', 'Lima>Cusco', 'Cusco>Cusco', 'Cusco>Cusco', 'Cusco>Cusco', 'Cusco>Cusco', 'Cusco>Cusco', 'Cusco>Lima']);
+  assert.deepEqual(r.plan.dias[2].tours, [{ servicio_id: 204 }]);
+  assert.deepEqual(r.plan.dias.slice(3, 7).map((d) => d.tours), [2, 3, 4, 5].map((k) => [{ parte: k, de: 5 }]));
+  assert.equal(r.plan.dias[7].medio, 'avion', 'el vuelo de regreso queda');
+  // Armado: el paquete es una sola línea, sin hotel en sus 4 noches ni traslados adentro; vuelve el hotel la última noche.
+  const { errores, plan } = leerPlan(r.plan);
+  assert.deepEqual(errores, []);
+  assert.deepEqual(revisarPlan(plan, { catalogo, web }), []);
+  const a = armarDesdePlan({ pedido, plan, catalogo, web, rutas });
+  assert.equal(a.lineas.filter((l) => l.servicio_id === 204).length, 1);
+  assert.equal(a.lineas.find((l) => l.servicio_id === 204).dia, 3);
+  const noches = new Set(a.lineas.filter((l) => l.tipo === 'hotel').flatMap((h) => Array.from({ length: h.cantidad }, (_, k) => h.dia + k)));
+  assert.deepEqual([...noches].sort((x, y) => x - y), [1, 2, 7], 'Lima, Cusco antes del paquete y la noche después');
+  assert.deepEqual([3, 4, 5, 6, 7].flatMap((d) => noHotel(a, d)), ['Paquete Cusco Tradicional 5D/4N']);
+});
+
+test('paquete que entra en el viaje: no alarga, cambia las ciudades y el día siguiente sale de donde termina', () => {
+  const r = ponerPaqueteEnPlan(seisDias(), 3, paq(2));
+  assert.equal(r.a, 6);
+  assert.deepEqual(r.ocupados, [4]);
+  assert.deepEqual(r.plan.dias.slice(2, 5).map((d) => `${d.desde}>${d.hasta}:${d.medio}`), ['Cusco>Aguas Calientes:incluido', 'Aguas Calientes>Cusco:incluido', 'Cusco>Cusco:null']);
+  const a = armarDesdePlan({ pedido, plan: leerPlan(r.plan).plan, catalogo, web, rutas });
+  assert.deepEqual(noHotel(a, 3).concat(noHotel(a, 4)), ['Valle Sagrado VIP + Machu Picchu 2D/1N']);
+  assert.ok(!a.lineas.some((l) => l.tipo === 'hotel' && l.dia <= 3 && l.dia + l.cantidad > 3), 'la noche en Aguas Calientes la trae el paquete');
+});
+
+test('paquete desde el último día o en un Pre-pedido nuevo de un solo día', () => {
+  const r = ponerPaqueteEnPlan(seisDias(), 6, paq(2));
+  assert.equal(r.a, 8);
+  assert.deepEqual(r.ocupados, []);
+  assert.deepEqual(r.plan.dias.slice(5).map((d) => `${d.desde}>${d.hasta}`), ['Cusco>Aguas Calientes', 'Aguas Calientes>Cusco', 'Cusco>Lima']);
+  const nuevo = ponerPaqueteEnPlan({ hoteles: true, nivel: 'confort', dias: [{ dia: 1, desde: 'Llegada', hasta: '', medio: 'avion', tours: [] }] }, 1, paq(2));
+  assert.deepEqual(nuevo.plan.dias.map((d) => `${d.desde}>${d.hasta}:${d.medio}`), ['Llegada>Aguas Calientes:avion', 'Aguas Calientes>Cusco:incluido', 'Cusco>:null']);
+});
+
+test('paquete: no arranca en medio de otro tour de varios días y saca las partes de lo que pisa', () => {
+  const { plan } = leerPlan({ dias: [dia('Llegada', 'Cusco', 'avion'), dia('Cusco', 'Aguas Calientes', 'incluido', [{ servicio_id: 2 }]), dia('Aguas Calientes', 'Cusco', 'incluido', [{ parte: 2, de: 2 }]), dia('Cusco', 'Cusco'), dia('Cusco', 'Salida', 'avion')] });
+  assert.match(ponerPaqueteEnPlan(plan, 3, paq(2)).error, /parte de un tour/);
+  const r = ponerPaqueteEnPlan(plan, 2, paq(31));
+  assert.deepEqual(r.ocupados, [2, 3]);
+  assert.ok(!r.plan.dias.some((d) => d.tours.some((t) => t.parte && t.de === 2 && d.dia > 3)));
+});
+
+test('Itinerario: paquete desde el día 3 que alarga — borra lo pisado, corre el último día y sus líneas', () => {
+  const lineas = [
+    { id: 1, dia: 1, tipo: 'hotel', cantidad: 1, descripcion: 'Hotel Lima' },
+    { id: 2, dia: 2, tipo: 'hotel', cantidad: 4, descripcion: 'Hotel Cusco' },
+    { id: 3, dia: 4, tipo: 'tour', servicio_id: 1, descripcion: 'City Tour Cusco' },
+    { id: 4, dia: 6, tipo: 'traslado', descripcion: 'Traslado aeropuerto de Cusco' },
+  ];
+  const destinos = [{ ciudad: 'Lima', noches: 1 }, { ciudad: 'Cusco', noches: 4 }];
+  const r = paqueteEnItinerario({ dia: 3, paq: paq(204), lineas, destinos, plan: seisDias(), servicioDe: (id) => catalogo.servicios.find((s) => s.id === id) });
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.borradas, [3]);
+  assert.equal(r.de, 6); assert.equal(r.a, 8);
+  const c = new Map(r.cambiadas.map((l) => [l.id, l]));
+  assert.equal(c.get(4).dia, 8, 'el traslado del último día se corre con él');
+  assert.equal(c.get(2).cantidad, 6, 'el hotel suma las noches nuevas (el paquete después le corta las suyas)');
+  assert.equal(r.plan.dias.length, 8);
+  assert.deepEqual(r.destinos, [{ ciudad: 'Lima', noches: 1 }, { ciudad: 'Cusco', noches: 6 }]);
+});
+
+test('Itinerario: no pone un paquete en medio de una actividad de varios días', () => {
+  const lineas = [{ id: 1, dia: 2, tipo: 'paquete', servicio_id: 2, descripcion: 'Valle Sagrado VIP + Machu Picchu 2D/1N' }];
+  const r = paqueteEnItinerario({ dia: 3, paq: paq(31), lineas, destinos: [{ ciudad: 'Cusco', noches: 4 }], plan: null, servicioDe: (id) => catalogo.servicios.find((s) => s.id === id) });
+  assert.match(r.error, /parte de Valle Sagrado/);
 });
 
 await Promise.all(pendientes);
