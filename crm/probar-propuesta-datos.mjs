@@ -271,6 +271,22 @@ await test('aplicarCambios: solo textos, fotos y vencimiento; rechaza lo demás'
   }
 });
 
+await test('vuelo con número: precio normal, sin "Tarifa estimativa"; sin número sigue estimativo', () => {
+  const v = vistaBase();
+  v.lineas.push(linea({ tipo: 'manual', dia: 4, descripcion: 'Vuelo Cusco → Juliaca', venta_cent: 20000, aerolinea: 'LATAM', numero_vuelo: 'LA2047', sin_confirmar: 1 }));
+  v.lineas.push(linea({ tipo: 'manual', dia: 6, descripcion: 'Vuelo Juliaca → Lima', venta_cent: 30000 }));
+  const d = armar(v);
+  const vuelos = d.precio.filas.find((f) => /^Vuelos internos/.test(f.titulo));
+  assert.deepEqual(vuelos.items.map((x) => x.nota), ['', 'Tarifa estimativa']);
+  assert.equal(vuelos.detalle, 'Por persona · los vuelos sin número son tarifa estimativa');
+  const bloques = d.flujo.filter((x) => x.t === 'vuelo');
+  assert.deepEqual(bloques.map((x) => x.confirmado), [true, false]);
+  const html = renderPagina(d);
+  assert.equal((html.match(/Tarifa estimativa<\/small><\/div><\/div>/g) || []).length, 1, 'solo el vuelo sin número lleva la marca');
+  v.lineas[v.lineas.length - 1].numero_vuelo = 'H21234';
+  assert.equal(armar(v).precio.filas.find((f) => /^Vuelos internos/.test(f.titulo)).detalle, 'Por persona');
+});
+
 await test('slug: <nombre sin acentos>-<6 al azar>', () => {
   assert.match(slugDe('Ana Pérez'), /^ana-[0-9a-f]{6}$/);
   assert.match(slugDe('Álvaro'), /^alvaro-[0-9a-f]{6}$/);

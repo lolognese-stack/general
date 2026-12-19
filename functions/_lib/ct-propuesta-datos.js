@@ -113,6 +113,8 @@ const FLECHA = /(→|->)/;
 const horasVuelo = (l) => (l.hora_salida && l.hora_llegada ? `${l.hora_salida} → ${l.hora_llegada}` : l.hora_salida ? `Sale ${l.hora_salida}` : l.hora_llegada ? `Llega ${l.hora_llegada}` : l.horario || '');
 // Vuelo: "Avión Lima → Cusco", "Vuelo …". Traslado: tipo traslado, o una línea a mano con flecha que no es de la web.
 const esVuelo = (l) => /^(avi[oó]n|vuelo)\b/i.test(String(l.descripcion || '').trim()) || /\bavi[oó]n\s*$/i.test(String(l.descripcion || '').replace(/\s*\([^)]*\)\s*$/, ''));
+// Vuelo con número cargado = ya está reservado: el precio sale normal, sin "Tarifa estimativa".
+const vueloConfirmado = (l) => !!String(l.numero_vuelo || '').trim() && Number(l.venta_cent) > 0;
 const esTraslado = (l) => !esVuelo(l) && (l.tipo === 'traslado' || (l.tipo === 'manual' && !l.web_producto_id && FLECHA.test(l.descripcion || '')));
 
 // Alojado por su cuenta (Airbnb, familia…): no hay hotel que confirmar.
@@ -322,7 +324,7 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const bloqueVuelo = (l) => {
     const [a, b] = lugaresDeTraslado(l.descripcion);
     const pp = (Number(l.venta_cent) || 0) / pax / 100;
-    return { t: 'vuelo', dia: l.dia || 1, texto: a && b ? `Vuelo ${a} → ${b}` : limpiaDesc(l.descripcion), detalle: [[l.aerolinea, l.numero_vuelo].filter(Boolean).join(' '), horasVuelo(l), inicio ? corta(fechaDia(l.dia || 1)) : ''].filter(Boolean).join(' · '), foto: FOTO_AVION,
+    return { t: 'vuelo', dia: l.dia || 1, texto: a && b ? `Vuelo ${a} → ${b}` : limpiaDesc(l.descripcion), detalle: [[l.aerolinea, l.numero_vuelo].filter(Boolean).join(' '), horasVuelo(l), inicio ? corta(fechaDia(l.dia || 1)) : ''].filter(Boolean).join(' · '), foto: FOTO_AVION, confirmado: vueloConfirmado(l),
       precio: pp > 0 && t.modo !== 'paquete_web' ? `USD ${new Intl.NumberFormat('en-US').format(Math.round(pp))} p/p` : '' };
   };
   const esEstadia = (c) => estadias.some((e) => normalizar(e.ciudad) === normalizar(c));
@@ -486,10 +488,10 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const otros = resto.filter((l) => !esVuelo(l));
   const vuelosPP = porPaquete ? 0 : Math.round(vuelosL.reduce((s, l) => s + ppDe(l), 0) * 100) / 100;
   const detalle = (ls, nombre, est) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0)))
-    .map((l) => (l.sin_confirmar && !(Number(l.venta_cent) > 0) ? { t: nombre(l), pp: 0, nota: '', falta: true } : { t: nombre(l), pp: ppDe(l), nota: est || deEstimativo(l, c.config) ? 'Tarifa estimativa' : '' }));
+    .map((l) => (l.sin_confirmar && !(Number(l.venta_cent) > 0) ? { t: nombre(l), pp: 0, nota: '', falta: true } : { t: nombre(l), pp: ppDe(l), nota: (typeof est === 'function' ? est(l) : est || deEstimativo(l, c.config)) ? 'Tarifa estimativa' : '' }));
   const ordenados = (ls) => ls.slice().sort((a, b) => ((a.dia || 0) - (b.dia || 0)) || ((a.orden ?? 0) - (b.orden ?? 0)));
   const hotelHab = (h) => { const u = Number(h.unidades) || 1, t = HAB[h.habitacion] || 'habitación'; return u === 1 ? `hab. ${t}` : `${u} hab. ${t}`; };
-  const hayEstimativos = lineas.some((l) => deEstimativo(l, c.config));
+  const hayEstimativos = lineas.some((l) => !(esVuelo(l) && vueloConfirmado(l)) && deEstimativo(l, c.config));
   const filas = porPaquete
     ? [{ titulo: 'Paquete completo', detalle: 'Alojamiento, tours, entradas y traslados incluidos', montoPP: totalPP, items: tours }]
     : [
@@ -497,8 +499,8 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
         // Cada habitación con su precio total (no por persona): en una doble y una triple nadie paga menos por dormir en la doble.
         items: detalle(hoteles, (h) => `${nombreHotel(h)} · ${hotelHab(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`, true)
           .map((x, i, xs) => (x.falta ? x : { ...x, total: Math.round(Number(ordenados(hoteles)[i].venta_cent) || 0) / 100 })) } : null,
-      vuelosL.length ? { titulo: `Vuelos internos · ${vuelosL.length}`, detalle: 'Tarifa estimativa por persona: se confirma al emitir', montoPP: vuelosPP,
-        items: detalle(vuelosL, (l) => bloqueVuelo(l).texto, true) } : null,
+      vuelosL.length ? { titulo: `Vuelos internos · ${vuelosL.length}`, detalle: vuelosL.every(vueloConfirmado) ? 'Por persona' : vuelosL.some(vueloConfirmado) ? 'Por persona · los vuelos sin número son tarifa estimativa' : 'Tarifa estimativa por persona: se confirma al emitir', montoPP: vuelosPP,
+        items: detalle(vuelosL, (l) => bloqueVuelo(l).texto, (l) => !vueloConfirmado(l)) } : null,
       { titulo: 'Tours, entradas y traslados', detalle: otros.some((l) => deEstimativo(l, c.config)) ? 'Recorrido terrestre con asistencia del equipo · incluye tarifas estimativas' : 'Recorrido terrestre con asistencia del equipo', montoPP: Math.round((totalPP - alojPP - vuelosPP) * 100) / 100,
         items: detalle(otros, (l) => limpiaDesc(l.descripcion), false) },
     ].filter(Boolean);
