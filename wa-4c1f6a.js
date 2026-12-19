@@ -125,6 +125,9 @@
 @media (max-width:760px){.wa-qr{grid-template-columns:1fr;justify-items:center;text-align:left}}
 .ib.wa{height:calc(100vh - 84px);min-height:420px;grid-template-columns:340px minmax(0,1fr) 290px}
 #wa-pedido{max-height:62%;overflow-y:auto}
+#wa-resumen{max-height:70%;overflow-y:auto}
+#wa-resumen .wa-rs-deriv{display:flex;gap:8px;align-items:center;font-weight:500}
+#wa-resumen .wa-rs-deriv[hidden]{display:none}
 @media (max-width:1180px){.ib.wa{grid-template-columns:300px minmax(0,1fr)}}
 @media (max-width:760px){.ib.wa{grid-template-columns:1fr;height:calc(100dvh - 200px)}}
 .wa-busca{padding:8px 12px;border-bottom:1px solid var(--line)}
@@ -229,7 +232,7 @@
 :root[data-theme="dark"] #wa-root[data-cel="1"]{--wa-fondo:#0B141A;--wa-out:#005C4B;--wa-in:#202C33;--wa-tinta:#E9EDEF;--wa-gris:#8696A0}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #wa-root[data-cel="1"]{--wa-fondo:#0B141A;--wa-out:#005C4B;--wa-in:#202C33;--wa-tinta:#E9EDEF;--wa-gris:#8696A0}}
 #wa-root[data-cel="1"] .ib-col-ficha,#wa-root[data-cel="1"] .wa-filtros,#wa-root[data-cel="1"] #wa-estado,#wa-root[data-cel="1"] #wa-nuevo,
-#wa-root[data-cel="1"] #wa-nuevo-form,#wa-root[data-cel="1"] #wa-pedido,#wa-root[data-cel="1"] #wa-espera,#wa-root[data-cel="1"] #wa-fup,#wa-root[data-cel="1"] .wa-resp{display:none!important}
+#wa-root[data-cel="1"] #wa-nuevo-form,#wa-root[data-cel="1"] #wa-pedido,#wa-root[data-cel="1"] #wa-resumen,#wa-root[data-cel="1"] #wa-espera,#wa-root[data-cel="1"] #wa-fup,#wa-root[data-cel="1"] .wa-resp{display:none!important}
 #wa-root[data-cel="1"] .wa-cel-cab{display:flex;align-items:baseline;gap:10px;padding:14px 16px 6px}
 #wa-root[data-cel="1"] .wa-cel-cab h2{margin:0;font-size:22px;font-weight:700;color:var(--wa-tinta)}
 #wa-root[data-cel="1"] .wa-cel-cab small{font-size:12px;color:var(--wa-gris)}
@@ -342,6 +345,13 @@ html.wa-cel #ib-tabs{display:none!important}
             <div class="hint" id="wa-np-res" aria-live="polite"></div>
             <div class="ib-leccion-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-np-no">Cerrar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-np-ok">Crear pedido</button></div>
           </form>
+          <form class="ib-leccion" id="wa-resumen" hidden>
+            <h4>Resumen para <span id="wa-rs-quien">Álvaro</span></h4>
+            <label>Lo que le llega a su WhatsApp (lo podés editar)<textarea id="wa-rs-txt" rows="11"></textarea></label>
+            <label class="wa-rs-deriv" id="wa-rs-deriv-l"><input type="checkbox" id="wa-rs-deriv" checked> Derivarle también el chat: lo contesta él y la IA queda en pausa</label>
+            <div class="hint" id="wa-rs-res" aria-live="polite"></div>
+            <div class="ib-leccion-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-rs-no">Cerrar</button><button type="button" class="btn btn-ghost btn-sm" id="wa-rs-copiar" disabled>Copiar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-rs-ok" disabled>Enviar a Álvaro</button></div>
+          </form>
           <div id="wa-fup" hidden></div>
           <div id="wa-pie"></div>
         </div>
@@ -349,6 +359,7 @@ html.wa-cel #ib-tabs{display:none!important}
       </div>`;
     $('wa-np-no').onclick = () => { $('wa-pedido').hidden = true; };
     $('wa-pedido').addEventListener('submit', crearPedido);
+    enlazarResumen();
     $('wa-q').addEventListener('input', (e) => { busca = e.target.value.trim().toLowerCase(); pintarLista(); });
     $('wa-estado').addEventListener('change', (e) => { estadoF = e.target.value; e.target.classList.toggle('on', !!estadoF); pintarLista(); });
     $('wa-filtros').addEventListener('click', (e) => {
@@ -750,12 +761,15 @@ html.wa-cel #ib-tabs{display:none!important}
     const deriv = c.es_grupo || !equipo ? '' : c.asignado_a
       ? `<button type="button" class="btn btn-ghost btn-sm" id="wa-derivar" data-a="" title="Derivado: lo atiende ${esc(DERIVADO[c.asignado_a] || c.asignado_a)} desde su celular. Al quitarlo deja de verlo y, si la IA estaba pausada por la derivación, vuelve a contestar.">Quitar derivación a ${esc(DERIVADO[c.asignado_a] || c.asignado_a)}</button>`
       : `<button type="button" class="btn btn-ghost btn-sm" id="wa-derivar" data-a="alvaro" title="Álvaro lo ve y lo contesta desde su celular, con el número de Luna Llena. La IA de este chat queda en pausa.">Derivar a Álvaro</button>`;
+    // Resumen para Álvaro: Claude lee el chat y arma lo que le llega a su WhatsApp.
+    const resumen = c.es_grupo || !equipo ? '' : '<button type="button" class="btn btn-ghost btn-sm" id="wa-resumir" title="La IA lee el chat y arma un resumen (qué quiere, datos del viaje, qué se habló y qué falta) para mandárselo a Álvaro por WhatsApp">Resumir</button>';
     h.innerHTML = `<button type="button" class="btn btn-ghost btn-sm ib-volver" id="wa-volver">Chats</button>
       ${avatar(c, true)}
       <div class="ib-head-quien"><b>${esc(nombreChat(c))}${calif}</b><small>${esc(sub)}</small></div>
-      <div class="wa-head-acc">${deriv}${lead}${!c.es_grupo && c.numero ? `<a class="btn btn-ghost btn-sm" href="#/inbox?numero=${esc(c.numero)}" title="El mismo chat en el Inbox de Kapso (con IA, plantillas y pedidos)">Abrir en Inbox</a>` : ''}</div>`;
+      <div class="wa-head-acc">${resumen}${deriv}${lead}${!c.es_grupo && c.numero ? `<a class="btn btn-ghost btn-sm" href="#/inbox?numero=${esc(c.numero)}" title="El mismo chat en el Inbox de Kapso (con IA, plantillas y pedidos)">Abrir en Inbox</a>` : ''}</div>`;
     const v = $('wa-volver'); if (v) v.onclick = () => { if (history.state && history.state.waChat) history.back(); else { cerrar(); history.replaceState(null, '', '#/whatsapp'); } };
     const dv = $('wa-derivar'); if (dv) dv.onclick = () => derivar({ jid: c.jid, a: dv.dataset.a || null, nombre: nombreChat(c) });
+    const rs = $('wa-resumir'); if (rs) rs.onclick = () => abrirResumen(c);
     const l = $('wa-lead'); if (l) l.onclick = () => { if (typeof window.abrirDrawer === 'function') window.abrirDrawer(c.lead_id); else location.hash = '#/leads/tabla'; };
     const bl = $('wa-buscar-lead'); if (bl) bl.onclick = async () => {
       try { const r = await api('lead', { body: { jid: c.jid } }); if (r.lead_id) { aviso('Lead encontrado'); cursor = Math.max(0, cursor - 60000); poll(); } else aviso('No hay ningún lead con este número en el CRM'); }
@@ -818,6 +832,66 @@ html.wa-cel #ib-tabs{display:none!important}
       pintarLista(); poll();
       return r;
     } catch (e) { aviso('No se pudo: ' + e.message, true); return null; }
+  }
+  // "Resumen para Álvaro": pide el resumen a Claude, se puede editar y sale por el QR a su WhatsApp.
+  async function abrirResumen(c) {
+    const f = $('wa-resumen'); if (!f) return;
+    const txt = $('wa-rs-txt'), res = $('wa-rs-res'), ok = $('wa-rs-ok'), cp = $('wa-rs-copiar');
+    f.dataset.jid = c.jid;
+    $('wa-rs-deriv-l').hidden = !!c.asignado_a;
+    $('wa-rs-deriv').checked = true;
+    txt.value = ''; ok.disabled = true; cp.disabled = true;
+    res.textContent = 'Leyendo el chat…';
+    f.hidden = false;
+    try {
+      const r = await api('resumen', { body: { jid: c.jid } });
+      if (f.dataset.jid !== c.jid || f.hidden) return;   // se cambió de chat o se cerró mientras tanto
+      txt.value = r.texto;
+      const quien = r.cotizador ? r.cotizador.nombre : 'Álvaro';
+      $('wa-rs-quien').textContent = quien;
+      ok.textContent = 'Enviar a ' + quien;
+      ok.disabled = !r.cotizador; cp.disabled = false;
+      res.textContent = r.cotizador ? '' : 'Todavía no hay cotizador marcado (Inbox › su chat › Es el cotizador): copiá el resumen y pegalo a mano.';
+      txt.focus(); txt.setSelectionRange(0, 0); txt.scrollTop = 0;
+    } catch (e) {
+      if (f.dataset.jid === c.jid) res.textContent = 'No se pudo armar el resumen: ' + e.message;
+    }
+  }
+  function enlazarResumen() {
+    const f = $('wa-resumen'); if (!f) return;
+    $('wa-rs-no').onclick = () => { f.hidden = true; };
+    $('wa-rs-copiar').onclick = async () => {
+      const t = $('wa-rs-txt'), b = $('wa-rs-copiar');
+      try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); }
+      b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar'; }, 2000);
+    };
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const jid = f.dataset.jid, texto = $('wa-rs-txt').value.trim();
+      if (!jid || !texto) return;
+      const ok = $('wa-rs-ok'), res = $('wa-rs-res');
+      const derivarTambien = !$('wa-rs-deriv-l').hidden && $('wa-rs-deriv').checked;
+      ok.disabled = true; res.textContent = 'Enviando…';
+      try {
+        const r = await api('resumen', { body: { jid, accion: 'enviar', texto } });
+        let extra = '';
+        if (derivarTambien) {
+          try {
+            const d = await api('derivar', { body: { jid, a: 'alvaro' } });
+            const c = chats.get(d.jid); if (c) c.asignado_a = d.asignado_a;
+            extra = ' y chat derivado' + (d.ia_cambiada ? ' (IA en pausa)' : '');
+            if (sel === d.jid) pintarCabeza();
+            pintarLista();
+          } catch (x) { extra = ', pero no se pudo derivar el chat: ' + x.message; }
+        }
+        f.hidden = true;
+        aviso('Resumen enviado a ' + r.a + extra);
+        cursor = Math.max(0, cursor - 60000); poll();
+      } catch (x) {
+        res.textContent = 'No se pudo enviar: ' + x.message + '. Podés copiarlo y pegarlo a mano.';
+        ok.disabled = false;
+      }
+    });
   }
   const derivadoDeLead = (leadId) => { for (const c of chats.values()) if (c.lead_id === leadId && !c.es_grupo && c.asignado_a) return c.asignado_a; return null; };
 
@@ -969,6 +1043,7 @@ html.wa-cel #ib-tabs{display:none!important}
   async function cargarFicha() {
     const box = $('wa-ficha'); if (!box) return;
     const f = $('wa-pedido'); if (f && f.dataset.jid !== sel) f.hidden = true;
+    const fr = $('wa-resumen'); if (fr && fr.dataset.jid !== sel) fr.hidden = true;
     const c = sel && chats.get(sel);
     fichaLead = null; fichaJid = c ? c.jid : null; fichaPedidos = [];
     if (!c) { box.innerHTML = ''; return; }
