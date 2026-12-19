@@ -1,5 +1,5 @@
 import { checkInbox, json } from '../../_lib/auth.js';
-import { alPuente } from '../../_lib/waweb.js';
+import { alPuente, chatPermitido, noDerivado } from '../../_lib/waweb.js';
 // GET /api/waweb/media?jid=&id= → foto, audio, video o documento del mensaje, bajado por el puente.
 // El panel lo pide con fetch (lleva el token) y lo muestra como blob.
 
@@ -7,6 +7,7 @@ export async function onRequestGet({ request, env }) {
   if (!checkInbox(request, env)) return json({ error: 'unauthorized' }, 401);
   const u = new URL(request.url);
   const jid = u.searchParams.get('jid') || '', id = u.searchParams.get('id') || '';
+  if (!(await chatPermitido(request, env, jid))) return noDerivado();
   const m = await env.DB.prepare(`SELECT media_mime FROM waweb_mensajes WHERE jid = ? AND id = ?`).bind(jid, id).first();
   if (!m || !m.media_mime) return json({ error: 'ese mensaje no tiene archivo' }, 404);
   try {

@@ -18,6 +18,22 @@ import { onRequestPost as formularioPasajeros } from '../../functions/api/formul
 import { onRequestGet as formularioPublico } from '../../functions/f/[token].js';
 import { revisar } from '../../functions/_lib/app-avisos.js';
 import { cargarReales } from './datos-reales.mjs';
+import * as wawebAtendido from '../../functions/api/waweb/atendido.js';
+import * as wawebCambios from '../../functions/api/waweb/cambios.js';
+import * as wawebChat from '../../functions/api/waweb/chat.js';
+import * as wawebContactar from '../../functions/api/waweb/contactar.js';
+import * as wawebDerivar from '../../functions/api/waweb/derivar.js';
+import * as wawebEnviar from '../../functions/api/waweb/enviar.js';
+import * as wawebEstado from '../../functions/api/waweb/estado.js';
+import * as wawebFoto from '../../functions/api/waweb/foto.js';
+import * as wawebFup from '../../functions/api/waweb/fup.js';
+import * as wawebLead from '../../functions/api/waweb/lead.js';
+import * as wawebLeer from '../../functions/api/waweb/leer.js';
+import * as wawebMedia from '../../functions/api/waweb/media.js';
+import * as wawebMensajes from '../../functions/api/waweb/mensajes.js';
+import * as wawebRadar from '../../functions/api/waweb/radar.js';
+const WAWEB = { atendido: wawebAtendido, cambios: wawebCambios, chat: wawebChat, contactar: wawebContactar, derivar: wawebDerivar, enviar: wawebEnviar, estado: wawebEstado,
+  foto: wawebFoto, fup: wawebFup, lead: wawebLead, leer: wawebLeer, media: wawebMedia, mensajes: wawebMensajes, radar: wawebRadar };
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const puerto = Number(process.argv[2]) || 8799;
@@ -39,6 +55,30 @@ for (const [nombre, conFalta] of [['Familia Roldán', false], ['Pareja Ibáñez'
 DB.sqlite.prepare(`INSERT INTO ventas (id, lead_id, ct_cotizacion_id, origen, producto_slug, producto_nombre, fecha_inicio, total_centavos, sena_centavos, nombre, email, creado_en, actualizado_en)
   VALUES ('v-roldan', ?, 1, 'manual', 'cusco', 'Cusco 4 días', '2027-03-14', 548000, 274000, 'Marta Roldán', 'm@x.test', '2026-12-01', '2026-12-01')`).run(lead);
 
+// WhatsApp por QR con un puente falso (/__puente/*, en este mismo servidor): conectado, guarda lo que se manda
+// (GET /__banco/puente-enviados) y devuelve el mensaje como lo haría el de verdad. PUENTE=0 lo apaga.
+const enviadosPuente = [];
+if (process.env.PUENTE !== '0') { env.PUENTE_SECRET = 'secreto-de-prueba-del-banco-123'; env.PUENTE_URL = `http://127.0.0.1:${puerto}/__puente`; }
+const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+async function puenteFalso(url, req, res) {
+  const cuerpo = req.method === 'POST' ? await new Promise((ok) => { const t = []; req.on('data', (x) => t.push(x)); req.on('end', () => ok(JSON.parse(Buffer.concat(t).toString('utf8') || '{}'))); }) : {};
+  const r = url.pathname.replace('/__puente', '');
+  const j = (o, st = 200) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (r === '/estado') return j({ conectado: true, numero: '51984000000' });
+  if (r === '/wa/enviar') {
+    const a = cuerpo.archivo || null;
+    enviadosPuente.push({ jid: cuerpo.jid, texto: cuerpo.texto, cita_id: cuerpo.cita_id || null, archivo: a ? { nombre: a.nombre, mime: a.mime, nota_voz: !!a.nota_voz, bytes: Buffer.from(a.base64 || '', 'base64').length } : null });
+    const tipo = !a ? 'texto' : a.nota_voz || /^audio\//.test(a.mime) ? 'audio' : /^image\//.test(a.mime) ? 'imagen' : 'documento';
+    return j({ ok: true, mensaje: { jid: cuerpo.jid, id: 'BANCO' + Date.now() + enviadosPuente.length, de_mi: 1, ts: Math.floor(Date.now() / 1000), tipo, texto: cuerpo.texto || null,
+      media_mime: a ? (a.nota_voz ? 'audio/ogg; codecs=opus' : a.mime) : null, media_nombre: a && !a.nota_voz ? a.nombre : null, cita_id: cuerpo.cita_id || null, estado: 2 } });
+  }
+  if (r === '/wa/leer' || r === '/wa/reconectar' || r === '/salir') return j({ ok: true });
+  if (r === '/wa/existe') { const n = url.searchParams.get('numero'); return j({ existe: true, jid: n + '@s.whatsapp.net', numero: n }); }
+  if (r === '/wa/foto') { res.writeHead(204); return res.end(); }
+  if (r === '/wa/media') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(PNG_1PX); }
+  return j({ error: 'no existe' }, 404);
+}
+
 // REALES=<carpeta con los .json de ct_*>: tarifario, hoteles, web y reglas de producción (ver datos-reales.mjs).
 if (process.env.REALES) cargarReales(DB, process.env.REALES);
 
@@ -56,6 +96,8 @@ http.createServer(async (req, res) => {
       DB.sqlite.exec(sql);
       res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"ok":true}');
     }
+    if (url.pathname === '/__banco/puente-enviados') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(enviadosPuente)); }
+    if (url.pathname.startsWith('/__puente/')) return await puenteFalso(url, req, res);
     if (url.pathname.startsWith('/api/')) {
       const cuerpo = await new Promise((ok) => { const t = []; req.on('data', (c) => t.push(c)); req.on('end', () => ok(Buffer.concat(t))); });
       const request = new Request(url, { method: req.method, headers: req.headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : cuerpo });
@@ -69,6 +111,10 @@ http.createServer(async (req, res) => {
       else if (zona === 'leads' && !resto.filter(Boolean).length && req.method === 'GET') r = await leadsGet({ request, env });
       else if (zona === 'ventas' && !resto.filter(Boolean).length && req.method === 'GET') r = await ventasGet({ request, env });
       else if (zona === 'formularios') r = await formularios({ request, env, params: { ruta: resto.filter(Boolean) } });
+      else if (zona === 'waweb' && env.PUENTE_SECRET && WAWEB[resto[0]]) {
+        const m = WAWEB[resto[0]], fn = req.method === 'POST' ? m.onRequestPost : req.method === 'GET' ? m.onRequestGet : null;
+        r = fn ? await fn({ request, env, waitUntil: () => {} }) : Response.json({ error: 'método' }, { status: 405 });
+      }
       else if (zona === 'formulario-pasajeros') r = await formularioPasajeros({ request, env, waitUntil: () => {} });
       else r = Response.json(zona === 'setter' || zona === 'waweb' ? { activo: false, motivo: 'sin_secreto' } : []);
       res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json' });

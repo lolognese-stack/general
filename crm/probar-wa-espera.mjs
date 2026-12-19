@@ -15,6 +15,7 @@ function base() {
   const DB = abrirD1();
   DB.cargar(path.join(aqui, 'migracion-074-whatsapp-qr.sql'));
   DB.cargar(path.join(aqui, 'migracion-089-whatsapp-espera-persona.sql'));
+  DB.cargar(path.join(aqui, 'migracion-092-wa-derivar-alvaro.sql'));
   DB.sqlite.exec(`
     CREATE TABLE leads (id INTEGER PRIMARY KEY, nombre TEXT, whatsapp TEXT, etapa TEXT, ia_estado TEXT, ia_calificacion TEXT, ia_calificacion_por TEXT);
     CREATE TABLE wa_conversaciones (id INTEGER PRIMARY KEY, wa_id TEXT, lead_id INTEGER, espera_persona INTEGER DEFAULT 0, ultimo_en TEXT);

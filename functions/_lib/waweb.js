@@ -3,7 +3,8 @@
 // El puente escribe todo lo que pasa en POST /api/waweb/ingesta; el panel lee de D1 y manda
 // por el puente. El Inbox de Kapso (wa_*) no se toca: queda de respaldo cuando se cae el QR.
 import { puenteUrl, BIENVENIDA_DEFECTO } from './puente.js';
-import { ETIQUETAS_LEAD, CALIFICADO_DE } from './setter.js';
+import { ETIQUETAS_LEAD, CALIFICADO_DE, evento } from './setter.js';
+import { rolDeCotizaciones, rolDe, json } from './auth.js';
 
 export const COLS_MSJ = `jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, texto, media_mime, media_nombre, media_seg,
   cita_id, cita_texto, cita_autor, estado, editado, borrado, reacciones, enviado_por`;
@@ -12,7 +13,7 @@ export const COLS_MSJ = `jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, text
 // en el Inbox (ibColorDe en el panel): etiqueta, etapa, último pedido y si ya compró.
 // El último pedido y las ventas se juntan una sola vez por consulta (no una subconsulta por chat).
 export const COLS_CHAT = `c.jid, c.nombre, c.numero, c.es_grupo, c.ultimo_ts, c.ultimo_texto, c.ultimo_de_mi, c.ultimo_estado,
-  c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre, c.espera_desde, c.necesita,
+  c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre, c.espera_desde, c.necesita, c.asignado_a,
   l.etapa, l.ia_calificacion, l.ia_calificacion_por, pe.estado AS pedido_estado, pe.creado_en AS pedido_en, (vv.lead_id IS NOT NULL) AS compro`;
 export const DE_CHATS = `waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
   LEFT JOIN (SELECT lead_id, MAX(id) AS pid FROM ct_pedidos WHERE lead_id IS NOT NULL GROUP BY lead_id) up ON up.lead_id = c.lead_id
@@ -20,6 +21,57 @@ export const DE_CHATS = `waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
   LEFT JOIN (SELECT DISTINCT lead_id FROM ventas WHERE lead_id IS NOT NULL AND estado NOT IN ('cancelada', 'anulada')) vv ON vv.lead_id = c.lead_id`;
 
 export const ahoraMs = () => Date.now();
+
+// ---------- chats derivados a Álvaro (migración 092) ----------
+// El equipo deriva un chat ("Derivar a Álvaro"): Álvaro lo atiende desde su celular con el número de Luna Llena
+// (el mismo puente), la IA de ese chat queda en pausa y le llegan los avisos. El rol cotizador ve solo esos chats:
+// cualquier /api/waweb/* con un jid que no le derivaron le da 403.
+export const DERIVADO_A = 'alvaro';
+export const NOMBRE_DERIVADO = { alvaro: 'Álvaro' };
+export const soloDerivados = (request, env) => !rolDe(request, env) && rolDeCotizaciones(request, env) === 'cotizador';
+export async function chatPermitido(request, env, jid) {
+  if (!soloDerivados(request, env)) return true;
+  const c = await env.DB.prepare(`SELECT asignado_a FROM waweb_chats WHERE jid = ?`).bind(String(jid || '')).first();
+  return !!(c && c.asignado_a === DERIVADO_A);
+}
+export const noDerivado = () => json({ error: 'Ese chat no está derivado a ti' }, 403);
+
+// Deriva (a = 'alvaro') o devuelve (a = null) un chat. Pausa la IA de las conversaciones del Inbox con ese número
+// (o del mismo lead) y, al devolverlo, la vuelve a prender solo si la había pausado la derivación.
+export async function derivarChat(env, { jid, lead_id, a, por }) {
+  let c = null;
+  if (jid) c = await env.DB.prepare(`SELECT jid, numero, lead_id, es_grupo FROM waweb_chats WHERE jid = ?`).bind(String(jid)).first();
+  else if (lead_id > 0) {
+    c = await env.DB.prepare(`SELECT jid, numero, lead_id, es_grupo FROM waweb_chats WHERE lead_id = ? AND es_grupo = 0 ORDER BY ultimo_ts DESC LIMIT 1`).bind(Number(lead_id)).first();
+    if (!c) {   // el lead nunca escribió por el QR: se abre su chat con el número del lead
+      const l = await env.DB.prepare(`SELECT whatsapp FROM leads WHERE id = ?`).bind(Number(lead_id)).first();
+      if (!l || String(l.whatsapp || '').replace(/\D/g, '').length < 8) throw Object.assign(new Error('El lead no tiene WhatsApp cargado'), { status: 400 });
+      const r = await chatDeNumero(env, l.whatsapp);
+      c = { jid: r.chat.jid, numero: r.chat.numero, lead_id: r.chat.lead_id, es_grupo: 0 };
+    }
+  }
+  if (!c) throw Object.assign(new Error('no existe el chat'), { status: 404 });
+  if (c.es_grupo) throw Object.assign(new Error('Los grupos no se derivan'), { status: 400 });
+  const valor = a ? DERIVADO_A : null;
+  await env.DB.prepare(`UPDATE waweb_chats SET asignado_a = ?, actualizado_en = ? WHERE jid = ?`).bind(valor, ahoraMs(), c.jid).run();
+  let ia = 0;
+  try {
+    const suf = String(c.numero || '').replace(/\D/g, '').slice(-9);
+    const { results } = await env.DB.prepare(`SELECT * FROM wa_conversaciones WHERE (length(?1) >= 8 AND substr(wa_id, -9) = ?1) OR (?2 > 0 AND lead_id = ?2)`)
+      .bind(suf, c.lead_id > 0 ? c.lead_id : 0).all();
+    const ahora = new Date().toISOString(), quien = por ? ` (${por})` : '';
+    for (const conv of results) {
+      if (valor && conv.ia_activa) {
+        await env.DB.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = 'derivado', actualizado_en = ? WHERE id = ?`).bind(ahora, conv.id).run();
+        await evento(env.DB, conv, 'pausa', `derivado a ${NOMBRE_DERIVADO[valor]}${quien}`); ia++;
+      } else if (!valor && !conv.ia_activa && conv.ia_pausa_motivo === 'derivado') {
+        await env.DB.prepare(`UPDATE wa_conversaciones SET ia_activa = 1, ia_pausa_motivo = NULL, actualizado_en = ? WHERE id = ?`).bind(ahora, conv.id).run();
+        await evento(env.DB, conv, 'reanuda', `se quitó la derivación${quien}`); ia++;
+      }
+    }
+  } catch (e) { if (!/no such table/.test(String(e.message))) throw e; }   // CRM sin el Inbox de Kapso
+  return { ok: true, jid: c.jid, asignado_a: valor, ia_cambiada: ia };
+}
 
 export function usuarioDe(request) {
   try { return decodeURIComponent(request.headers.get('x-crm-usuario') || '').trim().slice(0, 60) || null; }

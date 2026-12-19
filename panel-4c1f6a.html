@@ -3845,7 +3845,7 @@ body.pp-abierto{overflow:hidden}
         <div class="field"><label for="f-personas">Personas</label><input id="f-personas" type="number" min="1" inputmode="numeric"></div>
       </div>
       <div class="field"><label for="f-whatsapp">WhatsApp</label><input id="f-whatsapp" type="tel" autocomplete="tel"></div>
-      <div class="field" id="wachat-wrap" style="display:none"><a class="btn btn-ghost btn-sm" id="wachat-btn" title="Abre el chat de este número en la pestaña WhatsApp del CRM">Abrir WhatsApp</a></div>
+      <div class="field" id="wachat-wrap" style="display:none"><a class="btn btn-ghost btn-sm" id="wachat-btn" title="Abre el chat de este número en la pestaña WhatsApp del CRM">Abrir WhatsApp</a> <button type="button" class="btn btn-ghost btn-sm" id="wa-derivar-lead" title="Álvaro lo ve y lo contesta desde su celular, con el número de Luna Llena. La IA de este chat queda en pausa.">Derivar a Álvaro</button></div>
       <div class="field"><label for="f-email">Mail</label><input id="f-email" type="email" autocomplete="email"></div>
       <div class="field" id="aviso-wrap" style="display:none"><button type="button" class="btn btn-ghost btn-sm" id="aviso-btn">Mandarme por mail para contactarla por WhatsApp</button></div>
       <div class="field" id="mc-wrap" style="display:none"><a class="btn btn-ghost btn-sm" id="mc-btn" target="_blank" rel="noopener">Abrir chat en ManyChat</a></div>
@@ -4960,6 +4960,8 @@ function irA(nuevaSeccion){
   if(nuevaSeccion === 'estadisticas') nuevaSeccion = 'formulario';
   // El rol cotizador (Álvaro) ve Cotizaciones y el Inbox: el resto de la API no le responde.
   if(window.crmRol === 'cotizador' && nuevaSeccion !== 'inbox' && nuevaSeccion !== 'whatsapp' && nuevaSeccion !== 'op' && nuevaSeccion !== 'equipo') nuevaSeccion = 'cotizaciones';
+  // Álvaro atiende los chats que le derivan por el WhatsApp del QR (wa-4c1f6a.js): su "Inbox" es esa pestaña.
+  if(window.crmRol === 'cotizador' && nuevaSeccion === 'inbox' && window.wa && window.wa.activa) nuevaSeccion = 'whatsapp';
   if(window.crmRol === 'operativo' && nuevaSeccion !== 'equipo') nuevaSeccion = 'op';
   // App del celular: las secciones de marketing no se abren (app-4c1f6a.js).
   if(window.esApp && (window.APP_OCULTAS || []).includes(nuevaSeccion)) nuevaSeccion = window.crmRol === 'cotizador' ? 'cotizaciones' : 'leads';
@@ -13842,7 +13844,18 @@ function abrirDrawer(id){
   // Chat de este número en la pestaña WhatsApp (solo en el CRM que tiene el WhatsApp por QR).
   { const waDig = waNumeroDe(l && l.whatsapp);
     el('wachat-wrap').style.display = waDig ? '' : 'none';
-    if(waDig){ el('wachat-btn').href = '#/whatsapp?numero=' + waDig; el('wachat-btn').onclick = () => cerrarDrawer(); } }
+    if(waDig){ el('wachat-btn').href = '#/whatsapp?numero=' + waDig; el('wachat-btn').onclick = () => cerrarDrawer(); }
+    // Derivar a Álvaro (migración 092): mismo botón que en la pestaña WhatsApp; si ya está derivado, se quita.
+    const dv = el('wa-derivar-lead');
+    if(dv){
+      const puede = !!(l && l.id && waDig && window.wa && window.wa.activa && window.wa.derivar);
+      dv.hidden = !puede;
+      if(puede){
+        const pintar = () => { const ya = window.wa.derivadoDeLead(l.id); dv.textContent = ya ? 'Quitar derivación a Álvaro' : 'Derivar a Álvaro'; dv.dataset.a = ya ? '' : 'alvaro'; };
+        pintar();
+        dv.onclick = async () => { dv.disabled = true; try { await window.wa.derivar({ lead_id: l.id, a: dv.dataset.a || null, nombre: l.nombre || '' }); } finally { dv.disabled = false; pintar(); } };
+      }
+    } }
 
   calSeleccionada = l ? (l.calificado || null) : null;
   pintarCalificacion();
@@ -23015,12 +23028,13 @@ window.pp = { mostrar, verPasajeros };
 /* ---- Rol de la sesión: 'cotizador' (Álvaro) solo entra a Cotizaciones ---- */
 window.crmRol = null;
 function modoCotizador(){
-  const destino = seccion === 'inbox' || seccion === 'equipo' ? seccion : 'cotizaciones';
+  const destino = seccion === 'inbox' || seccion === 'equipo' || seccion === 'whatsapp' ? seccion : 'cotizaciones';
   document.querySelectorAll('.nav button').forEach(b => { if(b.dataset.seccion === 'equipo') return; b.hidden = b.dataset.seccion !== 'cotizaciones' && b.dataset.seccion !== 'op'; });
   const st = document.querySelector('#ib-tabs [data-ib="setter"]'); if(st) st.hidden = true;   // Setter IA: solo el equipo
   if(pollHandle){ clearInterval(pollHandle); pollHandle = null; }
   irA(destino);
   setterInit();   // muestra Inbox si el WhatsApp del CRM está activo
+  if(window.wa) window.wa.arrancarFondo();   // sus chats derivados (WhatsApp por QR), aunque el Inbox de Kapso no esté
 }
 // Carga todo lo del panel. Con el token de cotizador no se pide nada más que Cotizaciones.
 async function arrancarSesion(){

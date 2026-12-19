@@ -1,4 +1,4 @@
-import { checkInbox, json } from '../../_lib/auth.js';
+import { checkInbox, checkToken, json } from '../../_lib/auth.js';
 import { alPuenteJson, estadoGuardado } from '../../_lib/waweb.js';
 import { puenteActivo } from '../../_lib/puente.js';
 // GET  /api/waweb/estado → { puente, conectado, numero, qr_png, ultima_senal, ... } para la pestaña WhatsApp.
@@ -18,7 +18,7 @@ export async function onRequestGet({ request, env }) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (!checkInbox(request, env)) return json({ error: 'unauthorized' }, 401);
+  if (!checkToken(request, env)) return json({ error: 'unauthorized' }, 401);   // desvincular o reconectar: solo el equipo
   let b; try { b = await request.json(); } catch { b = {}; }
   const ruta = b.accion === 'salir' ? '/salir' : b.accion === 'reconectar' ? '/wa/reconectar' : null;
   if (!ruta) return json({ error: 'acción inválida' }, 400);

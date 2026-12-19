@@ -20,6 +20,7 @@ export const BOT = 'IA';
 // Números del equipo (los mismos que IB_EQUIPO en el panel): sus chats no se pintan ni se avisan.
 const EQUIPO = ['5491125755180', '51996989580', '51930299443'].map((n) => n.slice(-9));
 const esEquipo = (numero) => !!numero && EQUIPO.includes(String(numero).replace(/\D/g, '').slice(-9));
+const ROLES_EQUIPO = ['admin', 'cliente'];   // quién recibe los avisos de chats no derivados a Álvaro
 
 // Pide cotización o una persona. A propósito amplio: un falso rojo entero cuesta menos que un cliente sin atender.
 export const RE_HUMANO = new RegExp([
@@ -138,7 +139,7 @@ const espera = (m) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h
 export async function avisosEspera(env, { ahora = Date.now() } = {}) {
   if (!enHorario(new Date(ahora))) return [];
   const limite = Math.floor(ahora / 1000) - ESPERA_AVISO_MIN * 60;
-  const { results } = await env.DB.prepare(`SELECT c.jid, c.nombre, c.numero, c.espera_desde, c.necesita, l.nombre AS lead_nombre
+  const { results } = await env.DB.prepare(`SELECT c.jid, c.nombre, c.numero, c.espera_desde, c.necesita, c.asignado_a, l.nombre AS lead_nombre
       FROM waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
       WHERE c.espera_desde IS NOT NULL AND c.necesita IS NOT NULL AND c.espera_desde <= ? AND c.espera_desde >= ?
         AND (c.avisado_de IS NULL OR c.avisado_de <> c.espera_desde)
@@ -148,15 +149,18 @@ export async function avisosEspera(env, { ahora = Date.now() } = {}) {
   const quien = (c) => c.lead_nombre || c.nombre || (c.numero ? '+' + c.numero : 'Cliente');
   const motivo = (c) => (c.necesita === 'humano' ? 'Necesita cotización o una persona.' : 'Pidió información.');
   // Muchos juntos (lo que entró de noche, a las 8): un solo aviso con la lista.
-  if (results.length > 3) {
-    return [{ tipo: 'inbox', titulo: `${results.length} chats esperan a una persona`, texto: results.slice(0, 6).map(quien).join(', ') + (results.length > 6 ? '…' : ''),
-      url: `${APP}#/whatsapp`, tag: 'espera-persona' }];
-  }
-  return results.map((c) => ({
+  // Los chats derivados a Álvaro le avisan también a él (migración 092); el resto, solo al equipo.
+  const uno = (c, roles) => ({
     tipo: 'inbox', titulo: `${quien(c)} espera hace ${espera(min(c.espera_desde, ahora))}`,
     texto: `${motivo(c)} ${c.necesita === 'humano' ? 'Contestó el bot, falta una persona.' : 'Falta que conteste una persona.'}`,
-    url: `${APP}#/whatsapp?c=${encodeURIComponent(c.jid)}`, tag: 'espera-' + c.jid.split('@')[0].slice(-20),
-  }));
+    url: `${APP}#/whatsapp?c=${encodeURIComponent(c.jid)}`, tag: 'espera-' + c.jid.split('@')[0].slice(-20), ...(roles ? { roles } : {}),
+  });
+  const derivados = results.filter((c) => c.asignado_a);
+  if (results.length > 3) {
+    return [{ tipo: 'inbox', titulo: `${results.length} chats esperan a una persona`, texto: results.slice(0, 6).map(quien).join(', ') + (results.length > 6 ? '…' : ''),
+      url: `${APP}#/whatsapp`, tag: 'espera-persona', roles: ROLES_EQUIPO }, ...derivados.map((c) => uno(c, ['cotizador']))];
+  }
+  return results.map((c) => uno(c, c.asignado_a ? null : ROLES_EQUIPO));
 }
 
 export async function avisarEspera(env, fetchImpl) {
