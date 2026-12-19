@@ -51,7 +51,7 @@ export function definiciones(agente, especialistas, { puedeTraspasar = true } = 
     },
     {
       name: 'consultar_al_equipo',
-      description: 'Úsala cuando la persona pregunta algo que no está en la base de conocimiento ni en el catálogo. Avisa al equipo para que lo confirme; tú sigues atendiendo el resto de la charla. Después dile algo como "No sabría decirle con exactitud, lo consulto con el equipo y le confirmo".',
+      description: 'Úsala cuando la persona pregunta algo que no está en la base de conocimiento ni en el catálogo. Avisa al equipo para que lo confirme; tú sigues atendiendo el resto de la charla. Después dile algo como "No sabría decirte con exactitud, lo consulto con el equipo y te confirmo".',
       input_schema: { type: 'object', properties: { pregunta: { type: 'string', description: 'Lo que hay que confirmar, en una frase.' } }, required: ['pregunta'], additionalProperties: false },
     },
     {

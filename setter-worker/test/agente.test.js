@@ -431,7 +431,7 @@ describe('modo fin de semana', () => {
     const sys = claude.pedidos[0].system[1].text;
     expect(sys).toContain('# Fuera del horario del equipo');
     expect(sys).toContain('preséntate como Sofía, la asistente virtual de Luna Llena');
-    expect(sys).toContain('Hasta el lunes, que una persona del equipo pueda contestarle, va a estar hablando conmigo');
+    expect(sys).toContain('Hasta el lunes, que una persona del equipo pueda contestarte, vas a estar hablando conmigo');
   });
 
   it('no se vuelve a presentar si ya habló en este finde, y fuera del finde no aparece', async () => {
@@ -446,6 +446,6 @@ describe('modo fin de semana', () => {
     const deDia = claude.pedidos[1].system[1].text;
     expect(deDia).not.toContain('# Fuera del horario del equipo');
     expect(deDia).toContain('No te presentes como Sofía ni con ningún nombre');
-    expect(deDia).toContain('Le aviso ahora al equipo para que tome su chat');
+    expect(deDia).toContain('Ya le aviso al equipo para que tome tu chat');
   });
 });
