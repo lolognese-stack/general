@@ -74,7 +74,7 @@ describe('horario nocturno', () => {
     expect(await correrTurno(soloNoche, canalDe(env), conv.id, { claude, dormir: async () => {}, ahora: () => NOCHE })).toMatch(/^respondio:/);
     const sys = claude.pedidos[0].system[1].text;
     expect(sys).toContain('# Fuera del horario del equipo');
-    expect(sys).toContain('Hasta mañana, que una persona del equipo pueda contestarle, va a estar hablando conmigo');
+    expect(sys).toContain('Hasta mañana, que una persona del equipo pueda contestarte, vas a estar hablando conmigo');
     expect(sys).toContain('Sofía, la asistente virtual de Luna Llena');
     expect(await uno('SELECT ia_activa FROM wa_conversaciones WHERE id = ?', conv.id)).toEqual({ ia_activa: 1 });
     expect(await uno(`SELECT count(*) AS n FROM setter_eventos WHERE tipo = 'reanuda'`)).toEqual({ n: 1 });
