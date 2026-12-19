@@ -18362,6 +18362,8 @@ function ibPintarHilo(){
   const hilo = el('ib-hilo');
   const abajo = hilo.scrollHeight - hilo.scrollTop - hilo.clientHeight < 60 || !hilo.querySelector('.ib-msj');
   let dia = '';
+  // Las notas de voz ya abiertas se conservan: si no, cada refresco del hilo corta el audio que suena.
+  const ibVivos = new Map(); hilo.querySelectorAll('audio[data-media]').forEach(n => ibVivos.set(n.dataset.media, n));
   hilo.innerHTML = d.mensajes.length ? d.mensajes.map(m => {
     const k = ibDiaKey(m.creado_en);
     const sep = k !== dia ? `<div class="ib-dia">${new Date(m.creado_en).toLocaleDateString('es-AR', { timeZone:'America/Lima', weekday:'short', day:'2-digit', month:'short' })}</div>` : '';
@@ -18369,6 +18371,7 @@ function ibPintarHilo(){
     return sep + ibMensajeHtml(m, { ...c, nombre: d.lead && d.lead.nombre });
   }).join('') : `<div class="ib-sin">Sin mensajes.</div>`;
   hilo.querySelectorAll('[data-media]').forEach(b => b.addEventListener('click', () => ibVerMedia(b)));
+  if(ibVivos.size) hilo.querySelectorAll('.ib-media[data-media]').forEach(b => { const v = ibVivos.get(b.dataset.media); if(v) b.replaceWith(v); });
   hilo.querySelectorAll('[data-copiar]').forEach(b => b.addEventListener('click', () => ibCopiarSugerido(b)));
   hilo.querySelectorAll('[data-ensenar]').forEach(b => b.addEventListener('click', () => ibAbrirLeccion(b.dataset.ensenar, Number(b.dataset.id))));
   const lec = el('ib-leccion'), apr = el('ib-aprender');
@@ -18568,7 +18571,7 @@ async function ibVerMedia(b){
     if(!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
     const url = URL.createObjectURL(await r.blob());
     const tipo = b.dataset.tipo;
-    if(tipo === 'audio'){ const a = document.createElement('audio'); a.controls = true; a.src = url; b.replaceWith(a); a.play().catch(() => {}); }
+    if(tipo === 'audio'){ const a = document.createElement('audio'); a.controls = true; a.src = url; a.dataset.media = b.dataset.media; b.replaceWith(a); a.play().catch(() => {}); }
     else if(tipo === 'image'){ const i = document.createElement('img'); i.src = url; i.alt = ''; b.replaceWith(i); }
     else { window.open(url, '_blank', 'noopener'); b.disabled = false; b.textContent = 'Abrir de nuevo'; }
   }catch(e){
