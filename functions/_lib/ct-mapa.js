@@ -31,6 +31,9 @@ export const LUGARES = [
   L('machu-picchu', 'Machu Picchu', 'lugar', 10, [-72.545, -13.163], /\bmachu ?pic+hu\b|\bciudadela\b|\bmapi\b|\bhuayna ?picchu\b/, 'La ciudad inca entre montañas y nubes. El motivo de casi todos los viajes a Perú.'),
   L('aguas-calientes', 'Aguas Calientes', 'ciudad', 3, [-72.525, -13.155], /\baguas calientes\b|\bmachu ?picchu pueblo\b/, 'El pueblo al pie de Machu Picchu.'),
   L('tren', 'Tren', 'detalle', 3, null, /\btren(es)?\b/),
+  // El vagón Vistadome Observatory de PeruRail (balcón abierto): foto que mandó Lorenzo para el #40 (21/12/2026). Un paso que lo
+  // nombra lleva su foto en vez de la del tren común.
+  L('vistadome-observatory', 'Vistadome Observatory', 'detalle', 1, null, /\bvistadome observatory\b/, '', { de: 'tren' }),
   // El bus de subida (Consettur, de Aguas Calientes a la ciudadela): solo da foto en el camino a Machu Picchu (ct-fotos.js, 17/12/2026).
   L('bus-machu-picchu', 'Bus a Machu Picchu', 'detalle', 3, null, /\bbus(es)? (de (subida|bajada)|a (la )?(ciudadela|machu ?pic+hu)|hacia (la )?(ciudadela|machu ?pic+hu))\b|\bconsettur\b|\b(subida|bajada|ascenso|descenso) en bus\b/, '', { de: 'machu-picchu' }),
   L('cachiccata', 'Cachiccata', 'lugar', 1, [-72.3, -13.29], /\bcachic+ata\b|\binti ?punku\b/, 'Las canteras incas y la Puerta del Sol, con los nevados enfrente.'),

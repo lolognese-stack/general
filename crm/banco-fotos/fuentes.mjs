@@ -18,6 +18,8 @@ export const FUENTES = {
   'machu-picchu': ['u:1580619305218-8423a7ef79b4', 'u:1723134084358-20a2dc177ff1', 'u:1785225998443-7c06a927fe94', 'u:1461681922067-669418071e5c', 'w:wp/2023/11/mapi2-1024x627.jpg', 'u:1664387518989-bb1d8574f078', 'u:1539706925993-615886ddcadf', 'u:1703568092973-4192b759ed00', 'u:1594307268424-b61989850805', 'w:fm/machupicchu/mapi.5D4N.salkantay.machupicchu.jpg'],
   'aguas-calientes': ['u:1535308906540-292709a237e7', 'c:Aguas Calientes, Cuzco, Perú, 2015-07-30, DD 69.JPG', 'c:Aguas Calientes - Perú.jpg'],
   'tren': ['u:1771259916655-d7261730dc3a', 'u:1740470144178-5af4e972dcf7', 'w:wp/2023/11/VISTA-2.jpg'],
+  // 'l:' = foto que mandó Lorenzo por el chat del Proyecto (el archivo ya está en p-assets; generar.mjs no lo rehace).
+  'vistadome-observatory': ['l:vagón observatorio del Vistadome Observatory (PeruRail), 21/12/2026'],
   'inka-jungle': ['w:wp/2023/11/portadaOK.jpg', 'w:wp/2023/11/a4-scaled.jpg'],
   'camino-inka': ['u:1674483789217-0032049e1d6b'],
   'salkantay': ['w:wp/2023/04/salkantay.jpg', 'u:1716618872436-199299927658', 'u:1789262996732-92b3cf4e72f2'],

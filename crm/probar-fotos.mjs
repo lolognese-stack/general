@@ -67,6 +67,14 @@ test('un día de Machu Picchu: tren, bus y ciudadela con foto, ninguna repetida'
   assert.equal(new Set(todas).size, todas.length, todas.join());
 });
 
+// #40 (21/12/2026): el tren de ida en Vistadome Observatory lleva la foto de su vagón observatorio, no la del tren común.
+test('camino a Machu Picchu: el Vistadome Observatory lleva su propia foto', () => {
+  assert.deepEqual(mp('Tren Vistadome Observatory a Aguas Calientes'), ['vistadome-observatory']);
+  assert.deepEqual(mp('Tren de regreso a Ollantaytambo'), ['tren']);
+  assert.deepEqual(fotosDe('vistadome-observatory').map((u) => u.replace(/^.*\//, '')), ['vistadome-observatory-1.webp']);
+  for (const t of ['Vistadome Observatory', 'Tren Vistadome Observatory']) assert.deepEqual(ids(t, 'Cusco'), [], t);
+});
+
 test('el registro no repite fotos y guarda la primera de cada capítulo', () => {
   const r = registroFotos(new Set(['lima']));
   const sacadas = [];
