@@ -13,12 +13,12 @@
 /estilo-nuevo-4c1f6a.css
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer
-  Cache-Control: no-store
+  Cache-Control: no-cache
 
 /movimiento-4c1f6a.js
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer
-  Cache-Control: no-store
+  Cache-Control: no-cache
 
 /contenido-4c1f6a.js
   X-Robots-Tag: noindex, nofollow, noarchive
@@ -34,6 +34,12 @@
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer
   Cache-Control: no-store
+
+# Código y estilo del panel con la huella en el nombre (deploy-demo.py, separar_panel): no cambian nunca,
+# cada versión nueva tiene otro nombre. El navegador los guarda un año.
+/pk/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: public, max-age=31536000, immutable
 
 /api/*
   X-Robots-Tag: noindex, nofollow, noarchive
