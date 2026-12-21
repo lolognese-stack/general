@@ -132,9 +132,13 @@ export function renderPagina(d, opciones = {}) {
   const waReservar = wa(`Hola Luna Llena Travel, quiero reservar ${ref}.`);
   const waVencida = wa(`Hola Luna Llena Travel, ${ref} venció y quiero actualizarla.`);
   const online = pago.reservaOnline === true;   // apagada por defecto: "Quiero reservar" abre WhatsApp
-  // Con Machu Picchu o tren en la propuesta, reservar empieza por los datos de cada pasajero (formulario al final de la página).
-  // opciones.formularioMP === false lo apaga (pruebas); d.pasajerosMP = true/false lo fuerza para una propuesta.
-  const mp = opciones.formularioMP === false ? { aplica: false } : detectarMachuPicchu(d);
+  // Formulario de datos de cada pasajero (Machu Picchu / tren) al final de la página: APAGADO desde el 21/12/2026.
+  // En su lugar "Cómo reservar" pide la foto de los pasaportes por WhatsApp. Se vuelve a prender con
+  // pago.formularioPasajeros: true en propuesta-config.js; opciones.formularioMP true/false lo fuerza (pruebas).
+  // d.pasajerosMP = true/false fuerza si la propuesta tiene Machu Picchu.
+  const mpViaje = detectarMachuPicchu(d);
+  const conFormulario = opciones.formularioMP === true || (opciones.formularioMP !== false && pago.formularioPasajeros === true);
+  const mp = conFormulario ? mpViaje : { aplica: false };
   // Propuesta armada por la IA sin aprobar (ct_propuestas.ia_pendiente, Plan B 2): aviso arriba, "Precio estimado" y
   // Reservar bloqueado hasta que la apruebe un agente. Viene de la fila, no de datos_json: al aprobar se apaga sola.
   const ia = opciones.ia && opciones.ia.pendiente ? opciones.ia : null;
@@ -279,7 +283,8 @@ export function renderPagina(d, opciones = {}) {
 
   // ----- cómo reservar -----
   const seña = Math.round(total * personas * pago['señaPorcentaje']) / 100;
-  const tieneMP = tags.has('machu-picchu');
+  const tieneMP = tags.has('machu-picchu') || mpViaje.aplica;
+  const emitimosMP = mpViaje.aplica ? queEmitimos(mpViaje) : 'las entradas a Machu Picchu';
   const cal = cfg.calcomUrl
     ? `<a class="btn btn--lg venta-btn--linea" href="${esc(cfg.calcomUrl)}" target="_blank" rel="noopener" data-cta="llamada">Agendar llamada de 10 min</a>`
     : `<span class="venta-ph venta-ph--btn">Falta: link de Cal.com (config › calcomUrl)</span>`;
@@ -296,11 +301,22 @@ export function renderPagina(d, opciones = {}) {
         <li><span class="venta-pasos__n">02</span><div><h3>Coordinamos el medio de pago</h3><p>Elegimos juntos la forma más cómoda de pagar desde tu país. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
         <li><span class="venta-pasos__n">03</span><div><h3>Aceptas los términos y condiciones</h3><p>Están completos en <a href="${esc(terminos)}">nuestros términos</a>.</p></div></li>
         <li><span class="venta-pasos__n">04</span><div><h3>Abonas la seña del ${pago['señaPorcentaje']}%</h3><p>${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}.</p></div></li>
-        <li><span class="venta-pasos__n">05</span><div><h3>Nos envías los datos de cada pasajero</h3><p>Nombre completo como figura en el pasaporte, número de pasaporte, nacionalidad y fecha de nacimiento. ${tieneMP ? 'Con esos datos emitimos las entradas a Machu Picchu y los boletos de tren.' : 'Con esos datos emitimos las entradas y reservamos los servicios.'}</p></div></li>
-        <li><span class="venta-pasos__n">06</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>${tieneMP ? 'Emitimos las entradas y el tren, y te enviamos la confirmación del viaje.' : 'Reservamos todos los servicios y te enviamos la confirmación del viaje.'}</p></div></li>`;
+        <li><span class="venta-pasos__n">05</span><div><h3>Reservamos y confirmamos en menos de 24 h</h3><p>${tieneMP ? `Con la seña y los pasaportes, reservamos primero ${esc(emitimosMP)} y después el resto de los servicios. Te enviamos la confirmación del viaje.` : 'Con la seña y los pasaportes, reservamos todos los servicios y te enviamos la confirmación del viaje.'}</p></div></li>`;
+  // Foto de los pasaportes por WhatsApp (reemplaza al formulario): no es un requisito, es para reservar apenas decidan.
+  const unoSolo = personas === 1;
+  const waPasaportes = wa('Hola, ya quiero reservar, te paso la foto de los pasaportes');
+  const pasaportes = mp.aplica || ia ? '' : `
+      <div class="pasap rv">
+        <div class="pasap__txt">
+          <h3>${unoSolo ? 'Mándanos la foto de tu pasaporte' : 'Mándanos la foto de los pasaportes'}</h3>
+          <p>No es un paso previo ni te compromete a nada. ${unoSolo ? 'La pedimos' : 'Las pedimos'} para tener los datos listos: el día que decidas avanzar, reservamos todo en el momento, sin volver a pedirte nada.</p>${tieneMP ? `
+          <p class="pasap__mp"><b>Machu Picchu va primero.</b> Es lo más importante del viaje y lo que más rápido se agota: las entradas tienen cupo por día y en temporada alta se terminan con semanas de anticipación. Con ${unoSolo ? 'tu pasaporte' : 'los pasaportes'} a mano, reservamos ${esc(emitimosMP)} apenas confirmes.</p>` : ''}
+        </div>
+        <a class="btn btn--wa btn--lg" href="${esc(waPasaportes)}" target="_blank" rel="noreferrer" data-cta="pasaportes">Enviar por WhatsApp</a>
+      </div>`;
   const reserva = `
     <section class="sec" id="reserva"><div class="shell venta-reserva">
-      <div class="head"><span class="eyebrow rv">Cómo reservar</span><h2 class="h2 rv">Así reservas<br>tu viaje.</h2></div>
+      <div class="head"><span class="eyebrow rv">Cómo reservar</span><h2 class="h2 rv">Así reservas<br>tu viaje.</h2></div>${pasaportes}
       <ol class="venta-pasos rv">${mp.aplica ? pasosMP : pasosBase}
       </ol>
       ${cancelaHtml}
@@ -336,6 +352,19 @@ export function renderPagina(d, opciones = {}) {
     <section class="sec sec--paper" id="preguntas"><div class="shell venta-faq">
       <div class="head"><span class="eyebrow rv">Preguntas frecuentes</span><h2 class="h2 rv">Lo que suelen<br>preguntarnos.</h2></div>
       <div class="venta-faq__lista rv">${faq}</div>
+    </div></section>`;
+
+  // ----- por qué reservar con nosotros y no por tu cuenta (antes de "Cómo reservar") -----
+  const BENEFICIOS = [
+    ['Te acompañamos todo el viaje', 'Antes, durante y hasta que vuelves a casa tienes un WhatsApp que responde, con personas que conocen tu itinerario.', 'Por tu cuenta, cada hotel, tren y tour es un contacto distinto.'],
+    ['Si algo falla, lo resolvemos nosotros', 'Un tren que cambia de horario, un traslado que no llega, un error en una entrada: lo arreglamos con nuestros contactos locales, sin que pierdas el día.', 'Por tu cuenta, lo resuelves tú, en el lugar y contra reloj.'],
+    ['Experiencia en el terreno', 'Somos guías oficiales y armamos estos recorridos todo el año: sabemos qué horario conviene, dónde aclimatarse y qué evitar.', 'Por tu cuenta, lo aprendes sobre la marcha.'],
+    ['Todo encaja', 'Tren, entradas, tours y hoteles coordinados entre sí, con horarios pensados para que llegues a tiempo y sin correr.', 'Por tu cuenta, cada reserva va por separado y los horarios no siempre cuadran.'],
+  ];
+  const porQue = `
+    <section class="sec" id="con-nosotros"><div class="shell">
+      <div class="head"><span class="eyebrow rv">Con nosotros o por tu cuenta</span><h2 class="h2 rv">No viajas<br>solo.</h2><p class="lead rv">Puedes reservar cada cosa por tu cuenta. La diferencia es quién está del otro lado cuando algo cambia.</p></div>
+      <ul class="porque rv">${BENEFICIOS.map(([t, p, s], i) => `<li><span class="porque__n">${pad2(i + 1)}</span><h3>${esc(t)}</h3><p>${esc(p)}</p><small>${esc(s)}</small></li>`).join('')}</ul>
     </div></section>`;
 
   // ----- datos de los pasajeros para Machu Picchu / tren (al final de la página) -----
@@ -382,7 +411,7 @@ export function renderPagina(d, opciones = {}) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="${crm}/p-assets/ll.css">
+  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261221">
 <style>
 @media print{ .pbar,.bottom,.btn--pdf,.btn--wa{display:none!important} .rv{opacity:1!important;transform:none!important} }
 </style>
@@ -396,7 +425,6 @@ export function renderPagina(d, opciones = {}) {
 
   <div class="pbar" id="pbar" aria-label="Progreso del viaje">
     <div class="pbar__row"><a class="pbar__logo" href="#inicio"><img src="${WEB}/assets/logo.svg" alt=""><span>Luna Llena Travel</span></a><div class="pbar__where" id="pbar-where">Tu viaje</div><a class="pbar__cta" href="#inversion">Ver tarifa</a></div>
-    <div class="pbar__track" id="pbar-track"><div class="pbar__fill" id="pbar-fill"></div></div>
   </div>
 
   ${portada}${video}
@@ -412,6 +440,7 @@ export function renderPagina(d, opciones = {}) {
       <div class="head">${cabezaItinerario}</div>
     </div>
     <div class="narrow flow">
+      <div class="flow__linea" aria-hidden="true"><i></i></div>
       ${flujo.join('\n      ')}
       <div class="finish rv"><p>${esc(fin.stats || '')}</p><h3>${esc(txt(fin.titulo, 90) || 'Una historia completa, sin correrla.')}</h3><span>${esc(txt(fin.nota, 240) || 'Vuelos internacionales no incluidos. La propuesta se adapta al horario de llegada y salida del pasajero.')}</span></div>
     </div></section>
@@ -437,6 +466,7 @@ export function renderPagina(d, opciones = {}) {
       <p class="invest__note">${notaInv}</p>
       <div class="cta rv"><p>¿${personas === 1 ? 'Te imaginas' : 'Se imaginan'} en este viaje? Podemos ajustar ritmo, tours y categoría de hotel hasta que sea exactamente el viaje que buscas.</p><a class="btn btn--lg" href="#reserva" data-cta="ver-reserva">Ver cómo reservar ↓</a></div>
     </div></section>
+    ${porQue}
     ${reserva}
 
     ${confianza}
@@ -446,7 +476,7 @@ export function renderPagina(d, opciones = {}) {
   <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
   <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> ${ia ? `<a class="btn" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="barra-reserva-bloqueado">Por aprobar</a>` : `<a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a>`}</div></aside>
-  <script src="${crm}/p-assets/ll.js"></script>
+  <script src="${crm}/p-assets/ll.js?v=20261221"></script>
 ${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>
 `;

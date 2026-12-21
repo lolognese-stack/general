@@ -18,7 +18,8 @@ const ulises = JSON.parse(fs.readFileSync(path.join(aqui, 'fixtures', 'ulises-da
 const clonar = (o) => JSON.parse(JSON.stringify(o));
 let n = 0;
 const test = async (nombre, fn) => { try { await fn(); n++; } catch (e) { console.error(`FALLA: ${nombre}\n`, e); process.exit(1); } };
-const pagina = (d = ulises, o = {}) => renderPagina(d, { slug: 'ulises-b69ed5', hoy: '2026-11-13', ...o });
+// El formulario está apagado por defecto desde el 21/12/2026 (config pago.formularioPasajeros): acá se prueba prendido.
+const pagina = (d = ulises, o = {}) => renderPagina(d, { slug: 'ulises-b69ed5', hoy: '2026-11-13', formularioMP: true, ...o });
 
 // Una propuesta sin Machu Picchu: Lima y un city tour, hotel en Aguas Calientes solo en alojamiento.
 const sinMP = () => {
@@ -66,7 +67,7 @@ await test('solo el tren, solo la entrada, paquete y fuerza manual', () => {
 await test('la sección va al final, después de las preguntas, y "Reservar" lleva al formulario', () => {
   const h = pagina();
   const ids = [...h.matchAll(/<section[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'reserva', 'confianza', 'preguntas', 'pasajeros']);
+  assert.deepEqual(ids, ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'con-nosotros', 'reserva', 'confianza', 'preguntas', 'pasajeros']);
   assert.ok(h.indexOf('id="pasajeros"') < h.indexOf('</main>'));
   assert.ok(/href="#pasajeros"[^>]*data-cta="reservar"/.test(h), 'Quiero reservar');
   assert.ok(h.includes('href="#pasajeros" data-cta="barra-reserva"'), 'barra de abajo');
@@ -119,11 +120,11 @@ await test('propuesta vencida: formulario bloqueado y "Quiero reservar" va a Wha
   assert.ok(!/href="#pasajeros"[^>]*data-cta="reservar"/.test(h));
   assert.ok(/"vencida":true/.test(h.slice(h.indexOf('id="pm-datos"'))));
 });
-await test('sin Machu Picchu ni tren no hay formulario y "Cómo reservar" queda como estaba', () => {
+await test('sin Machu Picchu ni tren no hay formulario y "Cómo reservar" pide la foto de los pasaportes', () => {
   const h = pagina(sinMP());
   assert.ok(!h.includes('id="pasajeros"') && !h.includes('pm-form'));
   assert.ok(h.includes('<h3>Coordinamos el medio de pago</h3>'));
-  assert.ok(h.includes('Nombre completo como figura en el pasaporte'));
+  assert.ok(h.includes('Mándanos la foto de los pasaportes') && !h.includes('Machu Picchu va primero.'));
   assert.ok(/href="https:\/\/wa\.me\/[^"]+"[^>]*data-cta="reservar"/.test(h));
   assert.ok(h.includes('"machuPicchu":false'));
 });
