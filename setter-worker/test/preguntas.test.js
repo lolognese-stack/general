@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { correrTurno } from '../src/agente/turno.js';
 import { canalDe } from '../src/canal/adapter.js';
-import { leerRespuesta, faltantes, nivelDeTexto, PREGUNTAS, CIERRE } from '../src/agente/preguntas.js';
+import { leerRespuesta, faltantes, nivelDeTexto, diasDePaquete, PREGUNTAS, CIERRE } from '../src/agente/preguntas.js';
 import { prepararDb, webhookFirmado, payloadMensaje } from './ayuda.js';
 
 const uno = (sql, ...b) => env.DB.prepare(sql).bind(...b).first();
@@ -79,6 +79,12 @@ describe('lectura sin IA', () => {
     // "en abril" no alcanza: hace falta el día de llegada
     expect(faltantes({ destinos: 'Cusco', fecha_viaje: 'abril' }, {})[0]).toBe('fecha');
   });
+  it('días del paquete pedido desde la web', () => {
+    const m = (texto) => [{ direccion: 'in', tipo: 'text', texto }];
+    expect(diasDePaquete(m('Hola Luna Llena, quiero cotizar: Trek Huayhuash 8D/7N · 8D/7N / Fecha aproximada: 20 de julio (ref LL-301802)'))).toBe(8);
+    expect(diasDePaquete(m('quiero cotizar: Machu Picchu Experiencia Total · 2 Días (ref LL-273688)'))).toBe(2);
+    expect(diasDePaquete(m('Voy 8D/7N a Cusco'))).toBe(null);   // sin la referencia de la web, no
+  });
   it('ninguna pregunta usa signos de apertura', () => {
     for (const t of [...Object.values(PREGUNTAS), CIERRE]) expect(t).not.toMatch(/[¿¡]/);
   });
@@ -133,6 +139,58 @@ describe('en el chat', () => {
     await derivar({ destinos: 'Cusco', personas: 2, fecha_viaje: '3 de mayo', dias: 5, categoria_hotel: 'económico', edades_menores: '10' });
     expect(enviados.slice(1)).toEqual(['Genial, ya te ayudamos con la propuesta.']);
     expect((await uno('SELECT estado FROM ia_armados')).estado).toBe('completo');
+  });
+
+  it('sin derivar: con destino y personas arranca las preguntas después de la respuesta', async () => {
+    await escribe('Hola, somos 4 y queremos ir a Cusco');
+    const conv = await uno('SELECT * FROM wa_conversaciones');
+    await env.DB.prepare('UPDATE leads SET destinos = ?, personas = ? WHERE id = ?').bind('Cusco', 4, conv.lead_id).run();
+    await correr(conv, claudeFalso([resp(texto('Te paso dos opciones del catálogo.'))]));
+    expect(enviados.slice(-2)).toEqual(['Te paso dos opciones del catálogo.', PREGUNTAS.fecha]);
+    expect((await uno('SELECT estado, campo FROM ia_armados')).campo).toBe('fecha');
+  });
+
+  it('al consultar al equipo también arranca', async () => {
+    await escribe('Quiero el Camino Inka, hay entradas?');
+    const conv = await uno('SELECT * FROM wa_conversaciones');
+    await correr(conv, claudeFalso([
+      resp(usar('consultar_al_equipo', { pregunta: 'entradas Camino Inka' })),
+      resp(texto('Lo consulto con el equipo y te confirmo.')),
+    ]));
+    expect(enviados.at(-1)).toBe(PREGUNTAS.destinos);
+  });
+
+  it('con días del paquete de la web no pregunta los días', async () => {
+    await escribe('Hola Luna Llena, quiero cotizar: Trek Huayhuash 8D/7N · 8D/7N / Fecha aproximada: 20 de julio de 2027 / Viajeros: 1 adulto (ref LL-301802)');
+    const conv = await uno('SELECT * FROM wa_conversaciones');
+    await env.DB.prepare('UPDATE leads SET destinos = ?, personas = 1, fecha_viaje = ? WHERE id = ?').bind('Trek Huayhuash', '20 de julio de 2027', conv.lead_id).run();
+    await correr(conv, claudeFalso([resp(texto('Ya tenemos tu pedido del Trek Huayhuash.'))]));
+    expect(enviados.at(-1)).toBe(PREGUNTAS.hotel);
+    expect((await uno('SELECT dias FROM leads')).dias).toBe(8);
+  });
+
+  it('si el equipo ya escribió en el chat, no arranca', async () => {
+    await escribe('Hola, quiero ir a Machu Picchu');
+    const conv = await uno('SELECT * FROM wa_conversaciones');
+    await env.DB.prepare(`INSERT INTO wa_mensajes (conversacion_id, direccion, autor, tipo, texto, creado_en) VALUES (?, 'out', 'asesora_app', 'text', 'Hola, soy Lorenzo', ?)`)
+      .bind(conv.id, new Date(Date.now() - 60000).toISOString()).run();
+    await correr(conv, claudeFalso([
+      resp(usar('derivar_a_asesora', { motivo: 'quiere cotizar', resumen: 'Machu Picchu' })),
+      resp(texto('Genial, ya te ayudamos con la propuesta.')),
+    ]));
+    expect(enviados.at(-1)).toBe('Genial, ya te ayudamos con la propuesta.');
+    expect(await todos('SELECT * FROM ia_armados')).toEqual([]);
+  });
+
+  it('si el equipo escribe mientras el bot pregunta, la pregunta queda sin efecto', async () => {
+    const { conv } = await derivar({ destinos: 'Cusco', personas: 2 });
+    expect(enviados.at(-1)).toBe(PREGUNTAS.fecha);
+    await env.DB.prepare(`INSERT INTO wa_mensajes (conversacion_id, direccion, autor, tipo, texto, creado_en) VALUES (?, 'out', 'asesora_app', 'text', 'Hola, te escribe Lorenzo', ?)`)
+      .bind(conv.id, new Date(Date.now() + ++seg * 5000).toISOString()).run();
+    await escribe('14 de marzo');
+    await correr(conv, claudeFalso([resp(texto('Perfecto, anotado.'))]));
+    expect(enviados.at(-1)).toBe('Perfecto, anotado.');
+    expect((await uno('SELECT estado FROM ia_armados')).estado).toBe('descartado');
   });
 
   it('con la IA pausada (tomar control) no lee la respuesta', async () => {
