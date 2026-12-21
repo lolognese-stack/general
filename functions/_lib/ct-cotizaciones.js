@@ -739,14 +739,20 @@ export async function agregarLinea(env, cotId, body, por) {
     const servs = (await env.DB.prepare(`SELECT id, nombre, tipo FROM ct_servicios WHERE activo = 1 AND tipo IN ('traslado', 'tren')`).all()).results;
     const s = servs.find((x) => norm(x.nombre) === norm(que));
     const hayNeto = body.neto !== undefined && body.neto !== '';
+    const hayVenta = body.venta !== undefined && body.venta !== '';
     const neto = hayNeto ? aCentavos(body.neto) : 0;
+    const venta = hayVenta ? aCentavos(body.venta) : null;
     if (neto === null) return json({ error: 'el neto tiene que ser un número (USD)' }, 400);
-    if (s && !hayNeto) l = { ...base, tipo: s.tipo, servicio_id: s.id, descripcion: s.nombre, pasajeros: pax, modalidad: mod };
+    if (hayVenta && venta === null) return json({ error: 'la venta tiene que ser un número (USD)' }, 400);
+    const hayPrecio = hayNeto || hayVenta;
+    if (s && !hayPrecio) l = { ...base, tipo: s.tipo, servicio_id: s.id, descripcion: s.nombre, pasajeros: pax, modalidad: mod };
     else l = { ...base, tipo: 'manual', descripcion: `${que} (${mod === 'PRI' ? 'privado' : 'compartido'})`.slice(0, 200), pasajeros: pax, modalidad: mod,
-      neto_cent: neto, venta_cent: 0, origen_precio: hayNeto ? 'manual' : 'pedido', sin_confirmar: hayNeto ? 0 : 1,
-      nota: hayNeto ? null : 'Falta el precio: ponelo con Editar para que se pueda aprobar.' };
+      neto_cent: neto, venta_cent: venta ?? 0, pisado_venta: venta === null ? 0 : 1, origen_precio: hayPrecio ? 'manual' : 'pedido', sin_confirmar: hayPrecio ? 0 : 1,
+      nota: hayPrecio ? null : 'Falta el precio: ponelo con Editar para que se pueda aprobar.' };
   } else if (body.tipo === 'manual') {
-    const neto = aCentavos(body.neto ?? '');
+    // El neto puede ir vacío: se carga primero la venta (lo que paga el cliente) y el neto se completa después.
+    const hayNeto = body.neto !== undefined && body.neto !== '';
+    const neto = hayNeto ? aCentavos(body.neto) : 0;
     const desc = texto(body.descripcion, 200);
     if (!desc) return json({ error: 'falta la descripción' }, 400);
     if (neto === null) return json({ error: 'el neto tiene que ser un número (USD)' }, 400);
