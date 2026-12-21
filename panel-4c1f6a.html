@@ -21000,6 +21000,9 @@ function itinerarioHtml(nDias, porDia, ed) {
       ? `Check-in · ${l.unidades} ${esc(l.habitacion || '')} · ${l.cantidad} ${l.cantidad === 1 ? 'noche' : 'noches'} (hasta el día ${d + l.cantidad})`
       : [esVueloLin(l) ? (vueloTxt(l) || 'Aerolínea sin cargar') : esAeropuertoLin(l) && l.numero_vuelo ? `Vuelo ${l.numero_vuelo}` : '', TIPO_IT[l.tipo] || l.tipo, mod(l.modalidad), s && s.duracion ? s.duracion : '', `${l.pasajeros} pax`].filter(Boolean).map(esc).join(' · ');
     const inc = !hotel && s && s.incluye ? `<span class="it-inc">Incluye: ${esc(s.incluye)}</span>` : '';
+    // Paquete con hotel adentro: cuál duerme (y si el equipo lo cambió). Se cambia en "Cambiar".
+    const estP = hotel ? [] : estadiasLin(l);
+    const hotP = estP.length ? `<span class="it-sub">${estP.map((e) => { const h = hotelPorId(e.hotel_id), o = hotelPorId(e.original_id); return `${esc(h ? h.nombre : 'Hotel')} · ${e.noches} ${e.noches === 1 ? 'noche' : 'noches'}${e.hotel_id !== e.original_id ? ` <span class="chip mano" title="En el paquete: ${esc(o ? o.nombre : '')}">hotel cambiado</span>` : ''}`; }).join(' + ')}</span>` : '';
     const tras = esTrasladoLin(l), aMano = tras && trasladoAMano(l);
     const sinAer = esVueloLin(l) && !l.aerolinea;
     const marcas = `${l.origen_precio === 'ilustrativa' ? ' <span class="prueba">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado">falta el precio</span>' : ' <span class="chip pisado">precio web sin confirmar</span>') : ''}${aMano ? ' <span class="chip mano" title="Cambiado a mano en el Itinerario: queda anotado en el plan del pedido">cambiado a mano</span>' : ''}${sinAer ? ' <span class="chip sin-aer">Falta aerolínea</span>' : ''}`;
@@ -21012,7 +21015,7 @@ function itinerarioHtml(nDias, porDia, ed) {
       ${mov ? `<button type="button" class="it-asa" aria-label="Mover en el día (flechas arriba y abajo)" title="Arrastrá para cambiar el orden en el día"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>` : ''}
       <div class="it-hora ${l.horario || (esVueloLin(l) && horasVueloTxt(l)) ? '' : 'vacia'}">${esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : (hotel ? 'Noche' : 'Sin horario')}</div>
       ${fotoLinea(l)}
-      <div class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${sub}</span>${inc}${aer}${esMachuLin(l) ? (ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select></label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '') : ''}
+      <div class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${sub}</span>${hotP}${inc}${aer}${esMachuLin(l) ? (ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select></label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '') : ''}
         ${l.nota && !(aMano && l.nota === 'Traslado cambiado a mano.') ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}</div>
       <div class="it-acc">${ed ? `<span class="it-mov" role="group" aria-label="Cambiar de día"><button type="button" class="chico" data-mover="${l.id}" data-a="${d - 1}" ${d <= 1 ? 'disabled' : ''} title="Pasar al día anterior" aria-label="Pasar al día ${Math.max(1, d - 1)}">${ICO.subir}Día ${Math.max(1, d - 1)}</button><button type="button" class="chico" data-mover="${l.id}" data-a="${d + 1}" ${d >= nDias ? 'disabled' : ''} title="Pasar al día siguiente" aria-label="Pasar al día ${Math.min(nDias, d + 1)}">${ICO.bajar}Día ${Math.min(nDias, d + 1)}</button></span>
         ${tras ? `<button type="button" class="chico it-cambiar-tras" data-tras="${l.id}" title="Mantené apretado: elegís otro servicio, otro lugar o lo sacás" aria-label="Cambiar traslado (mantener apretado)"><span>Cambiar traslado</span></button>` : ''}
@@ -21956,6 +21959,17 @@ async function rearmarCot() {
 }
 
 const opcionesServicio = (sel) => porCiudadOpciones(datos.servicios.filter((s) => s.activo || s.id === sel), (s) => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${esc(s.nombre)}${s.tarifas.length ? '' : ' (sin tarifa)'}</option>`);
+// Hotel que trae un paquete (Tarifario › Hoteles del paquete) y el que eligió el equipo en la línea (hoteles_paquete, mig. 095).
+const cambiosHotelLin = (l) => { let v = l && l.hoteles_paquete; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } } return Array.isArray(v) ? v : []; };
+function estadiasLin(l) {
+  const s = l && l.servicio_id && datos ? (datos.servicios || []).find((x) => x.id === l.servicio_id) : null;
+  const cs = cambiosHotelLin(l);
+  return [...((s && s.hoteles) || [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)).map((v) => {
+    const c = cs.find((x) => Number(x.orden) === (v.orden ?? 0));
+    return { orden: v.orden ?? 0, noches: v.noches, original_id: v.hotel_id, hotel_id: c ? Number(c.hotel_id) : v.hotel_id };
+  });
+}
+const hotelPorId = (id) => (datos && datos.hoteles || []).find((h) => h.id === id);
 const opcionesHotel = (sel) => porCiudadOpciones(datos.hoteles.filter((h) => h.activo || h.id === sel), (h) => `<option value="${h.id}" ${h.id === sel ? 'selected' : ''}>${esc(h.nombre)} · ${CATS[h.categoria]}</option>`);
 function porCiudadOpciones(lista, op) {
   const g = new Map(); for (const x of lista) (g.get(x.ciudad) || g.set(x.ciudad, []).get(x.ciudad)).push(x);
@@ -22115,6 +22129,7 @@ function editarLineaDlg(l) {
   const c = cot.cotizacion;
   const hotel = l.tipo === 'hotel';
   const vuelo = esVueloLin(l), hv = vuelo ? horasVuelo(l) : null, aerop = !vuelo && esAeropuertoLin(l);
+  const estP = hotel ? [] : estadiasLin(l);
   abrirDialogo(`<h3>Editar línea</h3><p class="nota" style="margin:0">${esc(l.descripcion)}</p>
     <div class="fila"><label>Día<input name="dia" type="number" min="1" value="${l.dia}"></label>
       ${hotel ? `<label>Noches<input name="noches" type="number" min="1" value="${l.cantidad}"></label>` : `<label>Pasajeros<input name="pasajeros" type="number" min="1" value="${l.pasajeros}"></label>`}</div>
@@ -22122,6 +22137,10 @@ function editarLineaDlg(l) {
       <div class="fila"><label>Habitación<select name="habitacion">${opcionesHab(l.habitacion)}</select></label>
       <label>Habitaciones<input name="unidades" type="number" min="1" value="${l.unidades}"></label></div>` : ''}
     ${l.tipo === 'manual' ? `<label>Descripción<input name="descripcion" maxlength="200" value="${esc(l.descripcion)}"></label>` : ''}
+    ${estP.map((e) => { const o = hotelPorId(e.original_id), ciudad = o ? o.ciudad : null;
+      const lista = (datos.hoteles || []).filter((h) => (h.activo || h.id === e.hotel_id || h.id === e.original_id) && (!ciudad || h.ciudad === ciudad));
+      return `<label>Hotel del paquete · ${esc(ciudad || '')} · ${e.noches} ${e.noches === 1 ? 'noche' : 'noches'}<select name="hotel_paq_${e.orden}" data-orden="${e.orden}">${lista.map((h) => `<option value="${h.id}" ${h.id === e.hotel_id ? 'selected' : ''}>${esc(h.nombre)}${h.id === e.original_id ? ' (el del paquete)' : ''}</option>`).join('')}</select></label>`; }).join('')}
+    ${estP.length ? '<p class="nota" style="margin:0">Cambiar el hotel suma o resta la diferencia de tarifa con el del paquete (también si la venta está a mano).</p>' : ''}
     ${vuelo ? `<div class="fila"><label>Aerolínea<input name="aerolinea" maxlength="60" value="${esc(l.aerolinea || '')}" placeholder="LATAM, Sky, JetSMART…"></label>
       <label>Nº de vuelo<input name="numero_vuelo" maxlength="12" value="${esc(l.numero_vuelo || '')}" placeholder="LA2047" style="text-transform:uppercase"></label></div>
     <div class="fila"><label>Hora de salida<input name="hora_salida" type="time" value="${esc(hv.sal)}"></label>
@@ -22151,6 +22170,10 @@ function editarLineaDlg(l) {
         if (f.hora_salida.value !== hv.sal || f.hora_llegada.value !== hv.lleg || l.hora_salida || l.hora_llegada) Object.assign(body, { hora_salida: f.hora_salida.value, hora_llegada: f.hora_llegada.value });
       } else { body.horario = f.horario.value; if (aerop) body.numero_vuelo = f.numero_vuelo.value; }
       if (f.circuito_mp) body.circuito_mp = f.circuito_mp.value;
+      if (estP.length) {
+        const elegidos = estP.map((e) => ({ orden: e.orden, hotel_id: Number(f[`hotel_paq_${e.orden}`].value) }));
+        if (elegidos.some((x, i) => x.hotel_id !== estP[i].hotel_id)) body.hoteles_paquete = elegidos;
+      }
       if (hotel) Object.assign(body, { noches: Number(f.noches.value), hotel_id: Number(f.hotel_id.value), habitacion: f.habitacion.value, unidades: Number(f.unidades.value) });
       else body.pasajeros = Number(f.pasajeros.value);
       if (l.tipo === 'manual') body.descripcion = f.descripcion.value;
