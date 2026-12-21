@@ -1,7 +1,7 @@
 // Hotel cambiado en un paquete (pedido 42: Luz Garden en vez del Vista): precio, triple y propuesta.
 import assert from 'node:assert/strict';
 import { precioLinea, cambioHotelPaquete, estadiasPaquete } from '../functions/_lib/cotizar.js';
-import { conHotelDelPaquete } from '../functions/_lib/ct-propuesta-datos.js';
+import { conHotelDelPaquete, conHotelElegidoEnTextos } from '../functions/_lib/ct-propuesta-datos.js';
 
 const tf = (hotel_id, hab, soles) => ({ id: hotel_id * 100 + hab.length, hotel_id, habitacion: hab, temporada: 'todas', neto_cent: soles * 100, moneda: 'PEN', vigente_desde: '2026-01-01', vigente_hasta: '2027-12-31' });
 const hoteles = [
@@ -37,4 +37,14 @@ const out = conHotelDelPaquete([{ ...con, servicio_id: 224, hoteles_paquete: [{ 
 const h = out.find((x) => x.tipo === 'hotel');
 assert.equal(h.hotel_id, 31);
 assert.equal(out.reduce((a, x) => a + x.venta_cent, 0), con.venta_cent);
+// Textos de la ficha y de la IA: el hotel del paquete pasa a ser el elegido (también en minúsculas); sin cambio, quedan igual.
+const datos = { dias: [{ pasos: [{ texto: 'Te lleva al Hotel Vista Machupicchu.' }], chips: ['hotel vista machupicchu, en el pueblo'] }], precio: { t: 'noche en Hotel Vista Machupicchu' } };
+const vista = { lineas: [{ ...con, hoteles_paquete: [{ orden: 0, hotel_id: 31 }] }] };
+const txt = JSON.stringify(conHotelElegidoEnTextos(datos, { vista, catalogo }));
+assert.doesNotMatch(txt, /Vista/i);
+assert.equal((txt.match(/Hotel Luz Garden/g) || []).length, 3);
+assert.deepEqual(conHotelElegidoEnTextos(datos, { vista: { lineas: [base] }, catalogo }), datos);
+// Si otra noche del viaje duerme en el Vista, no se toca.
+const conVista = { lineas: [...vista.lineas, { tipo: 'hotel', hotel_id: 34, dia: 8 }] };
+assert.match(JSON.stringify(conHotelElegidoEnTextos(datos, { vista: conVista, catalogo })), /Vista Machupicchu/);
 console.log('hotel del paquete: ok');

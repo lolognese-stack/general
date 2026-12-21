@@ -147,7 +147,31 @@ export function armarDatos(args, reservar = null) {
   // Dos pasadas: la primera sabe qué ciudades y paradas tiene el viaje (sus primeras fotos son del capítulo y del mapa); la segunda
   // reparte el resto sin tocarlas. Lo que no son fotos sale igual en las dos.
   if (!reservar) return armarDatos(args, reservadasDe(armarDatos(args, new Set())));
-  return armarUnaVez(args, reservar);
+  return conHotelElegidoEnTextos(armarUnaVez(args, reservar), args);
+}
+// Paquete con el hotel cambiado (pedido 42: Luz Garden en vez del Vista): la ficha de la web, el "Incluye" del servicio y los
+// textos de la IA siguen nombrando el hotel del paquete. Todo texto de la propuesta que lo nombre pasa a nombrar el elegido,
+// salvo que el viaje duerma también en ese hotel en otra noche.
+export function conHotelElegidoEnTextos(datos, { vista, catalogo = { hoteles: [], servicios: [] } }) {
+  const lineas = (vista && vista.lineas) || [];
+  const enUso = new Set(lineas.filter((l) => l.tipo === 'hotel').map((l) => l.hotel_id));
+  const cambios = new Map();
+  for (const l of lineas) {
+    if (l.tipo === 'hotel' || !cambiosHotelDe(l).length) continue;
+    const s = catalogo.servicios.find((x) => x.id === l.servicio_id);
+    for (const e of estadiasPaquete(s, cambiosHotelDe(l))) {
+      if (e.hotel_id === e.original_id || enUso.has(e.original_id)) continue;
+      const viejo = catalogo.hoteles.find((h) => h.id === e.original_id), nuevo = catalogo.hoteles.find((h) => h.id === e.hotel_id);
+      if (viejo && nuevo) cambios.set(viejo.nombre, nuevo.nombre);
+    }
+  }
+  if (!cambios.size) return datos;
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp([...cambios.keys()].map(esc).join('|'), 'gi');
+  const porNombre = new Map([...cambios].map(([k, v]) => [k.toLowerCase(), v]));
+  const cambiar = (v) => (typeof v === 'string' ? v.replace(re, (m) => porNombre.get(m.toLowerCase()) || m)
+    : Array.isArray(v) ? v.map(cambiar) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cambiar(x)])) : v);
+  return cambiar(datos);
 }
 // Paquetes que ya traen la noche en un hotel (servicio_id -> nombre del hotel, tal como está en Hoteles). En la propuesta el
 // hotel va aparte, con sus fotos y el precio de cada habitación, y al paquete se le descuenta eso: el total no cambia
