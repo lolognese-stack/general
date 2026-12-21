@@ -26,6 +26,8 @@ export const FUENTES = {
   'montana-colores': ['w:wp/2023/11/vinicunca.jpg', 'w:wp/2023/11/mountain.jpg', 'w:wp/2023/11/montana-7-colores-2.jpg'],
   'valle-rojo': ['u:1789262103544-9c63ac480113', 'u:1581098769797-f663926c91d9'],
   'cuatrimotos': ['w:fm/cusco.aventura/Cuatrimotos-ATV.jpg'],
+  // Caballos ensillados en Cusco y caballos en un valle andino (Pexels, fotos de los paquetes de la web; miradas 21/12/2026).
+  'cabalgata': ['w:paquetes/caballos-cusco.webp', 'w:paquetes/caballos-andes.webp'],
   'palccoyo': ['u:1654001934855-49309ddb3220', 'u:1771262330862-1fb7329f80ee'],
   'quelccaya': ['c:Quelccaya Glacier.jpg', 'c:Lago Qori Kalis formado por el deshielo de la capa de hielo de Quelccaya.jpg', 'c:Lago en formación al pie de la capa de hielo de Quelccaya.jpg'],
   'ausangate': ['w:wp/2023/11/ausangate.jpg', 'u:1635214579978-fba9becaed67', 'u:1668538528234-71adcc6687af'],
