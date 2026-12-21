@@ -5,7 +5,7 @@
 // precios; el código descarta lo que se pase) y quedan guardados y editables en la vista previa.
 
 import { normalizar, HABITACIONES, habTxt } from './tarifario.js';
-import { sumarDias } from './cotizar.js';
+import { sumarDias, estadiasPaquete, cambiosHotelDe } from './cotizar.js';
 import { claudeJson } from './claude.js';
 import { CRITERIO_PROPUESTAS } from './criterio-propuestas.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
@@ -169,7 +169,10 @@ export function conHotelDelPaquete(lineas, catalogo, pax, config = {}) {
     const nombre = l.tipo !== 'hotel' && HOTEL_DEL_PAQUETE[l.servicio_id];
     if (!nombre || !l.dia) continue;
     if (lineas.some((h) => h.tipo === 'hotel' && (h.dia || 0) <= l.dia && l.dia < (h.dia || 0) + (Number(h.cantidad) || 1))) continue;
-    const hotel = (catalogo.hoteles || []).find((h) => normalizar(h.nombre) === normalizar(nombre));
+    // Hotel cambiado en la línea (pedido 42: Luz Garden en vez del Vista): va ese, con sus fotos y su precio.
+    const cambio = cambiosHotelDe(l).find((x) => x.orden === 0);
+    const hotel = (cambio && (catalogo.hoteles || []).find((h) => h.id === cambio.hotel_id))
+      || (catalogo.hoteles || []).find((h) => normalizar(h.nombre) === normalizar(nombre));
     if (!hotel) continue;
     const precio = (hab) => {
       const tf = (hotel.tarifas || []).find((x) => x.habitacion === hab && !x.es_ilustrativa);
@@ -280,7 +283,13 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const alojamientoSinHotel = (e) => {
     const enRango = resto.filter((l) => (l.dia || 1) >= e.primerDia && (l.dia || 1) < e.ultimoDia);
     const tour = enRango.find((l) => !esTraslado(l) && !esVuelo(l) && diasDeLinea(l) > 1);
-    if (tour) return `Incluido en ${String(tour.descripcion).split(' · ')[0].replace(/\s*\(.*\)\s*$/, '')}`;
+    if (tour) {
+      const incl = `Incluido en ${String(tour.descripcion).split(' · ')[0].replace(/\s*\(.*\)\s*$/, '')}`;
+      // Hotel cambiado en el paquete: se nombra el que eligió el equipo (el de la misma ciudad que la estadía).
+      const cambiado = cambiosHotelDe(tour).length ? estadiasPaquete(servicioDe(tour), cambiosHotelDe(tour))
+        .map((x) => catalogo.hoteles.find((h) => h.id === x.hotel_id)).find((h) => h && normalizar(h.ciudad) === normalizar(e.ciudad)) : null;
+      return cambiado ? `${cambiado.nombre} · i${incl.slice(1)}` : incl;
+    }
     // Un día de una ficha con noches (el día 1 de un 2D/1N cargado día por día): esa noche es parte del tour.
     const conNoche = enRango.find((l) => { const n = diaPropio(l), f = n ? fichaLinea(l) : null; return f && n <= Number(f.noches || 0); });
     if (conNoche) return `Incluido en ${String(conNoche.descripcion).split(' · ')[0].replace(/\s*\(.*\)\s*$/, '')}`;
@@ -412,8 +421,13 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     // el hotel que nombra la ficha del paquete no va: el cliente duerme en el de la línea (Lorenzo, #34).
     const hotelesDia = hoteles.filter((h) => (h.dia || 0) <= d && d <= (h.dia || 0) + (Number(h.cantidad) || 1))   // también la mañana del check-out (día 2 del paquete)
      .map((h) => normalizar(nombreHotel(h)));
+    // Paquete con el hotel cambiado (Cusco Tradicional con Polo en vez de Auri): el que nombra la ficha no va, va el elegido.
+    // (El 2D/1N de Machu Picchu ya lleva el hotel en bloque aparte: ahí no se suma como chip.)
+    const cambiadosDia = [...new Set(partes.filter((p) => cambiosHotelDe(p.x.l).length && !HOTEL_DEL_PAQUETE[p.x.l.servicio_id]).flatMap((p) => estadiasPaquete(servicioDe(p.x.l), cambiosHotelDe(p.x.l))
+      .filter((x) => x.hotel_id !== x.original_id).map((x) => (catalogo.hoteles.find((h) => h.id === x.hotel_id) || {}).nombre).filter(Boolean)))];
+    hotelesDia.push(...cambiadosDia.map(normalizar));
     const otroHotel = (x) => hotelesDia.length && /\bhotel\b/i.test(x) && /^hotel\s+\S/i.test(x.trim()) && !hotelesDia.some((n) => normalizar(x).includes(n));
-    const todosChips = [...new Set(partes.flatMap(incluyeParte).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))].filter((x) => !otroHotel(x));
+    const todosChips = [...new Set([...cambiadosDia, ...partes.flatMap(incluyeParte).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean)])].filter((x) => !otroHotel(x));
     const enteros = todosChips.filter((x) => x.length <= 60 && !chipsUsados.has(x));
     const chips = (enteros.length ? enteros : todosChips.filter((x) => !chipsUsados.has(x)).map((x) => recorta(x, 60))).slice(0, 4);
     if (partes.some((p) => p.x.de > 1)) chips.forEach((x) => chipsUsados.add(x));

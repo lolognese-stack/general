@@ -1,7 +1,7 @@
 // Pedidos y cotizaciones del cotizador interno (la parte con base). El cálculo está en cotizar.js.
 import { json } from './auth.js';
 import { aCentavos, aFecha, CATEGORIAS, HABITACIONES, habPax, habTxt } from './tarifario.js';
-import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe, nochesIncluidasDe, quitarNochesHotel, devolverNochesHotel } from './cotizar.js';
+import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe, nochesIncluidasDe, quitarNochesHotel, devolverNochesHotel, cambioHotelPaquete, cambiosHotelDe, estadiasPaquete } from './cotizar.js';
 import { armarItinerario, indexarReglas, lineasTraslados } from './ct-armado.js';
 import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
@@ -287,7 +287,7 @@ async function crearCotizacion(env, pedido, por, { version = 1, lineas = null, c
 const COLS_LINEA = ['dia', 'orden', 'fecha', 'tipo', 'servicio_id', 'hotel_id', 'descripcion', 'pasajeros', 'cantidad', 'habitacion', 'unidades',
   'neto_cent', 'venta_cent', 'margen_fijo', 'pisado_neto', 'pisado_venta', 'nota',
   'precio_es_venta', 'es_ilustrativa', 'origen_precio', 'sin_confirmar', 'web_producto_id', 'web_dia', 'horario', 'modalidad',
-  'aerolinea', 'hora_salida', 'hora_llegada', 'numero_vuelo', 'circuito_mp'];
+  'aerolinea', 'hora_salida', 'hora_llegada', 'numero_vuelo', 'circuito_mp', 'hoteles_paquete'];
 // Noches de alojamiento que trae una actividad (2D/1N = 1), con su servicio del catálogo.
 async function nochesDeLinea(env, l) {
   if (!l || l.tipo === 'hotel' || !l.dia) return 0;
@@ -878,6 +878,36 @@ export async function editarLinea(env, cotId, lid, body, por) {
       const h = await env.DB.prepare(`SELECT id FROM ct_hoteles WHERE id = ?`).bind(Number(body.hotel_id)).first();
       if (!h) return json({ error: 'El hotel no existe' }, 400);
       set('hotel_id', h.id);
+    }
+  }
+  // Hotel del paquete (2D/1N con noche en Aguas Calientes, Cusco Tradicional…): [{orden, hotel_id}] por estadía del paquete.
+  // Volver al hotel del paquete = mandar su id o sacarlo de la lista. Con la venta puesta a mano, la diferencia de tarifa se
+  // suma a esa venta (si no, el recálculo la mete sola).
+  if (body.hoteles_paquete !== undefined && l.tipo !== 'hotel') {
+    const catalogo = await cargarCatalogo(env);
+    const s = l.servicio_id ? catalogo.servicios.find((x) => x.id === l.servicio_id) : null;
+    const est = estadiasPaquete(s);
+    if (!est.length) return json({ error: 'Este servicio no tiene hotel cargado: se carga en Tarifario › Servicio › Hoteles del paquete' }, 400);
+    const pedidos = Array.isArray(body.hoteles_paquete) ? body.hoteles_paquete : [];
+    const nuevos = [];
+    for (const c of pedidos) {
+      const e = est.find((x) => x.orden === Number(c && c.orden));
+      const h = catalogo.hoteles.find((x) => x.id === Number(c && c.hotel_id));
+      if (!e || !h) return json({ error: 'Hotel o estadía del paquete no válidos' }, 400);
+      if (h.id !== e.original_id) nuevos.push({ orden: e.orden, hotel_id: h.id });
+    }
+    const antes = cambiosHotelDe(l);
+    const txt = (cs) => est.map((e) => { const c = cs.find((x) => x.orden === e.orden), h = catalogo.hoteles.find((x) => x.id === (c ? c.hotel_id : e.original_id)); return h ? h.nombre : '?'; }).join(' + ');
+    if (JSON.stringify(antes) !== JSON.stringify(nuevos)) {
+      set('hoteles_paquete', nuevos.length ? JSON.stringify(nuevos) : null);
+      log.push(['hotel del paquete', txt(antes), txt(nuevos)]);
+      if (l.pisado_venta || l.pisado_neto) {
+        const cfg = parse(cot.config_json, {});
+        const dif = (cs) => cambioHotelPaquete({ s, catalogo, pasajeros: l.pasajeros, fecha: l.fecha, temps: cfg.temporadas || [], tc: Number(cfg.tc_pen_por_usd), margenPct: Number(cfg.margen_pct) || 0, cambios: cs }).cent;
+        const d = dif(nuevos) - dif(antes);
+        if (d && l.pisado_venta && body.venta === undefined) { set('venta_cent', Math.max(0, l.venta_cent + d)); log.push(['venta (cambio de hotel)', usd(l.venta_cent), usd(Math.max(0, l.venta_cent + d))]); }
+        if (d && l.pisado_neto && body.neto === undefined) set('neto_cent', Math.max(0, l.neto_cent + d));
+      }
     }
   }
   if (body.margen !== undefined) {

@@ -124,8 +124,8 @@ export function precioPorEdad({ s, t, unitAd, viajeros, grupo, fecha, temporada,
 // Paquete con hotel adentro, tarifado en base doble (ct_servicio_hoteles: qué hotel y cuántas noches). Si al grupo le toca
 // una habitación triple, cada uno de esos 3 paga menos: por noche, (DBL / 2) − (TPL / 3) del hotel. La ganancia no cambia.
 // Devuelve { cent: cuánto baja la línea entera, nota, aviso } (cent 0 si no corresponde).
-export function ajusteTriple({ s, catalogo, grupo, pasajerosLinea, fecha, temps = [], tc, margenPct = 0 }) {
-  const vinculos = (s && s.hoteles) || [];
+export function ajusteTriple({ s, catalogo, grupo, pasajerosLinea, fecha, temps = [], tc, margenPct = 0, cambios = null }) {
+  const vinculos = estadiasPaquete(s, cambios);
   const tpl = habitaciones(grupo).TPL || 0;
   if (!vinculos.length || !tpl || !fecha || (pasajerosLinea && pasajerosLinea !== grupo)) return { cent: 0, nota: null, aviso: null };
   let porPax = 0, desde = 0;
@@ -151,6 +151,54 @@ export function ajusteTriple({ s, catalogo, grupo, pasajerosLinea, fecha, temps 
   const cent = Math.round(porPax) * 3 * tpl;
   const nota = cent ? `Habitación triple (${3 * tpl} pasajeros): USD ${(Math.round(porPax) / 100).toFixed(2)} menos por persona (${partes.join(', ')}).` : null;
   const aviso = faltan.length ? `Falta tarifa triple de ${faltan.join(' y ')}: ${3 * tpl} pasajeros en triple se cobran en doble.` : null;
+  return { cent, nota, aviso };
+}
+
+// Hoteles que cambió el equipo en la línea de un paquete: JSON [{orden, hotel_id}] (ct_lineas.hoteles_paquete, migración 095).
+export function cambiosHotelDe(l) {
+  let v = l && l.hoteles_paquete;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  return Array.isArray(v) ? v.filter((c) => c && Number.isInteger(Number(c.orden)) && Number(c.hotel_id) > 0).map((c) => ({ orden: Number(c.orden), hotel_id: Number(c.hotel_id) })) : [];
+}
+// Estadías del paquete en orden (ct_servicio_hoteles), con el hotel que duerme de verdad: el cambiado o el del paquete.
+// original_id = el que trae el paquete; desde = noches antes de esa estadía (0 = la primera noche del paquete).
+export function estadiasPaquete(s, cambios = null) {
+  const cs = Array.isArray(cambios) ? cambios : cambiosHotelDe({ hoteles_paquete: cambios });
+  let desde = 0;
+  return [...((s && s.hoteles) || [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)).map((v) => {
+    const c = cs.find((x) => x.orden === (v.orden ?? 0));
+    const e = { orden: v.orden ?? 0, noches: Math.max(0, Number(v.noches) || 0), desde, original_id: v.hotel_id, hotel_id: c ? c.hotel_id : v.hotel_id };
+    desde += e.noches;
+    return e;
+  });
+}
+// Diferencia de precio por dormir en otro hotel que el del paquete. El paquete está en base doble: por noche, cada pasajero
+// paga la mitad de la doble del hotel nuevo menos la del viejo; un pasajero solo (tramo de 1), la simple. La triple la ajusta
+// después ajusteTriple con el hotel nuevo. Devuelve { cent (total de la línea, puede ser negativo), nota, aviso }.
+export function cambioHotelPaquete({ s, catalogo, pasajeros, fecha, temps = [], tc, margenPct = 0, cambios }) {
+  const est = estadiasPaquete(s, cambios).filter((e) => e.hotel_id !== e.original_id && e.noches);
+  if (!est.length || !fecha) return { cent: 0, nota: null, aviso: null };
+  const n = Math.max(1, Number(pasajeros) || 1), hab = n === 1 ? 'SGL' : 'DBL';
+  let cent = 0;
+  const partes = [], faltan = [];
+  for (const e of est) {
+    const nuevo = (catalogo.hoteles || []).find((y) => y.id === e.hotel_id), viejo = (catalogo.hoteles || []).find((y) => y.id === e.original_id);
+    if (!nuevo || !viejo) { faltan.push(nuevo ? nuevo.nombre : 'el hotel elegido'); continue; }
+    const usd = (h, x) => (h.precio_es_venta ? aUsd(x.neto_cent, x.moneda, tc) : conMargen(aUsd(x.neto_cent, x.moneda, tc), margenPct));
+    let suma = 0, ok = true;
+    for (let i = 0; i < e.noches; i++) {
+      const f = sumarDias(fecha, e.desde + i), temporada = temporadaDe(f, temps);
+      const tn = elegirTarifa(nuevo.tarifas, { fecha: f, temporada, habitacion: hab }), tv = elegirTarifa(viejo.tarifas, { fecha: f, temporada, habitacion: hab });
+      if (!tn || !tv) { ok = false; break; }
+      suma += usd(nuevo, tn) - usd(viejo, tv);
+    }
+    if (!ok) { faltan.push(nuevo.nombre); continue; }
+    const linea = Math.round(hab === 'SGL' ? suma : (suma / 2) * n);
+    cent += linea;
+    partes.push(`${nuevo.nombre} en vez de ${viejo.nombre} (${linea >= 0 ? '+' : '−'}USD ${(Math.abs(linea) / 100).toFixed(2)})`);
+  }
+  const nota = partes.length ? `Hotel cambiado: ${partes.join('; ')}.` : null;
+  const aviso = faltan.length ? `Falta tarifa ${hab} de ${faltan.join(' y ')}: el cambio de hotel no cambió el precio.` : null;
   return { cent, nota, aviso };
 }
 
@@ -214,8 +262,14 @@ export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
           if (esVenta && t.ganancia_cent != null && unitAd > 0) gananciaCalc = Math.round(aUsd(t.ganancia_cent, t.moneda, tc) * (r.neto / unitAd));
         }
         // Base doble → triple: baja el precio (y el costo) de la línea; la ganancia queda igual.
-        const aj = ajusteTriple({ s, catalogo, grupo, pasajerosLinea: x.pasajeros, fecha: x.fecha, temps, tc, margenPct: margenDefecto });
-        if (aj.cent) { netoCalc = Math.max(0, netoCalc - aj.cent); x.ajuste_hab = aj.nota; }
+        // Otro hotel que el del paquete (pedido 42: Luz Garden en vez del Vista): suma o resta la diferencia de tarifa.
+        const cambios = cambiosHotelDe(x);
+        const ch = cambioHotelPaquete({ s, catalogo, pasajeros: x.pasajeros || grupo, fecha: x.fecha, temps, tc, margenPct: margenDefecto, cambios });
+        if (ch.cent) netoCalc = Math.max(0, netoCalc + ch.cent);
+        if (ch.aviso) x.aviso_edad = x.aviso_edad ? `${x.aviso_edad} ${ch.aviso}` : ch.aviso;
+        const aj = ajusteTriple({ s, catalogo, grupo, pasajerosLinea: x.pasajeros, fecha: x.fecha, temps, tc, margenPct: margenDefecto, cambios });
+        if (aj.cent) netoCalc = Math.max(0, netoCalc - aj.cent);
+        x.ajuste_hab = [ch.nota, aj.cent ? aj.nota : null].filter(Boolean).join(' ') || null;
         if (aj.aviso) x.aviso_edad = x.aviso_edad ? `${x.aviso_edad} ${aj.aviso}` : aj.aviso;
       }
       if (s.pax_min && grupo < s.pax_min) x.problema = `Sale desde ${s.pax_min} pasajeros`;

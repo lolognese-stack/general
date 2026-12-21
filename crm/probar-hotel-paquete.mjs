@@ -1,0 +1,40 @@
+// Hotel cambiado en un paquete (pedido 42: Luz Garden en vez del Vista): precio, triple y propuesta.
+import assert from 'node:assert/strict';
+import { precioLinea, cambioHotelPaquete, estadiasPaquete } from '../functions/_lib/cotizar.js';
+import { conHotelDelPaquete } from '../functions/_lib/ct-propuesta-datos.js';
+
+const tf = (hotel_id, hab, soles) => ({ id: hotel_id * 100 + hab.length, hotel_id, habitacion: hab, temporada: 'todas', neto_cent: soles * 100, moneda: 'PEN', vigente_desde: '2026-01-01', vigente_hasta: '2027-12-31' });
+const hoteles = [
+  { id: 31, nombre: 'Hotel Luz Garden', ciudad: 'Aguas Calientes', precio_es_venta: 1, activo: 1, tarifas: [tf(31, 'SGL', 200), tf(31, 'DBL', 230), tf(31, 'TPL', 300)] },
+  { id: 34, nombre: 'Hotel Vista Machupicchu', ciudad: 'Aguas Calientes', precio_es_venta: 1, activo: 1, tarifas: [tf(34, 'SGL', 200), tf(34, 'DBL', 240), tf(34, 'TPL', 280)] },
+];
+const serv = { id: 224, nombre: 'VS VIP + MP 2D/1N', tipo: 'paquete', precio_es_venta: 1, noches_incluidas: 1, hoteles: [{ hotel_id: 34, noches: 1, orden: 0 }],
+  tarifas: [{ id: 1, servicio_id: 224, temporada: 'todas', pax_desde: 2, pax_hasta: 99, neto_cent: 39500, ganancia_cent: 5000, moneda: 'USD', vigente_desde: '2026-01-01', vigente_hasta: '2027-12-31' }] };
+const catalogo = { servicios: [serv], hoteles };
+const config = { margen_pct: 20, tc_pen_por_usd: 3.75, temporadas: [] };
+const base = { id: 1, tipo: 'paquete', servicio_id: 224, dia: 4, fecha: '2027-04-16', pasajeros: 2, descripcion: serv.nombre };
+
+const sin = precioLinea(base, { catalogo, config, pax: 2 });
+assert.equal(sin.venta_cent, 79000);
+assert.equal(sin.ajuste_hab, null);
+
+assert.deepEqual(estadiasPaquete(serv, [{ orden: 0, hotel_id: 31 }]).map((e) => [e.hotel_id, e.original_id]), [[31, 34]]);
+const con = precioLinea({ ...base, hoteles_paquete: JSON.stringify([{ orden: 0, hotel_id: 31 }]) }, { catalogo, config, pax: 2 });
+// S/ 230 − 240 = −10 por habitación doble = −USD 2,67 la línea (−1,33 por persona). La ganancia no cambia.
+assert.equal(con.venta_cent, 79000 - 267);
+assert.equal(con.venta_cent - con.neto_cent, sin.venta_cent - sin.neto_cent);
+assert.match(con.ajuste_hab, /Luz Garden en vez de Hotel Vista/);
+
+// Mismo hotel que el del paquete = sin cambio.
+assert.equal(cambioHotelPaquete({ s: serv, catalogo, pasajeros: 2, fecha: base.fecha, tc: 3.75, cambios: [{ orden: 0, hotel_id: 34 }] }).cent, 0);
+
+// Triple (3 pax): baja con la triple del hotel NUEVO. Base 3×395 − 3×(240/2)/3.75 + 300/3.75 = 1185 − 96 + 80.
+const t3 = precioLinea({ ...base, pasajeros: 3, hoteles_paquete: [{ orden: 0, hotel_id: 31 }] }, { catalogo, config, pax: 3 });
+assert.equal(Math.round(t3.venta_cent / 100), 1185 - 96 + 80);
+
+// Propuesta: el hotel aparte es el elegido.
+const out = conHotelDelPaquete([{ ...con, servicio_id: 224, hoteles_paquete: [{ orden: 0, hotel_id: 31 }] }], catalogo, 2, config);
+const h = out.find((x) => x.tipo === 'hotel');
+assert.equal(h.hotel_id, 31);
+assert.equal(out.reduce((a, x) => a + x.venta_cent, 0), con.venta_cent);
+console.log('hotel del paquete: ok');
