@@ -114,12 +114,14 @@ export const SALUDO_WEB_GENERAL = [
   'Buenisimo te comparto este link para que nos cuentes mas de tu viaje y podamos ayudarte a armarlo',
   'https://lunallenatravel.vercel.app/cotizar/',
 ];
-// El fin de semana (sábado a la noche y domingo entero) no se presenta como Lorenzo: es la asistente virtual,
-// igual que la IA fuera de horario (pedido de Lorenzo, 21/12/2026: un domingo salió "Mi nombre es Lorenzo").
+// Fuera del horario del equipo (fin de semana y noches de semana) no se presenta como Lorenzo: es la asistente
+// virtual, igual que la IA fuera de horario (pedidos de Lorenzo, 21/12/2026: un domingo salió "Mi nombre es Lorenzo";
+// después, que las noches de semana también). Pasada la medianoche dice "hoy a las 8".
 export function saludoWeb(finde) {
-  if (!finde || finde.deDia || finde.hasta !== 'lunes') return SALUDO_WEB_GENERAL;
+  if (!finde || finde.deDia) return SALUDO_WEB_GENERAL;
   const quien = `${finde.nombre ? finde.nombre + ', ' : ''}la asistente virtual de ${finde.marca}`;
-  const cuando = finde.cuando || 'el lunes';
+  const c = finde.cuando || (finde.hasta === 'lunes' ? 'el lunes' : 'mañana');
+  const cuando = c === 'hoy' ? `hoy a las ${finde.hora || 8}` : c;
   return [
     'Hola que tal!',
     `Soy ${quien}. Hasta ${cuando}, que una persona del equipo pueda contestarte, vas a estar hablando conmigo.`,
@@ -194,7 +196,7 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
       if (i > 0) await dormir(pausaEntreBurbujas(saludo[i]));
       await enviar(env, canal, { conversacionId: conv.id, texto: saludo[i], autor: 'ia', agenteClave: 'luna' }, ahora());
     }
-    await evento(db, conv, 'saludo_web', `botón general de la web: saludo fijo${saludo === SALUDO_WEB_GENERAL ? '' : ' (asistente virtual, fin de semana)'} con link a /cotizar/`, ahora());
+    await evento(db, conv, 'saludo_web', `botón general de la web: saludo fijo${saludo === SALUDO_WEB_GENERAL ? '' : ' (asistente virtual, fuera de horario)'} con link a /cotizar/`, ahora());
     return 'saludo_web';
   }
 
