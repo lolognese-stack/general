@@ -2,8 +2,9 @@
 // Modo app = abierta desde el ícono (display-mode standalone) o con ?app=1. En modo app no se ven
 // las secciones de marketing (contenido, performance, anuncios, objetivos, web y formulario) y en el
 // celular el menú va abajo.
-// En la compu (mouse) no hay modo app: se ve el CRM completo, instalado o en una pestaña, y solo se
-// suma el botón de notificaciones.
+// En la compu (mouse) no hay modo app del celular. Instalada como app (ventana propia) es la "app de
+// escritorio": solo Cotizaciones, Operación y los chats, sin pedir leads ni contenido, para que ande
+// liviana. En una pestaña de Chrome se ve el CRM completo. Las dos suman el botón de notificaciones.
 (function () {
   const q = new URLSearchParams(location.search);
   const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
@@ -12,6 +13,12 @@
   const escritorio = !!(window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches);
   const esApp = (standalone || q.has('app') || marcado) && !escritorio;
   window.esApp = esApp;
+  // Ventana propia en la compu = instalada. ?app=1 solo no alcanza: los avisos abren con ese link en una pestaña.
+  const ventanaPropia = !!(window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)').matches);
+  const appEscritorio = escritorio && ventanaPropia;
+  window.esAppEscritorio = appEscritorio;
+  // Lo único que se abre en la app de escritorio (el panel lo aplica en irA y modoAppEscritorio).
+  window.APP_ESCRITORIO = ['cotizaciones', 'propuestas', 'op', 'equipo', 'inbox', 'whatsapp'];
   window.APP_OCULTAS = ['planificador', 'historias', 'estadisticas', 'performance', 'anuncios', 'objetivos', 'web', 'formulario'];
 
   if ('serviceWorker' in navigator) {
@@ -20,6 +27,7 @@
   }
   if (!esApp && !escritorio) return;
   document.documentElement.classList.add(esApp ? 'modo-app' : 'con-avisos');
+  if (appEscritorio) document.documentElement.classList.add('modo-app-escritorio');
 
   // Que no se haga zoom como en una web: sin pellizcar, sin doble toque y sin el zoom de iPhone al escribir.
   const vp = document.querySelector('meta[name="viewport"]');
@@ -34,6 +42,10 @@
 .modo-app ${window.APP_OCULTAS.map((s) => `[data-seccion="${s}"]`).join(',.modo-app ')}{display:none!important}
 .modo-app #app-avisos,.con-avisos #app-avisos{display:inline-flex}
 #app-avisos{display:none;align-items:center;gap:6px;margin-left:auto;white-space:nowrap}
+/* App de escritorio: desde el primer pintado, sin el menú de lo que no se abre ni la vista de Leads (el panel pone hidden después). */
+.modo-app-escritorio .nav [data-seccion]${window.APP_ESCRITORIO.map((s) => `:not([data-seccion="${s}"])`).join('')},
+.modo-app-escritorio #ib-tabs [data-ib="leads"],.modo-app-escritorio #ib-tabs [data-ib="setter"],
+.modo-app-escritorio #view,.modo-app-escritorio #kpis{display:none!important}
 .app-mas-btn{display:none}
 #app-avisos[data-on="1"] b{color:var(--si,#1E7B4F)}
 #app-avisos svg{width:15px;height:15px;flex:none}
