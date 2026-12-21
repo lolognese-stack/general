@@ -86,6 +86,28 @@ describe('turno con el botón general de la web', () => {
     expect(out.some((m) => /Lorenzo/.test(m.texto))).toBe(false);
   });
 
+  it('las noches de semana también se presenta como la asistente virtual', async () => {
+    const env2 = { ...env, SETTER_SOLO_NOCHE: '1', SETTER_FINDE_MARCA: 'Luna Llena', SETTER_FINDE_NOMBRE: 'Sofía' };
+    const textos = async (ref, iso) => {
+      const conv = await chatCon(`Hola Luna Llena, quiero armar mi viaje por Perú (ref LL-${ref})`);
+      expect(await correrTurno(env2, canalDe(env), conv.id, { claude: claudeFalso([]), dormir: async () => {}, ahora: () => iso })).toBe('saludo_web');
+      return (await env.DB.prepare(`SELECT texto FROM wa_mensajes WHERE conversacion_id = ? AND direccion = 'out' ORDER BY id`).bind(conv.id).all()).results.map((m) => m.texto);
+    };
+    // martes 22/12, 22:30 en Buenos Aires
+    const noche = await textos('111111', '2026-12-23T01:30:00.000Z');
+    expect(noche[1]).toBe('Soy Sofía, la asistente virtual de Luna Llena. Hasta mañana, que una persona del equipo pueda contestarte, vas a estar hablando conmigo.');
+    expect(noche.some((t) => /Lorenzo/.test(t))).toBe(false);
+  });
+
+  it('pasada la medianoche dice "hoy a las 8"', async () => {
+    const env2 = { ...env, SETTER_SOLO_NOCHE: '1', SETTER_FINDE_MARCA: 'Luna Llena', SETTER_FINDE_NOMBRE: 'Sofía' };
+    const conv = await chatCon('Hola Luna Llena, quiero armar mi viaje por Perú (ref LL-222222)');
+    // miércoles 23/12, 2:00 en Buenos Aires
+    await correrTurno(env2, canalDe(env), conv.id, { claude: claudeFalso([]), dormir: async () => {}, ahora: () => '2026-12-23T05:00:00.000Z' });
+    const t = (await env.DB.prepare(`SELECT texto FROM wa_mensajes WHERE conversacion_id = ? AND direccion = 'out' ORDER BY id`).bind(conv.id).all()).results.map((m) => m.texto);
+    expect(t[1]).toBe('Soy Sofía, la asistente virtual de Luna Llena. Hasta hoy a las 8, que una persona del equipo pueda contestarte, vas a estar hablando conmigo.');
+  });
+
   it('de día espera 2 minutos (no los 10 del resto)', async () => {
     const conv = await chatCon('Hola Luna Llena, quiero armar mi viaje por Perú (ref LL-320836)');
     const MEDIODIA = '2026-11-03T15:00:00.000Z';
