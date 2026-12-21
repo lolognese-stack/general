@@ -128,6 +128,7 @@ const HOTELES = [
   { id: 'auri', re: /\bauri\b/, n: 4 },   // Cusco, boutique (15/12/2026)
   { id: 'polo-san-sebastian', re: /\bpolo san sebastian\b/, n: 4 },   // Cusco (15/12/2026)
   { id: 'vista-machupicchu', re: /\bvista machu ?picchu\b/, n: 4 },   // Aguas Calientes (15/12/2026)
+  { id: 'el-tambo-2', re: /\bel tambo (2|ii)\b/, n: 6 },   // Lima, Miraflores (21/12/2026)
 ];
 export const fotosHotel = (nombre) => {
   const h = HOTELES.find((x) => x.re.test(norm(nombre)));

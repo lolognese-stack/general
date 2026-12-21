@@ -879,6 +879,14 @@ export async function editarLinea(env, cotId, lid, body, por) {
       if (!h) return json({ error: 'El hotel no existe' }, 400);
       set('hotel_id', h.id);
     }
+    // La descripción sigue al hotel, la habitación y las noches (la propuesta nombra el hotel por la descripción): antes quedaba
+    // la del hotel viejo, p. ej. "Hotel Ejemplo Ñusta Lima (prueba)" en una línea ya pasada a otro hotel (pedido 42).
+    if (body.descripcion === undefined && ['hotel_id', 'habitacion', 'cantidad', 'unidades'].some((k) => sets.some((x) => x.startsWith(k + ' ')))) {
+      const v = (k, def) => { const i = sets.findIndex((x) => x.startsWith(k + ' ')); return i === -1 ? def : vals[i]; };
+      const hid = v('hotel_id', l.hotel_id), hab = v('habitacion', l.habitacion), n = Number(v('cantidad', l.cantidad)) || 1, u = Number(v('unidades', l.unidades)) || 1;
+      const h = hid ? await env.DB.prepare(`SELECT nombre FROM ct_hoteles WHERE id = ?`).bind(hid).first() : null;
+      if (h) set('descripcion', `${h.nombre} · ${u} hab. ${habTxt(hab)} × ${n} noche${n > 1 ? 's' : ''}`);
+    }
   }
   // Hotel del paquete (2D/1N con noche en Aguas Calientes, Cusco Tradicional…): [{orden, hotel_id}] por estadía del paquete.
   // Volver al hotel del paquete = mandar su id o sacarlo de la lista. Con la venta puesta a mano, la diferencia de tarifa se
