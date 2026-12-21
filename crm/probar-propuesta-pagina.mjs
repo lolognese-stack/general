@@ -10,7 +10,7 @@ import { esqueleto } from './fixtures/esqueleto.mjs';
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const leer = (f) => JSON.parse(fs.readFileSync(path.join(aqui, 'fixtures', f), 'utf8'));
 const ulises = leer('ulises-datos.json');
-const esqPublicada = leer('ulises-esqueleto.json');
+const esqUlises = leer('ulises-esqueleto.json');
 
 let n = 0;
 const test = async (nombre, fn) => { try { await fn(); n++; } catch (e) { console.error(`FALLA: ${nombre}\n`, e); process.exit(1); } };
@@ -25,7 +25,18 @@ await test('con los datos de Ulises da el mismo esqueleto que la página publica
     .replace(/ · <a href="[^"]*\/contacto\/#empresa"[^>]*>Verificar en SUNAT<\/a>/g, '')
     .replace(/<br>[^<]*· RUC \d+(?=<\/div><\/footer>)/, '');
   assert.equal((pagina().match(/Verificar en SUNAT/g) || []).length, 2, 'link a SUNAT en confianza y en el pie');
-  const nuevo = esqueleto(sinRuc);
+  // 21/12/2026: la línea del viaje pasó de horizontal (barra de arriba) a vertical (al costado de los días), y se sumaron
+  // "Con nosotros o por tu cuenta" y la foto de los pasaportes: se sacan de los dos lados antes de comparar.
+  const sinNuevo = sinRuc
+    .replace(/<div class="flow__linea"[^>]*><i><\/i><\/div>/, '')
+    .replace(/<section class="sec" id="con-nosotros">[\s\S]*?<\/section>/, '')
+    .replace(/<div class="pasap rv">[\s\S]*?data-cta="pasaportes">[^<]*<\/a>\s*<\/div>/, '');
+  const nuevo = esqueleto(sinNuevo);
+  const esqPublicada = esqUlises.filter((x) => !/^div#pbar-(track|fill)\b/.test(x));
+  // "Cómo reservar" quedó en 5 pasos: "Nos envías los datos de cada pasajero" salió (los pasaportes ya no son un paso previo).
+  const cancela = esqPublicada.indexOf('p.rv.venta-cancela');
+  assert.deepEqual(esqPublicada.slice(cancela - 5, cancela), ['li', 'span.venta-pasos__n', 'div', 'h3', 'p']);
+  esqPublicada.splice(cancela - 5, 5);
   let i = 0;
   while (i < nuevo.length && i < esqPublicada.length && nuevo[i] === esqPublicada[i]) i++;
   assert.equal(nuevo.length, esqPublicada.length, `largo ${nuevo.length} vs ${esqPublicada.length}; primera diferencia en ${i}: nuevo=${nuevo.slice(i - 2, i + 3)} publicada=${esqPublicada.slice(i - 2, i + 3)}`);
@@ -47,7 +58,18 @@ await test('con menores: la propuesta muestra el total del grupo y el reparto, n
 
 await test('las secciones están en el orden de la propuesta de Ulises', () => {
   const ids = [...pagina().matchAll(/<section[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'reserva', 'confianza', 'preguntas']);
+  assert.deepEqual(ids, ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'con-nosotros', 'reserva', 'confianza', 'preguntas']);
+});
+
+await test('reservar: sin formulario, pide la foto de los pasaportes por WhatsApp y prioriza Machu Picchu', () => {
+  const h = renderPagina(ulises, { slug: 'ulises-b69ed5', hoy: '2026-11-13' });   // config por defecto: formulario apagado
+  assert.ok(!h.includes('id="pasajeros"'), 'sin formulario de pasajeros');
+  assert.ok(h.includes('Mándanos la foto de los pasaportes'));
+  assert.ok(h.includes(encodeURIComponent('Hola, ya quiero reservar, te paso la foto de los pasaportes')));
+  assert.ok(h.includes('Machu Picchu va primero.'));
+  assert.ok(!h.includes('Nos envías los datos de cada pasajero'), 'los pasaportes no son un paso previo');
+  assert.ok(!h.includes('href="#pasajeros"'), 'Reservar no lleva al formulario');
+  assert.ok(!/[¿]/.test(h.slice(h.indexOf('id="con-nosotros"'), h.indexOf('id="confianza"'))), 'sin signo de apertura en lo nuevo');
 });
 
 await test('el texto de los días, el precio y la portada de Ulises se mantienen', () => {

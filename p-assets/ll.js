@@ -14,24 +14,26 @@
     rv.forEach(function (el) { io.observe(el); });
   } else rv.forEach(function (el) { el.classList.add('in'); });
 
-  // Barra de progreso: va marcando en qué día del viaje estás
-  var bar = $('#pbar'), fill = $('#pbar-fill'), where = $('#pbar-where'), track = $('#pbar-track'), bottom = $('#bottom');
+  // Barra de arriba: en qué día del viaje estás. Línea vertical al costado de los días (como la web): se llena al bajar
+  // y pinta el círculo de cada día y el punto de cada horario del cronograma.
+  var bar = $('#pbar'), where = $('#pbar-where'), bottom = $('#bottom');
   var days = $$('[data-day]');
   var total = days.length;
   var cover = $('.cover');
-  var geo = [];
+  var flow = $('.flow'), linea = $('.flow__linea'), relleno = linea ? $('i', linea) : null;
+  var puntos = $$('.flow [data-day], .flow .tl__i');
+  var CENTRO = 32;   // del borde de arriba de un día o de un horario al centro de su punto
+  var geo = [], pgeo = [], lin = null;
   function medir() {
     var y = window.pageYOffset;
     geo = days.map(function (d) { var r = d.getBoundingClientRect(); return { top: r.top + y, bottom: r.bottom + y, el: d }; });
-    $$('.pbar__tick', track).forEach(function (t) { t.remove(); });
-    if (!geo.length) return;
-    var ini = geo[0].top, fin = geo[geo.length - 1].bottom, span = Math.max(1, fin - ini);
-    $$('[data-city-start]').forEach(function (c) {
-      var t = c.getBoundingClientRect().top + y;
-      var f = Math.min(1, Math.max(0, (t - ini) / span));
-      var tick = document.createElement('i'); tick.className = 'pbar__tick'; tick.style.left = (f * 100) + '%';
-      tick.innerHTML = '<span>' + c.getAttribute('data-city-start') + '</span>'; track.appendChild(tick);
-    });
+    pgeo = puntos.map(function (p) { return { top: p.getBoundingClientRect().top + y + CENTRO, el: p }; });
+    lin = null;
+    if (!flow || !linea || !geo.length) return;
+    var base = flow.getBoundingClientRect().top + y;
+    var a = geo[0].top + CENTRO, b = geo[geo.length - 1].bottom;
+    linea.style.top = (a - base) + 'px'; linea.style.height = Math.max(0, b - a) + 'px';
+    lin = { a: a, b: b };
   }
   function pintar() {
     var y = window.pageYOffset, h = window.innerHeight;
@@ -41,8 +43,8 @@
     if (!geo.length) return;
     var ref = y + h * 0.45;
     var ini = geo[0].top, fin = geo[geo.length - 1].bottom;
-    var f = Math.min(1, Math.max(0, (ref - ini) / Math.max(1, fin - ini)));
-    fill.style.width = (f * 100).toFixed(2) + '%';
+    if (lin && relleno) relleno.style.height = Math.min(lin.b - lin.a, Math.max(0, ref - lin.a)).toFixed(1) + 'px';
+    pgeo.forEach(function (p) { p.el.classList.toggle('on', p.top <= ref); });
     var actual = -1;
     for (var i = 0; i < geo.length; i++) if (geo[i].top <= ref) actual = i;
     if (actual < 0) { where.innerHTML = 'Tu viaje <b>empieza aquí</b>'; return; }
