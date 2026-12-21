@@ -116,6 +116,41 @@ export async function interruptor(db) {
   return !!f && f.valor === '1';
 }
 
+// Días del paquete que pidió desde la web ("Machu Picchu 2D/1N", "Trek Huayhuash 8D/7N", "· 2 Días"): así no se le
+// pregunta lo que ya dijo. Solo mira los mensajes del lead que traen la referencia de la web (ref LL-…).
+export function diasDePaquete(mensajes = []) {
+  for (const m of mensajes) {
+    if (m.direccion !== 'in' || m.tipo === 'nota') continue;
+    const t = String(m.texto || '');
+    if (!/\(ref LL-\d+\)/i.test(t)) continue;
+    const x = t.match(/\b(\d{1,2})\s*D\s*\/\s*\d{1,2}\s*N\b/i) || t.match(/\b(\d{1,2})\s*d[ií]as?\b/i);
+    const n = x ? Number(x[1]) : 0;
+    if (n >= 1 && n <= 60) return n;
+  }
+  return null;
+}
+
+const ES_EQUIPO = (m) => m.autor === 'asesora_web' || m.autor === 'asesora_app';
+// Una persona del equipo escribió en el chat (desde `desde`, si se pasa).
+export const escribioEquipo = (mensajes = [], desde = '') => mensajes.some((m) => ES_EQUIPO(m) && (!desde || m.creado_en >= desde));
+
+// Con datos para cotizar: sabe qué quiere ver y cuántos viajan.
+export const tieneDatosDeViaje = (lead = {}) => !vacio(lead.destinos) && Number(lead.personas) > 0;
+
+// La IA arma sola solo chats que no atiende una persona: si el equipo ya escribió o el lead ya tiene una propuesta,
+// no arranca las preguntas (pedido de Lorenzo, 21/12/2026: a Diana y a Xavier, con propuesta, les preguntó el hotel).
+export async function puedeArmar(db, mensajes, lead) {
+  if (escribioEquipo(mensajes)) return false;
+  if (!lead || !lead.id) return false;
+  const p = await db.prepare('SELECT 1 AS hay FROM ct_propuestas WHERE lead_id = ? LIMIT 1').bind(lead.id).first().catch(() => null);
+  return !p;
+}
+
+// El equipo tomó el chat mientras el bot preguntaba: las preguntas se dejan (no las toma el CRM).
+export async function descartar(db, arm, ahora) {
+  await db.prepare(`UPDATE ia_armados SET estado = 'descartado', campo = NULL, actualizado_en = ? WHERE id = ? AND estado = 'preguntando'`).bind(ahora, arm.id).run();
+}
+
 export async function armadoDe(db, convId) {
   try { return await db.prepare('SELECT * FROM ia_armados WHERE conversacion_id = ?').bind(convId).first(); }
   catch { return null; }   // sin la migración 090

@@ -15,7 +15,7 @@ import { enviar } from '../enviar.js';
 import { salidaDeRecurso } from '../recursos.js';
 import { canalPara, horarioDe } from '../canal/simulado.js';
 import { avisarDerivacion, avisarConsulta } from '../avisos.js';
-import { interruptor, armadoDe, iniciar, responder, NOTA_PREGUNTANDO, CIERRE } from './preguntas.js';
+import { interruptor, armadoDe, iniciar, responder, NOTA_PREGUNTANDO, CIERRE, diasDePaquete, escribioEquipo, tieneDatosDeViaje, puedeArmar, descartar } from './preguntas.js';
 const RE_AVISO_IA = /\b(IA|AI|inteligencia artificial|artificial intelligence|intelig[eê]ncia artificial|asistente virtual|virtual assistant|assistente virtual)\b/i;
 
 // "Hola!\n\nTe cuento…" → ['Hola!', 'Te cuento…']. Máximo 3 burbujas: lo que
@@ -170,7 +170,13 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   // respuesta, la contesta sin esperar al equipo. Ver preguntas.js.
   const armaIa = await interruptor(db);
   const arm = armaIa ? await armadoDe(db, conv.id) : null;
-  const preguntando = !!(arm && arm.estado === 'preguntando' && arm.campo);
+  let preguntando = !!(arm && arm.estado === 'preguntando' && arm.campo);
+  // Si una persona del equipo escribió después de la pregunta, el chat es suyo: la pregunta queda sin efecto.
+  if (preguntando && escribioEquipo(mensajes, arm.creado_en)) {
+    await descartar(db, arm, t0);
+    await evento(db, conv, 'ia_armado_descartado', 'el equipo escribió en el chat mientras el bot preguntaba', t0);
+    preguntando = false;
+  }
   if (diaEquipo && !preguntando) {
     const falta = esperaDelEquipo(mensajes, esBotonWebGeneral(mensajes) ? ESPERA_SALUDO_WEB_MIN : esperaMin, t0);
     if (falta > 0) return 'esperando_equipo:' + falta;   // el Durable Object vuelve a sonar entonces
@@ -317,10 +323,20 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   // La IA arma la propuesta: repite la pregunta que quedó sin contestar, o al derivar arranca las preguntas de lo que falta.
   if (!cortada && armaIa) {
     let pregunta = repetir;
-    if (!pregunta && ctx.estado.derivado) {
-      const fresco = await db.prepare('SELECT * FROM leads WHERE id = ?').bind(lead.id).first();
-      pregunta = await iniciar(db, conv, fresco || lead, ahora()).catch(() => null);
-      await evento(db, conv, 'ia_armado_inicio', pregunta ? 'pregunta lo que falta' : 'tiene todos los datos', ahora());
+    // Arranca al derivar, al consultar al equipo o cuando el chat ya dice qué quiere ver y cuántos viajan
+    // (el domingo 20/12 la IA consultó disponibilidad o mandó opciones y nunca derivó: no se armó ninguna).
+    if (!pregunta && !arm && !escucha) {
+      let fresco = (await db.prepare('SELECT * FROM leads WHERE id = ?').bind(lead.id).first()) || lead;
+      const motivo = ctx.estado.derivado ? 'derivó' : ctx.estado.consulta ? 'consultó al equipo' : tieneDatosDeViaje(fresco) ? 'tiene destino y personas' : null;
+      if (motivo && (await puedeArmar(db, mensajes, fresco))) {
+        const dias = Number(fresco.dias) > 0 ? null : diasDePaquete(mensajes);
+        if (dias) {
+          await db.prepare('UPDATE leads SET dias = ?, actualizado_en = ? WHERE id = ?').bind(dias, ahora(), fresco.id).run();
+          fresco = { ...fresco, dias };
+        }
+        pregunta = await iniciar(db, conv, fresco, ahora()).catch(() => null);
+        await evento(db, conv, 'ia_armado_inicio', `${motivo}: ${pregunta ? 'pregunta lo que falta' : 'tiene todos los datos'}`, ahora());
+      }
     }
     if (pregunta && (await sigueActiva())) {
       await dormir(pausaEntreBurbujas(pregunta));
