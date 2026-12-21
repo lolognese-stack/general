@@ -71,6 +71,21 @@ describe('turno con el botón general de la web', () => {
     ]);
   });
 
+  it('el domingo se presenta como la asistente virtual, no como Lorenzo', async () => {
+    const conv = await chatCon('Hola Luna Llena, quiero armar mi viaje por Perú (ref LL-320836)');
+    const DOMINGO = '2026-12-20T16:43:00.000Z';   // domingo 20/12, 11:43 en Lima
+    const finde = { ...env, SETTER_SOLO_NOCHE: '1', SETTER_FINDE_MARCA: 'Luna Llena', SETTER_FINDE_NOMBRE: 'Sofía' };
+    expect(await correrTurno(finde, canalDe(env), conv.id, { claude: claudeFalso([]), dormir: async () => {}, ahora: () => DOMINGO })).toBe('saludo_web');
+    const { results: out } = await env.DB.prepare(`SELECT texto FROM wa_mensajes WHERE conversacion_id = ? AND direccion = 'out' ORDER BY id`).bind(conv.id).all();
+    expect(out.map((m) => m.texto)).toEqual([
+      'Hola que tal!',
+      'Soy Sofía, la asistente virtual de Luna Llena. Hasta mañana, que una persona del equipo pueda contestarte, vas a estar hablando conmigo.',
+      'Te comparto este link para que nos cuentes mas de tu viaje y podamos ayudarte a armarlo',
+      'https://lunallenatravel.vercel.app/cotizar/',
+    ]);
+    expect(out.some((m) => /Lorenzo/.test(m.texto))).toBe(false);
+  });
+
   it('de día espera 2 minutos (no los 10 del resto)', async () => {
     const conv = await chatCon('Hola Luna Llena, quiero armar mi viaje por Perú (ref LL-320836)');
     const MEDIODIA = '2026-11-03T15:00:00.000Z';
