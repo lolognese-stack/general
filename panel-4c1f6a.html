@@ -4970,6 +4970,8 @@ function irA(nuevaSeccion){
   if(window.crmRol === 'operativo' && nuevaSeccion !== 'equipo') nuevaSeccion = 'op';
   // App del celular: las secciones de marketing no se abren (app-4c1f6a.js).
   if(window.esApp && (window.APP_OCULTAS || []).includes(nuevaSeccion)) nuevaSeccion = window.crmRol === 'cotizador' ? 'cotizaciones' : 'leads';
+  // App instalada en la compu: solo Cotizaciones, Operación y chats (ver modoAppEscritorio).
+  if(window.appEscritorioListo && !(window.APP_ESCRITORIO || []).includes(nuevaSeccion)) nuevaSeccion = 'cotizaciones';
   seccion = nuevaSeccion;
   arrastrando = false;   // por si se cambia de sección a mitad de un drag: sin esto render() queda congelado para siempre
   pzEditando = false;    // idem, si se navega con el foco todavía en una celda de la tabla
@@ -18304,8 +18306,10 @@ function ibPintarAsoc(){
     }
   });
   const nuevo = el('ib-asoc-nuevo');
-  if(nuevo) nuevo.addEventListener('click', () => {
+  if(nuevo) nuevo.addEventListener('click', async () => {
     if(window.crmRol === 'cotizador') return alert('La ficha completa del lead la ve el equipo. Los datos del viaje están en el pedido.');
+    // App de escritorio: no tiene los leads cargados; se piden una vez, recién acá.
+    if(window.appEscritorioListo && !leads.find(x => x.id === l.id)) await load().catch(() => {});
     if(!leads.find(x => x.id === l.id)) return alert('El lead todavía no está cargado en el panel. Probá en unos segundos.');
     abrirDrawer(l.id);
   });
@@ -23114,6 +23118,18 @@ function modoCotizador(){
   setterInit();   // muestra Inbox si el WhatsApp del CRM está activo
   if(window.wa) window.wa.arrancarFondo();   // sus chats derivados (WhatsApp por QR), aunque el Inbox de Kapso no esté
 }
+// App instalada en la compu (app-4c1f6a.js): solo Cotizaciones, Operación y los chats. No pide leads
+// (ni el sondeo de 8 s) ni contenido, para que ande liviana. En la pestaña de Chrome sigue todo.
+function modoAppEscritorio(){
+  window.appEscritorioListo = true;
+  const deja = window.APP_ESCRITORIO || [];
+  document.querySelectorAll('.nav button[data-seccion]').forEach(b => { if(!deja.includes(b.dataset.seccion)) b.hidden = true; });
+  const st = document.querySelector('#ib-tabs [data-ib="setter"]'); if(st) st.hidden = true;
+  if(pollHandle){ clearInterval(pollHandle); pollHandle = null; }
+  irA(deja.includes(seccion) ? seccion : 'cotizaciones');
+  setterInit();      // Inbox y pestaña WhatsApp, si el CRM los tiene
+  cotizadorInit();
+}
 // Carga todo lo del panel. Con el token de cotizador no se pide nada más que Cotizaciones.
 async function arrancarSesion(){
   try{
@@ -23131,6 +23147,7 @@ async function arrancarSesion(){
     irA(seccion === 'equipo' ? 'equipo' : 'op');
     return;
   }
+  if(window.esAppEscritorio){ modoAppEscritorio(); return; }
   const p = load();
   cargarAngulos();
   cargarRecursos();
