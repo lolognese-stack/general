@@ -21,7 +21,7 @@ si no el panel vuelve a quedar gris y sin nombre:
 --nombre cambia <title>, el encabezado y el pie del menú (mismos reemplazos
 que nuevo-cliente.py). --seco arma la copia sin subirla.
 """
-import argparse, ast, os, shutil, subprocess, sys, tempfile, urllib.parse
+import argparse, ast, hashlib, os, re, shutil, subprocess, sys, tempfile, urllib.parse
 sys.stdout.reconfigure(encoding='utf-8')
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -103,6 +103,34 @@ def pintar_panel(s):
     return s
 
 
+# Velocidad (21/12/2026): el código y el estilo del panel (~1,5 MB) salen a archivos aparte con la huella
+# del contenido en el nombre (/pk/<huella>.js y .css), que el navegador guarda un año (ver _headers). Al
+# abrir el CRM ya no los vuelve a bajar y Chrome reusa el código compilado. Cada deploy que los cambia
+# genera otra huella, así que nunca queda una versión vieja. Se hace en la copia del deploy, después de
+# pintar: en el repo el panel sigue siendo un solo archivo (las ramas y el banco de pruebas no cambian).
+def separar_panel(s, destino):
+    carpeta = os.path.join(destino, 'pk')
+    os.makedirs(carpeta, exist_ok=True)
+    def guardar(texto, ext):
+        datos = texto.encode('utf-8')
+        nombre = hashlib.sha256(datos).hexdigest()[:16] + '.' + ext
+        open(os.path.join(carpeta, nombre), 'wb').write(datos)
+        return '/pk/' + nombre
+    # El <style> grande del <head> (el único de más de 50 kB).
+    estilos = [m for m in re.finditer(r'<style>(.*?)</style>', s, re.S) if len(m.group(1)) > 50000]
+    if len(estilos) != 1:
+        sys.exit('separar_panel: esperaba 1 <style> grande y hay %d' % len(estilos))
+    m = estilos[0]
+    s = s[:m.start()] + '<link rel="stylesheet" href="%s">' % guardar(m.group(1), 'css') + s[m.end():]
+    # El <script> grande del final (sin src): pasa a <script src> en el mismo lugar, así corre en el mismo orden.
+    codigos = [m for m in re.finditer(r'<script>(.*?)</script>', s, re.S) if len(m.group(1)) > 50000]
+    if len(codigos) != 1:
+        sys.exit('separar_panel: esperaba 1 <script> grande y hay %d' % len(codigos))
+    m = codigos[0]
+    s = s[:m.start()] + '<script src="%s"></script>' % guardar(m.group(1), 'js') + s[m.end():]
+    return s
+
+
 # El criterio de las propuestas (propuestas/CRITERIO.md + casos) entra al generador de textos del CRM: se regenera en cada deploy.
 if os.path.exists(os.path.join(AQUI, 'crm', 'generar-criterio.mjs')):
     subprocess.run(['node', os.path.join(AQUI, 'crm', 'generar-criterio.mjs')], check=True)
@@ -115,7 +143,7 @@ shutil.copytree(AQUI, destino, ignore=shutil.ignore_patterns(
     # setter-worker/ es otro deploy (Worker aparte), no va a Pages.
     'crm', 'extension*', 'setter-worker', 'app-avisos-worker'))
 p = os.path.join(destino, PANEL)
-panel = pintar_panel(open(p, encoding='utf-8').read())
+panel = separar_panel(pintar_panel(open(p, encoding='utf-8').read()), destino)
 open(p, 'w', encoding='utf-8').write(panel)
 rep = os.path.join(destino, 'functions', '_lib', 'reporte.js')
 if os.path.exists(rep):
