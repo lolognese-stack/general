@@ -21669,10 +21669,10 @@ function dibujarCotizacion() {
   const preciosHtml = `<div class="card dias"><table class="t-resp lin lin-cab">${COLS}<thead><tr><th>Servicio</th><th>Pax</th><th class="num">Neto</th><th class="num">Margen</th><th class="num">Total</th><th class="num">Ganancia</th><th></th></tr></thead></table>${dias}</div>
     ${sinDia.length ? `<p class="err">Hay líneas fuera de los días del viaje: ${sinDia.map((l) => esc(l.descripcion) + ' (día ' + l.dia + ')').join(', ')}</p>` : ''}
     <div class="panel totales">
-      <div><span>Neto total</span><b>${usd(t.neto_cent)}</b></div>
-      <div><span>Ganancia</span><b>${usd(t.ganancia_cent)}${t.margen_efectivo_pct != null ? ` <small>(${t.margen_efectivo_pct}%)</small>` : ''}</b></div>
       <div class="venta"><span>Venta total</span><b>${usd(t.venta_cent)}</b></div>
       <div class="venta"><span>Por persona</span><b>${usd(t.venta_por_persona_cent)}</b></div>
+      <div><span>Neto total</span><b>${usd(t.neto_cent)}</b></div>
+      <div><span>Ganancia</span><b>${usd(t.ganancia_cent)}${t.margen_efectivo_pct != null ? ` <small>(${t.margen_efectivo_pct}%)</small>` : ''}</b></div>
       <div><span>Con factura (+${c.config.igv_pct}% IGV)</span><b>${usd(t.con_factura_cent)}</b></div>
       <div><span>Con tarjeta (+${c.config.recargo_tarjeta_pct}%)</span><b>${usd(t.con_tarjeta_cent)}</b></div>
     </div>
@@ -22051,14 +22051,15 @@ function agregarLineaDlg(dia) {
       ${lugaresDatalist('ct-dlg-lug', (p.destinos || []).map((d) => d.ciudad))}
       <datalist id="ct-dlg-tras">${[...new Set([...(datos && datos.servicios || []).filter((s) => s.activo && ['traslado', 'tren'].includes(s.tipo)).map((s) => s.nombre), ...TRASLADOS_SUGERIDOS])].map((o) => `<option value="${esc(o)}">`).join('')}</datalist>
       <div class="fila"><label>Modalidad<select name="modalidad_t"><option value="PRI">Privado</option><option value="GRU">Compartido</option></select></label>
-        <label>Neto total (USD, vacío = falta el precio)<input name="neto_t" inputmode="decimal"></label></div>
+        <label>Venta total al cliente (USD)<input name="venta_t" inputmode="decimal"></label></div>
+      <div class="fila"><label>Neto total (USD, se puede cargar después)<input name="neto_t" inputmode="decimal"></label></div>
       <p class="nota" style="margin:0">Con "Otro" podés elegir uno del tarifario y toma su tarifa. Si no, queda marcado "falta el precio" hasta que lo cargues.</p></div>
     ${buscadorServicioHtml()}
     <div data-t="hotel" hidden><label>Hotel<select name="hotel_id">${opcionesHotel(null)}</select></label>
       <div class="fila"><label>Habitación<select name="habitacion">${opcionesHab('DBL')}</select></label><label>Habitaciones<input name="unidades" type="number" min="1" value="1"></label></div>
       <label>Noches<input name="noches" type="number" min="1" value="1"></label></div>
     <div data-t="manual" hidden><label>Descripción<input name="descripcion" maxlength="200"></label>
-      <div class="fila"><label>Neto total (USD)<input name="neto" inputmode="decimal"></label><label>Venta total (USD, vacío = con margen)<input name="venta" inputmode="decimal"></label></div></div>
+      <div class="fila"><label>Venta total al cliente (USD, vacío = con margen)<input name="venta" inputmode="decimal"></label><label>Neto total (USD, se puede cargar después)<input name="neto" inputmode="decimal"></label></div></div>
     <label data-no-hotel>Pasajeros<input name="pasajeros" type="number" min="1" value="${p.pasajeros}"></label>
     <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Agregar</button></div>`,
     async (f) => {
@@ -22067,7 +22068,7 @@ function agregarLineaDlg(dia) {
       if (tipo === 'servicio') { if (!f.servicio_id.value) return 'Elegí un servicio de la lista'; body.servicio_id = Number(f.servicio_id.value); }
       if (tipo === 'hotel') Object.assign(body, { hotel_id: Number(f.hotel_id.value), habitacion: f.habitacion.value, unidades: Number(f.unidades.value), noches: Number(f.noches.value) });
       if (tipo === 'manual') Object.assign(body, { descripcion: f.descripcion.value, neto: f.neto.value, venta: f.venta.value });
-      if (tipo === 'traslado') { const que = leerQue(); if (!que) return f['t-tipo'].value === 'Otro' ? 'Escribí qué traslado o tren' : 'Elegí desde dónde y hasta dónde'; Object.assign(body, { que, modalidad: f.modalidad_t.value, neto: f.neto_t.value }); }
+      if (tipo === 'traslado') { const que = leerQue(); if (!que) return f['t-tipo'].value === 'Otro' ? 'Escribí qué traslado o tren' : 'Elegí desde dónde y hasta dónde'; Object.assign(body, { que, modalidad: f.modalidad_t.value, venta: f.venta_t.value, neto: f.neto_t.value }); }
       cot = await api(`cotizaciones/${c.id}/lineas`, { method: 'POST', body }); dibujarCotizacion(); toast('Agregado');
     });
   const f = $('#ct-dlg-f');
@@ -22152,8 +22153,8 @@ function editarLineaDlg(l) {
       <label>Modalidad<select name="modalidad">${[['', '—'], ['PRI', 'PRI · privado'], ['GRU', 'GRU · grupal']].map(([k, n]) => `<option value="${k}" ${k === (l.modalidad || '') ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
     ${hotel ? `<div class="fila"><label>Neto por habitación y noche (USD)<input name="neto_noche" inputmode="decimal" value="${(l.neto_cent / 100 / Math.max(1, l.cantidad * l.unidades)).toFixed(2)}"></label>
       <p class="nota" style="margin:0;align-self:end">Se calcula solo: precio × noches × habitaciones = neto total. Si cambiás uno, se recalcula el otro.</p></div>` : ''}
-    <div class="fila"><label>Neto total (USD)${l.pisado_neto ? ' · a mano' : ''}<input name="neto" inputmode="decimal" value="${(l.neto_cent / 100).toFixed(2)}"></label>
-      <label>Venta total (USD)${l.pisado_venta ? ' · a mano' : ''}<input name="venta" inputmode="decimal" value="${(l.venta_cent / 100).toFixed(2)}"></label></div>
+    <div class="fila"><label>Venta total (USD)${l.pisado_venta ? ' · a mano' : ''}<input name="venta" inputmode="decimal" value="${(l.venta_cent / 100).toFixed(2)}"></label>
+      <label>Neto total (USD)${l.pisado_neto ? ' · a mano' : ''}<input name="neto" inputmode="decimal" value="${(l.neto_cent / 100).toFixed(2)}"></label></div>
     ${l.precio_es_venta ? '<p class="nota" style="margin:0">Tarifa propia: ya es precio de venta, no lleva margen.</p>' : `<label>Margen % (vacío = el de la configuración, ${c.config.margen_pct}%)<input name="margen" inputmode="decimal" value="${l.margen_fijo ?? ''}"></label>`}
     ${l.tipo !== 'manual' ? `<label class="check"><input type="checkbox" name="guardar_tarifario"> Guardar también en el tarifario <small class="nota" style="margin:0">(${hotel ? 'precio por habitación y noche' : 'precio por persona'}${l.precio_es_venta ? ', precio final' : ', neto'}; la línea pasa a seguir la tarifa)</small></label>` : ''}
     <label>Nota interna<input name="nota" maxlength="500" value="${esc(l.nota)}"></label>
