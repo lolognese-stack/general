@@ -73,14 +73,15 @@ await paso('estilo viejo: igual, un clic y listo', async () => {
 
 // Sacar día sí lleva fricción: mantener apretado en el mismo botón (barra que se llena), sin ventana.
 for (const estilo of [true, false]) {
-  await paso(`sacar día (${estilo ? 'estilo nuevo' : 'estilo viejo'}): clic corto no saca, mantener sí; queda a la izquierda de Agregar`, async () => {
+  await paso(`sacar día (${estilo ? 'estilo nuevo' : 'estilo viejo'}): clic corto no saca, mantener sí; va al final del ⋯ del día, separado`, async () => {
     p = await pagina(estilo);
     const dias = () => p.$$eval('.it-dia', (x) => x.length);
     const antes = await dias();
     const sel = '.it-dia:last-of-type [data-quitar-dia]';
+    // Desde el plan del cotizador en el celular, Sacar día vive en el ⋯ del día: último y separado de lo demás.
+    await p.click('.it-dia:last-of-type [data-dia-mas]');
     await p.waitForSelector(sel, { visible: true });
-    const [rq, rm] = await p.$eval('.it-dia:last-of-type .it-cab', (cab) => [cab.querySelector('[data-quitar-dia]'), cab.querySelector('[data-mas]')].map((b) => b.getBoundingClientRect().left));
-    assert.ok(rq < rm, 'Sacar día tiene que quedar a la izquierda de Agregar');
+    assert.equal(await p.$eval(sel, (b) => b === b.parentElement.lastElementChild && !!b.previousElementSibling && b.previousElementSibling.matches('[role=separator]')), true, 'Sacar día al final del menú, después de una línea');
     await p.$eval(sel, (b) => b.scrollIntoView({ block: 'center' }));
     const centro = await p.$eval(sel, (b) => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     // Clic corto: no pasa nada y el botón avisa.

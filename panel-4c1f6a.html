@@ -21084,8 +21084,9 @@ const esAeropuertoLin = (l) => !!l && esTrasladoLin(l) && /aeropuerto/i.test(Str
 const horasVueloTxt = (l) => { const h = horasVuelo(l); return h.sal && h.lleg ? `${h.sal} → ${h.lleg}` : h.sal ? `Sale ${h.sal}` : h.lleg ? `Llega ${h.lleg}` : (l.horario || ''); };
 
 // Tarjeta del día limpia (plan 21/12): cabecera Día N · fecha · ciudad · ⋯, "+ Agregar" ancho al pie, líneas que se tocan
-// enteras (foto, nombre, pax, precio, ›) y abren su hoja (mover ↑↓, cambiar, borrar). PR 1: solo en el celular.
-const diaLimpio = () => !!(window.cm && window.cm.movil());
+// enteras (foto, nombre, pax, precio, ›) y abren su hoja (mover ↑↓, cambiar, borrar). En celular y compu (en la compu los
+// diálogos siguen centrados). Sin cotiz-movil-4c1f6a.js queda la tarjeta de antes.
+const diaLimpio = () => !!window.cm;
 const ICO_TRES = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 function itinerarioHtml(nDias, porDia, ed) {
   const p = cot.pedido, lineas = cot.lineas;
@@ -21127,8 +21128,8 @@ function itinerarioHtml(nDias, porDia, ed) {
       const precio = hotel || !l.venta_cent ? '' : pl ? `${usd(pl.venta)}<small>${pl.et}</small>` : usd(l.venta_cent);
       const horaTxt = esVueloLin(l) && horasVueloTxt(l) ? horasVueloTxt(l) : (l.horario || '');
       const circ = esMachuLin(l) ? (ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select></label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '') : '';
-      const extra = `${fichaHtml}${hotP}${aer}${circ}${l.nota && !(aMano && l.nota === 'Traslado cambiado a mano.') ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}`;
-      const dentro = `${fotoLinea(l)}<span class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${[horaTxt ? esc(horaTxt) : '', sub].filter(Boolean).join(' · ')}</span></span>${precio ? `<span class="it-precio">${precio}</span>` : ''}`;
+      const extra = `${fichaHtml}${aer}${circ}${l.nota && !(aMano && l.nota === 'Traslado cambiado a mano.') ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}`;
+      const dentro = `${fotoLinea(l)}<span class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${[horaTxt ? esc(horaTxt) : '', sub].filter(Boolean).join(' · ')}</span>${hotP}</span>${precio ? `<span class="it-precio">${precio}</span>` : ''}`;
       return `<div class="it-item it-limpia ${l.problema ? 'err' : ''} ${mov ? 'mov' : ''}" id="ct-it-${l.id}" data-lin="${l.id}">
         ${mov ? `<button type="button" class="it-asa" aria-label="Mover en el día (flechas arriba y abajo)" title="Arrastrá para cambiar el orden en el día"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>` : ''}
         ${ed ? `<button type="button" class="it-tocar" data-ed-lin="${l.id}" aria-label="${esc(l.descripcion)}: mover, cambiar o borrar">${dentro}<span class="it-chev" aria-hidden="true">›</span></button>` : `<div class="it-tocar">${dentro}</div>`}
