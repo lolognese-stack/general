@@ -20763,15 +20763,15 @@ function exportarContexto(id, md) {
 }
 
 // Plan B del Proyecto de propuestas: Opus devuelve el JSON (propuestas/PROYECTO.md) y se pega acá. Mismas validaciones que la llave;
-// queda como borrador para revisar en la vista previa.
+// se guarda y se publica sola (si algo la bloquea, queda en borrador y se dice por qué). No manda WhatsApp.
 function pegarDeOpus(id) {
   const dlg = document.createElement('dialog');
   dlg.className = 'ct-export';
   dlg.innerHTML = `<form method="dialog"><h3>Pegar de Opus · pedido #${id}</h3>
-    <p class="nota">Pegá el JSON de la propuesta que devolvió Opus. Queda como borrador: nada se publica.</p>
+    <p class="nota">Pegá el JSON de la propuesta que devolvió Opus. Se guarda y se publica sola (si algo lo impide, queda en borrador). No se manda nada al cliente.</p>
     <textarea rows="16" style="width:100%;font:12px/1.45 ui-monospace,monospace" placeholder='{ "dias": [ … ] }'></textarea>
     <ul class="ct-bloq" hidden></ul>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="prim" data-a="guardar">Guardar borrador</button><button value="cerrar">Cerrar</button></div></form>`;
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="prim" data-a="guardar">Guardar y publicar</button><button value="cerrar">Cerrar</button></div></form>`;
   document.body.appendChild(dlg);
   dlg.addEventListener('close', () => dlg.remove());
   dlg.querySelector('[data-a="guardar"]').addEventListener('click', async (e) => {
@@ -20781,7 +20781,9 @@ function pegarDeOpus(id) {
     b.disabled = true;
     try {
       const j = await api(`pedidos/${id}/propuesta-ia`, { method: 'PUT', body: cuerpo });
-      toast(j.avisos && j.avisos.length ? `Borrador guardado · ${j.avisos.length} aviso(s)` : 'Borrador guardado');
+      const av = j.avisos && j.avisos.length ? ` · ${j.avisos.length} aviso(s)` : '';
+      if (j.publicada) toast(`Publicada (versión ${j.version})${av}`);
+      else alert(`Quedó en borrador, sin publicar: ${(j.motivo || []).join('; ')}`);
       dlg.close(); pintarPedido(id);
     } catch (x) {
       ul.hidden = false;

@@ -1,10 +1,13 @@
 // API del Proyecto Claude "Propuestas Luna Llena" (Opus). Solo con la llave CRM_PROPUESTAS_IA_TOKEN (rolDePropuestasIA):
 //   GET  /api/ia/pedidos/:id/contexto     { markdown, json }: todo lo del pedido, armado por código (ia-contexto.js)
 //   GET  /api/ia/pedidos/:id/propuesta    el borrador actual (datos) + link de la vista previa
-//   PUT  /api/ia/pedidos/:id/propuesta    textos y aclaraciones (propuesta-ia.js) -> BORRADOR. Si no hay propuesta, la arma sin IA.
+//   PUT  /api/ia/pedidos/:id/propuesta    textos y aclaraciones (propuesta-ia.js) -> se guardan y se PUBLICAN solos (sube la versión);
+//                                         si algo bloquea (sin precio, versión vieja…) queda en borrador con `publicada: false, motivo`.
+//                                         Si no hay propuesta, la arma sin IA.
 //   GET  /api/ia/pagos-destino            lo cargado en "Se paga en destino"
 //   POST /api/ia/pagos-destino            alta o edición (con id) de un pago, con su fuente
-// Nunca: publicar, mandar, tocar precios o líneas de la cotización, leads ni nada más. Todo lo demás da 401 o 404.
+// Publica solo lo que ella misma acaba de guardar (publicada_por = "Opus (Proyecto Propuestas)"). Nunca: mandar al cliente,
+// tocar precios o líneas de la cotización, leads ni nada más. Todo lo demás da 401 o 404.
 // La llave tampoco entra en el resto de la API (no está en rolDe ni en rolDeCotizaciones).
 import { rolDePropuestasIA, json } from '../../_lib/auth.js';
 import { contextoPedido } from '../../_lib/ia-contexto.js';
