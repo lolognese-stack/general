@@ -1756,7 +1756,7 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .oj-rango output{min-width:72px;text-align:right;font-size:16px;font-weight:750}
 .oj-acc{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
 .oj-esc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
-@media (min-width:700px){.oj-esc{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Con inputs y tabla por día, la escalera va de a 2 meses por fila (1 en el celular): a 4 la tabla no entra. */
 .oj-esc-mes{padding:var(--s4);border-radius:var(--radius-sm);background:var(--surface-2);display:flex;flex-direction:column;gap:6px;transition:opacity .2s ease}
 .oj-esc-mes.oj-hoy{background:var(--surface);box-shadow:0 0 0 2px var(--ink)}
 .oj-esc-mes h4{margin:0;font-size:12px;font-weight:700;color:var(--ink-3)}
@@ -1765,6 +1765,21 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .oj-esc-mes dl{margin:4px 0 0;display:grid;grid-template-columns:1fr auto;gap:3px 8px;font-size:12.5px}
 .oj-esc-mes dt{color:var(--ink-3)}
 .oj-esc-mes dd{margin:0;text-align:right;font-weight:650}
+.oj-mes-cab{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px}
+.oj-auto{border:0;background:none;padding:4px 0;font:inherit;font-size:12px;font-weight:600;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.oj-auto:hover{color:var(--ink)}
+.oj-mes-r input{font-size:24px!important;font-weight:800!important;letter-spacing:-.02em;min-height:44px!important}
+.oj-mes-tasas{display:flex;flex-direction:column;gap:6px}
+.oj-esc-mes input[data-mano]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.oj-esc-mes input[aria-invalid="true"]{border-color:var(--danger,#C0392B)}
+.oj-mes-tab{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:4px}
+.oj-mes-tab th,.oj-mes-tab td{padding:4px 0;text-align:right;font-weight:650;border-bottom:1px solid var(--line)}
+.oj-mes-tab thead th{font-size:11px;font-weight:600;color:var(--ink-3)}
+.oj-mes-tab tbody th{text-align:left;font-weight:500;color:var(--ink-3)}
+.oj-mes-tab tr>*+*{padding-left:8px}
+.oj-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.oj-dia{color:var(--ink-2)}
+@media (max-width:560px){.oj-esc{grid-template-columns:1fr}}
 .oj-esc-mes .oj-real{margin-top:4px;padding-top:6px;border-top:1px dashed var(--line);font-size:12px;color:var(--ink-2)}
 .oj-aviso{font-size:12.5px;color:var(--ink-2);background:var(--surface-2);border-radius:var(--radius-sm);padding:10px 12px;line-height:1.5}
 .oj-hist{list-style:none;margin:0;padding:0}
@@ -14440,17 +14455,19 @@ function ojEscalera(partida, meta){
   const n = (v) => typeof v === 'number' && Number.isFinite(v) ? v : null;
   const r0 = n(partida.reservas) ?? 0, rT = n(meta.reservas_mes4) ?? 0;
   const t0 = (k) => (n(partida[k]) > 0 ? partida[k] : n(meta[k]) ?? 0);   // 0 o vacía = sin dato: arranca en la de la meta
+  const aj = Array.isArray(meta.ajustes) ? meta.ajustes : [];   // a mano por mes; lo que falta queda automático
   const out = [];
   for(let i = 1; i <= 4; i++){
-    const t = i / 4;
+    const t = i / 4, a = aj[i - 1] || {};
     const tasas = {};
-    ['pct_pedido', 'pct_calificado', 'pct_reserva'].forEach(k => { tasas[k] = t0(k) + ((n(meta[k]) ?? t0(k)) - t0(k)) * t; });
-    const reservas = Math.round(r0 + (rT - r0) * t);
+    ['pct_pedido', 'pct_calificado', 'pct_reserva'].forEach(k => { tasas[k] = n(a[k]) > 0 ? a[k] : t0(k) + ((n(meta[k]) ?? t0(k)) - t0(k)) * t; });
+    const reservas = n(a.reservas) != null && a.reservas >= 0 ? Math.round(a.reservas) : Math.round(r0 + (rT - r0) * t);
+    const a_mano = ['reservas', 'pct_pedido', 'pct_calificado', 'pct_reserva'].filter(k => n(a[k]) != null && (k === 'reservas' ? a[k] >= 0 : a[k] > 0));
     const calificados = tasas.pct_reserva > 0 ? Math.ceil(reservas / tasas.pct_reserva) : null;
     const pedidos = calificados != null && tasas.pct_calificado > 0 ? Math.ceil(calificados / tasas.pct_calificado) : null;
     const consultas = pedidos != null && tasas.pct_pedido > 0 ? Math.ceil(pedidos / tasas.pct_pedido) : null;
     const costo = n(meta.costo_consulta) ?? n(partida.costo_consulta);
-    out.push({ mes: i, ...tasas, consultas, pedidos, calificados, reservas,
+    out.push({ mes: i, ...tasas, consultas, pedidos, calificados, reservas, a_mano,
       ganancia: Math.round(reservas * (meta.ganancia_reserva ?? 100)),
       presupuesto: consultas != null && costo != null ? Math.round(consultas * costo) : null,
       tope_cac: n(meta.cac_max) != null ? Math.round(reservas * meta.cac_max) : null });
@@ -14531,6 +14548,7 @@ function ojMes(c){
       <div class="oj-barcol">
         <div class="oj-mini" ${e.plan_mes ? `style="--p:${ojClamp(e.real / e.plan_mes)};--d:${ojClamp(e.esperado / e.plan_mes)}"` : `style="--p:${e.real ? 1 : 0}"`}><i></i>${e.plan_mes ? '<u></u>' : ''}</div>
         <div class="oj-num"><b>${ojNum(e.real)}</b>${e.plan_mes != null ? ` · a hoy ${ojNum(e.esperado, e.esperado < 10 ? 1 : 0)} · mes ${ojNum(e.plan_mes)}` : ''}</div>
+        ${e.falta != null ? `<div class="oj-num oj-dia">${e.falta > 0 ? `Faltan <b>${ojNum(e.falta)}</b> · <b>${ojNum(e.por_dia, e.por_dia < 10 ? 1 : 0)} por día</b> hasta fin de mes` : 'Mes cumplido'}</div>` : ''}
       </div>
       ${ojEst(e.estado)}
     </div>`;
@@ -14557,14 +14575,15 @@ function ojMes(c){
 async function ojPlanInicial(){
   const p = obData.plan;
   if(p && obData.estado_plan !== 'terminado'){
-    return { inicio: p.inicio, partida: { ...p.partida }, meta: { ...OJ_DEF, ...p.meta, pesos: { ...OJ_DEF.pesos, ...(p.meta.pesos || {}) } }, nota: '' };
+    return { inicio: p.inicio, partida: { ...p.partida }, meta: { ...OJ_DEF, ...p.meta, pesos: { ...OJ_DEF.pesos, ...(p.meta.pesos || {}) }, ajustes: [0, 1, 2, 3].map(i => (p.meta.ajustes || [])[i] ? { ...p.meta.ajustes[i] } : null) }, nota: '' };
   }
   const s = await api('/api/objetivos/partida');
   const partida = { consultas: s.consultas, reservas: s.reservas, pct_pedido: s.pct_pedido, pct_calificado: s.pct_calificado, pct_reserva: s.pct_reserva, costo_consulta: s.costo_consulta };
   const meta = { ...OJ_DEF, ...(p ? { ganancia_reserva: p.meta.ganancia_reserva, pesos: p.meta.pesos, cac_max: p.meta.cac_max } : {}) };
   // Las tasas objetivo arrancan en las actuales (o en las de referencia si no hay dato).
   ['pct_pedido', 'pct_calificado', 'pct_reserva'].forEach(k => { if(partida[k] != null && partida[k] > 0) meta[k] = Math.round(partida[k] * 1000) / 1000; });
-  return { inicio: ojSumarMes(obData.mes, obData.dia > 20 ? 1 : 0), partida, meta, nota: '', conteos: s.conteos };
+  // Arranca en el mes en curso: el mes 1 es este, medido desde el día 1.
+  return { inicio: obData.mes, partida, meta: { ...meta, ajustes: [null, null, null, null] }, nota: '', conteos: s.conteos };
 }
 
 async function ojPlan(c){
@@ -14662,30 +14681,91 @@ async function ojPlan(c){
   ojPintarHistorial(c);
 }
 
+// Días del mes YYYY-MM.
+const ojDiasMes = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+const OJ_AJ = ['reservas', 'pct_pedido', 'pct_calificado', 'pct_reserva'];
+const ojPorDia = (x) => x == null || !Number.isFinite(x) ? '—' : ojNum(x, x < 10 ? 1 : 0);
+
+// Escalera editable: cada mes muestra lo que pide (mes y por día) y deja pisar a mano sus reservas y tasas
+// (meta.ajustes[i]; vacío = automático). El input que se está tocando no se repinta, así no salta el cursor.
 function ojPintarEscalera(){
   const s = ojSim, box = el('oj-esc'); if(!box) return;
+  if(!Array.isArray(s.meta.ajustes)) s.meta.ajustes = [null, null, null, null];
   const esc4 = ojEscalera(s.partida, s.meta);
   const reales = obData.plan && obData.plan.inicio === s.inicio ? obData.meses : [];
   const total = esc4.reduce((a, x) => a + x.ganancia, 0);
-  el('oj-esc-sub').textContent = `De ${ojNum(s.partida.reservas)} a ${ojNum(s.meta.reservas_mes4)} reservas por mes · ${ojUsd(total)} de ganancia en los 4 meses`;
-  box.innerHTML = esc4.map((m, i) => {
-    const ym = ojSumarMes(s.inicio, i);
-    const real = reales.find(x => x.mes === ym && x.real);
-    return `<article class="oj-esc-mes ${ym === obData.mes ? 'oj-hoy' : ''}">
-      <h4>Mes ${m.mes} · ${ojMesLbl(ym)}</h4>
-      <div class="oj-r">${ojNum(m.reservas)} <small>reservas</small></div>
-      <dl>
-        <dt>Ganancia</dt><dd>${ojUsd(m.ganancia)}</dd>
-        <dt>Calificados</dt><dd>${ojNum(m.calificados)}</dd>
-        <dt>Pedidos</dt><dd>${ojNum(m.pedidos)}</dd>
-        <dt>Consultas</dt><dd>${ojNum(m.consultas)}</dd>
-        <dt>Por día</dt><dd>${m.consultas != null ? ojNum(m.consultas / 30, 1) : '—'}</dd>
-        <dt>Presupuesto</dt><dd>${ojUsd(m.presupuesto)}</dd>
-      </dl>
-      <div class="oj-meta">Tasas ${ojPct(m.pct_pedido, 1)} · ${ojPct(m.pct_calificado, 1)} · ${ojPct(m.pct_reserva, 1)}</div>
-      ${real ? `<div class="oj-real">Real${real.en_curso ? ' a hoy' : ''}: <b>${real.real.reservas}</b> reservas · ${real.real.consultas} consultas</div>` : ''}
-    </article>`;
-  }).join('');
+  const fin = ojSumarMes(s.inicio, 3);
+  el('oj-esc-sub').textContent = `${ojMesLbl(s.inicio)} a ${ojMesLbl(fin)} · de ${ojNum(s.partida.reservas)} a ${ojNum(esc4[3].reservas)} reservas por mes · ${ojUsd(total)} de ganancia en los 4 meses. Cambiá las reservas o las tasas de cualquier mes: se recalcula lo que hace falta, también por día.`;
+
+  if(box.dataset.inicio !== s.inicio || box.children.length !== 4){
+    box.dataset.inicio = s.inicio;
+    box.innerHTML = esc4.map((m, i) => {
+      const ym = ojSumarMes(s.inicio, i), mes = ojMesLbl(ym), hoy = ym === obData.mes;
+      const tasa = (k, l) => `<label class="oj-campo"><span>${l}</span><span class="oj-suf"><input type="number" inputmode="decimal" min="0" max="100" step="any" data-a="${k}" aria-label="${l} en ${mes}"><em>%</em></span></label>`;
+      return `<article class="oj-esc-mes ${hoy ? 'oj-hoy' : ''}" data-i="${i}">
+        <div class="oj-mes-cab"><h4>Mes ${i + 1} · ${mes}</h4><button type="button" class="oj-auto" data-auto hidden>Automático</button></div>
+        <label class="oj-campo oj-mes-r"><span>Reservas</span><input type="number" inputmode="numeric" min="0" step="1" data-a="reservas" aria-label="Reservas en ${mes}"></label>
+        <div class="oj-meta" data-v="ganancia"></div>
+        <div class="oj-mes-tasas">${tasa('pct_pedido', 'Consulta → pedido')}${tasa('pct_calificado', 'Pedido → calificado')}${tasa('pct_reserva', 'Calificado → reserva')}</div>
+        <table class="oj-mes-tab"><thead><tr><th scope="col"><span class="oj-sr">Etapa</span></th><th scope="col">Mes</th><th scope="col">Por día</th>${hoy ? '<th scope="col" title="Lo que falta del mes repartido en los días que quedan, hoy incluido">Desde hoy</th>' : ''}</tr></thead>
+          <tbody>${['consultas', 'pedidos', 'calificados', 'reservas'].map(k => `<tr><th scope="row">${OJ_ETAPA[k]}</th><td data-v="${k}"></td><td data-d="${k}"></td>${hoy ? `<td data-h="${k}"></td>` : ''}</tr>`).join('')}</tbody></table>
+        ${hoy ? '<p class="oj-meta" data-v="hoy"></p>' : ''}
+        <dl><dt>Presupuesto</dt><dd data-v="presupuesto"></dd></dl>
+        <div class="oj-real" data-real hidden></div>
+      </article>`;
+    }).join('');
+    box.oninput = (e) => {
+      const inp = e.target.closest('[data-a]'); if(!inp) return;
+      const i = Number(inp.closest('[data-i]').dataset.i), k = inp.dataset.a;
+      const raw = inp.value.trim(), num = raw === '' ? null : Number(raw);
+      const pct = k !== 'reservas';
+      const ok = num == null || (Number.isFinite(num) && (pct ? num > 0 && num <= 100 : num >= 0));
+      inp.setAttribute('aria-invalid', String(!ok));
+      if(!ok) return;
+      const a = { ...(s.meta.ajustes[i] || {}) };
+      if(num == null) delete a[k]; else a[k] = pct ? num / 100 : Math.round(num);
+      s.meta.ajustes[i] = Object.keys(a).length ? a : null;
+      ojPintarEscalera();
+    };
+    box.onfocusout = () => setTimeout(ojPintarEscalera, 0);   // al salir, el número queda como lo usa el cálculo
+    box.onclick = (e) => {
+      const b = e.target.closest('[data-auto]'); if(!b) return;
+      s.meta.ajustes[Number(b.closest('[data-i]').dataset.i)] = null;
+      ojPintarEscalera();
+    };
+  }
+
+  const foco = document.activeElement;
+  esc4.forEach((m, i) => {
+    const card = box.children[i], ym = ojSumarMes(s.inicio, i), dias = ojDiasMes(ym);
+    const q = (sel) => card.querySelector(sel);
+    OJ_AJ.forEach(k => {
+      const inp = q(`[data-a="${k}"]`);
+      inp.toggleAttribute('data-mano', m.a_mano.includes(k));
+      if(inp !== foco){ inp.value = m[k] == null ? '' : k === 'reservas' ? m[k] : Math.round(m[k] * 1000) / 10; inp.removeAttribute('aria-invalid'); }
+    });
+    q('[data-auto]').hidden = !m.a_mano.length;
+    q('[data-v="ganancia"]').textContent = `${ojUsd(m.ganancia)} de ganancia${m.a_mano.length ? ' · ajustado a mano' : ''}`;
+    ['consultas', 'pedidos', 'calificados', 'reservas'].forEach(k => {
+      q(`[data-v="${k}"]`).textContent = ojNum(m[k]);
+      q(`[data-d="${k}"]`).textContent = m[k] == null ? '—' : ojPorDia(m[k] / dias);
+      const h = q(`[data-h="${k}"]`);
+      if(h){
+        const resto = dias - obData.dia + 1, real = obData.este_mes.real[k] || 0;
+        h.textContent = m[k] == null ? '—' : real >= m[k] ? 'listo' : ojPorDia((m[k] - real) / resto);
+      }
+    });
+    const ph = q('[data-v="hoy"]');
+    if(ph){
+      const r = obData.este_mes.real;
+      ph.textContent = `Llevás ${ojNum(r.consultas)} consultas, ${ojNum(r.pedidos)} pedidos, ${ojNum(r.calificados)} calificados y ${ojNum(r.reservas)} reservas. Quedan ${dias - obData.dia + 1} días contando hoy.`;
+    }
+    q('[data-v="presupuesto"]').textContent = ojUsd(m.presupuesto);
+    const real = reales.find(x => x.mes === ym && x.real), rb = q('[data-real]');
+    rb.hidden = !real;
+    if(real) rb.innerHTML = `Real${real.en_curso ? ' a hoy' : ''}: <b>${real.real.reservas}</b> reservas · ${real.real.consultas} consultas`;
+  });
+
   const m4 = esc4[3];
   const avisos = [];
   if(m4.presupuesto != null && m4.tope_cac != null && m4.presupuesto > m4.tope_cac) avisos.push(`En el mes 4 las consultas cuestan ${ojUsd(m4.presupuesto)} al costo actual, más que el tope del CAC máximo (${ojUsd(m4.tope_cac)}). O baja el costo por consulta, o suben las tasas.`);

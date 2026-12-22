@@ -42,22 +42,27 @@ export function partidaDesdeConteos(c) {
 
 // Escalera de 4 meses: reservas y tasas van parejo de la partida a la meta (mes 4 = meta).
 // Para cada mes: cuántas consultas hacen falta con las tasas de ese mes, y de ahí pedidos y calificados.
+// meta.ajustes[i] (opcional) pisa a mano las reservas o las tasas del mes i+1; lo que no trae queda automático.
+// Los demás meses no se mueven: cada ajuste es solo de su mes.
 export function escalera(partida, meta, meses = 4) {
   const r0 = n(partida.reservas) ?? reservasDe(partida) ?? 0;
   const rT = n(meta.reservas_mes4) ?? 0;
   // Una tasa de partida en 0 o vacía es "sin dato" (pocos casos en 30 días): se arranca desde la de la meta.
   const tasa0 = (k) => (n(partida[k]) > 0 ? partida[k] : n(meta[k]) ?? 0);
+  const ajustes = Array.isArray(meta.ajustes) ? meta.ajustes : [];
   const out = [];
   for (let i = 1; i <= meses; i++) {
     const t = i / meses;
-    const tasas = Object.fromEntries(TASAS.map((k) => [k, tasa0(k) + ((n(meta[k]) ?? tasa0(k)) - tasa0(k)) * t]));
-    const reservas = Math.round(r0 + (rT - r0) * t);
+    const a = ajustes[i - 1] || {};
+    const tasas = Object.fromEntries(TASAS.map((k) => [k, n(a[k]) > 0 ? a[k] : tasa0(k) + ((n(meta[k]) ?? tasa0(k)) - tasa0(k)) * t]));
+    const reservas = n(a.reservas) != null && a.reservas >= 0 ? Math.round(a.reservas) : Math.round(r0 + (rT - r0) * t);
+    const a_mano = ['reservas', ...TASAS].filter((k) => n(a[k]) != null && (k === 'reservas' ? a[k] >= 0 : a[k] > 0));
     const calificados = tasas.pct_reserva > 0 ? Math.ceil(reservas / tasas.pct_reserva) : null;
     const pedidos = calificados != null && tasas.pct_calificado > 0 ? Math.ceil(calificados / tasas.pct_calificado) : null;
     const consultas = pedidos != null && tasas.pct_pedido > 0 ? Math.ceil(pedidos / tasas.pct_pedido) : null;
     const costo = n(meta.costo_consulta) ?? n(partida.costo_consulta);
     out.push({
-      mes: i, ...tasas, consultas, pedidos, calificados, reservas,
+      mes: i, ...tasas, consultas, pedidos, calificados, reservas, a_mano,
       ganancia: Math.round(reservas * (meta.ganancia_reserva ?? 100)),
       // Presupuesto de marketing que piden esas consultas al costo actual por consulta; y el tope que permite el CAC máximo.
       presupuesto: consultas != null && costo != null ? Math.round(consultas * costo) : null,
@@ -98,10 +103,14 @@ export function tasasReales(r) {
 }
 
 // Filas del embudo del mes en curso: real a hoy contra lo que el plan pide a hoy (prorrateado por día).
-export function filasEmbudo(real, planMes, f) {
+// Con { dia, dias }: falta = lo que queda para llegar al mes y por_dia = eso repartido en los días que quedan (hoy incluido).
+export function filasEmbudo(real, planMes, f, cal = null) {
+  const resto = cal && cal.dias >= cal.dia ? cal.dias - cal.dia + 1 : null;
   const etapas = ETAPAS.map((k) => {
     const esperado = planMes && planMes[k] != null ? planMes[k] * f : null;
-    return { k, real: real[k] ?? 0, plan_mes: planMes ? planMes[k] : null, esperado: esperado == null ? null : Math.round(esperado * 10) / 10, estado: estado(real[k] ?? 0, esperado) };
+    const falta = planMes && planMes[k] != null ? Math.max(0, planMes[k] - (real[k] ?? 0)) : null;
+    return { k, real: real[k] ?? 0, plan_mes: planMes ? planMes[k] : null, esperado: esperado == null ? null : Math.round(esperado * 10) / 10, estado: estado(real[k] ?? 0, esperado),
+      falta, por_dia: falta != null && resto ? Math.round((falta / resto) * 10) / 10 : null };
   });
   const tr = tasasReales(real);
   const tasas = TASAS.map((k) => ({ k, real: tr[k], plan: planMes ? planMes[k] : null, estado: tr[k] == null ? null : estado(tr[k], planMes ? planMes[k] : null) }));
@@ -161,5 +170,14 @@ export function validarMeta(m) {
   TASAS.forEach(frac);
   if (m.cac_max != null && !(Number.isFinite(m.cac_max) && m.cac_max >= 0)) e.push('cac_max: número >= 0');
   if (m.pesos) for (const [k] of PROBABILIDADES) if (!(m.pesos[k] >= 0 && m.pesos[k] <= 1)) e.push(`pesos.${k}: entre 0 y 1`);
+  if (m.ajustes != null) {
+    if (!Array.isArray(m.ajustes) || m.ajustes.length > 4) e.push('ajustes: lista de hasta 4 meses');
+    else m.ajustes.forEach((a, i) => {
+      if (a == null) return;
+      if (typeof a !== 'object') { e.push(`ajustes[${i}]: objeto`); return; }
+      if (a.reservas != null && !(Number.isFinite(a.reservas) && a.reservas >= 0)) e.push(`ajustes[${i}].reservas: número >= 0`);
+      for (const k of TASAS) if (a[k] != null && !(typeof a[k] === 'number' && a[k] > 0 && a[k] <= 1)) e.push(`ajustes[${i}].${k}: entre 0 y 1`);
+    });
+  }
   return e;
 }
