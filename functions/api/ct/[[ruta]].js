@@ -167,7 +167,10 @@ function validarHotel(b) {
   const estrellas = b.estrellas === undefined || b.estrellas === null || b.estrellas === '' ? null : Number(b.estrellas);
   if (estrellas !== null && (!Number.isInteger(estrellas) || estrellas < 1 || estrellas > 5)) errores.push('estrellas: de 1 a 5 (o vacío)');
   const descripcion = b.descripcion === undefined ? undefined : textoLargo(b.descripcion, 1500);
-  return { errores, d: { nombre, ciudad, categoria, estrellas, descripcion, es_ilustrativo: b.es_ilustrativo ? 1 : 0, precio_es_venta: b.precio_es_venta ? 1 : 0, activo: b.activo === undefined ? 1 : (b.activo ? 1 : 0) } };
+  // Servicios: uno por renglón (migración 097). Se guardan limpios: sin renglones vacíos ni viñetas pegadas.
+  const servicios = b.servicios === undefined ? undefined
+    : (String(b.servicios || '').split(/\r?\n/).map((x) => x.replace(/^\s*[-•*✓]\s*/, '').trim()).filter(Boolean).join('\n').slice(0, 1500) || null);
+  return { errores, d: { nombre, ciudad, categoria, estrellas, descripcion, servicios, es_ilustrativo: b.es_ilustrativo ? 1 : 0, precio_es_venta: b.precio_es_venta ? 1 : 0, activo: b.activo === undefined ? 1 : (b.activo ? 1 : 0) } };
 }
 
 async function guardarHotel(env, id, body) {
@@ -181,10 +184,12 @@ async function guardarHotel(env, id, body) {
     const r = await env.DB.prepare(`UPDATE ct_hoteles SET clave=?, ciudad=?, categoria=?, nombre=?, es_ilustrativo=?, precio_es_venta=?, activo=?, estrellas=?, actualizado_en=${ahora} WHERE id=?`).bind(...vals, id).run();
     if (!r.meta.changes) return json({ error: 'No existe' }, 404);
     if (d.descripcion !== undefined) await env.DB.prepare('UPDATE ct_hoteles SET descripcion = ? WHERE id = ?').bind(d.descripcion, id).run();
+    if (d.servicios !== undefined) await env.DB.prepare('UPDATE ct_hoteles SET servicios = ? WHERE id = ?').bind(d.servicios, id).run();
     return json({ ok: true, id });
   }
   const r = await env.DB.prepare(`INSERT INTO ct_hoteles (clave, ciudad, categoria, nombre, es_ilustrativo, precio_es_venta, activo, estrellas) VALUES (?,?,?,?,?,?,?,?)`).bind(...vals).run();
   if (d.descripcion) await env.DB.prepare('UPDATE ct_hoteles SET descripcion = ? WHERE id = ?').bind(d.descripcion, r.meta.last_row_id).run();
+  if (d.servicios) await env.DB.prepare('UPDATE ct_hoteles SET servicios = ? WHERE id = ?').bind(d.servicios, r.meta.last_row_id).run();
   return json({ ok: true, id: r.meta.last_row_id });
 }
 

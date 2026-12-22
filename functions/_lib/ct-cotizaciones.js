@@ -35,7 +35,7 @@ export async function cargarCatalogo(env) {
   const [s, t, h, ht] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id, web_dia, termina_en FROM ct_servicios`),
     env.DB.prepare(`SELECT * FROM ct_tarifas`),
-    env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo, estrellas, descripcion FROM ct_hoteles`),
+    env.DB.prepare(`SELECT id, nombre, ciudad, categoria, precio_es_venta, es_ilustrativo, activo, estrellas, descripcion, servicios FROM ct_hoteles`),
     env.DB.prepare(`SELECT * FROM ct_hotel_tarifas`),
   ]);
   const agrupar = (lista, campo) => { const m = new Map(); for (const x of lista) (m.get(x[campo]) || m.set(x[campo], []).get(x[campo])).push(x); return m; };

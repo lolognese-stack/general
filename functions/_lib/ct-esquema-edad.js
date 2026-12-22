@@ -9,6 +9,7 @@ const COLUMNAS = [
   ['ct_pedidos', 'plan', 'TEXT'], ['ct_servicios', 'termina_en', 'TEXT'], ['ct_hoteles', 'estrellas', 'INTEGER'],   // migración 084: Pre-pedido
   ['ct_hoteles', 'descripcion', 'TEXT'],   // migración 085: lo que el cliente lee del hotel en la propuesta
   ['ct_lineas', 'ajuste_hab', 'TEXT'],   // migración 091: "Habitación triple: USD x menos por persona"
+  ['ct_hoteles', 'servicios', 'TEXT'],   // migración 097: servicios del hotel, uno por renglón (checklist en la propuesta)
 ];
 let listo = null;
 export function asegurarEsquemaEdad(env) {

@@ -228,6 +228,13 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const fechaDia = (d) => (inicio ? sumarDias(inicio, d - 1) : null);
   const servicioDe = (l) => catalogo.servicios.find((s) => s.id === l.servicio_id) || null;
   const hotelDe = (l) => catalogo.hoteles.find((h) => h.id === l.hotel_id) || null;
+  const descripcionHotel = (ha) => {
+    const desc = ha && ha.descripcion ? String(ha.descripcion).split('\n').map((x) => x.trim()).filter(Boolean) : [];
+    const servicios = ha && ha.servicios ? String(ha.servicios).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 14) : [];
+    if (!servicios.length) return { descripcion: desc.slice(0, 6), servicios: [] };
+    const frase = desc.length ? (desc[0].match(/^.+?[.!?](?=\s|$)/) || [desc[0]])[0] : '';
+    return { descripcion: frase ? [frase] : [], servicios };
+  };
 
   // ----- fichas de la web -----
   // Cada línea con su ficha: la de la línea, la de su servicio o, si no tiene, la que mejor coincide por nombre
@@ -494,7 +501,9 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
       const fotos = fotosHotel(nombre);
       flujo.push({
         t: 'hotel', dia: d, ciudad: e.ciudad, nombre, noches, foto: fotos[0] || FOTO_HOTEL, galeria: fotos.slice(1),
-        descripcion: ha && ha.descripcion ? String(ha.descripcion).split('\n').filter(Boolean).slice(0, 6) : [],
+        // Con servicios cargados (migración 097): la primera frase de la descripción + los servicios como checklist.
+        // Sin servicios, la descripción entera como antes.
+        ...descripcionHotel(ha),
         filas: [
           ['Estadía', `${noches} ${noches === 1 ? 'noche' : 'noches'}`],
           inicio ? ['Entrada · salida', `${corta(fechaDia(d))} → ${salida}`] : null,

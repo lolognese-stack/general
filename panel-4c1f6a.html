@@ -22371,6 +22371,8 @@ function editarHotel(h) {
       <label>Nivel<select name="categoria">${Object.entries(CATS).map(([k, n]) => `<option value="${k}" ${k === v.categoria ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>Estrellas<select name="estrellas"><option value="">Sin dato</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${Number(v.estrellas) === n ? 'selected' : ''}>${n}★</option>`).join('')}</select></label></div>
     <label>Descripción para el cliente (sale en la propuesta; un párrafo por renglón)<textarea name="descripcion" rows="5" maxlength="1500">${esc(v.descripcion || '')}</textarea></label>
+    <label>Servicios (uno por renglón)<textarea name="servicios" rows="6" maxlength="1500" placeholder="Desayuno incluido&#10;Wifi en todo el hotel&#10;Recepción las 24 horas">${esc(v.servicios || '')}</textarea></label>
+    <p class="nota" style="margin:-4px 0 0">Con servicios cargados, la propuesta muestra la primera frase de la descripción y los servicios con ✓.</p>
     <p class="nota" style="margin:-4px 0 0">El Nivel (Básico, Intermedio, Lujo) es interno: elige qué hotel va según lo que pidió el cliente. En la propuesta el cliente ve las estrellas; sin estrellas, no se muestra la categoría.</p>
     <label class="check"><input type="checkbox" name="precio_es_venta" ${v.precio_es_venta ? 'checked' : ''}> La tarifa ya es precio de venta (sin margen)</label>
     <label class="check"><input type="checkbox" name="es_ilustrativo" ${v.es_ilustrativo ? 'checked' : ''}> Hotel de prueba (inventado)</label>
@@ -22378,7 +22380,7 @@ function editarHotel(h) {
     <datalist id="ct-ciudades">${[...new Set([...datos.servicios, ...datos.hoteles].map((x) => x.ciudad))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
     <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
     async (f) => {
-      await api(h ? `hoteles/${h.id}` : 'hoteles', { method: h ? 'PUT' : 'POST', body: { nombre: f.nombre.value, ciudad: f.ciudad.value, categoria: f.categoria.value, estrellas: f.estrellas.value ? Number(f.estrellas.value) : null, descripcion: f.descripcion.value, es_ilustrativo: f.es_ilustrativo.checked, precio_es_venta: f.precio_es_venta.checked, activo: h ? f.activo.checked : true } });
+      await api(h ? `hoteles/${h.id}` : 'hoteles', { method: h ? 'PUT' : 'POST', body: { nombre: f.nombre.value, ciudad: f.ciudad.value, categoria: f.categoria.value, estrellas: f.estrellas.value ? Number(f.estrellas.value) : null, descripcion: f.descripcion.value, servicios: f.servicios.value, es_ilustrativo: f.es_ilustrativo.checked, precio_es_venta: f.precio_es_venta.checked, activo: h ? f.activo.checked : true } });
       await cargarTarifario(); pintar(); toast('Hotel guardado');
     });
 }
