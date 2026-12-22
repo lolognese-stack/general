@@ -20515,7 +20515,7 @@ function exportarContexto(id, md) {
   dlg.addEventListener('close', () => dlg.remove());
   dlg.addEventListener('click', async (e) => {
     const a = e.target.closest('button[data-a]'); if (!a) return;
-    if (a.dataset.a === 'copiar') { try { await navigator.clipboard.writeText(md); toast('Copiado'); } catch { dlg.querySelector('textarea').select(); document.execCommand('copy'); toast('Copiado'); } }
+    if (a.dataset.a === 'copiar') { let ok; try { await navigator.clipboard.writeText(md); ok = true; } catch { dlg.querySelector('textarea').select(); try { ok = document.execCommand('copy'); } catch { ok = false; } } avisoCopiado(a, ok); }
     if (a.dataset.a === 'bajar') { const u = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); const l = document.createElement('a'); l.href = u; l.download = `pedido-${id}.md`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
   });
   dlg.showModal();
@@ -21793,6 +21793,10 @@ async function copiar(texto, ta) {
   try { await navigator.clipboard.writeText(texto); return true; }
   catch { try { ta.focus(); ta.select(); return document.execCommand('copy'); } catch { return false; } }
 }
+// Copiado: el mismo botón pasa a "✓ Copiado" con un desenfoque corto (cm.copiado) y vuelve solo. Sin cm, o si falló, un aviso.
+function avisoCopiado(btn, ok, { texto = 'Copiado', falla = 'No se pudo copiar' } = {}) {
+  if (ok && btn && window.cm && window.cm.copiado) window.cm.copiado(btn, texto); else toast(ok ? texto : falla);
+}
 // "Pasar a Álvaro": entra a su bandeja "Para cotizar" y queda el mensaje con el link para pegarle por WhatsApp.
 function pasarDlg() {
   if (!usuario()) { elegirSoy(); return; }
@@ -21820,7 +21824,7 @@ function pasarDlg() {
           <p class="nota" style="margin:0">${ok ? 'Mensaje copiado: pegáselo por WhatsApp.' : 'No se pudo copiar solo: copialo de acá.'}</p>
           <textarea name="m" rows="8" readonly>${esc(r.mensaje)}</textarea>
           <div class="pie"><button type="button" class="chico" id="ct-pase-copiar">Copiar</button><button class="prim" value="ok">Listo</button></div>`, () => {});
-        $('#ct-pase-copiar').addEventListener('click', async () => { toast((await copiar(r.mensaje, $('#ct-dlg-f').m)) ? 'Copiado' : 'No se pudo copiar'); });
+        $('#ct-pase-copiar').addEventListener('click', async (e) => { const b = e.currentTarget; avisoCopiado(b, await copiar(r.mensaje, $('#ct-dlg-f').m)); });
       }, 0);
       return null;
     });
@@ -21875,7 +21879,7 @@ async function prepararPropuestaDlg() {
     a.href = URL.createObjectURL(new Blob([JSON.stringify(paquete, null, 2)], { type: 'application/json' }));
     a.download = `propuesta-${r.slug}.json`; a.click();
   });
-  $('#ct-pp-copiar').addEventListener('click', async () => { const ok = await copiar(r.texto_armador, $('#ct-dlg-f').m); toast(ok ? 'Texto copiado' : 'No se pudo copiar'); });
+  $('#ct-pp-copiar').addEventListener('click', async (e) => { const b = e.currentTarget; avisoCopiado(b, await copiar(r.texto_armador, $('#ct-dlg-f').m)); });
 }
 
 // Pre-pedido desde Cotizaciones (sin chat al costado). pre = datos precargados (de la web, de un chat pegado) o null.
@@ -22710,7 +22714,7 @@ async function pintarPropuesta() {
   const c = caja.querySelector('#ct-prop-copiar');
   if (c) c.addEventListener('click', async () => {
     const inp = caja.querySelector('#ct-prop-link');
-    if (await copiarTexto(p.link)) toast('Link copiado');
+    if (await copiarTexto(p.link)) avisoCopiado(c, true);
     else { inp.focus(); inp.select(); toast('Link seleccionado: Ctrl+C para copiarlo'); }
   });
   const ab = caja.querySelector('#ct-prop-abrir'); if (ab) ab.addEventListener('click', () => window.open(p.link, '_blank', 'noopener'));
@@ -22870,7 +22874,7 @@ async function abrirProp(id) {
   $('#ct-pp-cerrar').addEventListener('click', () => dlg.close());
   const cp = $('#ct-pp-copiar');
   if (cp) cp.addEventListener('click', async () => {
-    if (await copiarTexto(d.propuesta.link)) toast('Link copiado');
+    if (await copiarTexto(d.propuesta.link)) avisoCopiado(cp, true);
     else { const i = $('#ct-pp-link'); i.focus(); i.select(); toast('Link seleccionado: Ctrl+C para copiarlo'); }
   });
   const ab = $('#ct-pp-abrir'); if (ab) ab.addEventListener('click', () => window.open(d.propuesta.link, '_blank', 'noopener'));
@@ -22889,6 +22893,7 @@ async function abrirProp(id) {
     finally { g.disabled = false; }
   });
   dlg.addEventListener('close', () => { ifr.srcdoc = ''; pintarPropuesta(); }, { once: true });
+  if (window.cm) window.cm.etiquetasFlotantes(f);
   dlg.showModal();
 }
 
@@ -23055,12 +23060,14 @@ async function verPasajeros(slug, cliente) {
     </div>
     <div class="pp-mp-pie">${lista.length ? '<button type="button" class="btn btn-ghost" id="pp-mp-todo">Copiar todo</button>' : ''}<button type="button" class="btn" id="pp-mp-cerrar">Cerrar</button></div></div>`;
   document.body.appendChild(dlg);
-  const copiar = (t) => navigator.clipboard.writeText(t).then(() => { if (typeof toast === 'function') toast('Copiado'); }, () => alert('No se pudo copiar'));
+  const copiar = (t, b) => navigator.clipboard.writeText(t).then(() => true, () => false).then((ok) => {
+    if (ok && b && window.cm && window.cm.copiado) window.cm.copiado(b); else if (typeof toast === 'function') toast(ok ? 'Copiado' : 'No se pudo copiar');
+  });
   dlg.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-i]');
-    if (b) copiar(mpTexto(lista[Number(b.dataset.i)]));
+    if (b) copiar(mpTexto(lista[Number(b.dataset.i)]), b);
   });
-  const todo = dlg.querySelector('#pp-mp-todo'); if (todo) todo.addEventListener('click', () => copiar(lista.map(mpTexto).join('\n\n')));
+  const todo = dlg.querySelector('#pp-mp-todo'); if (todo) todo.addEventListener('click', () => copiar(lista.map(mpTexto).join('\n\n'), todo));
   dlg.querySelector('#pp-mp-cerrar').addEventListener('click', () => dlg.close());
   dlg.addEventListener('close', () => dlg.remove());
   dlg.showModal();

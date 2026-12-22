@@ -244,6 +244,27 @@
     };
   }
 
+  // Copiar → ✓ Copiado con el mismo desenfoque corto, y a los 1,8 s vuelve solo. El ancho del botón queda fijo para
+  // que no salte la fila. Si no se pudo copiar, no cambia: el aviso lo da quien llama.
+  function copiado(btn, texto = 'Copiado') {
+    if (!btn) return;
+    let cont = btn.querySelector(':scope > .cm-cruz');
+    if (!cont) {
+      cont = document.createElement('span'); cont.className = 'cm-cruz';
+      while (btn.firstChild) cont.appendChild(btn.firstChild);
+      btn.appendChild(cont);
+      btn.dataset.cmOrig = cont.innerHTML;
+    }
+    clearTimeout(btn._cmVuelta);
+    if (!btn.style.minWidth) btn.style.minWidth = btn.getBoundingClientRect().width + 'px';
+    cruzar(cont, `<span aria-hidden="true">✓</span> ${texto}`);
+    btn.setAttribute('aria-live', 'polite');
+    btn._cmVuelta = setTimeout(() => {
+      cruzar(cont, btn.dataset.cmOrig);
+      setTimeout(() => { btn.style.minWidth = ''; btn.removeAttribute('aria-live'); }, 260);
+    }, 1800);
+  }
+
   // Bordes que se desvanecen en una fila deslizable: según dónde esté el scroll, se apaga el borde izquierdo o el derecho.
   function bordesDeslizables(fila) {
     if (!fila || fila.dataset.cmBordes) return;
@@ -258,5 +279,5 @@
     requestAnimationFrame(marcar);
   }
 
-  window.cm = { plano, coincide, filtrar, recientes, enHoja, cerrarHoja, menu, cerrarMenu, etiquetasFlotantes, pulso, escalonar, saltar, enArco, cruzar, bordesDeslizables, movil, quieto, SALE, MUEVE, mantener: null };
+  window.cm = { plano, coincide, filtrar, recientes, enHoja, cerrarHoja, menu, cerrarMenu, etiquetasFlotantes, pulso, escalonar, saltar, enArco, cruzar, copiado, bordesDeslizables, movil, quieto, SALE, MUEVE, mantener: null };
 })();
