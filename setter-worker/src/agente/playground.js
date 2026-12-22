@@ -33,7 +33,6 @@ async function ejecutarSimulado(ctx, nombre, input) {
       return { texto: `Estado: ${input.ia_estado}.` };
     case 'calificar':
       L.calificado = L.calificado || input.calificacion; L.score = L.score || input.score;
-      L.ia_calificacion = { si: 'interesado', masomenos: 'interesado', curioso: 'curioso' }[input.calificacion] || L.ia_calificacion;
       return { texto: `Calificado como ${input.calificacion}.` };
     case 'enviar_recurso': {
       const r = ctx.recursos.find((x) => x.etiqueta === String(input.etiqueta || '').replace(/^@/, ''));

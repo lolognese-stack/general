@@ -35,7 +35,7 @@ import {
 import {
   listarPedidos, pedidosDe, crearPedido, cambiarDiasCotizacion, crearPedidoExcel, verPedido, editarPedido, borrarPedido, estadoPedido, rearmar, nuevaVersion,
   vistaCotizacion, editarCotizacion, agregarLinea, editarLinea, borrarLinea, cambiarTraslado, cambiosCotizacion, chatDePedido, ordenarLineas,
-  sugerirLibres, cargarRutas, paqueteEnCotizacion, configActual,
+  sugerirLibres, cargarRutas, paqueteEnCotizacion, configActual, probabilidadPedido,
 } from '../../_lib/ct-cotizaciones.js';
 import { precioLinea, totales, tipoPaxDe } from '../../_lib/cotizar.js';
 import { viajerosDe, leerEdades } from '../../_lib/edades.js';
@@ -481,6 +481,8 @@ export async function onRequest({ request, env, params }) {
       if (id && !sub && m === 'PUT') return editarPedido(env, id, body, por);
       if (id && !sub && m === 'DELETE') return soloEquipo(rol) || borrarPedido(env, id);
       if (id && sub === 'estado' && m === 'POST') return estadoPedido(env, id, body, por);
+      // Probabilidad de reservar (Objetivos): la marca una persona, después de la primera propuesta.
+      if (id && sub === 'probabilidad' && m === 'POST') return probabilidadPedido(env, id, body.probabilidad, por);
       if (id && sub === 'rearmar' && m === 'POST') return rearmar(env, id, por, body);
       // Chat del cliente, solo lectura (también para el cotizador).
       if (id && sub === 'chat' && m === 'GET') return chatDePedido(env, id);
