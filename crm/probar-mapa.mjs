@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { LUGARES, MARCOS, BASE_FOTOS, fotosDe, lugaresDe, lugarDeCiudad, paradasDeActividad, paradasDe, recorridoHtml, proyectar, fotoSegura } from '../functions/_lib/ct-mapa.js';
+import { LUGARES, MARCOS, BASE_FOTOS, fotosDe, lugaresDe, lugarDeCiudad, paradasDeActividad, paradasDe, recorridoHtml, mapaSvg, proyectar, fotoSegura } from '../functions/_lib/ct-mapa.js';
 import { FUENTES } from './banco-fotos/fuentes.mjs';
 
 let n = 0;
@@ -61,20 +61,24 @@ test('destinos en el orden en que se conocen; la noche en Aguas Calientes va con
   assert.deepEqual(p.map((x) => x.nombre), ['Cusco', 'Maras', 'Valle Sagrado', 'Machu Picchu', 'Montaña de Colores']);
   assert.deepEqual(p[0].dias, [1, 6]); assert.equal(p[3].estadias[0].ciudad, 'Aguas Calientes');
 });
-test('viaje por Cusco: un solo mapa, con todos los números y sin líneas repetidas', () => {
-  const h = recorridoHtml(saul, { assets: 'https://x.test' });
-  assert.equal((h.match(/<svg/g) || []).length, 1); assert.match(h, /ll-relieve-cusco\.svg/);
-  assert.equal((h.match(/class="mp__p"/g) || []).length, 5); assert.equal((h.match(/class="mp__l/g) || []).length, 2);
-  assert.equal((h.match(/<details/g) || []).length, 5); assert.match(h, /1 noche en Aguas Calientes · alojamiento por tu cuenta/);
+// Desde el 21/12/2026 el recorrido es la lista sin mapa (mapaSvg sigue, por si vuelve).
+const mapasDe = (d) => [mapaSvg(d, 'peru', paradasDe(d), ''), mapaSvg(d, 'cusco', paradasDe(d), '')].filter(Boolean).join('');
+test('recorrido: lista 1, 2, 3 con cada destino abierto (foto, texto, noches), sin mapa ni nota de OSM', () => {
+  const h = recorridoHtml(saul);
+  assert.equal((h.match(/<svg/g) || []).length, 0); assert.doesNotMatch(h, /OpenStreetMap|<details/);
+  assert.equal((h.match(/class="pa rv"/g) || []).length, 5);
+  assert.equal((h.match(/class="pa__f"/g) || []).length, 5, 'cada destino con su foto grande');
+  assert.match(h, /1 noche en Aguas Calientes · alojamiento por tu cuenta/);
+  assert.equal((recorridoHtml(pais).match(/data-parada="cusco"/g) || []).length, 1, 'una vez, en la lista');
 });
-test('viaje por el país: mapa del Perú y mapa del Cusco, con la misma numeración', () => {
-  const h = recorridoHtml(pais, { assets: '' });
-  assert.equal((h.match(/<svg/g) || []).length, 2); assert.match(h, /ll-relieve-peru\.svg/);
-  assert.equal((h.match(/data-parada="cusco"/g) || []).length, 3, 'en los dos mapas y en la lista');
+test('el mapa (guardado): uno solo en Cusco; Perú y Cusco en un viaje por el país', () => {
+  const h = mapasDe(saul);
+  assert.equal((h.match(/<svg/g) || []).length, 2);
+  assert.equal((mapaSvg(saul, 'cusco', paradasDe(saul), '').match(/class="mp__p"/g) || []).length, 5);
 });
 test('ningún número ni etiqueta se pisa ni se sale del mapa', () => {
   const humantay = { ...saul, flujo: [...saul.flujo.slice(0, 5), dia(6, ['humantay'], 'Cusco', 'Cusco'), dia(7, ['choquequirao'], 'Cusco', '')] };
-  for (const d of [saul, pais, humantay]) for (const svg of recorridoHtml(d, { assets: '' }).match(/<svg[\s\S]*?<\/svg>/g)) {
+  for (const d of [saul, pais, humantay]) for (const svg of mapasDe(d).match(/<svg[\s\S]*?<\/svg>/g)) {
     const [x, y, w, h] = svg.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number), k = Number(svg.match(/--k:([\d.]+)/)[1]);
     const c = [...svg.matchAll(/class="mp__p"[^>]*><circle cx="([\d.-]+)" cy="([\d.-]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
     // Con la letra del celular (25) ninguna etiqueta de destino queda cortada.
@@ -108,9 +112,9 @@ test('la foto vieja de respaldo (Puno) no queda en otro lugar', () => {
   const puno = 'https://lunallenatravel.vercel.app/assets/wp/2023/11/puno1-1024x445.jpg';
   assert.match(fotoSegura(puno, 'Machu Picchu'), /fotos\/machu-picchu-1/); assert.equal(fotoSegura(puno, 'Puno'), puno); assert.equal(fotoSegura('https://x.test/a.jpg', 'Cusco'), 'https://x.test/a.jpg');
 });
-test('el mapa muestra una sola foto por parada', () => {
-  const html = recorridoHtml(saul, { assets: 'https://x' });
-  assert.ok(!/pa__f--[23]/.test(html) && /pa__f--1/.test(html));
+test('el recorrido muestra una sola foto por parada', () => {
+  const html = recorridoHtml(saul);
+  for (const li of html.match(/<li[\s\S]*?<\/li>/g)) assert.ok((li.match(/<img/g) || []).length <= 1, li);
 });
 
 console.log(`${n} tests ok`);

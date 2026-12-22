@@ -80,6 +80,21 @@
   });
   marcar();
 
+  // Documentos de la agencia: la foto se agranda al tocarla (sin JS, el link abre la imagen).
+  $$('[data-lb]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var lb = document.createElement('div'), img = document.createElement('img'), x = document.createElement('button');
+      lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true');
+      img.src = a.getAttribute('href'); img.alt = ($('img', a) || {}).alt || '';
+      x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.textContent = '×';
+      lb.appendChild(img); lb.appendChild(x); document.body.appendChild(lb);
+      function cerrar() { if (lb.parentNode) lb.parentNode.removeChild(lb); document.removeEventListener('keydown', tecla); a.focus(); }
+      function tecla(ev) { if (ev.key === 'Escape') cerrar(); }
+      lb.addEventListener('click', cerrar); document.addEventListener('keydown', tecla); x.focus();
+    });
+  });
+
   // Reseñas rotativas
   var rs = $$('.resena'), dots = $$('.dots button'), cur = 0, timer;
   function ver(i) {

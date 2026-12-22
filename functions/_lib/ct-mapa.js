@@ -262,7 +262,7 @@ function curva(pts) {
 const partir = (ids) => { const out = []; let cur = [ids[0]]; for (let i = 1; i < ids.length; i++) { cur.push(ids[i]); if (i < ids.length - 1 && ids[i + 1] === ids[i - 1]) { out.push(cur); cur = [ids[i]]; } } out.push(cur); return out; };
 
 const RADIO = 15, LETRA = 25;   // en px de un mapa de 560 de ancho; las etiquetas se ubican con el tamaño del celular, que es el más exigente
-function mapaSvg(d, marcoId, paradas, assets) {
+export function mapaSvg(d, marcoId, paradas, assets) {
   const m = MARCOS[marcoId];
   const num = paradas.map((p, i) => ({ ...p, n: i + 1 })).filter((p) => enMarco(m, p.ll) && (marcoId === 'cusco' || p.id === 'cusco' || !enMarco(MARCOS.cusco, p.ll)));
   if (!num.length) return '';
@@ -324,15 +324,12 @@ function mapaSvg(d, marcoId, paradas, assets) {
 }
 
 const listaY = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
-// El mapa con sus destinos. Devuelve '' si no hay ningún lugar ubicable (la página muestra las ciudades como antes).
-export function recorridoHtml(d, { assets }) {
+// El recorrido: la lista 1, 2, 3 de destinos, cada uno abierto (foto grande, texto y noches). Sin mapa desde el 21/12/2026
+// (Lorenzo: "recorrido sin mapa"); mapaSvg queda por si vuelve. Devuelve '' si ningún destino está en el banco de lugares
+// (la página muestra las tarjetas de ciudades como antes).
+export function recorridoHtml(d) {
   const paradas = paradasDe(d);
-  const enCusco = paradas.filter((p) => enMarco(MARCOS.cusco, p.ll)), afuera = paradas.filter((p) => p.ll && !enMarco(MARCOS.cusco, p.ll));
-  const mapas = [];
-  if (afuera.length) mapas.push(mapaSvg(d, 'peru', paradas, assets));
-  if (enCusco.length && (!afuera.length || enCusco.length > 1)) mapas.push(mapaSvg(d, 'cusco', paradas, assets));
-  const svgs = mapas.filter(Boolean);
-  if (!svgs.length) return '';
+  if (!paradas.some((p) => p.ll)) return '';
   const items = paradas.map((p, i) => {
     const fotos = fotosDe(p.id).slice(0, 1);   // solo la primera: las otras van en los días y en los pasos, sin repetirse
     const dias = p.dias.length ? `${p.dias.length > 1 ? 'Días' : 'Día'} ${listaY(p.dias.slice().sort((a, b) => a - b))}` : '';
@@ -340,7 +337,9 @@ export function recorridoHtml(d, { assets }) {
     const donde = [...new Set(p.estadias.map((e) => (e.propio ? 'alojamiento por tu cuenta' : e.hotel)).filter(Boolean))];
     const otra = p.estadias.find((e) => norm(e.ciudad) !== norm(p.nombre) && norm(e.ciudad) === 'aguas calientes');
     const cuando = dias || (noches ? `${noches} ${noches === 1 ? 'noche' : 'noches'}` : '');
-    return `<li><details class="pa" name="parada" data-parada="${esc(p.id)}"${i === 0 ? ' open' : ''}><summary><span class="pa__n">${i + 1}</span><b>${esc(p.nombre)}</b>${cuando ? `<small>${esc(cuando)}</small>` : ''}</summary><div class="pa__c">${fotos.length ? `<div class="pa__f pa__f--${fotos.length}">${fotos.map((u, j) => `<img src="${esc(u)}" alt="${esc(p.nombre)}${j ? `, foto ${j + 1}` : ''}" loading="lazy">`).join('')}</div>` : ''}${p.texto ? `<p>${esc(p.texto)}</p>` : ''}${noches ? `<p class="pa__h">${noches} ${noches === 1 ? 'noche' : 'noches'}${otra ? ` en ${esc(otra.ciudad)}` : ''}${donde.length ? ` · ${esc(listaY(donde))}` : ''}</p>` : ''}</div></details></li>`;
+    const foto = fotos.length ? `<div class="pa__f"><img src="${esc(fotos[0])}" alt="${esc(p.nombre)}" loading="lazy"></div>` : '';
+    const texto = `${p.texto ? `<p>${esc(p.texto)}</p>` : ''}${noches ? `<p class="pa__h">${noches} ${noches === 1 ? 'noche' : 'noches'}${otra ? ` en ${esc(otra.ciudad)}` : ''}${donde.length ? ` · ${esc(listaY(donde))}` : ''}</p>` : ''}`;
+    return `<li class="pa rv" data-parada="${esc(p.id)}"><div class="pa__cab"><span class="pa__n">${i + 1}</span><b>${esc(p.nombre)}</b>${cuando ? `<small>${esc(cuando)}</small>` : ''}</div><div class="pa__c${foto ? '' : ' pa__c--sin'}">${foto}${texto ? `<div class="pa__t">${texto}</div>` : ''}</div></li>`;
   }).join('');
-  return `<div class="mapa"><div class="mapa__v">${svgs.map((s) => `<figure class="rv">${s}</figure>`).join('')}<p class="mapa__nota">Mapa orientativo. Río: © OpenStreetMap.</p></div><ol class="mapa__l">${items}</ol></div>`;
+  return `<div class="mapa mapa--lista"><ol class="mapa__l">${items}</ol></div>`;
 }

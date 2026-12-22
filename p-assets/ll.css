@@ -254,6 +254,16 @@ body{overflow-x:clip}
   .js .mapa figure.in .mp__l:not(.mp__l--aire){animation:mpTraza 1.1s var(--ease) forwards;animation-delay:calc(var(--i)*.16s)}
   .js .pa[open] .pa__c{animation:paEntra .3s var(--ease) both}
 }
+/* Recorrido sin mapa (21/12/2026): lista 1, 2, 3 con cada destino abierto. */
+.mapa--lista{display:block}
+.mapa--lista .pa{padding:22px 0}
+.pa__cab{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:14px;margin-bottom:16px}
+.pa__cab b{font:400 clamp(1.25rem,2.2vw,1.7rem)/1.2 var(--head);letter-spacing:-.02em}
+.pa__cab small{font:500 .86rem/1.2 var(--head);color:#FFD3A8;text-align:right}
+.mapa--lista .pa__c{padding:0}
+.mapa--lista .pa__f{margin:0 0 16px}
+.mapa--lista .pa__f img{aspect-ratio:16/10}
+@media(min-width:820px){.mapa--lista .pa__c{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}.mapa--lista .pa__c--sin{display:block}.mapa--lista .pa__f{margin:0}}
 @keyframes mpTraza{to{stroke-dashoffset:0}}
 @keyframes paEntra{from{opacity:0;transform:translateY(6px)}}
 @media print{.js .mapa figure .mp__l{stroke-dashoffset:0!important}}
@@ -313,3 +323,28 @@ body{overflow-x:clip}
 .porque p{margin:0;color:var(--ink-2);font-size:.98rem}
 .porque small{display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:.86rem}
 @media(min-width:720px){.porque{grid-template-columns:1fr 1fr}}
+/* Franja ancha negra por día (21/12/2026): "DÍA 03" grande, fecha y lugar. */
+.flow>.dband{margin-left:calc(50% - 50vw - var(--g) / 2);margin-right:calc(50% - 50vw + var(--g) / 2);margin-bottom:calc(-1 * clamp(40px,6vw,72px) + 14px);position:relative;z-index:2;background:#111;color:#fff}
+.dband__in{width:min(820px,100% - 40px);margin:0 auto;padding:16px 0 14px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px}
+.dband b{font:300 clamp(2rem,6vw,3.4rem)/1 var(--head);letter-spacing:-.03em}
+.dband span{font:600 .72rem/1.3 var(--head);letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.78)}
+.dband .dband__l{color:#FFD3A8}
+/* Checklists con ícono: ✓ / ✗ / • */
+.ck{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px;color:var(--ink-2);font-size:.95rem}
+.ck li{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start;margin:0}
+.ck svg{width:18px;height:18px;margin-top:3px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ck--si svg{stroke:#2E8B57}.ck--no svg{stroke:#B3261E}
+.ck i{display:block;width:7px;height:7px;margin:9px 0 0 5px;border-radius:50%;background:var(--orange)}
+.no .ck{margin-top:4px}
+/* Documentos de la agencia (#confianza) */
+.docs{margin-top:clamp(48px,7vw,80px)}.docs h3{font-size:clamp(1.5rem,3vw,2.1rem)}
+.docs__sub{max-width:56ch;margin:10px auto 0;color:var(--ink-2)}
+.docs ul{list-style:none;margin:26px auto 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,2.4vw,24px);max-width:760px}
+.docs li{display:grid;gap:6px;text-align:center}
+.docs a{display:block;border:1px solid var(--line);background:#fff;padding:6px;border-radius:2px;cursor:zoom-in;transition:transform .2s var(--ease)}.docs a:hover{transform:translateY(-2px)}
+.docs img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;object-position:top}
+.docs b{font:600 .8rem/1.3 var(--head)}.docs span{font-size:.76rem;line-height:1.35;color:var(--muted)}
+@media(max-width:560px){.docs b{font-size:.7rem}.docs span{display:none}}
+.lb{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:rgba(17,17,17,.92);cursor:zoom-out}
+.lb img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.lb button{position:absolute;top:14px;right:14px;width:44px;height:44px;border:0;border-radius:50%;background:#fff;color:#111;font:700 1.4rem/1 var(--head);cursor:pointer}

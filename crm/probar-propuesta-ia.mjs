@@ -58,7 +58,7 @@ await test('aplica textos, cronograma, aclaraciones y fotos; lo deja como borrad
   assert.equal(b.fila().datos_ia_json, b.fila().borrador_json);
   // la página lo dibuja
   const html = renderPagina(d, { slug: 'x', vista: true });
-  assert.match(html, /Para tener en cuenta<\/p><ul><li>Recojo: El recojo es en la puerta del hotel/);
+  assert.match(html, /Para tener en cuenta<\/p><ul class="ck ck--punto"><li><i aria-hidden="true"><\/i><span>Recojo: El recojo es en la puerta del hotel/);
   assert.match(html, /<h5>Caminata a la Montaña de Colores<\/h5>/);
 });
 
