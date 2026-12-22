@@ -155,7 +155,7 @@ export async function resumen(db, ahora = Date.now()) {
     este_mes: {
       real: realHoy,
       plan: planHoy,
-      ...filasEmbudo(realHoy, planHoy, f),
+      ...filasEmbudo(realHoy, planHoy, f, { dia, dias }),
       ganancia: (realHoy.reservas || 0) * gan,
       ganancia_esperada: planHoy ? Math.round(planHoy.ganancia * f) : null,
       cuello: cuelloDeBotella(realHoy, planHoy, f, gan),

@@ -89,3 +89,32 @@ test('validar meta', () => {
   assert.deepEqual(validarMeta(META_DEFECTO), []);
   assert.ok(validarMeta({ ...META_DEFECTO, pct_reserva: 2 }).length);
 });
+
+test('escalera: un ajuste a mano pisa solo su mes', () => {
+  const base = escalera(partida, meta);
+  const e = escalera(partida, { ...meta, ajustes: [null, { reservas: 15, pct_reserva: 0.5 }] });
+  assert.equal(e[1].reservas, 15);
+  assert.equal(e[1].pct_reserva, 0.5);
+  assert.equal(e[1].calificados, 30);
+  assert.deepEqual(e[1].a_mano, ['reservas', 'pct_reserva']);
+  assert.deepEqual(e[0], { ...base[0] });
+  assert.deepEqual(e[2], { ...base[2] });
+  assert.equal(e[1].pct_pedido, base[1].pct_pedido);
+});
+
+test('validarMeta: ajustes', () => {
+  assert.deepEqual(validarMeta({ ...META_DEFECTO, ajustes: [null, { reservas: 3 }, {}, { pct_pedido: 0.3 }] }), []);
+  assert.ok(validarMeta({ ...META_DEFECTO, ajustes: [{ pct_reserva: 1.5 }] }).length);
+  assert.ok(validarMeta({ ...META_DEFECTO, ajustes: [{ reservas: -1 }] }).length);
+  assert.ok(validarMeta({ ...META_DEFECTO, ajustes: [1, 2, 3, 4, 5] }).length);
+});
+
+test('filasEmbudo: falta y por día en los días que quedan', () => {
+  const plan = { consultas: 310, pedidos: 62, calificados: 31, reservas: 6, pct_pedido: 0.2, pct_calificado: 0.5, pct_reserva: 0.2 };
+  const r = filasEmbudo({ consultas: 200, pedidos: 70, calificados: 10, reservas: 2 }, plan, 21 / 31, { dia: 21, dias: 31 });
+  const c = r.etapas.find((x) => x.k === 'consultas');
+  assert.equal(c.falta, 110);
+  assert.equal(c.por_dia, 10);
+  assert.equal(r.etapas.find((x) => x.k === 'pedidos').falta, 0);
+  assert.equal(r.etapas.find((x) => x.k === 'reservas').por_dia, 0.4);
+});

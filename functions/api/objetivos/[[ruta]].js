@@ -40,7 +40,11 @@ export async function onRequest({ request, env, params }) {
       const plan = await guardarPlan(db, {
         inicio,
         partida: limpio(partida, ['consultas', 'reservas', 'costo_consulta', ...TASAS]),
-        meta: { ...limpio(meta, ['reservas_mes4', 'ganancia_reserva', 'cac_max', 'costo_consulta', ...TASAS]), pesos: meta.pesos },
+        meta: {
+          ...limpio(meta, ['reservas_mes4', 'ganancia_reserva', 'cac_max', 'costo_consulta', ...TASAS]), pesos: meta.pesos,
+          // Ajustes a mano por mes: solo las claves conocidas; un mes sin nada queda null (automático).
+          ...(Array.isArray(meta.ajustes) ? { ajustes: meta.ajustes.map((a) => { const x = a ? limpio(a, ['reservas', ...TASAS]) : {}; return Object.keys(x).length ? x : null; }) } : {}),
+        },
         nota: typeof nota === 'string' ? nota.slice(0, 500) : null,
       }, usuarioDe(request) || 'admin');
       return json({ ok: true, plan });
