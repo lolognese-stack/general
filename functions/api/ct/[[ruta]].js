@@ -20,7 +20,7 @@
 //   GET    /api/ct/cotizaciones/:id/propuesta  { slug, propuesta_json, texto_armador } para la propuesta web (solo aprobadas)
 //   GET    /api/ct/pre-pedido/datos            ciudades, rutas, tours y medios para la pantalla de Pre-pedido
 //   POST   /api/ct/pre-pedido/precarga         { destinos, excursiones, dias, paquete_web_id, categoria_hotel } -> plan
-//   POST   /api/ct/pre-pedido/previa           { plan, pasajeros, fecha_inicio } -> líneas que se van a armar (sin guardar)
+//   POST   /api/ct/pre-pedido/previa           { plan, pasajeros, adultos, menores, pais, fecha_inicio } -> líneas que se van a armar y total estimado (sin guardar)
 //   POST   /api/ct/pre-pedido/paquete          { plan, dia, servicio_id } -> { plan, ocupados, de, a, avisos } (+ Paquete desde este día)
 //   POST   /api/ct/cotizaciones/:id/paquete    { dia, servicio_id, reemplazar } -> lo mismo en el Itinerario (409 { confirmar } si pisa algo)
 //   GET|POST /api/ct/rutas   PUT|DELETE /api/ct/rutas/:id      tabla de rutas (medio entre ciudades)
@@ -35,8 +35,10 @@ import {
 import {
   listarPedidos, pedidosDe, crearPedido, cambiarDiasCotizacion, crearPedidoExcel, verPedido, editarPedido, borrarPedido, estadoPedido, rearmar, nuevaVersion,
   vistaCotizacion, editarCotizacion, agregarLinea, editarLinea, borrarLinea, cambiarTraslado, cambiosCotizacion, chatDePedido, ordenarLineas,
-  sugerirLibres, cargarRutas, paqueteEnCotizacion,
+  sugerirLibres, cargarRutas, paqueteEnCotizacion, configActual,
 } from '../../_lib/ct-cotizaciones.js';
+import { precioLinea, totales, tipoPaxDe } from '../../_lib/cotizar.js';
+import { viajerosDe, leerEdades } from '../../_lib/edades.js';
 import { leerPlan, precargarPlan, armarDesdePlan, revisarPlan, completarMedios, MEDIOS, NIVEL_TXT, coberturaDe, infoTour, paquetesDelTarifario, paqueteDeServicio, ponerPaqueteEnPlan } from '../../_lib/ct-plan.js';
 import { candidatosDe, indexarReglas } from '../../_lib/ct-armado.js';
 import { mandarARevision, aprobar, pedirCambios } from '../../_lib/ct-revision.js';
@@ -410,7 +412,21 @@ export async function onRequest({ request, env, params }) {
           return x ? { nombre: x.nombre, ciudad: x.ciudad || '', dias: x.dias, termina: x.termina || null,
             con_precio: s ? (s.tarifas || []).some((y) => !y.es_ilustrativa) : !!(t.web_id && !t.web_dia && x.ficha && x.ficha.precio_web_cent != null) } : null;
         }));
-        return json({ errores: todos, medios: plan.dias.map((d) => d.medio), tours, precio_modo: r ? r.precio_modo : null,
+        // Total estimado por persona (plan del 21/12): las mismas cuentas que la cotización, sin guardar nada.
+        // Sin fecha no hay tarifa que elegir: queda en null y la pantalla dice "Poné la fecha para ver el precio".
+        let estimado = null;
+        if (r && cuerpo.fecha_inicio) {
+          try {
+            const config = await configActual(env);
+            const menores = leerEdades(cuerpo.menores || []).edades;
+            const pax = Math.max(1, Number(cuerpo.pasajeros) || 2);
+            const viajeros = viajerosDe({ pasajeros: pax, adultos: cuerpo.adultos ?? null, menores });
+            const conPrecio = r.lineas.map((l) => precioLinea(l, { catalogo, config: { ...config, tipo_pax: tipoPaxDe(cuerpo.pais) }, pax, viajeros }));
+            const t = totales(conPrecio, { pax, config, modo: r.precio_modo, paquete_web_cent: r.paquete_web_cent ?? null, viajeros });
+            estimado = { por_persona_cent: t.venta_por_persona_cent, total_cent: t.venta_cent, sin_precio: conPrecio.filter((l) => l.problema).length + t.sin_confirmar };
+          } catch { estimado = null; }
+        }
+        return json({ errores: todos, medios: plan.dias.map((d) => d.medio), tours, precio_modo: r ? r.precio_modo : null, estimado,
           lineas: r ? r.lineas.map((l) => ({ dia: l.dia, tipo: l.tipo, descripcion: l.descripcion, sin_confirmar: !!l.sin_confirmar, cantidad: l.cantidad })) : [] });
       }
     }

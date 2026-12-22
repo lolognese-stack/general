@@ -3523,6 +3523,7 @@ body.pp-abierto{overflow:hidden}
 @media (prefers-reduced-motion:reduce){.pp,.pp *{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="estilo-nuevo-4c1f6a.css">
+<link rel="stylesheet" href="cotiz-movil-4c1f6a.css">
 <script>try{if(localStorage.getItem('estilo_nuevo')!=='0')document.documentElement.classList.add('estilo-nuevo')}catch(e){}</script>
 </head>
 <body>
@@ -4243,6 +4244,7 @@ body.pp-abierto{overflow:hidden}
 <script src="app-4c1f6a.js"></script>
 <script src="op-4c1f6a.js"></script>
 <script src="wa-4c1f6a.js"></script>
+<script src="cotiz-movil-4c1f6a.js"></script>
 <script src="prepedido-4c1f6a.js"></script>
 <script src="equipo-4c1f6a.js"></script>
 <script src="movimiento-4c1f6a.js"></script>
@@ -20188,6 +20190,8 @@ function mantenerParaConfirmar(b, accion, ms = 1100) {
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+if (window.cm) window.cm.mantener = mantenerParaConfirmar;
+
 async function api(ruta, opt = {}) {
   const r = await fetch('/api/ct/' + ruta, {
     method: opt.method || 'GET',
@@ -20231,8 +20235,10 @@ function abrirDialogo(html, alGuardar) {
     } catch (x) { $('#ct-dlg-msg').textContent = x.message; }
     finally { if (btn) btn.disabled = false; }
   };
+  if (window.cm) { window.cm.enHoja(dlg); window.cm.etiquetasFlotantes(f); }
   dlg.showModal();
-  const primero = f.querySelector('input:not([type=hidden]),select,textarea'); if (primero) primero.focus();
+  // En el celular no se abre el teclado solo: tapa media hoja antes de que la persona vea qué hay.
+  const primero = f.querySelector('input:not([type=hidden]),select,textarea'); if (primero && !(window.cm && window.cm.movil())) primero.focus();
 }
 
 // ---------- pestañas ----------
@@ -20386,6 +20392,21 @@ function pintarContador(pedidos) {
 }
 async function contar() { try { pintarContador((await api('pedidos')).pedidos); } catch (e) {} }
 
+// Bandeja vacía: qué cae ahí (en vez de un "—").
+const VACIA_TXT = {
+  por_pasar: `Acá caen los pedidos nuevos y los borradores listos: los revisás y se los pasás a ${REVISOR}.`,
+  con_alvaro: `Lo que ${REVISOR} está revisando. Cuando lo aprueba, pasa a "Lista para propuesta".`,
+  lista: 'Cotizaciones aprobadas: falta generar la propuesta y mandarla al cliente.',
+  enviadas: 'Propuestas que ya le llegaron al cliente, esperando su respuesta.',
+  para_cotizar: 'Lo que el equipo te pasa para revisar y aprobar. Los urgentes van arriba.',
+  con_equipo: 'Pedidos que el equipo todavía está armando.',
+  aprobadas: 'Lo que ya aprobaste: el equipo arma la propuesta y la manda.',
+  cerradas: 'Pedidos cerrados o perdidos.',
+};
+// Celular: una bandeja a la vez. Se recuerda cuál estaba abierta y el scroll, para volver donde estabas.
+const ssLeer = (k) => { try { return sessionStorage.getItem(k) || ''; } catch { return ''; } };
+const ssPoner = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
+let cuentasBandeja = new Map();
 async function pintarPedidos() {
   const j = await api('pedidos');
   pintarContador(j.pedidos);
@@ -20393,30 +20414,70 @@ async function pintarPedidos() {
   const tarjeta = (p) => {
     const enRev = p.estado === 'en_revision';
     const h = horasDesde(p.pasado_en || p.estado_desde);
-    return `<a class="ped ${enRev && p.urgente ? 'urg' : ''}" href="#/cotizaciones/pedido/${p.id}" data-id="${p.id}" data-nombre="${esc(String(p.nombre || '').toLowerCase())}">
-      <b><span class="ped-num">#${p.id}</span> ${esc(p.nombre)}</b>${enRev && p.urgente ? ' <span class="chip urg">URGENTE</span>' : ''}
-      <small>${p.pasajeros} pax · ${p.fecha_inicio ? fecha(p.fecha_inicio) + (p.fecha_tentativa ? ' (tentativa)' : '') : 'sin fecha'}${p.pais ? ' · ' + esc(p.pais) : ''}</small>
-      <small>${esc(p.destinos.map((d) => d.ciudad).join(' · '))}</small>
-      ${p.total_venta_cent ? `<small><b>${usd(Math.round(p.total_venta_cent / p.pasajeros))}</b> p/p · v${p.version}</small>` : ''}
+    return `<a class="ped ${enRev && p.urgente ? 'urg' : ''}" href="#/cotizaciones/pedido/${p.id}" data-id="${p.id}" data-nombre="${esc(String(p.nombre || '').toLowerCase())}" data-buscar="${esc([p.nombre, p.pais, ...p.destinos.map((d) => d.ciudad)].filter(Boolean).join(' '))}">
+      <span class="ped-l1"><b><span class="ped-num">#${p.id}</span> ${esc(p.nombre)}</b>${p.total_venta_cent ? `<span class="ped-pp"><b>${usd(Math.round(p.total_venta_cent / p.pasajeros))}</b> p/p</span>` : ''}</span>${enRev && p.urgente ? ' <span class="chip urg">URGENTE</span>' : ''}
+      <small>${p.pasajeros} pax · ${p.fecha_inicio ? fecha(p.fecha_inicio) + (p.fecha_tentativa ? ' (tentativa)' : '') : 'sin fecha'}${p.destinos.length ? ' · ' + esc(p.destinos.map((d) => d.ciudad).join(' · ')) : ''}${p.total_venta_cent ? ` · v${p.version}` : ''}</small>
       ${p.pendientes && ['nuevo', 'borrador_listo', 'en_revision'].includes(p.estado) ? `<small class="pend">Falta${p.pendientes > 1 ? 'n' : ''} ${p.pendientes} cosa${p.pendientes > 1 ? 's' : ''}</small>` : ''}
       ${enRev && p.nota_pase && esCotizador() ? `<span class="nota-pase">${esc(p.nota_pase.slice(0, 160))}</span>` : ''}
       <span class="hace ${enRev && h >= 24 ? 'tarde' : ''}" title="${enRev ? 'Desde que se le pasó a ' + REVISOR : 'Tiempo en este estado'}">${enRev ? 'esperando hace ' : 'hace '}${haceCuanto(p.pasado_en && enRev ? p.pasado_en : p.estado_desde)}</span></a>`;
   };
-  $('#ct-raiz').innerHTML = `<div class="barra">${esCotizador() ? '<p class="nota" style="margin:0">Lo tuyo está en <b>Para cotizar</b>: urgentes arriba, después el que espera hace más. En rojo, más de 24 h.</p>' : '<button class="prim" type="button" id="ct-nuevo-ped">+ Pedido</button><button type="button" id="ct-pegar-chat" title="Pega la conversación con el cliente y la IA saca los datos del viaje">Pegar chat</button><button type="button" id="ct-pegar-excel" title="Sube o pega un presupuesto en Excel: entra como cotización con sus precios">Pegar / subir Excel</button>'}<span style="flex:1"></span>
+  const grupos = bandejas.map((b) => ({ b, ps: ordenBandeja(b, j.pedidos.filter((p) => b.estados.includes(p.estado))) }));
+  // Celular: abre en la bandeja que estaba, o en la primera "mía" con algo, o en la primera con algo.
+  const guardada = grupos.find((g) => g.b.k === ssLeer('ct_bandeja'));
+  const abierta = (guardada || grupos.find((g) => g.b.mia && g.ps.length) || grupos.find((g) => g.ps.length) || grupos[0]).b.k;
+  const ICO_MAS3 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+  $('#ct-raiz').innerHTML = `<div class="barra ct-ped-barra">${esCotizador() ? '<p class="nota" style="margin:0">Lo tuyo está en <b>Para cotizar</b>: urgentes arriba, después el que espera hace más. En rojo, más de 24 h.</p>' : `<button class="prim" type="button" id="ct-nuevo-ped">+ Pedido</button><button type="button" id="ct-pegar-chat" class="cm-solo-compu" title="Pega la conversación con el cliente y la IA saca los datos del viaje">Pegar chat</button><button type="button" id="ct-pegar-excel" class="cm-solo-compu" title="Sube o pega un presupuesto en Excel: entra como cotización con sus precios">Pegar / subir Excel</button><button type="button" id="ct-ped-mas" class="cm-solo-movil cm-mas" aria-haspopup="menu" aria-expanded="false"><span class="cm-ico">${ICO_MAS3}</span><span>Más</span></button>`}<span style="flex:1" class="cm-solo-compu"></span>
       <input type="search" id="ct-ped-q" placeholder="Buscar: nombre o #34" aria-label="Buscar pedido por nombre o número" autocomplete="off" style="max-width:220px">
       <label class="check"><input type="checkbox" id="ct-ver-cerr" ${verCerrados ? 'checked' : ''}> Ver cerrados y perdidos</label></div>
-    <div class="tablero">${bandejas.map((b) => { const ps = ordenBandeja(b, j.pedidos.filter((p) => b.estados.includes(p.estado))); return `<section class="col ${b.mia ? 'mia' : ''}" data-bandeja="${b.k}"><h4>${b.n} <span>${ps.length}</span></h4>${ps.map(tarjeta).join('') || '<p class="nota">—</p>'}</section>`; }).join('')}</div>`;
+    <nav class="ct-bandejas cm-solo-movil" role="tablist" aria-label="Bandejas">${grupos.map(({ b, ps }) => `<button type="button" role="tab" data-bandeja-tab="${b.k}" aria-selected="${b.k === abierta}"><span>${b.n}</span><span class="ct-cuenta" data-n="${ps.length}">${ps.length}</span></button>`).join('')}<span class="ct-bandejas-ind" aria-hidden="true"></span></nav>
+    <div class="tablero" data-abierta="${abierta}">${grupos.map(({ b, ps }) => `<section class="col ${b.mia ? 'mia' : ''}" data-bandeja="${b.k}"><h4>${b.n} <span>${ps.length}</span></h4>${ps.map(tarjeta).join('') || `<p class="nota ct-vacia">${VACIA_TXT[b.k] || '—'}</p>`}</section>`).join('')}</div>`;
   if ($('#ct-nuevo-ped')) {
     $('#ct-nuevo-ped').addEventListener('click', () => irA('nuevo'));
     $('#ct-pegar-chat').addEventListener('click', () => irA('pegar-chat'));
     $('#ct-pegar-excel').addEventListener('click', () => irA('pegar-excel'));
+    $('#ct-ped-mas').addEventListener('click', (e) => window.cm.menu(e.currentTarget, [
+      { texto: 'Pegar chat', pista: 'La IA saca los datos del viaje', fn: () => irA('pegar-chat') },
+      { texto: 'Pegar o subir Excel', pista: 'Entra como cotización con sus precios', fn: () => irA('pegar-excel') },
+    ], { titulo: 'Nuevo pedido desde…' }));
   }
   $('#ct-ver-cerr').addEventListener('change', (e) => { verCerrados = e.target.checked; pintarPedidos(); });
-  // Buscar en el tablero: "#34" o "34" = ese pedido (si está cerrado, lo abre igual); texto = por nombre.
+  const tablero = $('#ct-raiz .tablero'), fila = $('#ct-raiz .ct-bandejas');
+  // Subrayado que viaja a la bandeja elegida (solo transform).
+  const ponerInd = (animar) => {
+    const ind = fila && fila.querySelector('.ct-bandejas-ind'), b = fila && fila.querySelector('[aria-selected="true"]');
+    if (!ind || !b || !b.offsetWidth) return;
+    const antes = ind.style.transform;
+    ind.style.transform = `translateX(${b.offsetLeft}px) scaleX(${b.offsetWidth})`;
+    if (animar && antes && window.cm && !window.cm.quieto()) ind.animate([{ transform: antes }, { transform: ind.style.transform }], { duration: 260, easing: window.cm.SALE });
+  };
+  const elegirBandeja = (k, animar) => {
+    tablero.dataset.abierta = k; ssPoner('ct_bandeja', k);
+    fila.querySelectorAll('[data-bandeja-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.bandejaTab === k)));
+    const b = fila.querySelector(`[data-bandeja-tab="${k}"]`); if (b) b.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    ponerInd(animar);
+    if (animar && window.cm) window.cm.escalonar(tablero.querySelectorAll(`[data-bandeja="${k}"] .ped`));
+  };
+  if (fila) {
+    fila.querySelectorAll('[data-bandeja-tab]').forEach((b) => b.addEventListener('click', () => elegirBandeja(b.dataset.bandejaTab, true)));
+    if (window.cm) window.cm.bordesDeslizables(fila);
+    requestAnimationFrame(() => ponerInd(false));
+    // El contador salta cuando cambia (llegó o se fue un pedido).
+    fila.querySelectorAll('.ct-cuenta').forEach((c) => { const k = c.closest('[data-bandeja-tab]').dataset.bandejaTab; const n = Number(c.dataset.n); if (cuentasBandeja.has(k) && cuentasBandeja.get(k) !== n && window.cm) window.cm.saltar(c); cuentasBandeja.set(k, n); });
+  }
+  // Volver donde estabas: mismo scroll de la lista al volver de un pedido.
+  const sc = document.getElementById('view-cotizaciones');
+  $('#ct-raiz').querySelectorAll('.ped').forEach((a) => a.addEventListener('click', () => ssPoner('ct_ped_scroll', String(sc ? sc.scrollTop : 0))));
+  const volver = ssLeer('ct_ped_scroll');
+  if (volver && sc) { requestAnimationFrame(() => { sc.scrollTop = Number(volver) || 0; }); ssPoner('ct_ped_scroll', ''); }
+  else if (window.cm) window.cm.escalonar(tablero.querySelectorAll(window.cm.movil() ? `[data-bandeja="${abierta}"] .ped` : '.ped'));
+  // Buscar en el tablero: "#34" o "34" = ese pedido (si está cerrado, lo abre igual); texto = por nombre, país o ciudad,
+  // perdonando tildes y errores chicos. Busca en todas las bandejas (en el celular se ven todas mientras se busca).
   const q = $('#ct-ped-q');
   q.addEventListener('input', () => {
     const v = q.value.trim().toLowerCase(), n = (v.match(/^#?\s*(\d+)$/) || [])[1];
-    $('#ct-raiz').querySelectorAll('.ped').forEach((a) => { a.hidden = !!v && (n ? a.dataset.id !== n : !a.dataset.nombre.includes(v)); });
+    $('#ct-raiz').querySelectorAll('.ped').forEach((a) => { a.hidden = !!v && (n ? a.dataset.id !== n : (window.cm ? window.cm.coincide(v, a.dataset.buscar || a.dataset.nombre) === null : !a.dataset.nombre.includes(v))); });
+    tablero.classList.toggle('ct-buscando', !!v);
+    tablero.querySelectorAll('.col').forEach((c) => c.classList.toggle('ct-sin-hits', !!v && !c.querySelector('.ped:not([hidden])')));
   });
   q.addEventListener('keydown', (e) => {
     const n = (q.value.trim().match(/^#?\s*(\d+)$/) || [])[1];
@@ -20801,19 +20862,26 @@ function dibujarPedido() {
   const noches = p.destinos.reduce((s, d) => s + d.noches, 0);
   const cerrado = ['cerrada', 'perdida'].includes(p.estado);
   const dato = (rotulo, valor) => `<li><span class="pd-rot">${rotulo}</span><b>${valor}</b></li>`;
+  const ICO_MAS3 = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+  // Celular: una línea con pax · fechas · ciudades y el paso en texto ("Paso 2 de 6 · Borrador listo").
+  const lineaMovil = [`${p.pasajeros} pax`, p.fecha_inicio ? `${fecha(p.fecha_inicio).slice(0, 5)} al ${fecha(p.fecha_fin)}` : 'sin fechas', p.destinos.map((d) => d.ciudad).join(' → ')].filter(Boolean).map(esc).join(' · ');
   $('#ct-raiz').innerHTML = `<div class="pd">
     <header class="pd-cab">
+      <div class="pd-cab-fila">
       <a class="pd-volver" href="#/cotizaciones/pedidos">${ICO.atras}Pedidos</a>
       <div class="pd-tit">
         <h2 class="pd-nombre"><span class="pd-num">#${p.id}</span> ${esc(p.nombre)}</h2>
         ${p.urgente && !cerrado ? '<span class="pd-tag" data-tono="mal">Urgente</span>' : ''}
         ${p.estado === 'perdida' ? '<span class="pd-tag" data-tono="mal">Perdida</span>' : ''}
         <span class="pd-esp"></span>
-        <button type="button" id="ct-exportar" title="Lo que recibe Opus en el Proyecto de propuestas: para mirarlo o pegarlo en otro chat">Exportar #${p.id}</button>
-        ${esCotizador() ? '' : `<button type="button" id="ct-pegar-opus" title="Plan B: pegar el JSON de la propuesta que devolvió Opus (queda como borrador)">Pegar de Opus</button>`}
-        <button type="button" id="ct-ir-chat">${ICO.chat}Ir al chat del cliente</button>
+        <button type="button" id="ct-exportar" class="cm-solo-compu" title="Lo que recibe Opus en el Proyecto de propuestas: para mirarlo o pegarlo en otro chat">Exportar #${p.id}</button>
+        ${esCotizador() ? '' : `<button type="button" id="ct-pegar-opus" class="cm-solo-compu" title="Plan B: pegar el JSON de la propuesta que devolvió Opus (queda como borrador)">Pegar de Opus</button>`}
+        <button type="button" id="ct-ir-chat" class="cm-solo-compu">${ICO.chat}Ir al chat del cliente</button>
       </div>
-      <ul class="pd-datos">
+      <button type="button" id="ct-ped-acc" class="cm-solo-movil cm-mas pd-mas" aria-haspopup="menu" aria-expanded="false"><span class="cm-ico">${ICO_MAS3}</span><span>Más</span></button>
+      </div>
+      <p class="pd-linea cm-solo-movil">${lineaMovil}${p.fecha_tentativa ? ' · <span class="pd-tag" data-tono="ojo">tentativa</span>' : ''}</p>
+      <ul class="pd-datos cm-solo-compu">
         ${dato('Viajan', `${viajanTxt(p)}${p.pais ? ' · ' + esc(p.pais) : ''}`)}
         ${dato('Fechas', `${p.fecha_inicio ? `${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : 'Sin fechas'}${p.fecha_tentativa ? ' <span class="pd-tag" data-tono="ojo">tentativa</span>' : ''}`)}
         ${dato('Duración', `${noches + 1} días · ${noches} ${noches === 1 ? 'noche' : 'noches'}`)}
@@ -20821,7 +20889,7 @@ function dibujarPedido() {
         ${HOTEL_CAT[p.categoria_hotel] ? dato('Nivel de hotel', HOTEL_CAT[p.categoria_hotel]) : ''}
       </ul>
     </header>
-    ${pasosHtml(p)}
+    ${pasosHtml(p)}${pasoMovilHtml(p)}
     ${p.nota_pase && p.estado === 'en_revision' ? `<p class="pd-nota-pase"><b>Nota del equipo:</b> ${esc(p.nota_pase)}</p>` : ''}
     <div id="ct-cot"></div></div>`;
   $('#ct-exportar').addEventListener('click', async (e) => {
@@ -20830,6 +20898,21 @@ function dibujarPedido() {
     b.disabled = false;
   });
   if ($('#ct-pegar-opus')) $('#ct-pegar-opus').addEventListener('click', () => pegarDeOpus(p.id));
+  // Celular: Exportar, Pegar de Opus e Ir al chat van al menú ⋯ de la cabecera (tocan el botón de siempre).
+  $('#ct-ped-acc').addEventListener('click', (e) => window.cm.menu(e.currentTarget, [
+    { texto: 'Ir al chat del cliente', fn: () => $('#ct-ir-chat').click() },
+    { texto: `Exportar #${p.id}`, pista: 'Lo que recibe Opus', fn: () => $('#ct-exportar').click() },
+    ...($('#ct-pegar-opus') ? [{ texto: 'Pegar de Opus', pista: 'Queda como borrador', fn: () => $('#ct-pegar-opus').click() }] : []),
+    { sep: true },
+    { texto: usuario() ? `Soy ${usuario()} · cambiar` : 'Elegí quién sos', fn: () => elegirSoy() },
+  ], { titulo: `#${p.id} ${p.nombre}` }));
+  // La cabecera se achica al scrollear (solo transform/opacity).
+  const sc = document.getElementById('view-cotizaciones'), cab = $('#ct-raiz .pd-cab');
+  if (sc && cab && !sc.dataset.cmCab) {
+    sc.dataset.cmCab = '1';
+    sc.addEventListener('scroll', () => { const c = document.querySelector('#ct-raiz .pd-cab'); if (c) c.classList.toggle('pd-cab-chica', sc.scrollTop > 56); }, { passive: true });
+  }
+  if (sc && cab) cab.classList.toggle('pd-cab-chica', sc.scrollTop > 56);
   $('#ct-ir-chat').addEventListener('click', async (e) => {
     const b = e.currentTarget; b.disabled = true;
     try {
@@ -20844,6 +20927,18 @@ function dibujarPedido() {
   dibujarCotizacion();
 }
 
+// Celular: el progreso en una línea ("Paso 2 de 6 · Borrador listo · hace 3 h").
+function pasoMovilHtml(p) {
+  const orden = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada'];
+  const rot = { nuevo: 'Pedido nuevo', borrador_listo: 'Borrador listo', en_revision: `Con ${REVISOR}`, aprobada: 'Aprobada', enviada: 'Enviada al cliente', cerrada: 'Cerrada' };
+  const perdida = p.estado === 'perdida';
+  const ref = perdida ? ([...ped.estados].reverse().find((s) => s.estado !== 'perdida') || {}).estado || 'nuevo' : p.estado;
+  const i = Math.max(0, orden.indexOf(ref));
+  const deAlvaro = p.estado === 'en_revision', desde = deAlvaro ? p.pasado_en || p.estado_desde : p.estado_desde;
+  const tarde = deAlvaro && horasDesde(desde) >= 24;
+  return `<p class="pd-paso-movil cm-solo-movil" aria-label="Estado del pedido"><span class="pd-paso-barra" aria-hidden="true"><i style="transform:scaleX(${(i + 1) / orden.length})"></i></span><b>Paso ${i + 1} de ${orden.length}</b> · ${perdida ? 'Se perdió en ' + rot[ref].toLowerCase() : rot[ref]}${desde ? ` · <span class="${tarde ? 'err' : ''}">${deAlvaro ? 'espera hace ' : 'hace '}${haceCuanto(desde)}</span>` : ''}</p>`;
+}
+
 // Los pasos del pedido, de punta a punta: lo hecho, dónde está ahora (y hace cuánto) y lo que falta.
 function pasosHtml(p) {
   const orden = ['nuevo', 'borrador_listo', 'en_revision', 'aprobada', 'enviada', 'cerrada'];
@@ -20855,7 +20950,7 @@ function pasosHtml(p) {
   const deAlvaro = p.estado === 'en_revision';
   const desde = deAlvaro ? p.pasado_en || p.estado_desde : p.estado_desde;
   const tarde = deAlvaro && horasDesde(desde) >= 24;
-  return `<ol class="pd-pasos" aria-label="Estado del pedido">${orden.map((e, k) => {
+  return `<ol class="pd-pasos cm-solo-compu" aria-label="Estado del pedido">${orden.map((e, k) => {
     const est = k < i ? 'hecho' : k > i ? 'falta' : perdida ? 'corte' : 'actual';
     const sub = est === 'actual' && desde ? `<small class="${tarde ? 'err' : ''}">${deAlvaro ? 'espera hace ' : 'hace '}${haceCuanto(desde)}</small>` : est === 'corte' ? '<small class="err">se perdió acá</small>' : '';
     return `<li data-paso="${est}"${est === 'actual' ? ' aria-current="step"' : ''}><span class="pd-paso-n">${est === 'hecho' ? ICO.ok : k + 1}</span><span class="pd-paso-t"><b>${rot[e]}</b>${sub}</span></li>`;
@@ -20988,8 +21083,13 @@ const vueloTxt = (l) => [l.aerolinea, l.numero_vuelo].filter(Boolean).join(' ');
 const esAeropuertoLin = (l) => !!l && esTrasladoLin(l) && /aeropuerto/i.test(String(l.descripcion || ''));
 const horasVueloTxt = (l) => { const h = horasVuelo(l); return h.sal && h.lleg ? `${h.sal} → ${h.lleg}` : h.sal ? `Sale ${h.sal}` : h.lleg ? `Llega ${h.lleg}` : (l.horario || ''); };
 
+// Tarjeta del día limpia (plan 21/12): cabecera Día N · fecha · ciudad · ⋯, "+ Agregar" ancho al pie, líneas que se tocan
+// enteras (foto, nombre, pax, precio, ›) y abren su hoja (mover ↑↓, cambiar, borrar). PR 1: solo en el celular.
+const diaLimpio = () => !!(window.cm && window.cm.movil());
+const ICO_TRES = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 function itinerarioHtml(nDias, porDia, ed) {
   const p = cot.pedido, lineas = cot.lineas;
+  const limpio = diaLimpio();
   const servicio = (id) => (datos && datos.servicios || []).find((x) => x.id === id);
   const hoteles = lineas.filter((l) => l.tipo === 'hotel');
   const fechaDe = (d) => p.fecha_inicio ? new Date(Date.parse(p.fecha_inicio + 'T12:00:00Z') + (d - 1) * 86400e3).toISOString().slice(0, 10) : null;
@@ -21022,6 +21122,18 @@ function itinerarioHtml(nDias, porDia, ed) {
     // También queda a la vista mientras falte el número de vuelo.
     const aer = esVueloLin(l) && (sinAer || !l.numero_vuelo) && ed ? `<div class="it-aer" data-aer="${l.id}"><label>Aerolínea<input data-k="aerolinea" maxlength="60" placeholder="LATAM, Sky, JetSMART…" value="${esc(l.aerolinea || '')}"></label><label>Nº de vuelo<input data-k="numero_vuelo" maxlength="12" placeholder="LA2047" value="${esc(l.numero_vuelo || '')}"></label><label>Sale<input data-k="hora_salida" type="time" value="${esc(horasVuelo(l).sal)}"></label><label>Llega<input data-k="hora_llegada" type="time" value="${esc(horasVuelo(l).lleg)}"></label></div>` : '';
     const mov = ed && !hotel;
+    if (limpio) {
+      const pl = ppLinea(l);
+      const precio = hotel || !l.venta_cent ? '' : pl ? `${usd(pl.venta)}<small>${pl.et}</small>` : usd(l.venta_cent);
+      const horaTxt = esVueloLin(l) && horasVueloTxt(l) ? horasVueloTxt(l) : (l.horario || '');
+      const circ = esMachuLin(l) ? (ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select></label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '') : '';
+      const extra = `${fichaHtml}${hotP}${aer}${circ}${l.nota && !(aMano && l.nota === 'Traslado cambiado a mano.') ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}`;
+      const dentro = `${fotoLinea(l)}<span class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${[horaTxt ? esc(horaTxt) : '', sub].filter(Boolean).join(' · ')}</span></span>${precio ? `<span class="it-precio">${precio}</span>` : ''}`;
+      return `<div class="it-item it-limpia ${l.problema ? 'err' : ''} ${mov ? 'mov' : ''}" id="ct-it-${l.id}" data-lin="${l.id}">
+        ${mov ? `<button type="button" class="it-asa" aria-label="Mover en el día (flechas arriba y abajo)" title="Arrastrá para cambiar el orden en el día"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>` : ''}
+        ${ed ? `<button type="button" class="it-tocar" data-ed-lin="${l.id}" aria-label="${esc(l.descripcion)}: mover, cambiar o borrar">${dentro}<span class="it-chev" aria-hidden="true">›</span></button>` : `<div class="it-tocar">${dentro}</div>`}
+        ${extra ? `<div class="it-extra">${extra}</div>` : ''}</div>`;
+    }
     return `<div class="it-item ${l.problema ? 'err' : ''} ${mov ? 'mov' : ed ? 'pad' : ''}" id="ct-it-${l.id}" data-lin="${l.id}">
       ${ed && !mov ? '<span aria-hidden="true"></span>' : ''}
       ${mov ? `<button type="button" class="it-asa" aria-label="Mover en el día (flechas arriba y abajo)" title="Arrastrá para cambiar el orden en el día"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>` : ''}
@@ -21049,7 +21161,12 @@ function itinerarioHtml(nDias, porDia, ed) {
     const n = l.dia ? diasLinea(l) : 1;
     for (let k = 1; k < n && l.dia + k <= nDias; k++) (sigue.get(l.dia + k) || sigue.set(l.dia + k, []).get(l.dia + k)).push({ l, k: k + 1, n });
   }
-  const itemSigue = ({ l, k, n }) => { const fd = fichaDelDia(l, k); return `<div class="it-item ${ed ? 'pad' : ''}" data-sigue="${l.id}">
+  const itemSigue = ({ l, k, n }) => { const fd = fichaDelDia(l, k);
+    if (limpio) {
+      const dentro = `${fotoLinea(l, (l.fotos_dias || [])[k - 1] || l.foto)}<span class="it-que"><b>${esc(fd && fd.titulo ? fd.titulo : l.descripcion)}</b><span class="it-sub">Día ${k} de ${n} · ${fd && fd.titulo ? `${esc(l.descripcion)} · ` : ''}sigue del día ${l.dia}</span>${fd && fd.actividades.length ? `<span class="it-ficha"><small>${esc(fd.actividades.join(' · '))}</small></span>` : ''}</span>`;
+      return `<div class="it-item it-limpia" data-sigue="${l.id}">${ed ? `<button type="button" class="it-tocar" data-ed-lin="${l.id}" aria-label="${esc(l.descripcion)}: cambiar">${dentro}<span class="it-chev" aria-hidden="true">›</span></button>` : `<div class="it-tocar">${dentro}</div>`}</div>`;
+    }
+    return `<div class="it-item ${ed ? 'pad' : ''}" data-sigue="${l.id}">
       ${ed ? '<span aria-hidden="true"></span>' : ''}<div class="it-hora vacia">Día ${k} de ${n}</div>
       ${fotoLinea(l, (l.fotos_dias || [])[k - 1] || l.foto)}
       <div class="it-que"><b>${esc(fd && fd.titulo ? fd.titulo : l.descripcion)}</b>${fd && fd.actividades.length ? `<span class="it-ficha"><small>${esc(fd.actividades.join(' · '))}</small></span>` : ''}<span class="it-sub">${fd && fd.titulo ? `${esc(l.descripcion)} · ` : ''}Sigue del día ${l.dia} · el precio va en ese día</span></div>
@@ -21062,6 +21179,20 @@ function itinerarioHtml(nDias, porDia, ed) {
     const dd = destinoDelDiaCot(p, porDia, d);
     const duerme = hoteles.find((h) => d >= h.dia && d < h.dia + (h.cantidad || 1));
     const duermeAct = !duerme && lineas.find((l) => l.dia && d >= l.dia && d < l.dia + nochesLinea(l));
+    const quitarBtn = ed && nDias > 1 ? `<button type="button" class="chico it-quitar-dia" data-quitar-dia="${d}" title="Mantené apretado para sacar el día y lo que tiene cargado; los días siguientes se corren uno para atrás" aria-label="Sacar el día ${d} (mantener apretado)">${ICO.x}<span>Sacar día</span></button>` : '';
+    const paqBtn = ed && !(sigue.get(d) || []).length ? `<button type="button" class="chico it-paq" data-paq-dia="${d}" title="Pone un paquete del tarifario desde este día: ocupa este día y los siguientes">${ICO.mas}Paquete desde este día</button>` : '';
+    if (limpio) {
+      const duermeTxt = duerme ? 'Duerme en ' + esc(duerme.descripcion) : duermeAct ? 'Duerme incluido en ' + esc(duermeAct.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? (p.categoria_hotel === 'sin_hotel' ? 'Aloja por su cuenta' : '<span class="err">Sin hotel cargado para esta noche</span>') : '';
+      html += `<section class="it-dia it-dia-limpio" id="ct-dia-${d}"><div class="it-cab"><span class="it-n">Día ${d}</span><span class="it-fecha">${diaTxt(fechaDe(d))}</span>${dd ? `<span class="chip it-dest">${esc(dd.txt)}</span>` : ''}
+        ${quitarBtn || paqBtn ? `<span class="it-dia-acc"><button type="button" class="chico cm-mas it-dia-mas" data-dia-mas="${d}" aria-haspopup="true" aria-expanded="false" aria-controls="ct-dia-menu-${d}"><span class="cm-ico">${ICO_TRES}</span><span>Día ${d}</span></button>
+          <span class="it-dia-menu cm-pop" id="ct-dia-menu-${d}" role="group" aria-label="Opciones del día ${d}" hidden>${paqBtn}${paqBtn && quitarBtn ? '<span class="cm-menu-sep" role="separator"></span>' : ''}${quitarBtn}</span></span>` : ''}
+        ${duermeTxt ? `<span class="it-duerme">${duerme || duermeAct ? ICO.cama : ''}${duermeTxt}</span>` : ''}</div>
+      ${(sigue.get(d) || []).length ? `<div class="it-sigue">${sigue.get(d).map(itemSigue).join('')}</div>` : ''}
+      ${ls.length ? `<div class="it-lista" data-dia="${d}">${ls.map((l) => item(l, d)).join('')}</div>` : (sigue.get(d) || []).length ? '' : '<div class="it-libre">Día libre</div>'}
+      ${ed ? `<button type="button" class="it-agregar" data-mas="${d}">${ICO.mas}Agregar al día ${d}</button>` : ''}</section>`;
+      if (ed && d < nDias && !(sigue.get(d + 1) || []).length) html += `<div class="it-entre"><button type="button" class="chico" data-ins-dia="${d}" title="Agrega un día vacío entre el día ${d} y el ${d + 1} (una noche más en la ciudad del día ${d})">${ICO.mas}Agregar un día acá</button></div>`;
+      continue;
+    }
     html += `<section class="it-dia" id="ct-dia-${d}"><div class="it-cab"><span class="it-n">Día ${d}</span><span class="it-fecha">${diaTxt(fechaDe(d))}</span>
         ${dd ? `<span class="chip it-dest">${esc(dd.txt)}</span>` : ''}
         <span class="it-duerme">${duerme || duermeAct ? ICO.cama : ''}${duerme ? 'Duerme en ' + esc(duerme.descripcion) : duermeAct ? 'Duerme incluido en ' + esc(duermeAct.descripcion) : d === nDias ? 'Último día · salida' : dd && dd.duerme ? (p.categoria_hotel === 'sin_hotel' ? 'Aloja por su cuenta' : '<span class="err">Sin hotel cargado para esta noche</span>') : ''}</span>
@@ -21563,6 +21694,10 @@ async function copiarSheetsCot() {
   window.open('https://sheets.new', '_blank', 'noopener');
 }
 
+// Pestañas: de dónde arranca el subrayado y dónde estaba el scroll de la fila al cambiar de pestaña.
+let tabsInd = null, tabsScroll = null;
+// El total late cuando cambia (no al abrir el pedido).
+let ppVisto = null;
 function dibujarCotizacion() {
   const el = $('#ct-cot');
   // Pestañas del pedido: las tres vistas de la cotización y, aparte, los datos del pedido y el historial.
@@ -21575,8 +21710,26 @@ function dibujarCotizacion() {
   const convHtml = '<div id="ct-conv"></div>';
   const montarConv = () => { if (vistaCot === 'conversacion' && $('#ct-conv')) window.equipo.montar($('#ct-conv'), 'pedido', ped.pedido.id); };
   const tabBtn = ([k, n, tit]) => `<button type="button" role="tab" data-vista-cot="${k}" aria-selected="${vistaCot === k}"${tit ? ` title="${tit}"` : ''}>${n}</button>`;
-  const tabsHtml = (deCot) => `<div class="pd-tabs" role="tablist" aria-label="Secciones del pedido">${deCot.map(tabBtn).join('')}<span class="pd-tabs-sep" aria-hidden="true"></span>${TABS_PED.map(tabBtn).join('')}</div>`;
-  const enlazarTabs = () => RAIZ().querySelectorAll('[data-vista-cot]').forEach((b) => b.addEventListener('click', () => { vistaCot = b.dataset.vistaCot; dibujarCotizacion(); }));
+  const tabsHtml = (deCot) => `<div class="pd-tabs pd-tabs-con-ind" role="tablist" aria-label="Secciones del pedido">${deCot.map(tabBtn).join('')}<span class="pd-tabs-sep" aria-hidden="true"></span>${TABS_PED.map(tabBtn).join('')}<span class="pd-tabs-ind" aria-hidden="true"></span></div>`;
+  const enlazarTabs = () => {
+    RAIZ().querySelectorAll('[data-vista-cot]').forEach((b) => b.addEventListener('click', () => {
+      const ind = RAIZ().querySelector('.pd-tabs-ind'); if (ind) tabsInd = ind.style.transform;
+      const fila = RAIZ().querySelector('.pd-tabs'); if (fila) tabsScroll = fila.scrollLeft;
+      vistaCot = b.dataset.vistaCot; dibujarCotizacion();
+    }));
+    const fila = RAIZ().querySelector('.pd-tabs'); if (!fila) return;
+    if (tabsScroll != null) { fila.scrollLeft = tabsScroll; tabsScroll = null; }
+    if (window.cm) window.cm.bordesDeslizables(fila);
+    requestAnimationFrame(() => {
+      const ind = fila.querySelector('.pd-tabs-ind'), b = fila.querySelector('[aria-selected="true"]');
+      if (!ind || !b) return;
+      ind.style.transform = `translateX(${b.offsetLeft}px) scaleX(${b.offsetWidth})`;
+      if (tabsInd && tabsInd !== ind.style.transform && window.cm && !window.cm.quieto()) ind.animate([{ transform: tabsInd }, { transform: ind.style.transform }], { duration: 280, easing: window.cm.SALE });
+      tabsInd = null;
+      const izq = b.offsetLeft - fila.scrollLeft, der = izq + b.offsetWidth - fila.clientWidth;
+      if (izq < 0 || der > 0) fila.scrollTo({ left: fila.scrollLeft + (izq < 0 ? izq - 24 : der + 24), behavior: window.cm && window.cm.quieto() ? 'auto' : 'smooth' });
+    });
+  };
   const estadosHtml = `<section class="pd-card"><div class="pd-card-cab"><h3>Estados del pedido</h3></div>
       <ol class="pd-hist">${ped.estados.slice().reverse().map((s) => `<li><b>${esc(NOMBRE_ESTADO[s.estado] || s.estado)}</b><span>${peru(s.creado_en)}${s.por ? ' · ' + esc(s.por) : ''}</span>${s.nota ? `<p>${esc(s.nota)}</p>` : ''}</li>`).join('')}</ol></section>`;
   if (!cot) {
@@ -21708,6 +21861,14 @@ function dibujarCotizacion() {
         <span class="num">${v.total_venta_cent ? usd(v.total_venta_cent) : '—'}</span>
         ${v.id === c.id ? '<span class="pd-viendo">Viendo</span>' : `<button type="button" class="chico" data-ver-cot="${v.id}">Ver</button>`}</li>`).join('')}</ul></section>
     ${estadosHtml}`;
+  // Celular: barra fija abajo (arriba del menú) con el precio por persona en vivo y el único botón lleno (el del Siguiente paso).
+  // Tocar el precio abre una hoja con total, ganancia y Te falta (las mismas tarjetas de la derecha, movidas a la hoja).
+  const accBarra = puedeAprobar ? ['ct-aprobar', 'Aprobar y generar propuesta', !!pe.total] : puedePasar ? ['ct-pasar', conChat ? 'Pedir aprobación' : 'Pasar a ' + REVISOR, false] : null;
+  const barraHtml = `<div class="pd-barra cm-solo-movil" role="region" aria-label="Precio y siguiente paso">
+      <button type="button" class="pd-barra-precio" id="ct-barra-precio" aria-haspopup="dialog" aria-label="Precio por persona ${usd(t.venta_por_persona_cent)}: ver total, ganancia y lo que falta">
+        <small>${pe.total && ed ? `<span class="err">Faltan ${pe.total}</span> · ` : ''}por persona</small><b>${usd(t.venta_por_persona_cent)}</b></button>
+      ${accBarra ? `<button type="button" class="prim pd-barra-acc" id="ct-barra-acc" data-para="${accBarra[0]}" ${accBarra[2] ? 'disabled' : ''}>${accBarra[1]}</button>`
+        : `<button type="button" class="pd-barra-acc" id="ct-barra-sig" aria-haspopup="dialog">${quien}</button>`}</div>`;
   el.innerHTML = `${tabsHtml(TABS_COT)}
     <div class="pd-lay" data-vista="${vistaCot}">
       <div class="pd-main">
@@ -21715,7 +21876,8 @@ function dibujarCotizacion() {
         ${vistaCot === 'itinerario' ? itinerarioHtml(nDias, porDia, ed) : vistaCot === 'excel' ? excelHtml(nDias, porDia, ed) : vistaCot === 'precios' ? preciosHtml : vistaCot === 'datos' ? cabPedidoHtml() : vistaCot === 'conversacion' ? convHtml : vistaCot === 'ficha' ? fichaHtml : historialHtml}
       </div>
       ${railHtml}
-    </div>`;
+    </div>${barraHtml}`;
+  enlazarBarra(c.id, t.venta_por_persona_cent);
   enlazarTabs();
   montarConv();
   if (vistaCot === 'datos') enlazarCabPedido();
@@ -21765,6 +21927,7 @@ function dibujarCotizacion() {
     cot = await api(`cotizaciones/${c.id}`, { method: 'PUT', body: { usar_config_actual: true } }); toast('Recalculada con la configuración actual'); dibujarCotizacion();
   });
   RAIZ().querySelectorAll('[data-mas]').forEach((b) => b.addEventListener('click', () => agregarLineaDlg(Number(b.dataset.mas))));
+  RAIZ().querySelectorAll('[data-dia-mas]').forEach((b) => b.addEventListener('click', () => menuDia(b)));
   RAIZ().querySelectorAll('[data-paq-dia]').forEach((b) => b.addEventListener('click', () => paqueteDesdeDiaDlg(Number(b.dataset.paqDia))));
   // Itinerario: agregar un día vacío entre dos días o sacar un día. Los días y la salida del pedido salen de acá.
   const cambiarDia = async (b, accion, dia) => {
@@ -21797,19 +21960,99 @@ function dibujarCotizacion() {
     catch (x) { alert(x.message); }
   })));
   // Itinerario: ↑ ↓ pasa la actividad al día anterior o siguiente (mismo PUT que Editar línea).
-  RAIZ().querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', async () => {
-    if (!usuario()) { elegirSoy(); return; }
-    const id = b.dataset.mover, dia = Number(b.dataset.a);
-    b.disabled = true;
-    try { cot = await api(`cotizaciones/${c.id}/lineas/${id}`, { method: 'PUT', body: { dia } }); dibujarCotizacion(); const x = document.getElementById('ct-it-' + id); if (x) { x.scrollIntoView({ block: 'center' }); x.classList.add('resaltada'); setTimeout(() => x.classList.remove('resaltada'), 2500); } toast('Pasó al día ' + dia); }
-    catch (x) { alert(x.message); b.disabled = false; }
-  }));
+  RAIZ().querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', () => moverLineaDia(c.id, Number(b.dataset.mover), Number(b.dataset.a))));
   RAIZ().querySelectorAll('.it-lista').forEach((lista) => enlazarOrdenDia(lista, c.id));
   if (vistaCot === 'excel') enlazarExcel(c);
   RAIZ().querySelectorAll('[data-ir-lin]').forEach((b) => b.addEventListener('click', () => irALinea(Number(b.dataset.irLin))));
   RAIZ().querySelectorAll('[data-ed-falta]').forEach((b) => b.addEventListener('click', () => editarLineaDlg(cot.lineas.find((l) => l.id == b.dataset.edFalta))));
   RAIZ().querySelectorAll('[data-ed-lin]').forEach((b) => b.addEventListener('click', () => editarLineaDlg(cot.lineas.find((l) => l.id == b.dataset.edLin))));
   pintarPropuesta();
+}
+
+// ⋯ del día: un menú chico dentro de la tarjeta con los botones de siempre (Paquete desde este día; Sacar día, separado).
+function menuDia(b) {
+  const m = document.getElementById(b.getAttribute('aria-controls'));
+  if (!m) return;
+  const abrir = m.hidden;
+  document.querySelectorAll('#view-cotizaciones .it-dia-menu:not([hidden])').forEach((x) => cerrarMenuDia(x));
+  if (!abrir) return;
+  m.hidden = false; b.setAttribute('aria-expanded', 'true'); b.classList.add('cm-abierto');
+  m.closest('.it-dia').classList.add('it-con-menu');
+  if (window.cm && !window.cm.quieto()) m.animate([{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: window.cm.SALE });
+  const fuera = (e) => { if (!m.contains(e.target) && !b.contains(e.target)) { cerrarMenuDia(m); } };
+  const tecla = (e) => { if (e.key === 'Escape') { cerrarMenuDia(m); b.focus(); } };
+  m._fuera = fuera; m._tecla = tecla;
+  setTimeout(() => { document.addEventListener('pointerdown', fuera, true); document.addEventListener('keydown', tecla); }, 0);
+  const primero = m.querySelector('button'); if (primero) primero.focus({ preventScroll: true });
+}
+function cerrarMenuDia(m) {
+  if (!m || m.hidden) return;
+  const b = document.querySelector(`[aria-controls="${m.id}"]`);
+  document.removeEventListener('pointerdown', m._fuera, true); document.removeEventListener('keydown', m._tecla);
+  const fin = () => { m.hidden = true; const dia = m.closest('.it-dia'); if (dia) dia.classList.remove('it-con-menu'); };
+  if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('cm-abierto'); }
+  if (window.cm && !window.cm.quieto() && m.animate) m.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.95)' }], { duration: 120, easing: 'ease-in' }).onfinish = fin;
+  else fin();
+}
+
+// Barra fija del celular: el botón lleno toca el del Siguiente paso; el precio abre la hoja con las tarjetas del resumen.
+function enlazarBarra(cotId, pp) {
+  const acc = $('#ct-barra-acc');
+  if (acc) acc.addEventListener('click', () => { const b = document.getElementById(acc.dataset.para); if (b) b.click(); });
+  const abrir = () => hojaPrecio();
+  if ($('#ct-barra-precio')) $('#ct-barra-precio').addEventListener('click', abrir);
+  if ($('#ct-barra-sig')) $('#ct-barra-sig').addEventListener('click', abrir);
+  // Pulso del total cuando se recalcula (misma cotización, otro precio).
+  const clave = cotId + ':' + pp;
+  if (ppVisto && ppVisto !== clave && ppVisto.split(':')[0] === String(cotId) && window.cm) {
+    window.cm.pulso(document.querySelector('#ct-barra-precio b'));
+    window.cm.pulso(document.querySelector('.pd-precio-n'));
+  }
+  ppVisto = clave;
+}
+// Hoja "Precio y siguiente paso": mueve las tarjetas reales (con sus botones y listas) a una hoja y las devuelve al cerrar.
+// Pasar una línea a otro día (Doherty: se ve enseguida). La línea viaja en arco a su día nuevo mientras el servidor recalcula;
+// si falla, se redibuja como estaba y se avisa.
+async function moverLineaDia(cotId, id, dia) {
+  if (!usuario()) { elegirSoy(); return; }
+  const x = document.getElementById('ct-it-' + id);
+  let anim = Promise.resolve();
+  const destino = document.getElementById('ct-dia-' + dia);
+  if (x && destino) {
+    const desde = x.getBoundingClientRect();
+    let lista = destino.querySelector('.it-lista');
+    if (!lista) { lista = document.createElement('div'); lista.className = 'it-lista'; lista.dataset.dia = dia; const libre = destino.querySelector('.it-libre'); if (libre) libre.replaceWith(lista); else destino.querySelector('.it-cab').after(lista); }
+    const hotel = lista.querySelector('.it-item:not(.mov)');
+    lista.insertBefore(x, hotel && hotel !== x ? hotel : null);
+    x.scrollIntoView({ block: 'center', behavior: 'auto' });
+    if (window.cm) window.cm.enArco(x, desde);
+    anim = new Promise((r) => setTimeout(r, window.cm && !window.cm.quieto() ? 520 : 0));
+  }
+  try {
+    const [r] = await Promise.all([api(`cotizaciones/${cotId}/lineas/${id}`, { method: 'PUT', body: { dia } }), anim]);
+    cot = r; dibujarCotizacion();
+    const y = document.getElementById('ct-it-' + id);
+    if (y) { y.scrollIntoView({ block: 'center' }); y.classList.add('resaltada'); setTimeout(() => y.classList.remove('resaltada'), 2500); }
+    toast('Pasó al día ' + dia);
+  } catch (e) { dibujarCotizacion(); toast('No se pudo pasar al día ' + dia + ': ' + e.message); }
+}
+function hojaPrecio() {
+  const precio = document.querySelector('.pd-rail .pd-precio'), sig = document.querySelector('.pd-rail .pd-sig');
+  if (!precio) return;
+  const lugar = precio.parentElement, antes = precio.nextSibling;
+  const d = document.createElement('dialog');
+  d.className = 'pd-hoja-precio';
+  d.setAttribute('aria-label', 'Precio y siguiente paso');
+  d.innerHTML = '<div class="pd-hoja-cuerpo"></div><div class="pie"><button type="button" value="cancel" id="ct-hoja-cerrar">Cerrar</button></div>';
+  const cuerpo = d.querySelector('.pd-hoja-cuerpo');
+  cuerpo.appendChild(precio); if (sig) cuerpo.appendChild(sig);
+  (document.getElementById('view-cotizaciones') || document.body).appendChild(d);
+  const devolver = () => { if (lugar.isConnected) { lugar.insertBefore(precio, antes && antes.parentElement === lugar ? antes : lugar.firstChild); if (sig) precio.after(sig); } d.remove(); };
+  window.cm.enHoja(d, { alCerrar: devolver });
+  d.querySelector('#ct-hoja-cerrar').addEventListener('click', () => window.cm.cerrarHoja(d));
+  // "Ver" / "Resolver" de Te falta y los botones del Siguiente paso: primero se cierra la hoja.
+  cuerpo.addEventListener('click', (e) => { if (e.target.closest('[data-ir-lin], [data-ed-falta], .pd-sig-acc button')) d.close(); }, true);
+  d.showModal();
 }
 
 // "Te falta": cada ítem salta a su línea. Aprobar se habilita con esto en cero (los avisos del armado no bloquean).
@@ -22024,21 +22267,30 @@ function buscadorServicioEnlazar(f, ciudadesViaje) {
     pie.innerHTML = `Elegido: <b>${esc(s.nombre)}</b> · ${esc(s.ciudad)}${s.tarifas.length ? '' : ' · <span class="err">sin tarifa: entra sin precio</span>'}`;
     const m = f.querySelector('#ct-dlg-msg'); if (m) m.textContent = '';
   };
+  // Recientes: los últimos 5 servicios usados en este aparato (en cualquier pedido), arriba y a un toque.
+  const recientes = () => (window.cm ? window.cm.recientes.leer() : []).map((r) => r.k && r.k[0] === 's' ? todos.find((x) => x.id === Number(r.k.slice(1))) : null).filter(Boolean);
   const pintar = () => {
     const palabras = norm(q.value).split(/\s+/).filter(Boolean);
-    const pasan = todos.filter((s) => { const t = norm(`${s.nombre} ${s.ciudad} ${TIPOS[s.tipo] || s.tipo}`); return palabras.every((w) => t.includes(w)); });
+    // Perdona tildes, espacios y errores chicos ("machupichu", "vale sagrado", "citytur"); lo exacto va primero.
+    const pasan = window.cm ? window.cm.filtrar(todos, q.value, (s) => `${s.nombre} ${s.ciudad} ${TIPOS[s.tipo] || s.tipo}`)
+      : todos.filter((s) => { const t = norm(`${s.nombre} ${s.ciudad} ${TIPOS[s.tipo] || s.tipo}`); return palabras.every((w) => t.includes(w)); });
     const g = new Map();
     for (const s of pasan) (g.get(s.ciudad) || g.set(s.ciudad, []).get(s.ciudad)).push(s);
-    const grupos = [...g.entries()].sort((a, b) => (lugarEnViaje(a[0]) - lugarEnViaje(b[0])) || a[0].localeCompare(b[0], 'es'));
+    // Con búsqueda escrita, la ciudad del mejor resultado va primero; sin búsqueda, el orden del recorrido.
+    const mejor = new Map(); pasan.forEach((x, k) => { if (!mejor.has(x.ciudad)) mejor.set(x.ciudad, k); });
+    const grupos = [...g.entries()].sort((a, b) => (palabras.length ? mejor.get(a[0]) - mejor.get(b[0]) : 0) || (lugarEnViaje(a[0]) - lugarEnViaje(b[0])) || a[0].localeCompare(b[0], 'es'));
+    const rec = palabras.length ? [] : recientes();
+    if (rec.length) grupos.unshift(['Recientes', rec]);
     visibles = grupos.flatMap(([, xs]) => xs);
     const sel = Number(f.servicio_id.value) || null;
     let i = 0;
-    lista.innerHTML = grupos.length ? grupos.map(([c, xs]) => `<div role="group" aria-label="${esc(c)}"><div class="sv-ciudad">${esc(c)}${delViaje.has(norm(c)) ? ' <span>en este viaje</span>' : ''}</div>${xs.map((s) => `<button type="button" role="option" class="sv-op" id="ct-sv-op-${s.id}" data-id="${s.id}" data-i="${i++}" aria-selected="${s.id === sel}"><span class="sv-txt"><b>${esc(s.nombre)}</b><small>${esc([TIPOS[s.tipo] || s.tipo, s.duracion].filter(Boolean).join(' · '))}${s.tarifas.length ? '' : ' · sin tarifa'}</small></span><span class="sv-ok">${ICO.ok}</span></button>`).join('')}</div>`).join('')
+    lista.innerHTML = grupos.length ? grupos.map(([c, xs], gi) => `<div role="group" aria-label="${esc(c)}"${rec.length && gi === 0 ? ' class="sv-recientes"' : ''}><div class="sv-ciudad">${esc(c)}${rec.length && gi === 0 ? ' <span>los últimos que usaste</span>' : delViaje.has(norm(c)) ? ' <span>en este viaje</span>' : ''}</div>${xs.map((s) => `<button type="button" role="option" class="sv-op" id="ct-sv-op-${rec.length && gi === 0 ? 'r' : ''}${s.id}" data-id="${s.id}" data-i="${i++}" aria-selected="${s.id === sel}"><span class="sv-txt"><b>${esc(s.nombre)}</b><small>${esc([TIPOS[s.tipo] || s.tipo, s.duracion].filter(Boolean).join(' · '))}${s.tarifas.length ? '' : ' · sin tarifa'}</small></span><span class="sv-ok">${ICO.ok}</span></button>`).join('')}</div>`).join('')
       : '<p class="nota sv-vacio">Ningún servicio coincide. Probá con otra palabra, o cargalo como "Línea manual".</p>';
-    if (!sel) pie.textContent = `${visibles.length} servicio${visibles.length === 1 ? '' : 's'}${palabras.length ? ' con esa búsqueda' : ' en el catálogo'}. Elegí uno.`;
+    if (!sel) pie.textContent = `${pasan.length} servicio${pasan.length === 1 ? '' : 's'}${palabras.length ? ' con esa búsqueda' : ' en el catálogo'}. Elegí uno.`;
     // Con texto escrito, el primero queda marcado para elegirlo con Enter.
     marcar(palabras.length && visibles.length ? 0 : -1, false);
     lista.scrollTop = 0;
+    if (window.cm && palabras.length) window.cm.escalonar(lista.querySelectorAll('.sv-op'), { paso: 30, max: 8 });
   };
   q.addEventListener('input', pintar);
   q.addEventListener('keydown', (e) => {
@@ -22082,7 +22334,12 @@ function agregarLineaDlg(dia) {
     async (f) => {
       const tipo = f.tipo.value;
       const body = { tipo, dia, pasajeros: Number(f.pasajeros.value) };
-      if (tipo === 'servicio') { if (!f.servicio_id.value) return 'Elegí un servicio de la lista'; body.servicio_id = Number(f.servicio_id.value); }
+      if (tipo === 'servicio') {
+        if (!f.servicio_id.value) return 'Elegí un servicio de la lista';
+        body.servicio_id = Number(f.servicio_id.value);
+        const sv = (datos.servicios || []).find((x) => x.id === body.servicio_id);
+        if (sv && window.cm) window.cm.recientes.sumar({ k: 's' + sv.id, nombre: sv.nombre, ciudad: sv.ciudad });
+      }
       if (tipo === 'hotel') Object.assign(body, { hotel_id: Number(f.hotel_id.value), habitacion: f.habitacion.value, unidades: Number(f.unidades.value), noches: Number(f.noches.value) });
       if (tipo === 'manual') Object.assign(body, { descripcion: f.descripcion.value, neto: f.neto.value, venta: f.venta.value });
       if (tipo === 'traslado') { const que = leerQue(); if (!que) return f['t-tipo'].value === 'Otro' ? 'Escribí qué traslado o tren' : 'Elegí desde dónde y hasta dónde'; Object.assign(body, { que, modalidad: f.modalidad_t.value, venta: f.venta_t.value, neto: f.neto_t.value }); }
@@ -22151,7 +22408,12 @@ function editarLineaDlg(l) {
   const hotel = l.tipo === 'hotel';
   const vuelo = esVueloLin(l), hv = vuelo ? horasVuelo(l) : null, aerop = !vuelo && esAeropuertoLin(l);
   const estP = hotel ? [] : estadiasLin(l);
-  abrirDialogo(`<h3>Editar línea</h3><p class="nota" style="margin:0">${esc(l.descripcion)}</p>
+  const nD = Math.max(1, (cot.pedido.destinos || []).reduce((a, x) => a + x.noches, 0) + 1);
+  const moverHtml = !hotel && cot.cotizacion.editable && l.dia ? `<div class="ed-mover" role="group" aria-label="Pasar a otro día">
+      <button type="button" class="chico" data-ed-mover="${l.dia - 1}" ${l.dia <= 1 ? 'disabled' : ''}>${ICO.subir}Pasar al día ${Math.max(1, l.dia - 1)}</button>
+      <button type="button" class="chico" data-ed-mover="${l.dia + 1}" ${l.dia >= nD ? 'disabled' : ''}>${ICO.bajar}Pasar al día ${Math.min(nD, l.dia + 1)}</button>
+      ${esTrasladoLin(l) ? '<button type="button" class="chico" id="ct-ed-tras" aria-label="Cambiar traslado (mantener apretado)"><span>Cambiar traslado</span></button>' : ''}</div>` : '';
+  abrirDialogo(`<h3>Editar línea</h3><p class="nota" style="margin:0">${esc(l.descripcion)}</p>${moverHtml}
     <div class="fila"><label>Día<input name="dia" type="number" min="1" value="${l.dia}"></label>
       ${hotel ? `<label>Noches<input name="noches" type="number" min="1" value="${l.cantidad}"></label>` : `<label>Pasajeros<input name="pasajeros" type="number" min="1" value="${l.pasajeros}"></label>`}</div>
     ${hotel ? `<label>Hotel<select name="hotel_id">${opcionesHotel(l.hotel_id)}</select></label>
@@ -22180,7 +22442,7 @@ function editarLineaDlg(l) {
     <label>Nota interna<input name="nota" maxlength="500" value="${esc(l.nota)}"></label>
     <label>Motivo del cambio de precio (queda registrado)<input name="motivo" maxlength="200"></label>
     <div class="pie">
-      <button type="button" class="ct-tacho" id="ct-borrar-lin" title="Borrar línea" aria-label="Borrar línea"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+      <button type="button" class="ct-tacho" id="ct-borrar-lin" title="Borrar línea"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span>Borrar</span></button>
       ${(l.pisado_neto || l.pisado_venta || l.margen_fijo != null) && l.tipo !== 'manual' ? '<button type="button" class="chico" id="ct-restaurar">Volver al tarifario</button>' : ''}
       <button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Guardar</button></div>`,
     async (f) => {
@@ -22221,6 +22483,10 @@ function editarLineaDlg(l) {
     };
     ff.noches.addEventListener('input', alCambiarCantidad); ff.unidades.addEventListener('input', alCambiarCantidad);
   }
+  $('#ct-dlg-f').querySelectorAll('[data-ed-mover]').forEach((b) => b.addEventListener('click', () => {
+    $('#ct-dlg').close(); moverLineaDia(c.id, l.id, Number(b.dataset.edMover));
+  }));
+  if ($('#ct-ed-tras')) mantenerParaConfirmar($('#ct-ed-tras'), () => { $('#ct-dlg').close(); editorTraslado(c, l); });
   $('#ct-borrar-lin').addEventListener('click', async () => {
     // Sin confirmar (pedido de Lorenzo, 17/12): la basurita borra directo.
     $('#ct-borrar-lin').disabled = true;
