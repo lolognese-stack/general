@@ -58,9 +58,47 @@ export function nivelDeTexto(v) {
   return null;
 }
 
-// Edades sueltas de un texto ("8 y 12", "uno de 5") → [8, 12]. Solo 0 a 17.
+// Edades sueltas de un texto ("8 y 12", "uno de 5") → [8, 12]. Solo 0 a 17. Las cantidades no son edades:
+// "2 niños" → [], "2 niños de 8 y 12" → [8, 12]. Los meses pasan a años: "6 meses" → [0].
 export function edadesDeTexto(v) {
-  return (String(v || '').match(/\d{1,2}/g) || []).map(Number).filter((n) => n >= 0 && n <= 17);
+  const t = String(v || '')
+    .replace(/(\d{1,2})\s*mes(es)?(?![a-zñ])/gi, (_, n) => String(Math.floor(Number(n) / 12)))
+    .replace(/\d+\s*(?=(niñ|menor|hij|chic|beb|niet|sobrin|adolescent|adult|persona|kid|child|crian))/gi, ' ')
+    .replace(/\b\d+\s+de\s+(?=\d)/gi, ' ');   // "1 de 8 y 1 de 12"
+  return (t.match(/\b\d{1,2}\b/g) || []).map(Number).filter((n) => n >= 0 && n <= 17);
+}
+
+// El lead ya dijo que no viajan menores (texto de leads.edades_menores).
+export const SIN_MENORES = 'No viajan menores';
+export const sinMenores = (v) => !edadesDeTexto(v).length && /^\s*(no|ning[uú]n[oa]?|sin|s[oó]lo adultos)(?![a-zñ])/i.test(String(v || ''));
+
+// Edades dichas de paso, dentro de otra respuesta: "2 niños de 8 y 12", "una nena, tiene 5 años". Solo si queda claro.
+const LISTA = '\\d{1,2}(?:\\s*(?:,|y|e)\\s*\\d{1,2})*';
+const RE_EDAD_CLARA = new RegExp(`(${LISTA})\\s*(?:años|añitos|meses)|(?:niñ|hij|beb)[a-zñéá]*\\s+de\\s+(${LISTA})`, 'gi');
+function edadesClaras(t) {
+  return [...String(t || '').matchAll(RE_EDAD_CLARA)].flatMap((m) => edadesDeTexto(m[1] ? m[0] : m[2]));
+}
+
+// ¿El texto dice que viajan menores de 18? "hijos" solo no alcanza (pueden ser adultos): eso lo pregunta Claude.
+const NINOS = 'niñ[oa]s?|nen[ea]s?|beb[eé]s?|bab(?:y|ies)|infantes?|adolescentes?|menores|crianças?|kids?|child(?:ren)?|toddlers?|minors?';
+const RE_NEGADO = new RegExp(`(?:\\bsin|\\bno)(?:\\s+(?:viajan|viajamos|vamos|van|hay|llevamos|tenemos|somos|son|con|ning[uú]n))*\\s+(?:${NINOS}|menor)(?![a-zñ])`, 'gi');
+const RE_MENORES = new RegExp(`(?<![a-zñ])(?:(?:${NINOS})(?![a-zñ])(?!\\s+(?:precio|costo|tarifa|gasto))|menor de edad|(?:un|una|\\d+) menor(?![a-zñ])(?!\\s+(?:precio|costo|tarifa|gasto)))`, 'i');
+export const mencionaMenores = (t) => RE_MENORES.test(String(t || '').replace(RE_NEGADO, ' '));
+
+const textoDe = (m) => (m.tipo === 'audio' ? m.transcripcion : m.texto) || '';
+// El lead contó en el chat que viajan menores y todavía no tenemos las edades.
+export const faltanEdades = (lead = {}, mensajes = []) => !edadesDeTexto(lead.edades_menores).length && !sinMenores(lead.edades_menores) &&
+  mensajes.some((m) => m.direccion === 'in' && m.tipo !== 'nota' && mencionaMenores(textoDe(m)));
+// Lo que escribió el bot ya pide la edad (para no preguntarla dos veces seguidas).
+export const pideEdad = (t) => /(?<![a-zñ])(edad(es)?|cu[aá]ntos años|how old|ages?|idades?)(?![a-zñ])/i.test(String(t || ''));
+
+// Cuántos viajan: "somos 3" → 3, "2 adultos y 2 niños" → 4.
+const NUM = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6 };
+function cuantos(t) {
+  const g = [...t.matchAll(/(?<![a-zñ\d])(\d{1,2}|una?|uno|dos|tres|cuatro|cinco|seis)\s+(adult|niñ|nen[ea]|menor|beb|hij|chic|adolescent)/gi)];
+  if (g.some((x) => /adult/i.test(x[2])) && g.length > 1) return g.reduce((s, x) => s + (NUM[x[1].toLowerCase()] || Number(x[1])), 0);
+  const m = t.match(/\d{1,3}/);
+  return m ? Number(m[0]) : null;
 }
 
 // Lee la respuesta a la pregunta `campo`. Devuelve el valor normalizado o null si no se entiende.
@@ -74,15 +112,16 @@ export function leerRespuesta(campo, texto) {
       if (n) return n === 1 ? 'no' : 'si';
       if (/^(no|nop|ninguno|ninguna|no,? solo adultos|solo adultos)\b/i.test(t)) return 'no';
       if (/^(s[ií]|sip|claro)(?![a-z])/i.test(t)) return 'si';
+      if (mencionaMenores(t) || edadesClaras(t).length) return 'si';
       return null;
     }
     case 'edades': { const e = edadesDeTexto(t); return e.length ? e : null; }
-    case 'dias': case 'personas': {
+    case 'dias': {
       const m = t.match(/\d{1,3}/);
       const n = m ? Number(m[0]) : null;
-      const max = campo === 'dias' ? 60 : 40;
-      return n && n >= 1 && n <= max && t.length <= 40 ? n : null;
+      return n && n >= 1 && n <= 60 && t.length <= 40 ? n : null;
     }
+    case 'personas': { const n = cuantos(t); return n && n >= 1 && n <= 40 && t.length <= 60 ? n : null; }
     case 'fecha': return RE_FECHA.test(t) && t.length <= 80 ? t.slice(0, 80) : null;
     case 'destinos': return t.length >= 3 && t.length <= 300 && !/^\d+$/.test(t) ? t.slice(0, 300) : null;
     default: return null;
@@ -97,11 +136,11 @@ export function faltantes(lead = {}, r = {}) {
     dias: !vacio(r.dias) || Number(lead.dias) > 0,
     personas: !vacio(r.personas) || Number(lead.personas) > 0,
     hotel: !vacio(r.hotel) || !!nivelDeTexto(lead.categoria_hotel),
-    menores: !vacio(r.menores) || edadesDeTexto(lead.edades_menores).length > 0,
+    menores: !vacio(r.menores) || edadesDeTexto(lead.edades_menores).length > 0 || sinMenores(lead.edades_menores),
   };
   const out = ORDEN.filter((c) => c !== 'edades' && !tiene[c]);
-  // Si dijo que sí viajan menores, después van las edades.
-  if (r.menores === 'si' && !(Array.isArray(r.edades) && r.edades.length) && !edadesDeTexto(lead.edades_menores).length) out.push('edades');
+  // Si dijo que viajan menores, lo primero son las edades.
+  if (r.menores === 'si' && !(Array.isArray(r.edades) && r.edades.length) && !edadesDeTexto(lead.edades_menores).length) out.unshift('edades');
   return out;
 }
 
@@ -156,16 +195,20 @@ export async function armadoDe(db, convId) {
   catch { return null; }   // sin la migración 090
 }
 
-// Arranca (o retoma) el armado de un chat. Devuelve el texto de la primera pregunta, o null si ya está todo (queda 'completo').
-export async function iniciar(db, conv, lead, ahora) {
+// Arranca (o retoma) el armado de un chat, mirando si en los mensajes ya contó que viajan menores. Devuelve el texto de la primera pregunta, o null si ya está todo (queda 'completo').
+export async function iniciar(db, conv, lead, ahora, mensajes = []) {
   const previo = await armadoDe(db, conv.id);
   if (previo && previo.estado !== 'preguntando') return null;   // ya se armó o se está armando
   const r = parse(previo && previo.respuestas_json, {});
+  if (vacio(r.menores)) {
+    if (sinMenores(lead.edades_menores)) r.menores = 'no';
+    else if (faltanEdades(lead, mensajes)) r.menores = 'si';
+  }
   const falta = faltantes(lead, r);
   const campo = falta[0] || null;
   await db.prepare(`INSERT INTO ia_armados (conversacion_id, lead_id, estado, campo, respuestas_json, creado_en, actualizado_en, completo_en)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(conversacion_id) DO UPDATE SET lead_id = excluded.lead_id, estado = excluded.estado, campo = excluded.campo, actualizado_en = excluded.actualizado_en, completo_en = excluded.completo_en`)
+      ON CONFLICT(conversacion_id) DO UPDATE SET lead_id = excluded.lead_id, estado = excluded.estado, campo = excluded.campo, respuestas_json = excluded.respuestas_json, actualizado_en = excluded.actualizado_en, completo_en = excluded.completo_en`)
     .bind(conv.id, lead.id, campo ? 'preguntando' : 'completo', campo, JSON.stringify(r), ahora, ahora, campo ? null : ahora).run();
   return campo ? PREGUNTAS[campo] : null;
 }
@@ -179,17 +222,30 @@ export async function responder(db, arm, lead, texto, ahora) {
   if (valor === null) return { entendida: false, pregunta: PREGUNTAS[arm.campo] };
   const r = { ...parse(arm.respuestas_json, {}), [arm.campo]: valor };
   if (arm.campo === 'menores' && valor === 'no') r.edades = [];
+  // Contó de paso que viajan menores ("2 adultos y 2 niños"): las edades se piden enseguida, salvo que ya las haya dicho.
+  if (vacio(r.menores) && mencionaMenores(texto)) r.menores = 'si';
+  let edadesNuevas = null;
+  if (arm.campo !== 'edades' && r.menores === 'si' && !(r.edades && r.edades.length)) {
+    const lista = arm.campo === 'menores' && /\d\s*(,|y|e)\s*\d/i.test(texto) ? edadesDeTexto(texto) : [];   // "Sí, 8 y 12"
+    const e = edadesClaras(texto).length ? edadesClaras(texto) : lista;
+    if (e.length) { r.edades = e; edadesNuevas = e; }
+  }
   const falta = faltantes(lead, r);
   const campo = falta[0] || null;
   const sentencias = [
     db.prepare(`UPDATE ia_armados SET respuestas_json = ?, campo = ?, estado = ?, completo_en = ?, actualizado_en = ? WHERE id = ? AND estado = 'preguntando'`)
       .bind(JSON.stringify(r), campo, campo ? 'preguntando' : 'completo', campo ? null : ahora, ahora, arm.id),
   ];
-  const col = CAMPO_LEAD[arm.campo];
-  if (col && lead && lead.id) {
-    const v = VALOR_LEAD[arm.campo] ? VALOR_LEAD[arm.campo](valor) : valor;
-    sentencias.push(db.prepare(`UPDATE leads SET ${col} = CASE WHEN ${col} IS NULL OR ${col} = '' THEN ? ELSE ${col} END, actualizado_en = ? WHERE id = ?`).bind(v, ahora, lead.id));
-  }
+  const guardar = (campo, valor) => {
+    const col = CAMPO_LEAD[campo];
+    if (!col || !lead || !lead.id) return;
+    const v = VALOR_LEAD[campo] ? VALOR_LEAD[campo](valor) : valor;
+    // Un "2 niños" guardado antes no es una edad: se reemplaza.
+    const pisa = campo === 'edades' && !edadesDeTexto(lead.edades_menores).length ? 1 : 0;
+    sentencias.push(db.prepare(`UPDATE leads SET ${col} = CASE WHEN ? = 1 OR ${col} IS NULL OR ${col} = '' THEN ? ELSE ${col} END, actualizado_en = ? WHERE id = ?`).bind(pisa, v, ahora, lead.id));
+  };
+  guardar(arm.campo, valor);
+  if (edadesNuevas) guardar('edades', edadesNuevas);
   await db.batch(sentencias);
   return campo ? { entendida: true, siguiente: PREGUNTAS[campo] } : { entendida: true, completo: true };
 }

@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { correrTurno } from '../src/agente/turno.js';
 import { canalDe } from '../src/canal/adapter.js';
-import { leerRespuesta, faltantes, nivelDeTexto, diasDePaquete, PREGUNTAS, CIERRE } from '../src/agente/preguntas.js';
+import { leerRespuesta, faltantes, nivelDeTexto, diasDePaquete, PREGUNTAS, CIERRE, edadesDeTexto, mencionaMenores, faltanEdades } from '../src/agente/preguntas.js';
 import { prepararDb, webhookFirmado, payloadMensaje } from './ayuda.js';
 
 const uno = (sql, ...b) => env.DB.prepare(sql).bind(...b).first();
@@ -85,6 +85,26 @@ describe('lectura sin IA', () => {
     expect(diasDePaquete(m('quiero cotizar: Machu Picchu Experiencia Total · 2 Días (ref LL-273688)'))).toBe(2);
     expect(diasDePaquete(m('Voy 8D/7N a Cusco'))).toBe(null);   // sin la referencia de la web, no
   });
+  it('una cantidad de niños no es una edad', () => {
+    expect(edadesDeTexto('2 niños')).toEqual([]);
+    expect(edadesDeTexto('2 niños de 8 y 12 años')).toEqual([8, 12]);
+    expect(edadesDeTexto('1 de 8 y 1 de 12')).toEqual([8, 12]);
+    expect(edadesDeTexto('uno de 6 meses y otro de 18 meses')).toEqual([0, 1]);
+    expect(faltantes({ destinos: 'Cusco', dias: 5, personas: 4, fecha_viaje: '10 de abril', categoria_hotel: 'confort', edades_menores: '2 niños' }, { menores: 'si' })).toEqual(['edades']);
+    expect(leerRespuesta('personas', '2 adultos y 2 niños')).toBe(4);
+    expect(leerRespuesta('personas', 'dos adultos y un niño')).toBe(3);
+    expect(leerRespuesta('menores', '2 niños')).toBe('si');
+    expect(leerRespuesta('menores', 'no, sin niños')).toBe('no');
+  });
+  it('detecta si cuenta que viajan menores', () => {
+    for (const t of ['Somos 2 adultos y 2 niños', 'voy con un bebé', 'viajan menores', 'Soy menor de edad', 'un menor', 'we have 2 kids', 'con mi niña']) expect(mencionaMenores(t), t).toBe(true);
+    for (const t of ['Somos 2 adultos', 'vamos sin niños', 'no viajan menores', 'no hay niños', 'busco el menor precio', 'hay menores precios?', 'con menor costo']) expect(mencionaMenores(t), t).toBe(false);
+    const m = [{ direccion: 'in', tipo: 'text', texto: 'vamos con 2 niños' }];
+    expect(faltanEdades({}, m)).toBe(true);
+    expect(faltanEdades({ edades_menores: '2 niños' }, m)).toBe(true);
+    expect(faltanEdades({ edades_menores: '8, 12' }, m)).toBe(false);
+    expect(faltanEdades({ edades_menores: 'No viajan menores' }, m)).toBe(false);
+  });
   it('ninguna pregunta usa signos de apertura', () => {
     for (const t of [...Object.values(PREGUNTAS), CIERRE]) expect(t).not.toMatch(/[¿¡]/);
   });
@@ -148,6 +168,75 @@ describe('en el chat', () => {
     await correr(conv, claudeFalso([resp(texto('Te paso dos opciones del catálogo.'))]));
     expect(enviados.slice(-2)).toEqual(['Te paso dos opciones del catálogo.', PREGUNTAS.fecha]);
     expect((await uno('SELECT estado, campo FROM ia_armados')).campo).toBe('fecha');
+  });
+
+  const edadObligatoria = (claude) => claude.pedidos[0].system[1].text.includes('# Edad de los menores (obligatorio)');
+
+  it('cuenta que van niños: Claude recibe la orden de pedir la edad y "2 niños" no se guarda como edad', async () => {
+    await env.DB.prepare(`UPDATE setter_config SET valor = '0' WHERE clave = 'ia_arma_propuestas'`).run();
+    await escribe('Hola, somos 2 adultos y 2 niños');
+    const conv = await uno('SELECT * FROM wa_conversaciones');
+    const claude = claudeFalso([resp(usar('completar_lead', { personas: 4, edades_menores: '2 niños' })), resp(texto('Qué lindo! Qué edades tienen los niños?'))]);
+    await correr(conv, claude);
+    expect(edadObligatoria(claude)).toBe(true);
+    expect(JSON.stringify(claude.pedidos[1].messages.at(-1))).toContain('falta la edad exacta');
+    expect(await uno('SELECT personas, edades_menores FROM leads')).toEqual({ personas: 4, edades_menores: null });
+    await escribe('8 y 12');
+    const otro = claudeFalso([resp(usar('completar_lead', { edades_menores: '8 y 12 años' })), resp(texto('Gracias!'))]);
+    await correr(conv, otro);
+    expect((await uno('SELECT edades_menores FROM leads')).edades_menores).toBe('8, 12');
+    await escribe('Gracias');
+    const fin = claudeFalso([resp(texto('De nada'))]);
+    await correr(conv, fin);
+    expect(edadObligatoria(fin)).toBe(false);
+  });
+
+  it('si solo viajan adultos no se pide la edad', async () => {
+    await escribe('Hola, somos 2 adultos, sin niños');
+    const claude = claudeFalso([resp(texto('Genial'))]);
+    await correr(await uno('SELECT * FROM wa_conversaciones'), claude);
+    expect(edadObligatoria(claude)).toBe(false);
+  });
+
+  it('con niños ya contados, las edades van primero y no se piden dos veces en el mismo turno', async () => {
+    await escribe('Queremos ir a Cusco, 2 adultos y 2 niños');
+    const conv = await uno('SELECT * FROM wa_conversaciones');
+    await env.DB.prepare('UPDATE leads SET destinos = ?, personas = ? WHERE id = ?').bind('Cusco', 4, conv.lead_id).run();
+    await correr(conv, claudeFalso([resp(texto('Qué lindo viaje! Qué edades tienen los niños?'))]));
+    expect(enviados.at(-1)).toBe('Qué lindo viaje! Qué edades tienen los niños?');
+    expect((await uno('SELECT campo FROM ia_armados')).campo).toBe('edades');
+    await escribe('8 y 12');
+    expect(await correr(conv, claudeFalso([]))).toBe('pregunta:edades');
+    expect(enviados.at(-1)).toBe(PREGUNTAS.fecha);
+    expect((await uno('SELECT edades_menores FROM leads')).edades_menores).toBe('8, 12');
+  });
+
+  it('si al decir cuántos son cuenta que van niños, pide las edades enseguida', async () => {
+    const { conv } = await derivar({ destinos: 'Cusco', fecha_viaje: '3 de mayo', dias: 5 });
+    expect(enviados.at(-1)).toBe(PREGUNTAS.personas);
+    await escribe('2 adultos y 2 niños');
+    await correr(conv, claudeFalso([]));
+    expect(enviados.at(-1)).toBe(PREGUNTAS.edades);
+    expect((await uno('SELECT personas FROM leads')).personas).toBe(4);
+  });
+
+  it('si ya dijo las edades de paso, no las vuelve a pedir', async () => {
+    const { conv } = await derivar({ destinos: 'Cusco', fecha_viaje: '3 de mayo', dias: 5 });
+    await escribe('2 adultos y 2 niños de 8 y 12');
+    await correr(conv, claudeFalso([]));
+    expect(enviados.at(-1)).toBe(PREGUNTAS.hotel);
+    expect(await uno('SELECT personas, edades_menores FROM leads')).toEqual({ personas: 4, edades_menores: '8, 12' });
+  });
+
+  it('si la edad la entiende Claude ("ocho"), no se repite la pregunta', async () => {
+    const { conv } = await derivar({ destinos: 'Cusco', personas: 3, fecha_viaje: '3 de mayo', dias: 5, categoria_hotel: 'confort' });
+    await escribe('2');
+    await correr(conv, claudeFalso([]));
+    expect(enviados.at(-1)).toBe(PREGUNTAS.edades);
+    await escribe('tiene ocho');
+    await correr(conv, claudeFalso([resp(usar('completar_lead', { edades_menores: '8' })), resp(texto('Anotado.'))]));
+    expect(enviados.slice(-2)).toEqual(['Anotado.', CIERRE]);
+    expect((await uno('SELECT estado FROM ia_armados')).estado).toBe('completo');
   });
 
   it('al consultar al equipo también arranca', async () => {

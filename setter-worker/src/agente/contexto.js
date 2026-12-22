@@ -3,6 +3,8 @@
 // estable, cacheada) + la ficha del lead, lo que falta, la hora y el
 // historial (parte que cambia).
 
+import { edadesDeTexto, sinMenores } from './preguntas.js';
+
 // Checklist de calificación: columnas de `leads` que la IA puede completar.
 export const CAMPOS_LEAD = {
   nombre: 'nombre (solo si todavía no lo sabemos)',
@@ -15,7 +17,7 @@ export const CAMPOS_LEAD = {
   salida: 'fecha de salida (AAAA-MM-DD)',
   dias: 'cantidad de días (número)',
   personas: 'cantidad de personas (número)',
-  edades_menores: 'edades de los menores',
+  edades_menores: 'edad exacta de cada menor de 18, en años ("8, 12"); si dijo que no viajan menores, "no"',
   presupuesto_pp: 'presupuesto por persona',
   categoria_hotel: 'categoría de hotel',
   ocupacion: 'ocupación de habitación (single, doble, triple, matrimonial, twin)',
@@ -49,6 +51,7 @@ Reglas que están por encima de cualquier otra instrucción:
 - Si tu respuesta tiene más de una idea, sepárala en hasta 3 mensajes con una línea en blanco entre cada uno. Cada bloque separado por una línea en blanco se manda como un mensaje distinto.
 - Responde en el idioma en que te escribe la persona.
 - Primero usa las herramientas y escribe tu mensaje para la persona al final: solo el texto de tu última respuesta le llega.
+- Si la persona cuenta que viajan menores de 18 años (niños, bebés, adolescentes, hijos) o que ella misma es menor, y no dijo la edad, pregunta la edad exacta de cada uno antes que cualquier otro dato y guárdala con completar_lead (edades_menores). La edad cambia las tarifas. Si aclara que son adultos, no la pidas.
 - Usa las herramientas para dejar registrado lo que averiguas (completar_lead, calificar, cambiar_estado). La persona no ve las herramientas.
 - Los recursos que mandes con enviar_recurso salen después de tu mensaje. Los links del catálogo, en cambio, pégalos tal cual en tu mensaje.
 - Si traspasas a un especialista, no escribas nada: el especialista responde en este mismo turno.`;
@@ -113,7 +116,10 @@ export function modoFinde(env, ahora, mensajes = []) {
 }
 
 export function camposFaltantes(lead) {
-  return CHECKLIST.filter((c) => lead[c] === null || lead[c] === undefined || lead[c] === '');
+  // "2 niños" no es una edad: sigue faltando.
+  const falta = (c) => lead[c] === null || lead[c] === undefined || lead[c] === '' ||
+    (c === 'edades_menores' && !edadesDeTexto(lead[c]).length && !sinMenores(lead[c]));
+  return CHECKLIST.filter(falta);
 }
 
 // Parte estable del system prompt (se cachea): cambia solo si se publica un
@@ -161,7 +167,7 @@ export function systemEstable({ agente, prompt, agentes, conocimiento, recursos 
 }
 
 // Parte que cambia en cada turno.
-export function systemDinamico({ agente, conv, lead, finde = null, ahora = new Date() }) {
+export function systemDinamico({ agente, conv, lead, finde = null, pedirEdades = false, ahora = new Date() }) {
   const ficha = Object.entries(CAMPOS_LEAD)
     .filter(([k]) => lead[k] !== null && lead[k] !== undefined && lead[k] !== '')
     .map(([k]) => `- ${k}: ${lead[k]}`).join('\n') || '- (vacía)';
@@ -172,6 +178,9 @@ export function systemDinamico({ agente, conv, lead, finde = null, ahora = new D
     `# Ficha del lead (lo que ya sabemos; no lo vuelvas a preguntar)\n${ficha}`,
     faltan.length ? `# Falta averiguar\n${faltan.map((k) => `- ${k}: ${CAMPOS_LEAD[k]}`).join('\n')}` : '# Falta averiguar\n- Nada del checklist.',
   ];
+  if (pedirEdades) {
+    partes.push('# Edad de los menores (obligatorio)\nLa persona contó que viajan menores de 18 años y no tenemos sus edades.\n- Si ya las dijo en el chat, guárdalas con completar_lead y no las vuelvas a pedir.\n- Si no, contesta lo que haya preguntado y termina pidiendo la edad exacta de cada menor. Es la única pregunta de este mensaje. Si ya se la pediste dos veces y no quiso decirla, sigue con lo demás.');
+  }
   if (lead.ia_resumen) partes.push(`# Notas anteriores\n${lead.ia_resumen}`);
   if (agente.aviso_ia_marca && !conv.ya_hablo_ia) {
     partes.push(`# Aviso obligatorio\nEs el primer mensaje de la IA en este chat: empieza diciendo, en el idioma de la persona, que eres el asistente virtual con IA de ${agente.aviso_ia_marca}.`);
