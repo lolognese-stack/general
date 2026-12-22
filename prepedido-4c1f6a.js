@@ -21,6 +21,8 @@
   const ICO_X = '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   const ICO_PLEGAR = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
   const ICO_CHAT = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  const ICO_TRES = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+  const usd = (c) => `US$ ${(c / 100).toLocaleString('es-PE', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
   // Países más comunes de quienes escriben; si el chat trae otro, se agrega a la lista.
   const PAISES = ['Argentina', 'Bolivia', 'Brasil', 'Canadá', 'Chile', 'Colombia', 'Costa Rica', 'Ecuador', 'El Salvador', 'España', 'Estados Unidos',
     'Guatemala', 'Honduras', 'México', 'Nicaragua', 'Panamá', 'Paraguay', 'Perú', 'Puerto Rico', 'República Dominicana', 'Uruguay', 'Venezuela',
@@ -94,15 +96,20 @@
         <div class="pp-cuerpo" id="pp-cuerpo"><div class="pp-cargando" role="status">${esc(o.cargandoTxt || 'Cargando…')}</div></div>
         <footer class="pp-pie">
           <div class="pp-estado" id="pp-estado" aria-live="polite"></div>
+          <div class="pp-total" id="pp-total" aria-live="polite"><small>Total estimado</small><b>—</b></div>
           <button type="button" class="btn btn-ghost" id="pp-cancelar">Cancelar</button>
           <button type="button" class="btn btn-primary" id="pp-ok" disabled>Crear pedido</button>
         </footer>
-      </div>`;
+      </div>
+      ${o.chat ? '<div class="pp-velo" id="pp-velo" aria-hidden="true"></div>' : ''}`;
     document.body.appendChild(raiz);
     document.body.classList.add('pp-abierto');
     if (o.chat && o.chat.nodo) montarChat(o.chat.nodo);
     const verChat = raiz.querySelector('#pp-ver-chat');
-    if (verChat) verChat.addEventListener('click', () => { const on = raiz.classList.toggle('pp-chat-on'); verChat.setAttribute('aria-expanded', String(on)); verChat.textContent = on ? 'Ocultar el chat' : 'Ver el chat'; });
+    const ponerChat = (on) => { raiz.classList.toggle('pp-chat-on', on); if (verChat) { verChat.setAttribute('aria-expanded', String(on)); verChat.textContent = on ? 'Ocultar el chat' : 'Ver el chat'; } };
+    if (verChat) verChat.addEventListener('click', () => ponerChat(!raiz.classList.contains('pp-chat-on')));
+    // Celular: el chat es una hoja desde abajo; tocar afuera la cierra.
+    const velo = raiz.querySelector('#pp-velo'); if (velo) velo.addEventListener('click', () => ponerChat(false));
     const plegar = (si) => {
       raiz.classList.toggle('pp-chat-plegado', si);
       try { localStorage.setItem('pp_chat_plegado', si ? '1' : '0'); } catch { /* sin almacenamiento */ }
@@ -243,11 +250,24 @@
           <div id="pp-previa" class="pp-resumen" aria-live="polite"><p class="pp-ayuda">Calculando…</p></div></div>
       </section>`;
     enlazarViaje(cuerpo);
+    flotar(cuerpo);
     pintarChips();
     pintarDias();
     cuerpo.querySelector('#pp-mas-dia').addEventListener('click', () => {
       const pos = Math.max(1, st.dias.length - 1);
       agregarDespues(pos - 1);
+    });
+  }
+
+  // Floating label: .pp-campo con su <label for> arriba del campo pasa a tener la etiqueta adentro, que sube al escribir.
+  function flotar(cuerpo) {
+    cuerpo.querySelectorAll('.pp-c-nombre, .pp-c-fecha, .pp-c-pais, .pp-c-hotel').forEach((c) => {
+      const campo = c.querySelector('input:not([type=checkbox]), select');
+      if (!campo) return;
+      c.classList.add('pp-fl');
+      if (campo.tagName === 'SELECT' || campo.type === 'date') c.classList.add('pp-fl-fijo');
+      const marcar = () => c.classList.toggle('pp-fl-lleno', !!campo.value);
+      campo.addEventListener('input', marcar); campo.addEventListener('change', marcar); marcar();
     });
   }
 
@@ -359,8 +379,11 @@
           <span class="pp-card-n" id="pp-card-n-${i}">Día ${i + 1}</span><span class="pp-card-f">${esc(fechaDia(i))}</span>
           <div class="pp-ruta">${ruta}</div>
           <div class="pp-card-acc">
-            <button type="button" class="btn btn-ghost btn-sm" data-pop="paquete" aria-haspopup="listbox" aria-expanded="false">+ Paquete desde este día</button>
-            ${n > 1 ? `<button type="button" class="btn btn-ghost btn-sm pp-mantener" data-acc="quitar" title="Mantené apretado para sacar el día" aria-label="Sacar el día ${i + 1} (mantener apretado)"><span>× Sacar día</span></button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm pp-dia-mas" data-dia-menu aria-haspopup="true" aria-expanded="false" aria-controls="pp-dia-menu-${i}"><span class="pp-ico3">${ICO_TRES}</span><span>Día ${i + 1}</span></button>
+            <div class="pp-dia-menu" id="pp-dia-menu-${i}" role="group" aria-label="Opciones del día ${i + 1}" hidden>
+              <button type="button" class="btn btn-ghost btn-sm" data-pop="paquete" aria-haspopup="listbox" aria-expanded="false">+ Paquete desde este día</button>
+              ${n > 1 ? `<span class="pp-menu-sep" role="separator"></span><button type="button" class="btn btn-ghost btn-sm pp-mantener" data-acc="quitar" title="Mantené apretado para sacar el día" aria-label="Sacar el día ${i + 1} (mantener apretado)"><span>× Sacar día</span></button>` : ''}
+            </div>
           </div>
         </header>
         <div class="pp-card-items">${items}</div>
@@ -424,11 +447,25 @@
     const medio = li.querySelector('.pp-medio');
     if (medio) medio.addEventListener('change', () => { d.medio = medio.value || null; cambio(); });
     li.querySelectorAll('[data-hacer]').forEach((b) => b.addEventListener('click', () => accionTour(i, Number(b.dataset.tour), b.dataset.hacer)));
+    const mas = li.querySelector('[data-dia-menu]'), menuDia = li.querySelector('.pp-dia-menu');
+    const cerrarMenuDia = () => { if (!menuDia || menuDia.hidden) return; menuDia.hidden = true; mas.setAttribute('aria-expanded', 'false'); li.classList.remove('pp-con-menu'); };
+    if (mas) mas.addEventListener('click', () => {
+      if (!menuDia.hidden) { cerrarMenuDia(); return; }
+      document.querySelectorAll('#pp-dias .pp-dia-menu:not([hidden])').forEach((x) => { x.hidden = true; });
+      cerrarPop();
+      menuDia.hidden = false; mas.setAttribute('aria-expanded', 'true'); li.classList.add('pp-con-menu');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && menuDia.animate) menuDia.animate([{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.16,1,.3,1)' });
+      const fuera = (e) => { if (!menuDia.contains(e.target) && !mas.contains(e.target)) { cerrarMenuDia(); document.removeEventListener('pointerdown', fuera, true); } };
+      setTimeout(() => document.addEventListener('pointerdown', fuera, true), 0);
+    });
     li.querySelectorAll('[data-pop]').forEach((b) => b.addEventListener('click', () => {
-      if (st.pop && st.pop.boton === b) { cerrarPop(); b.focus(); return; }
-      abrirPop(b, i, b.dataset.pop);
+      // "+ Paquete desde este día" vive en el ⋯ del día: el menú se cierra y la lista sale desde el ⋯.
+      const ancla = b.closest('.pp-dia-menu') ? mas : b;
+      if (b.closest('.pp-dia-menu')) cerrarMenuDia();
+      if (st.pop && st.pop.boton === ancla) { cerrarPop(); ancla.focus(); return; }
+      abrirPop(ancla, i, b.dataset.pop);
     }));
-    li.querySelectorAll('[data-acc="quitar"]').forEach((b) => mantener(b, () => sacarDia(i)));
+    li.querySelectorAll('[data-acc="quitar"]').forEach((b) => mantener(b, () => { cerrarMenuDia(); sacarDia(i); }));
   }
 
   function sacarDia(i) {
@@ -528,16 +565,26 @@
     const ciudades = [esLlegada(d.desde) ? d.hasta : d.desde, d.hasta].filter(Boolean).map(clave);
     const pal = norm(q).split(' ').filter((w) => w.length > 1);
     const todos = st.datos.tours;
+    const enCiudad = (t) => (ciudades.includes(clave(t.ciudad)) ? 0 : 1);
+    if (pal.length && window.cm) {
+      // Lo más parecido primero; a igual parecido, los de la ciudad del día.
+      const d0 = new Map(todos.map((t) => [t, window.cm.coincide(q, t.nombre + ' ' + (t.ciudad || ''))]));
+      return todos.filter((t) => d0.get(t) !== null).sort((a, b) => d0.get(a) - d0.get(b) || enCiudad(a) - enCiudad(b) || (a.dias || 1) - (b.dias || 1) || a.nombre.localeCompare(b.nombre, 'es')).slice(0, 40);
+    }
     const hits = pal.length ? todos.filter((t) => { const h = norm(t.nombre + ' ' + (t.ciudad || '')); return pal.every((w) => h.includes(w)); })
       : todos.filter((t) => ciudades.includes(clave(t.ciudad)));
-    const enCiudad = (t) => (ciudades.includes(clave(t.ciudad)) ? 0 : 1);
-    return hits.sort((a, b) => enCiudad(a) - enCiudad(b) || (a.dias || 1) - (b.dias || 1) || a.nombre.localeCompare(b.nombre, 'es')).slice(0, 40);
+    const lista = hits.sort((a, b) => enCiudad(a) - enCiudad(b) || (a.dias || 1) - (b.dias || 1) || a.nombre.localeCompare(b.nombre, 'es'));
+    // Sin escribir: los últimos 5 usados en este aparato (en cualquier pedido) van primero.
+    const rec = pal.length || !window.cm ? [] : window.cm.recientes.leer().map((r) => todos.find((t) => (t.servicio_id ? 's' + t.servicio_id : 'w' + t.web_id) === r.k)).filter(Boolean);
+    todos.forEach((t) => { delete t._reciente; }); rec.forEach((t) => { t._reciente = true; });
+    return [...rec, ...lista.filter((t) => !rec.includes(t))].slice(0, 40);
   }
   function buscarPaquetes(q, i) {
     const d = st.dias[i];
     const ciudad = clave(esLlegada(d.desde) || !d.desde ? d.hasta : d.desde);
     const pal = norm(q).split(' ').filter((w) => w.length > 1);
     const todos = st.datos.paquetes_tarifario || [];
+    if (pal.length && window.cm) return window.cm.filtrar(todos, q, (p) => p.nombre + ' ' + (p.inicio || '')).slice(0, 60);
     const hits = pal.length ? todos.filter((p) => { const h = norm(p.nombre + ' ' + (p.inicio || '')); return pal.every((w) => h.includes(w)); }) : todos.slice();
     return hits.sort((a, b) => (clave(a.inicio) === ciudad ? 0 : 1) - (clave(b.inicio) === ciudad ? 0 : 1) || a.nombre.localeCompare(b.nombre, 'es')).slice(0, 60);
   }
@@ -576,7 +623,7 @@
         : ops.map((o, k) => {
           const sel = `role="option" id="${idL}-${k}" data-op="${k}" aria-selected="${k === act}"`;
           if (o.tipo === 'paquete') return `<li ${sel}><span class="pp-op-n">${esc(o.p.nombre)}</span><span class="pp-op-m">${o.p.dias} días · sale de ${esc(o.p.inicio || '')}${o.p.termina && !misma(o.p.termina, o.p.inicio) ? ' · termina en ' + esc(o.p.termina) : ''}${o.p.con_precio ? '' : ' · sin precio'}</span></li>`;
-          if (o.tipo === 'tour') return `<li ${sel}><span class="pp-op-n">${esc(o.t.nombre)}</span><span class="pp-op-m">${esc(o.t.ciudad || '')}${o.t.dias > 1 ? ' · ' + o.t.dias + ' días' : ''}${o.t.con_precio ? '' : ' · sin precio'}${o.t.termina && !misma(o.t.termina, o.t.ciudad) ? ' · termina en ' + esc(o.t.termina) : ''}</span></li>`;
+          if (o.tipo === 'tour') return `<li ${sel}${o.t._reciente && !inp.value.trim() ? ' class="pp-op-reciente"' : ''}><span class="pp-op-n">${esc(o.t.nombre)}</span><span class="pp-op-m">${o.t._reciente && !inp.value.trim() ? '<span class="pp-tag">Reciente</span> ' : ''}${esc(o.t.ciudad || '')}${o.t.dias > 1 ? ' · ' + o.t.dias + ' días' : ''}${o.t.con_precio ? '' : ' · sin precio'}${o.t.termina && !misma(o.t.termina, o.t.ciudad) ? ' · termina en ' + esc(o.t.termina) : ''}</span></li>`;
           return `<li ${sel} class="pp-op-texto"><span class="pp-op-n">Dejar "${esc(o.q)}" A confirmar</span><span class="pp-op-m">sin precio, fuera del total; se ve en la propuesta</span></li>`;
         }).join('');
       if (ops.length) inp.setAttribute('aria-activedescendant', `${idL}-${act}`); else inp.removeAttribute('aria-activedescendant');
@@ -592,11 +639,14 @@
     });
     ul.addEventListener('mousedown', (e) => { const x = e.target.closest('[data-op]'); if (x) { e.preventDefault(); elegir(Number(x.dataset.op)); } });
     pintar();
-    inp.focus();
+    // En el celular no se abre el teclado solo: primero se ven los tours del día y los recientes.
+    if (!(window.cm && window.cm.movil())) inp.focus();
+    if (window.cm) window.cm.escalonar(ul.querySelectorAll('[data-op]'), { paso: 30, max: 8 });
   }
 
   function ponerTour(i, o) {
     const d = st.dias[i];
+    if (o && o.t && window.cm) window.cm.recientes.sumar({ k: o.t.servicio_id ? 's' + o.t.servicio_id : 'w' + o.t.web_id, nombre: o.t.nombre, ciudad: o.t.ciudad });
     let pos = d.tours.length;
     if (st.reemplaza && st.reemplaza.i === i && d.tours[st.reemplaza.k] && d.tours[st.reemplaza.k].pendiente) { pos = st.reemplaza.k; d.tours.splice(pos, 1); }
     st.reemplaza = null;
@@ -677,7 +727,7 @@
     if (caja) caja.classList.add('pp-viejo');
     document.querySelectorAll('.pp-arma').forEach((x) => x.classList.add('pp-viejo'));
     try {
-      const r = await api('pre-pedido/previa', { body: { plan, pasajeros: pasajeros(), fecha_inicio: st.viaje.fecha_inicio || null } });
+      const r = await api('pre-pedido/previa', { body: { plan, pasajeros: pasajeros(), adultos: Number(st.viaje.adultos) || null, menores: edades(st.viaje.menores), pais: st.viaje.pais || '', fecha_inicio: st.viaje.fecha_inicio || null } });
       if (!st || seq !== st.seq) return null;
       // Nombres de lo elegido (días de paquete, partes): quedan guardados por tour.
       let nuevos = false;
@@ -767,10 +817,25 @@
     }));
   }
 
+  // Total estimado por persona en la barra de abajo: mismas cuentas que la cotización, sin guardar. Late una vez si cambia.
+  function pintarTotal() {
+    const caja = document.getElementById('pp-total');
+    if (!caja || !st.previa) return;
+    const e = st.previa.estimado, b = caja.querySelector('b'), sm = caja.querySelector('small');
+    const antes = b.textContent;
+    if (!st.viaje.fecha_inicio) { b.textContent = '—'; sm.textContent = 'Poné la fecha para el precio'; return; }
+    if (!e || !e.total_cent) { b.textContent = '—'; sm.textContent = 'Total estimado'; return; }
+    b.textContent = usd(e.por_persona_cent);
+    sm.textContent = `Estimado p/p${e.sin_precio ? ` · ${e.sin_precio} sin precio` : ''}`;
+    caja.title = `Total ${usd(e.total_cent)} para ${pasajeros()} ${pasajeros() === 1 ? 'pasajero' : 'pasajeros'}. Lo sin precio (A confirmar) queda afuera.`;
+    if (antes !== b.textContent && antes !== '—' && window.cm) window.cm.pulso(b);
+  }
+
   function pintarPrevia() {
     const caja = document.getElementById('pp-previa');
     if (!caja || !st.previa) return;
     const r = st.previa;
+    pintarTotal();
     const nota = document.getElementById('pp-paq-nota');
     const paq = (st.datos.paquetes || []).find((p) => p.id === st.viaje.paquete_web_id);
     if (nota) nota.textContent = !st.viaje.paquete_web_id ? '' : r.precio_modo === 'paquete_web'

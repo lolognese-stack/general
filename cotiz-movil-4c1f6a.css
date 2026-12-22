@@ -1,0 +1,297 @@
+/* Cotizador cómodo en el celular (PLAN-cotizador-movil.md, 21/12/2026). Va después del estilo del panel.
+   Solo se anima opacity/transform; nada en bucle; prefers-reduced-motion apaga arcos, escalonado y pulso (eso lo hace el JS). */
+
+/* ---------- Qué se ve en cada aparato ---------- */
+.cm-solo-movil{display:none!important}
+@media (max-width:760px){
+  .cm-solo-movil{display:revert!important}
+  .cm-solo-compu{display:none!important}
+}
+/* Alto del menú de abajo de la app del celular (la barra fija del pedido va arriba de él). */
+:root{--cm-pie:0px;--cm-sale:cubic-bezier(.16,1,.3,1);--cm-mueve:cubic-bezier(.65,0,.35,1)}
+@media (max-width:760px){html.modo-app{--cm-pie:calc(64px + env(safe-area-inset-bottom))}}
+
+/* ---------- Botones que se hunden al tocar ---------- */
+#view-cotizaciones button,#view-cotizaciones .ped,.pp button,.cm-menu button{transition:transform .12s var(--cm-sale),background-color .15s ease,color .15s ease,opacity .15s ease}
+#view-cotizaciones button:not(:disabled):active,#view-cotizaciones .ped:active,.pp button:not(:disabled):active,.cm-menu button:not(:disabled):active{transform:scale(.97)}
+#view-cotizaciones .mantener.apretado,.pp .pp-mantener.apretado{transform:none}
+
+/* ---------- Botón ⋯ con texto (ningún botón queda solo con ícono) ---------- */
+#view-cotizaciones #ct-raiz button.cm-mas,.pp .pp-dia-mas{display:inline-flex;align-items:center;gap:6px}
+.cm-mas .cm-ico,.pp-dia-mas .pp-ico3{display:inline-grid;place-items:center;width:18px;height:18px;transform:translateY(1px)}
+.cm-mas.cm-abierto .cm-ico,.pp-dia-mas[aria-expanded="true"] .pp-ico3{transform:translateY(1px) rotate(90deg)}
+.cm-mas .cm-ico,.pp-dia-mas .pp-ico3{transition:transform .2s var(--cm-sale)}
+
+/* ---------- Menú ⋯ (compu: crece desde el botón; celular: hoja chica) ---------- */
+dialog.cm-menu{position:fixed;margin:0;padding:6px;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:12px;background:var(--surface);color:var(--ink);
+  box-shadow:0 1px 1px rgba(0,0,0,.04),0 2px 4px rgba(0,0,0,.05),0 8px 16px rgba(0,0,0,.07),0 20px 40px rgba(0,0,0,.08);
+  animation:cm-pop-in .2s var(--cm-sale)}
+dialog.cm-menu::backdrop{background:transparent}
+dialog.cm-menu.cm-saliendo{animation:cm-pop-out .12s ease-in forwards}
+@keyframes cm-pop-in{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
+@keyframes cm-pop-out{from{opacity:1;transform:none}to{opacity:0;transform:scale(.95)}}
+.cm-menu-tit{margin:4px 10px 6px;font-size:11.5px;font-weight:700;letter-spacing:.04em;color:var(--ink-3);text-wrap:balance}
+#view-cotizaciones dialog.cm-menu button.cm-menu-op,dialog.cm-menu button.cm-menu-op{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;min-height:40px;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+dialog.cm-menu button.cm-menu-op small{font-size:12px;font-weight:400;color:var(--ink-3)}
+dialog.cm-menu button.cm-menu-op:hover,dialog.cm-menu button.cm-menu-op:focus-visible{background:var(--surface-2)}
+dialog.cm-menu button.cm-peligro{color:var(--danger)}
+.cm-menu-sep{display:block;height:1px;margin:6px 4px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+
+/* ---------- Hojas desde abajo (celular), sin rebote ---------- */
+.cm-tirador{display:none}
+@media (max-width:760px){
+  #view-cotizaciones dialog.cm-hoja,dialog.cm-hoja{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:100%;max-height:min(92dvh,calc(var(--cm-vv,100dvh) - 12px));
+    border:0;border-radius:18px 18px 0 0;padding:0;background:var(--surface);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;
+    box-shadow:0 -1px 0 color-mix(in srgb,var(--ink) 8%,transparent),0 -8px 24px rgba(0,0,0,.10),0 -24px 60px rgba(0,0,0,.12);
+    animation:cm-hoja-in .26s var(--cm-sale);transition:transform .22s var(--cm-sale)}
+  dialog.cm-hoja:not([open]){display:none!important}
+  dialog.cm-hoja::backdrop{background:rgba(0,0,0,.42);animation:cm-velo-in .26s ease}
+  dialog.cm-hoja.cm-saliendo{animation:cm-hoja-out .15s ease-in forwards}
+  @keyframes cm-hoja-in{from{transform:translateY(100%)}to{transform:none}}
+  @keyframes cm-hoja-out{from{opacity:1}to{transform:translateY(40%);opacity:0}}
+  @keyframes cm-velo-in{from{opacity:0}to{opacity:1}}
+  dialog.cm-hoja>.cm-tirador{display:block;flex:none;width:40px;height:5px;margin:8px auto 2px;border-radius:3px;background:color-mix(in srgb,var(--ink) 18%,transparent);touch-action:none}
+  #view-cotizaciones dialog.cm-hoja form{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 16px 0}
+  /* Buscador arriba, botón principal fijo al pie (con el teclado abierto también se ve). */
+  #view-cotizaciones dialog.cm-hoja form .pie{position:sticky;bottom:0;z-index:2;margin:4px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--surface);
+    box-shadow:0 -1px 0 color-mix(in srgb,var(--ink) 8%,transparent);display:flex;gap:8px;flex-wrap:nowrap}
+  #view-cotizaciones dialog.cm-hoja form .pie button{min-height:46px;flex:1 1 auto}
+  #view-cotizaciones dialog.cm-hoja form .pie button.prim{flex:2 1 auto}
+  #view-cotizaciones dialog.cm-hoja form .pie button.ct-tacho{flex:0 0 auto;width:auto;padding:0 14px;gap:6px;margin-right:auto}
+  #view-cotizaciones dialog.cm-hoja .sv-lista{max-height:none}
+  #view-cotizaciones dialog.cm-hoja .fila{grid-template-columns:1fr}
+  /* Menú ⋯ como hoja chica */
+  dialog.cm-menu.cm-menu-hoja{padding:0 8px calc(10px + env(safe-area-inset-bottom));animation:cm-hoja-in .26s var(--cm-sale)}
+  dialog.cm-menu.cm-menu-hoja::backdrop{background:rgba(0,0,0,.42)}
+  dialog.cm-menu.cm-menu-hoja.cm-saliendo{animation:cm-hoja-out .15s ease-in forwards}
+  dialog.cm-menu.cm-menu-hoja button.cm-menu-op{min-height:52px;padding:10px 14px;font-size:16px}
+  dialog.cm-menu.cm-menu-hoja .cm-menu-tit{margin:6px 14px 4px;font-size:12.5px}
+}
+#view-cotizaciones dialog button.ct-tacho span{font-size:13px;font-weight:600}
+#view-cotizaciones dialog button.ct-tacho{width:auto;padding:0 12px;gap:6px}
+
+/* ---------- Etiquetas que flotan (Agregar, Editar línea y demás formularios del cotizador) ---------- */
+#view-cotizaciones dialog label.cm-fl{position:relative;display:block}
+#view-cotizaciones dialog label.cm-fl>.cm-fl-txt{position:absolute;left:11px;top:50%;z-index:1;max-width:calc(100% - 22px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  font-size:14px;font-weight:500;color:var(--ink-3);pointer-events:none;transform-origin:left top;transform:translateY(-50%);transition:transform .18s var(--cm-sale),color .15s ease}
+#view-cotizaciones dialog label.cm-fl>:is(input,select){width:100%;min-height:52px;padding:20px 11px 6px;box-sizing:border-box}
+#view-cotizaciones dialog label.cm-fl>textarea{width:100%;padding:24px 11px 8px;box-sizing:border-box}
+#view-cotizaciones dialog label.cm-fl:has(>textarea)>.cm-fl-txt{top:16px}
+#view-cotizaciones dialog label.cm-fl:is(:focus-within,.cm-fl-lleno,.cm-fl-fijo)>.cm-fl-txt{transform:translateY(-130%) scale(.8)}
+#view-cotizaciones dialog label.cm-fl:has(>textarea):is(:focus-within,.cm-fl-lleno)>.cm-fl-txt{transform:translateY(-62%) scale(.8)}
+#view-cotizaciones dialog label.cm-fl:focus-within>.cm-fl-txt{color:var(--ink)}
+#view-cotizaciones dialog label.cm-fl>:is(input,textarea)::placeholder{opacity:0;transition:opacity .15s ease}
+#view-cotizaciones dialog label.cm-fl:focus-within>:is(input,textarea)::placeholder{opacity:1}
+/* Pre-pedido: la etiqueta de Cliente, Llega el, País y Nivel de hotel vive dentro del campo. */
+.pp .pp-fl{position:relative}
+.pp .pp-fl>label{position:absolute;left:13px;top:22px;z-index:1;pointer-events:none;transform-origin:left top;transform:translateY(-50%);font-size:15px;font-weight:500;color:var(--ink-3);transition:transform .18s var(--cm-sale),color .15s ease}
+.pp .pp-fl:is(:focus-within,.pp-fl-lleno,.pp-fl-fijo)>label{transform:translateY(-118%) scale(.78)}
+.pp .pp-fl:focus-within>label{color:var(--ink)}
+.pp .pp-fl :is(input:not([type=checkbox]),select){min-height:52px!important;padding-top:18px!important;padding-bottom:4px!important}
+.pp .pp-fl input::placeholder{opacity:0}
+.pp .pp-fl:focus-within input::placeholder{opacity:1}
+.pp .pp-fl .pp-fecha-fila{align-items:flex-start}
+
+/* ---------- Visual: bordes con transparencia, sombras en capas, radios concéntricos, títulos balanceados ---------- */
+#view-cotizaciones{--cm-borde:color-mix(in srgb,var(--ink) 11%,transparent);--cm-borde-suave:color-mix(in srgb,var(--ink) 7%,transparent);
+  --cm-sombra:0 1px 1px rgba(0,0,0,.03),0 1px 3px rgba(0,0,0,.04),0 4px 10px rgba(0,0,0,.04),0 12px 24px rgba(0,0,0,.03);
+  --cm-r:12px;--cm-pad:12px;--cm-fondo:var(--ground,var(--surface-2))}
+#view-cotizaciones .pd-card,#view-cotizaciones .pd .it-dia,#view-cotizaciones .ped,#view-cotizaciones .pd-pasos{border-color:var(--cm-borde);box-shadow:var(--cm-sombra)}
+#view-cotizaciones .pd .it-cab,#view-cotizaciones .pd .it-item{border-color:var(--cm-borde-suave)}
+#view-cotizaciones .pd .it-dia{border-radius:var(--cm-r)}
+/* Lo de adentro: radio de afuera menos el relleno */
+#view-cotizaciones .pd .it-item .ct-foto{border-radius:max(4px,calc(var(--cm-r) - var(--cm-pad)))}
+#view-cotizaciones .tablero .col{border-radius:var(--cm-r)}
+#view-cotizaciones .tablero .ped{border-radius:max(6px,calc(var(--cm-r) - 6px))}
+#view-cotizaciones .pd-nombre,#view-cotizaciones .pd .it-que b,#view-cotizaciones .pd .it-n,#view-cotizaciones .pd-card h3,#view-cotizaciones .ped b{text-wrap:balance}
+/* Textos largos a ~65 caracteres por línea */
+#view-cotizaciones .pd .it-inc,#view-cotizaciones .pd .it-ficha small,#view-cotizaciones .pd-ficha-txt,#view-cotizaciones .pd-nota>div,#view-cotizaciones .pd-sig-que,#view-cotizaciones .pd-nota-pase,#view-cotizaciones dialog .nota,.pp .pp-ayuda,.pp .pp-aviso{max-width:65ch}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #view-cotizaciones{--cm-sombra:0 1px 1px rgba(0,0,0,.2),0 2px 6px rgba(0,0,0,.2),0 8px 20px rgba(0,0,0,.18)}}
+:root[data-theme="dark"] #view-cotizaciones{--cm-sombra:0 1px 1px rgba(0,0,0,.2),0 2px 6px rgba(0,0,0,.2),0 8px 20px rgba(0,0,0,.18)}
+
+/* ---------- Franja gris en el borde derecho (celular, todo el CRM) ----------
+   Eran los paneles laterales cerrados (.drawer): quedan corridos a la derecha, fuera de la pantalla, pero su sombra
+   se asomaba. Cerrados no llevan sombra. */
+.drawer:not(.open){box-shadow:none!important}
+
+/* ---------- Pestañas del pedido: subrayado que viaja, bordes que se desvanecen ---------- */
+/* Con el estilo nuevo la línea que se desliza ya la pone movimiento-4c1f6a.js (.mv-marca): la propia se apaga. */
+#view-cotizaciones .pd-tabs.mv-con-marca .pd-tabs-ind{display:none}
+#view-cotizaciones .pd-tabs.pd-tabs-con-ind{position:relative}
+#view-cotizaciones #ct-raiz .pd .pd-tabs.pd-tabs-con-ind button[aria-selected="true"]{box-shadow:none}
+#view-cotizaciones .pd-tabs-ind{position:absolute;left:0;bottom:0;width:1px;height:2px;background:var(--brand);transform-origin:left;pointer-events:none}
+#view-cotizaciones .pd-tabs.cm-con-der{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+#view-cotizaciones .pd-tabs.cm-con-izq{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px);mask-image:linear-gradient(90deg,transparent,#000 36px)}
+#view-cotizaciones .pd-tabs.cm-con-izq.cm-con-der{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+
+/* ---------- Tarjeta del día limpia ---------- */
+#view-cotizaciones .pd .it-dia-limpio{overflow:visible}
+#view-cotizaciones .pd .it-dia-limpio>.it-cab{border-radius:var(--cm-r) var(--cm-r) 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+#view-cotizaciones .pd .it-dia-limpio.it-con-menu{position:relative;z-index:5}
+#view-cotizaciones .pd .it-dia-acc{position:relative;margin-left:auto}
+#view-cotizaciones #ct-raiz .pd .it-dia-mas{min-height:34px;padding:4px 10px;background:var(--surface)}
+#view-cotizaciones .pd .it-dia-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:6;display:flex;flex-direction:column;gap:2px;min-width:230px;padding:6px;
+  border:1px solid var(--cm-borde);border-radius:12px;background:var(--surface);transform-origin:top right;
+  box-shadow:0 1px 1px rgba(0,0,0,.04),0 2px 4px rgba(0,0,0,.05),0 8px 16px rgba(0,0,0,.07),0 20px 40px rgba(0,0,0,.08)}
+#view-cotizaciones .pd .it-dia-menu[hidden]{display:none}
+#view-cotizaciones #ct-raiz .pd .it-dia-menu button{justify-content:flex-start;width:100%;min-height:42px;border:0;border-radius:8px;margin:0;font-size:13.5px;color:var(--ink)}
+#view-cotizaciones #ct-raiz .pd .it-dia-menu button.it-quitar-dia{color:var(--danger)}
+#view-cotizaciones .pd .it-dia-limpio .it-duerme{flex-basis:100%;order:5}
+#view-cotizaciones #ct-raiz .pd button.it-agregar{display:flex;align-items:center;justify-content:center;gap:6px;width:calc(100% - 2 * var(--cm-pad));margin:var(--cm-pad);min-height:44px;border:1px dashed var(--cm-borde);border-radius:max(6px,calc(var(--cm-r) - var(--cm-pad)));background:transparent;color:var(--ink-2);font-size:13.5px}
+#view-cotizaciones #ct-raiz .pd button.it-agregar:hover{border-style:solid;color:var(--ink);background:var(--surface-2)}
+/* Línea limpia: foto, nombre, pax, precio, › — toda la fila se toca */
+#view-cotizaciones .pd .it-item.it-limpia{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0;align-items:stretch}
+#view-cotizaciones .pd .it-item.it-limpia.mov{grid-template-columns:28px minmax(0,1fr);padding-left:4px}
+#view-cotizaciones .pd .it-item.it-limpia .it-asa{align-self:center;grid-row:1/3}
+#view-cotizaciones #ct-raiz .pd .it-item.it-limpia button.it-tocar,#view-cotizaciones .pd .it-item.it-limpia div.it-tocar{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto;gap:10px;align-items:center;width:100%;min-height:68px;
+  padding:10px var(--cm-pad);border:0;border-radius:0;background:transparent;color:var(--ink);font:inherit;font-weight:400;text-align:left;cursor:pointer}
+#view-cotizaciones .pd .it-item.it-limpia div.it-tocar{cursor:default;grid-template-columns:56px minmax(0,1fr) auto}
+#view-cotizaciones #ct-raiz .pd .it-item.it-limpia button.it-tocar:hover{background:var(--surface-2)}
+#view-cotizaciones .pd .it-item.it-limpia .ct-foto{width:56px;height:44px;margin:0}
+#view-cotizaciones .pd .it-item.it-limpia .it-que{display:flex;flex-direction:column;gap:2px;min-width:0}
+#view-cotizaciones .pd .it-item.it-limpia .it-que b{font-size:14.5px;font-weight:600;line-height:1.3}
+#view-cotizaciones .pd .it-item.it-limpia .it-sub{font-size:12.5px;color:var(--ink-3);line-height:1.35}
+#view-cotizaciones .pd .it-item.it-limpia .it-precio{display:flex;flex-direction:column;align-items:flex-end;font-size:13.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+#view-cotizaciones .pd .it-item.it-limpia .it-precio small{font-size:11px;font-weight:500;color:var(--ink-3)}
+#view-cotizaciones .pd .it-item.it-limpia .it-chev{font-size:22px;line-height:1;color:var(--ink-3);transform:translate(1px,-1px)}
+#view-cotizaciones .pd .it-item.it-limpia .it-extra{display:flex;flex-direction:column;gap:4px;padding:0 var(--cm-pad) 10px calc(var(--cm-pad) + 66px)}
+#view-cotizaciones .pd .it-item.it-limpia.mov .it-extra{grid-column:2}
+#view-cotizaciones .pd .it-item.it-limpia .it-extra:empty{display:none}
+#view-cotizaciones .pd .it-item.it-limpia+.it-item.it-limpia{border-top:1px solid var(--cm-borde-suave)}
+/* Hoja de la línea: mover arriba */
+#view-cotizaciones dialog .ed-mover{display:flex;flex-wrap:wrap;gap:6px}
+#view-cotizaciones dialog .ed-mover button{display:inline-flex;align-items:center;gap:4px;min-height:40px}
+
+/* ---------- Lista de pedidos ---------- */
+#view-cotizaciones .ped .ped-l1{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#view-cotizaciones .ped .ped-l1>b{min-width:0}
+#view-cotizaciones .ped .ped-pp{flex:none;font-size:.82rem;color:var(--ink-2);white-space:nowrap}
+#view-cotizaciones .ped .ped-pp b{color:var(--ink);font-variant-numeric:tabular-nums}
+#view-cotizaciones .ct-vacia{margin:4px 0 0;line-height:1.5;max-width:40ch}
+
+/* ============================================================
+   Celular (≤ 760 px)
+   ============================================================ */
+@media (max-width:760px){
+  /* --- Pedidos: una bandeja a la vez --- */
+  #view-cotizaciones .ct-ped-barra{display:grid;grid-template-columns:1fr auto;gap:8px}
+  #view-cotizaciones .ct-ped-barra>#ct-ped-q{grid-column:1/-1;grid-row:2;max-width:none!important;width:100%;min-height:44px}
+  #view-cotizaciones .ct-ped-barra>.check{grid-column:1/-1;grid-row:3}
+  #view-cotizaciones #ct-raiz .ct-ped-barra>button{min-height:44px}
+  #view-cotizaciones .ct-bandejas{position:relative;display:flex!important;gap:2px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * var(--s3)) 12px;padding:0 var(--s3);box-shadow:inset 0 -1px 0 var(--cm-borde)}
+  #view-cotizaciones .ct-bandejas::-webkit-scrollbar{display:none}
+  #view-cotizaciones .ct-bandejas.cm-con-der{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+  #view-cotizaciones .ct-bandejas.cm-con-izq{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px);mask-image:linear-gradient(90deg,transparent,#000 36px)}
+  #view-cotizaciones .ct-bandejas.cm-con-izq.cm-con-der{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+  #view-cotizaciones #ct-raiz .ct-bandejas button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:0;border-radius:0;background:none;color:var(--ink-3);font-size:14px;white-space:nowrap}
+  #view-cotizaciones #ct-raiz .ct-bandejas button[aria-selected="true"]{color:var(--ink)}
+  #view-cotizaciones .ct-cuenta{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--surface-sunk);color:var(--ink-2);font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+  #view-cotizaciones [aria-selected="true"]>.ct-cuenta{background:var(--ink);color:var(--surface)}
+  #view-cotizaciones .ct-bandejas-ind{position:absolute;left:0;bottom:0;width:1px;height:2px;background:var(--brand);transform-origin:left;pointer-events:none}
+  #view-cotizaciones .tablero{display:block}
+  #view-cotizaciones .tablero:not(.ct-buscando) .col:not([data-bandeja="var"]){display:none}
+  #view-cotizaciones .tablero[data-abierta="por_pasar"]:not(.ct-buscando) .col[data-bandeja="por_pasar"],
+  #view-cotizaciones .tablero[data-abierta="con_alvaro"]:not(.ct-buscando) .col[data-bandeja="con_alvaro"],
+  #view-cotizaciones .tablero[data-abierta="lista"]:not(.ct-buscando) .col[data-bandeja="lista"],
+  #view-cotizaciones .tablero[data-abierta="enviadas"]:not(.ct-buscando) .col[data-bandeja="enviadas"],
+  #view-cotizaciones .tablero[data-abierta="para_cotizar"]:not(.ct-buscando) .col[data-bandeja="para_cotizar"],
+  #view-cotizaciones .tablero[data-abierta="con_equipo"]:not(.ct-buscando) .col[data-bandeja="con_equipo"],
+  #view-cotizaciones .tablero[data-abierta="aprobadas"]:not(.ct-buscando) .col[data-bandeja="aprobadas"],
+  #view-cotizaciones .tablero[data-abierta="cerradas"]:not(.ct-buscando) .col[data-bandeja="cerradas"]{display:block}
+  #view-cotizaciones .tablero:not(.ct-buscando) .col>h4{display:none}
+  #view-cotizaciones .tablero .col{background:none;border:0;box-shadow:none;padding:0;margin:0 0 12px}
+  #view-cotizaciones .tablero.ct-buscando .col.ct-sin-hits{display:none}
+  #view-cotizaciones .tablero .ped{padding:12px 14px;margin-bottom:8px}
+  #view-cotizaciones .tablero .ped .ped-l1>b{font-size:15px}
+  #view-cotizaciones .ct-vacia{padding:28px 8px;text-align:center;margin:0 auto}
+
+  /* --- Pedido: cabecera compacta, pegada arriba, que se achica al scrollear --- */
+  #view-cotizaciones:has(#ct-raiz .pd) .ct-bar{display:none}
+  /* La cabecera se desarma (display:contents) para que su fila quede pegada arriba durante todo el pedido. */
+  #view-cotizaciones .pd-cab{display:contents}
+  #view-cotizaciones .pd-cab-fila{position:sticky;top:calc(-1 * var(--s3));z-index:8;display:flex;align-items:center;gap:6px;height:56px;margin:calc(-1 * var(--s3)) calc(-1 * var(--s3)) 0;padding:var(--s3) var(--s3) 0;box-sizing:content-box;background:var(--cm-fondo)}
+  #view-cotizaciones .pd-cab-fila::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--cm-borde);opacity:0;transition:opacity .2s ease}
+  #view-cotizaciones .pd-cab.pd-cab-chica .pd-cab-fila::after{opacity:1}
+  #view-cotizaciones .pd-cab-fila .pd-volver{margin:0;padding:6px 4px;flex:none;font-size:14px;align-self:center}
+  #view-cotizaciones .pd-cab-fila .pd-tit{flex:1;min-width:0;flex-wrap:nowrap}
+  #view-cotizaciones .pd-cab-fila .pd-nombre{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform-origin:left center;transition:transform .2s var(--cm-sale)}
+  #view-cotizaciones .pd-cab-fila .pd-tag{flex:none}
+  #view-cotizaciones #ct-raiz .pd .pd-cab-fila .pd-mas{flex:none;min-height:40px;padding:4px 10px;width:auto}
+  #view-cotizaciones .pd-cab.pd-cab-chica .pd-nombre{transform:scale(.86)}
+  #view-cotizaciones .pd-linea{margin:0 0 4px;font-size:13.5px;color:var(--ink-2);line-height:1.4}
+  #view-cotizaciones .pd-paso-movil{display:flex!important;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:0;font-size:13px;color:var(--ink-2)}
+  #view-cotizaciones .pd-paso-movil b{color:var(--ink)}
+  #view-cotizaciones .pd-paso-barra{flex-basis:100%;height:3px;border-radius:2px;background:var(--cm-borde);overflow:hidden;margin-bottom:6px}
+  #view-cotizaciones .pd-paso-barra i{display:block;height:100%;background:var(--ink);transform-origin:left}
+  /* Pestañas pegadas arriba, debajo de la cabecera */
+  #view-cotizaciones .pd #ct-cot>.pd-tabs{position:sticky;top:calc(56px - var(--s3));z-index:7;margin:0 calc(-1 * var(--s3));padding:0 var(--s3);background:var(--cm-fondo)}
+  /* Precio y Siguiente paso: en la barra fija (y su hoja). Lo de la propuesta sigue al final. */
+  #view-cotizaciones .pd-lay .pd-rail>.pd-precio,#view-cotizaciones .pd-lay .pd-rail>.pd-sig{display:none}
+  #view-cotizaciones .pd{padding-bottom:calc(92px + var(--cm-pie))}
+  #view-cotizaciones .pd-barra{display:flex!important;position:fixed;left:0;right:0;bottom:var(--cm-pie);z-index:900;align-items:center;gap:10px;padding:10px 12px;
+    background:var(--surface);border-top:1px solid var(--cm-borde);box-shadow:0 -1px 1px rgba(0,0,0,.02),0 -4px 12px rgba(0,0,0,.05),0 -12px 28px rgba(0,0,0,.05)}
+  html:not(.modo-app) #view-cotizaciones .pd-barra{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  /* Lo que se trae a la vista (scrollIntoView, foco) no queda debajo de la barra fija. */
+  section#view-cotizaciones:has(.pd-barra){scroll-padding-bottom:calc(var(--cm-pie, 0px) + 96px)}
+  #view-cotizaciones #ct-raiz .pd-barra .pd-barra-precio{flex:1 1 auto;display:flex;flex-direction:column;align-items:flex-start;gap:0;min-height:52px;padding:4px 10px;border:0;border-radius:10px;background:var(--surface-2);text-align:left}
+  #view-cotizaciones .pd-barra-precio small{font-size:11.5px;font-weight:500;color:var(--ink-3)}
+  #view-cotizaciones .pd-barra-precio b{display:inline-block;font-size:20px;font-weight:800;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;transform-origin:left center}
+  #view-cotizaciones #ct-raiz .pd-barra .pd-barra-acc{flex:0 1 auto;min-height:52px;padding:8px 16px;font-size:14.5px;border-radius:12px;white-space:normal;line-height:1.2;max-width:58%}
+  /* Hoja del precio */
+  #view-cotizaciones dialog.pd-hoja-precio .pd-hoja-cuerpo{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 16px 8px;display:flex;flex-direction:column;gap:12px}
+  #view-cotizaciones dialog.pd-hoja-precio .pd-hoja-cuerpo>.pd-card{display:block!important;border:0;box-shadow:none;padding:4px 0}
+  #view-cotizaciones dialog.pd-hoja-precio .pie{padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--cm-borde-suave)}
+  #view-cotizaciones dialog.pd-hoja-precio .pie button{width:100%;min-height:46px}
+  #view-cotizaciones dialog.pd-hoja-precio .pd-sig-acc button{min-height:48px;width:100%}
+
+  /* --- Tarjeta del día --- */
+  #view-cotizaciones .pd .it-dia-limpio>.it-cab{padding:10px var(--cm-pad)}
+  #view-cotizaciones .pd .it-dia-limpio .it-n{font-size:16px}
+  #view-cotizaciones .pd .it-item.it-limpia .it-extra{padding-left:calc(var(--cm-pad) + 66px)}
+  #view-cotizaciones .pd .it-item.it-limpia .it-aer input{width:100%}
+  #view-cotizaciones .pd .it-item.it-limpia .it-aer label{flex:1 1 130px}
+  #view-cotizaciones .pd .it-ruta{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+
+}
+
+/* ============================================================
+   Pre-pedido
+   ============================================================ */
+.pp-total{display:flex;flex-direction:column;align-items:flex-end;min-width:0;margin-left:auto;line-height:1.15}
+.pp-total small{font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+.pp-total b{display:inline-block;font-size:19px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;transform-origin:right center}
+.pp-card-acc{position:relative}
+.pp-dia-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:7;display:flex;flex-direction:column;gap:2px;min-width:240px;padding:6px;border:1px solid color-mix(in srgb,var(--ink) 11%,transparent);border-radius:12px;background:var(--surface);transform-origin:top right;
+  box-shadow:0 1px 1px rgba(0,0,0,.04),0 2px 4px rgba(0,0,0,.05),0 8px 16px rgba(0,0,0,.07),0 20px 40px rgba(0,0,0,.08)}
+.pp-dia-menu[hidden]{display:none}
+.pp-dia-menu .btn{justify-content:flex-start;width:100%;min-height:42px;border:0}
+.pp-dia-menu .pp-mantener{color:var(--danger)}
+.pp-menu-sep{display:block;height:1px;margin:4px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.pp-card.pp-con-menu{position:relative;z-index:21}
+.pp-op-reciente .pp-tag{margin-right:4px}
+.pp-velo{display:none}
+@media (max-width:760px){
+  /* Bug del 21/12: el menú de abajo de la app tapaba la barra del Pre-pedido (y el botón de crear). Con el Pre-pedido abierto no hay menú. */
+  html.modo-app body.pp-abierto .rail{display:none!important}
+  body.pp-abierto #view-cotizaciones .pd-barra{display:none!important}
+  .pp-pie{display:grid!important;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))!important;
+    box-shadow:0 -4px 12px rgba(0,0,0,.05),0 -12px 28px rgba(0,0,0,.05)}
+  .pp-pie .pp-estado{grid-column:1/-1;max-height:3.4em;overflow:hidden}
+  .pp-pie .pp-total{grid-column:1;align-items:flex-start;margin:0}
+  .pp-pie .pp-total b{transform-origin:left center}
+  .pp-pie #pp-cancelar{min-height:48px}
+  .pp-pie #pp-ok{min-height:48px;padding:0 18px}
+  /* El chat, como hoja desde abajo */
+  .pp-chat{inset:auto 0 0 0!important;width:100%!important;height:85dvh;border-radius:18px 18px 0 0;transform:translateY(100%);display:flex!important;flex-direction:column;
+    transition:transform .26s var(--cm-sale);z-index:9!important;box-shadow:0 -8px 24px rgba(0,0,0,.12),0 -24px 60px rgba(0,0,0,.14)}
+  .pp.pp-chat-on .pp-chat{transform:none}
+  .pp:not(.pp-chat-on) .pp-chat{visibility:hidden;transition:transform .15s ease-in,visibility 0s .15s}
+  .pp-velo{display:block;position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.42);opacity:0;pointer-events:none;transition:opacity .2s ease}
+  .pp.pp-chat-on .pp-velo{opacity:1;pointer-events:auto}
+  .pp .pp-riel{display:none!important}
+}
+@media (prefers-reduced-motion:reduce){
+  dialog.cm-menu,dialog.cm-hoja,dialog.cm-hoja::backdrop{animation:none!important}
+  .cm-mas .cm-ico,.pp-dia-mas .pp-ico3,#view-cotizaciones dialog label.cm-fl>.cm-fl-txt,.pp .pp-fl>label,#view-cotizaciones .pd-cab-fila .pd-nombre,.pp-chat{transition:none!important}
+}
+@media (max-width:760px){button.cm-solo-movil{display:inline-flex!important;align-items:center;gap:6px}}

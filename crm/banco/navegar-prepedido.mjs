@@ -42,6 +42,8 @@ const valor = (sel) => p.$eval(sel, (x) => x.value);
 const ponerCiudad = async (i, ciudad) => { await p.select(`${dia(i)} .pp-hasta`, ciudad); await previaLista(); };
 // Abre una lista (+ Tour / + Paquete desde este día), escribe si hace falta y elige la opción que contiene `contiene`.
 const elegirDeLista = async (i, cual, q, contiene) => {
+  // "Paquete desde este día" vive en el menú ⋯ del día.
+  if (cual === 'paquete') await p.click(`${dia(i)} [data-dia-menu]`);
   await p.click(`${dia(i)} [data-pop="${cual}"]`);
   await p.waitForSelector(`${dia(i)} .pp-pop input`);
   if (q) await p.type(`${dia(i)} .pp-pop input`, q);
@@ -211,10 +213,12 @@ await paso('celular: el chat se abre con "Ver el chat" y las tarjetas entran en 
   });
   await p.waitForSelector('#pp .pp-card');
   await previaLista();
-  assert.equal(await p.$eval('.pp-chat', (x) => getComputedStyle(x).display), 'none');
+  // En el celular el chat es una hoja de abajo: escondida, se abre con "Ver el chat".
+  assert.equal(await p.$eval('.pp-chat', (x) => getComputedStyle(x).visibility), 'hidden');
   await foto(p, '8-celular');
   await p.click('#pp-ver-chat');
-  assert.equal(await p.$eval('.pp-chat', (x) => getComputedStyle(x).display), 'flex');
+  await pausa(300);
+  assert.equal(await p.$eval('.pp-chat', (x) => getComputedStyle(x).visibility), 'visible');
   await foto(p, '9-celular-chat');
   await p.click('#pp-ver-chat');
   assert.equal(await valor(`${dia(2)} .pp-medio`), 'avion', 'Cusco → Lima: avión por la tabla de Rutas');

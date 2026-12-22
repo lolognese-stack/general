@@ -15,6 +15,16 @@
   Referrer-Policy: no-referrer
   Cache-Control: no-cache
 
+/cotiz-movil-4c1f6a.css
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
+  Cache-Control: no-cache
+
+/cotiz-movil-4c1f6a.js
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
+  Cache-Control: no-cache
+
 /movimiento-4c1f6a.js
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer
