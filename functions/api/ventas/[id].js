@@ -142,12 +142,12 @@ export async function onRequestPatch({ request, env, params }) {
   return json({ ...(await cargar(env, v.id)), aviso });
 }
 
-// DELETE: borrado real, solo admin, también con pagos, confirmando con el
+// DELETE: borrado real, admin y equipo, también con pagos, confirmando con el
 // nombre de la persona ({ confirmar: "<nombre>" }).
 export async function onRequestDelete({ request, env, params }) {
   const rol = rolDe(request, env);
   if (!rol) return json({ error: 'unauthorized' }, 401);
-  if (rol !== 'admin') return json({ error: 'Solo el admin puede borrar ventas.' }, 403);
+  if (rol !== 'admin' && rol !== 'cliente') return json({ error: 'Solo el equipo puede borrar ventas.' }, 403);
   const b = await request.json().catch(() => ({}));
   const r = await borrarVenta(env, params.id, b.confirmar);
   return r.error ? json({ error: r.error }, r.status) : json({ ok: true });
