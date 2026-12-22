@@ -2,7 +2,7 @@
 // Venta desde la cotización, servicios con estado, cobros con voucher, cuotas, cargos,
 // "Qué sigue", link único del cliente y archivos. Montos en centavos enteros (USD salvo que diga).
 import { json } from './auth.js';
-import { cargar, evento, leadGanado, sentenciasEstado, formatoMonto, tokenNuevo, venceDe, slug } from './ventas.js';
+import { cargar, evento, leadGanado, sentenciasEstado, formatoMonto, tokenNuevo, venceDe, slug, recargoMarcado, pagoInicial } from './ventas.js';
 import { cifrar, descifrarViajeros, hayClave } from './cifrado.js';
 import { serviciosDeEleccion, siguienteNumero, asegurarNumero, moverSaldo, saldoDe } from './op-mas.js';
 
@@ -130,7 +130,7 @@ export function queSigue(v, t, p, hoy = hoyLima()) {
 // Lo que el rol operativo no puede ver: montos, ganancias, pagos y gastos.
 export function sinMontos(f) {
   const v = { ...f.venta };
-  ['total_centavos', 'sena_centavos', 'pagado_centavos', 'saldo_centavos', 'sena_pct', 'notas_internas', 'factura_json', 'retenido_centavos', 'comision_pct', 'comprobante_json', 'eleccion_json', 'intermediario'].forEach((k) => delete v[k]);
+  ['total_centavos', 'sena_centavos', 'pagado_centavos', 'saldo_centavos', 'sena_pct', 'notas_internas', 'factura_json', 'retenido_centavos', 'comision_pct', 'comprobante_json', 'eleccion_json', 'intermediario', 'recargo_tarjeta_pct'].forEach((k) => delete v[k]);
   return {
     ...f, venta: v, plata: null, pagos: [], cuotas: [], cargos: [], gastos: [], saldo_cliente: 0,
     servicios: (f.servicios || []).map(({ costo_cent, venta_cent, pagar_antes, ...s }) => s),
@@ -210,7 +210,12 @@ export async function ventaDesdeCotizacion(env, b, por) {
   const cfg = await config(env);
   const fechaIni0 = esFecha(b.fecha_inicio) ? b.fecha_inicio : ped.fecha_inicio;
   const conEleccion = b.usar_eleccion !== false && eleccion ? serviciosDeEleccion(extrasProp, eleccion, Number(ped.pasajeros) || 1, fechaIni0) : { extra: 0, servicios: [] };
-  const total = entero(b.total_centavos) || (cot.total_venta_cent + conEleccion.extra);
+  const totalCot = cot.total_venta_cent + conEleccion.extra;
+  // Precio cambiado a mano al crear la venta: manda sobre el de la cotización (que no se toca).
+  const aMano = b.total_centavos !== undefined && b.total_centavos !== null && b.total_centavos !== '';
+  const total = aMano ? entero(b.total_centavos) : totalCot;
+  if (aMano && !(total > 0)) return json({ error: 'El precio tiene que ser mayor a 0' }, 400);
+  const recargoPct = recargoMarcado(b.con_tarjeta, cfg.recargo_tarjeta_pct);
   if (!(total > 0)) return json({ error: 'La cotización tiene total 0' }, 400);
   const pct = b.sena_pct === undefined || b.sena_pct === '' ? cfg.sena_pct : Number(b.sena_pct);
   if (!(pct >= 0 && pct <= 100)) return json({ error: 'El % de seña va de 0 a 100' }, 400);
@@ -234,11 +239,14 @@ export async function ventaDesdeCotizacion(env, b, por) {
     link_token: tokenNuevo().slice(0, 24), link_etapa: 'propuesta', creado_en: ahora, actualizado_en: ahora,
     numero: await siguienteNumero(env), asesor: txt(b.asesor, 60) || por, eleccion_json: conEleccion.servicios.length ? JSON.stringify(eleccion) : null,
     intermediario: txt(b.intermediario, 80), comision_pct: Number(b.comision_pct) > 0 ? Number(b.comision_pct) : null,
+    recargo_tarjeta_pct: recargoPct,
   };
+  const inicial = pagoInicial(env, venta, b, `panel:${por}`, ahora);
+  if (inicial.error) return json({ error: inicial.error }, 400);
   const cols = Object.keys(venta);
   const st = [
     env.DB.prepare(`INSERT INTO ventas (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((c) => venta[c])),
-    evento(env, id, 'creada', `Venta desde la cotización #${cid}${cot.variante ? ' (opción ' + cot.variante + ')' : ''} · ${formatoMonto(total)}`, `panel:${por}`, ahora),
+    evento(env, id, 'creada', `Venta desde la cotización #${cid}${cot.variante ? ' (opción ' + cot.variante + ')' : ''} · ${formatoMonto(total)}${total !== totalCot ? ` (precio cambiado: la cotización daba ${formatoMonto(totalCot)})` : ''}${recargoPct ? ` · el total ya incluye el ${recargoPct}% por tarjeta` : ''}`, `panel:${por}`, ahora),
     env.DB.prepare(`UPDATE ct_pedidos SET estado = 'cerrada', estado_desde = datetime('now'), actualizado_en = datetime('now') WHERE id = ?`).bind(ped.id),
     ...(await leadGanado(env, venta, ahora)),
   ];
@@ -263,6 +271,7 @@ export async function ventaDesdeCotizacion(env, b, por) {
     const n = Math.max(1, Math.min(24, entero(b.cuotas_n) || 3));
     st.push(...cuotasAuto(env, id, total, venta.sena_centavos, n, esFecha(b.primera_cuota) ? b.primera_cuota : sumarDias(hoyLima(), 30)));
   }
+  st.push(...inicial.st);
   await env.DB.batch(st);
   return json(await ficha(env, id), 201);
 }
@@ -288,6 +297,11 @@ export async function editarVenta(env, id, b, por) {
   if ('modalidad' in b) { if (!['total', 'sena_saldo', 'cuotas'].includes(b.modalidad)) return json({ error: 'Modalidad inválida' }, 400); pon('modalidad', b.modalidad, `Modalidad: ${b.modalidad}`); }
   if ('sena_pct' in b) { const pct = Number(b.sena_pct); if (!(pct >= 0 && pct <= 100)) return json({ error: 'Seña de 0 a 100' }, 400); pon('sena_pct', pct); pon('sena_centavos', Math.round(v.total_centavos * pct / 100), `Seña ${pct}%`); }
   if ('total_centavos' in b) { const t = entero(b.total_centavos); if (!(t > 0)) return json({ error: 'Total inválido' }, 400); pon('total_centavos', t, `Total ${formatoMonto(v.total_centavos)} → ${formatoMonto(t)}`); pon('sena_centavos', Math.round(t * ('sena_pct' in b ? Number(b.sena_pct) : v.sena_pct) / 100)); }
+  if ('con_tarjeta' in b) {
+    const pct = recargoMarcado(b.con_tarjeta, (await config(env)).recargo_tarjeta_pct);
+    // Si ya estaba marcada con recargo, conserva el % con el que se vendió.
+    if (!(pct > 0 && v.recargo_tarjeta_pct > 0) && pct !== v.recargo_tarjeta_pct) pon('recargo_tarjeta_pct', pct, `El total incluye recargo por tarjeta: ${pct === null ? 'sin marcar' : pct ? pct + '%' : 'no'}`);
+  }
   if ('saldo_limite' in b) { if (b.saldo_limite && !esFecha(b.saldo_limite)) return json({ error: 'Fecha límite inválida' }, 400); pon('saldo_limite', b.saldo_limite || null, `Saldo hasta ${b.saldo_limite || '—'}`); }
   if ('operativo' in b) pon('operativo', txt(b.operativo, 60), `Encargado operativo: ${b.operativo || '—'}`);
   if ('asesor' in b) pon('asesor', txt(b.asesor, 60), `Asesor: ${b.asesor || '—'}`);

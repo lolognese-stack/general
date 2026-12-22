@@ -1,8 +1,9 @@
 import { rolDe, json } from '../../_lib/auth.js';
 import {
   cargar, evento, leadGanado, sentenciasEstado, autorDe, venceDe, slug, formatoMonto,
-  TRANSICIONES, ETIQUETA,
+  TRANSICIONES, ETIQUETA, recargoMarcado, borrarVenta,
 } from '../../_lib/ventas.js';
+import { config } from '../../_lib/op.js';
 import { descifrarViajeros } from '../../_lib/cifrado.js';
 
 // Campos que el panel puede editar. Estado, montos cobrados, tokens y
@@ -16,6 +17,7 @@ const NOMBRES = {
   lead_id: 'lead', producto_slug: 'slug', producto_nombre: 'paquete', producto_categoria: 'categoría',
   opcion: 'opción', fecha_inicio: 'salida', fecha_fin: 'regreso', adultos: 'adultos', menores: 'menores',
   moneda: 'moneda', total_centavos: 'total', sena_pct: '% seña', nombre: 'nombre', email: 'email',
+  recargo_tarjeta_pct: 'marca de recargo por tarjeta',
   whatsapp: 'WhatsApp', pais: 'país', notas_cliente: 'notas del cliente', notas_internas: 'notas internas', origen: 'origen',
 };
 
@@ -23,14 +25,15 @@ export async function onRequestGet({ request, env, params }) {
   if (!rolDe(request, env)) return json({ error: 'unauthorized' }, 401);
   const v = await cargar(env, params.id);
   if (!v) return json({ error: 'No existe esa venta' }, 404);
-  const [pagos, viajeros, eventos] = await Promise.all([
+  const [pagos, viajeros, eventos, archivos] = await Promise.all([
     env.DB.prepare('SELECT * FROM venta_pagos WHERE venta_id = ? ORDER BY creado_en').bind(v.id).all(),
     env.DB.prepare('SELECT * FROM venta_viajeros WHERE venta_id = ? ORDER BY orden').bind(v.id).all(),
     env.DB.prepare('SELECT * FROM venta_eventos WHERE venta_id = ? ORDER BY creado_en, id').bind(v.id).all(),
+    env.DB.prepare('SELECT id, categoria, tipo, nombre, creado_en FROM op_archivos WHERE venta_id = ? ORDER BY id').bind(v.id).all(),
   ]);
   return json({
     ...v,
-    pagos: pagos.results, viajeros: await descifrarViajeros(env, viajeros.results), eventos: eventos.results,
+    pagos: pagos.results, viajeros: await descifrarViajeros(env, viajeros.results), eventos: eventos.results, archivos: archivos.results,
     lead: v.lead_id && v.lead_nombre !== null ? { id: v.lead_id, nombre: v.lead_nombre, etapa: v.lead_etapa } : null,
     web_url: (env.VENTAS_WEB_URL || '').replace(/\/+$/, '') || null,
   });
@@ -71,6 +74,11 @@ export async function onRequestPatch({ request, env, params }) {
   // que efectivamente se cobró.
   if (v.estado === 'pendiente_pago' && ('total_centavos' in nuevo || 'sena_pct' in nuevo)) {
     nuevo.sena_centavos = Math.round((nuevo.total_centavos ?? v.total_centavos) * (nuevo.sena_pct ?? v.sena_pct) / 100);
+  }
+  if ('con_tarjeta' in b) {
+    const pct = recargoMarcado(b.con_tarjeta, (await config(env)).recargo_tarjeta_pct);
+    // Si ya estaba marcada con recargo, conserva el % con el que se vendió.
+    nuevo.recargo_tarjeta_pct = pct > 0 && v.recargo_tarjeta_pct > 0 ? v.recargo_tarjeta_pct : pct;
   }
   if ('fecha_inicio' in nuevo && nuevo.fecha_inicio !== v.fecha_inicio) nuevo.token_vence = venceDe(nuevo.fecha_inicio, true);
 
@@ -134,25 +142,15 @@ export async function onRequestPatch({ request, env, params }) {
   return json({ ...(await cargar(env, v.id)), aviso });
 }
 
-// DELETE: borrado real, solo admin, solo sin pagos, y confirmando con el
+// DELETE: borrado real, solo admin, también con pagos, confirmando con el
 // nombre de la persona ({ confirmar: "<nombre>" }).
 export async function onRequestDelete({ request, env, params }) {
   const rol = rolDe(request, env);
   if (!rol) return json({ error: 'unauthorized' }, 401);
   if (rol !== 'admin') return json({ error: 'Solo el admin puede borrar ventas.' }, 403);
-  const v = await env.DB.prepare('SELECT id, nombre FROM ventas WHERE id = ?').bind(params.id).first();
-  if (!v) return json({ error: 'No existe esa venta' }, 404);
   const b = await request.json().catch(() => ({}));
-  const norm = (s) => (s || '').toString().trim().toLowerCase();
-  if (norm(b.confirmar) !== norm(v.nombre)) return json({ error: 'Para borrar escribe el nombre exacto de quien reserva.' }, 400);
-  const pago = await env.DB.prepare('SELECT id FROM venta_pagos WHERE venta_id = ? LIMIT 1').bind(v.id).first();
-  if (pago) return json({ error: 'Tiene pagos registrados: no se puede borrar. Cancélala.' }, 409);
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM venta_viajeros WHERE venta_id = ?').bind(v.id),
-    env.DB.prepare('DELETE FROM venta_eventos WHERE venta_id = ?').bind(v.id),
-    env.DB.prepare('DELETE FROM ventas WHERE id = ?').bind(v.id),
-  ]);
-  return json({ ok: true });
+  const r = await borrarVenta(env, params.id, b.confirmar);
+  return r.error ? json({ error: r.error }, r.status) : json({ ok: true });
 }
 
 function validar(n) {

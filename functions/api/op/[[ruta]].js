@@ -24,8 +24,9 @@ import {
 } from '../../_lib/op-gestion.js';
 import {
   listarPropuestasExtras, guardarExtras, saldoAFavor, fichaCliente, importarClientes, mandarWhatsApp, avisosBiblioteca, exportarTarifario,
-  listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe,
+  listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe, serviciosDeEleccion,
 } from '../../_lib/op-mas.js';
+import { borrarVenta } from '../../_lib/ventas.js';
 import { tareaCerradaEnOperacion } from '../../_lib/chat-extras.js';
 
 function quien(request, rol) {
@@ -90,11 +91,24 @@ export async function onRequest({ request, env, params }) {
           AND NOT EXISTS (SELECT 1 FROM ventas v WHERE v.ct_cotizacion_id = c.id AND v.estado <> 'cancelada')
           AND (c.estado = 'aprobada' OR c.actualizado_en > datetime('now', '-60 days'))
         ORDER BY (c.estado = 'aprobada') DESC, c.actualizado_en DESC LIMIT 80`).all();
-      return json(results);
+      // Lo que el cliente eligió en la propuesta (hotel y opcionales) también suma al precio que se propone.
+      const { results: props } = await env.DB.prepare(`SELECT pr.id, pr.cotizacion_id, pr.pedido_id, pr.eleccion_json, CASE WHEN pr.eleccion_json IS NOT NULL THEN pr.extras_json END AS extras_json
+        FROM ct_propuestas pr ORDER BY pr.id DESC`).all();
+      return json(results.map((c) => {
+        const p = props.find((x) => x.cotizacion_id === c.id) || props.find((x) => x.pedido_id === c.pedido_id);
+        let extra = 0;
+        try { if (p && p.eleccion_json) extra = serviciosDeEleccion(JSON.parse(p.extras_json || 'null'), JSON.parse(p.eleccion_json), Number(c.pasajeros) || 1, c.fecha_inicio).extra; } catch {}
+        return { ...c, eleccion_extra_cent: extra };
+      }));
     }
     if (a === 'ventas' && id && !sub) {
       if (metodo === 'GET') { const f = await ficha(env, id); if (!f) return json({ error: 'No existe esa venta' }, 404); return json(rol === 'operativo' ? sinMontos(f) : f); }
       if (metodo === 'PATCH') return editarVenta(env, id, b, por);
+      if (metodo === 'DELETE') {
+        if (rol !== 'admin') return json({ error: 'Solo el admin puede borrar ventas.' }, 403);
+        const r = await borrarVenta(env, id, (await leerJson(request)).confirmar);
+        return r.error ? json({ error: r.error }, r.status) : json({ ok: true });
+      }
     }
     if (a === 'ventas' && id && metodo === 'POST') {
       if (sub === 'estado') return estadoVenta(env, id, b.estado, por);
