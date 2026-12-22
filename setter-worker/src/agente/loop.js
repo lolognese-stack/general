@@ -25,7 +25,7 @@ export function extrasModelo(modelo) {
 // Devuelve { texto, agente, traspasos: [claves], error?: 'error_claude' | 'rechazo' | 'sin_prompt', detalle? }
 // notaFinal: texto que se agrega como último turno del usuario (los follow-ups
 // la usan porque el último mensaje del chat es nuestro).
-export async function correrAgentes({ cliente, modelo, agente, agentes, recursos, conocimiento, conv, lead, mensajes, yaHabloIa, promptDe, ejecutar, ctx, notaFinal = null, finde = null }) {
+export async function correrAgentes({ cliente, modelo, agente, agentes, recursos, conocimiento, conv, lead, mensajes, yaHabloIa, promptDe, ejecutar, ctx, notaFinal = null, finde = null, pedirEdades = false }) {
   const traspasos = [];
   let usados = 0;
   while (agente && usados < MAX_AGENTES_POR_TURNO) {
@@ -38,7 +38,7 @@ export async function correrAgentes({ cliente, modelo, agente, agentes, recursos
     const tools = definiciones(agente, especialistas, { puedeTraspasar: usados < MAX_AGENTES_POR_TURNO });
     const system = [
       { type: 'text', text: systemEstable({ agente, prompt, agentes, conocimiento, recursos }), cache_control: { type: 'ephemeral' } },
-      { type: 'text', text: systemDinamico({ agente, conv: { ...conv, ya_hablo_ia: yaHabloIa }, lead, finde }) },
+      { type: 'text', text: systemDinamico({ agente, conv: { ...conv, ya_hablo_ia: yaHabloIa }, lead, finde, pedirEdades }) },
     ];
     const messages = historial(mensajes);
     if (notaFinal) {

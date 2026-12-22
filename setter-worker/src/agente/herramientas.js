@@ -3,6 +3,7 @@
 // que se encolan y se mandan después del mensaje del turno.
 
 import { CAMPOS_LEAD, IA_ESTADOS } from './contexto.js';
+import { edadesDeTexto, sinMenores, SIN_MENORES } from './preguntas.js';
 
 const ENTEROS = new Set(['personas', 'dias']);
 const FECHAS = new Set(['llegada', 'salida']);
@@ -109,6 +110,7 @@ function normalizarCampo(k, v) {
   if (ENTEROS.has(k)) { const n = Number(v); return Number.isInteger(n) && n > 0 && n < 1000 ? n : null; }
   const s = String(v).trim().slice(0, 300);
   if (!s) return null;
+  if (k === 'edades_menores') return edadesDeTexto(s).join(', ') || (sinMenores(s) ? SIN_MENORES : null);
   if (FECHAS.has(k) && !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
   return s;
 }
@@ -132,13 +134,15 @@ async function pausar(ctx, motivo, extra = '') {
 const EJECUTAR = {
   async completar_lead(ctx, input) {
     const guardados = [], diferencias = [];
+    let sinEdad = false;
     for (const [k, crudo] of Object.entries(input || {})) {
       if (!(k in CAMPOS_LEAD)) continue;
       const v = normalizarCampo(k, crudo);
-      if (v === null) continue;
+      if (v === null) { if (k === 'edades_menores' && String(crudo || '').trim()) sinEdad = true; continue; }
       const actual = ctx.lead[k];
       // El nombre provisorio de un lead nuevo es su número (+51…): ese sí se reemplaza.
-      const vacio = actual === null || actual === undefined || actual === '' || (k === 'nombre' && String(actual).startsWith('+'));
+      const vacio = actual === null || actual === undefined || actual === '' || (k === 'nombre' && String(actual).startsWith('+')) ||
+        (k === 'edades_menores' && !edadesDeTexto(actual).length);   // "2 niños" o "No viajan menores": ahora hay un dato mejor
       if (vacio) {
         await ctx.db.prepare(`UPDATE leads SET ${k} = ?, actualizado_en = ? WHERE id = ?`).bind(v, ctx.ahora, ctx.lead.id).run();
         ctx.lead[k] = v;
@@ -153,7 +157,7 @@ const EJECUTAR = {
       await ctx.db.prepare('UPDATE leads SET ia_resumen = ? WHERE id = ?').bind(resumen, ctx.lead.id).run();
       ctx.lead.ia_resumen = resumen;
     }
-    return `Guardado: ${guardados.join(', ') || 'nada nuevo'}.${diferencias.length ? ' No se pisaron datos ya cargados; las diferencias quedaron anotadas para la asesora.' : ''}`;
+    return `Guardado: ${guardados.join(', ') || 'nada nuevo'}.${diferencias.length ? ' No se pisaron datos ya cargados; las diferencias quedaron anotadas para la asesora.' : ''}${sinEdad ? ' edades_menores no se guardó: falta la edad exacta de cada menor, pídesela a la persona.' : ''}`;
   },
 
   async cambiar_estado(ctx, { ia_estado }) {

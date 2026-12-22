@@ -15,7 +15,7 @@ import { enviar } from '../enviar.js';
 import { salidaDeRecurso } from '../recursos.js';
 import { canalPara, horarioDe } from '../canal/simulado.js';
 import { avisarDerivacion, avisarConsulta } from '../avisos.js';
-import { interruptor, armadoDe, iniciar, responder, NOTA_PREGUNTANDO, CIERRE, diasDePaquete, escribioEquipo, tieneDatosDeViaje, puedeArmar, descartar } from './preguntas.js';
+import { PREGUNTAS, interruptor, armadoDe, iniciar, responder, NOTA_PREGUNTANDO, CIERRE, diasDePaquete, escribioEquipo, tieneDatosDeViaje, puedeArmar, descartar, faltanEdades, pideEdad } from './preguntas.js';
 const RE_AVISO_IA = /\b(IA|AI|inteligencia artificial|artificial intelligence|intelig[eê]ncia artificial|asistente virtual|virtual assistant|assistente virtual)\b/i;
 
 // "Hola!\n\nTe cuento…" → ['Hola!', 'Te cuento…']. Máximo 3 burbujas: lo que
@@ -43,7 +43,7 @@ async function evento(db, conv, tipo, detalle, ahora) {
 
 const NOTA_ESCUCHA = `[Nota del sistema, no la ve la persona: ya derivaste este chat al equipo. Esto es lo que escribió después.
 - Si solo agradece, confirma ("ok", "perfecto", un emoji), se despide o es un mensaje automático: no respondas nada (deja la respuesta vacía).
-- Si pregunta algo que está en la base de conocimiento o el catálogo, contéstalo en una o dos líneas, sin pregunta al final. Si no está, dile que se lo confirman junto con la cotización.
+- Si pregunta algo que está en la base de conocimiento o el catálogo, contéstalo en una o dos líneas, sin pregunta al final (salvo la edad de los menores, si dice que viajan menores de 18 y no la sabemos). Si no está, dile que se lo confirman junto con la cotización.
 - Si da un dato nuevo del viaje, guárdalo con completar_lead y confírmalo en una línea.
 - Si pregunta algo concreto del viaje o da una fecha concreta, usa calificar con "si". No vuelvas a derivar. Es tu último mensaje en este chat.]`;
 
@@ -256,6 +256,7 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
     cliente: claude || clienteClaude(env), modelo: modeloDe(env, cfg), agente, agentes, recursos, conocimiento,
     conv, lead, mensajes, yaHabloIa, ctx, ejecutar, promptDe: (a) => promptPublicado(db, a.id),
     notaFinal: escucha ? NOTA_ESCUCHA : notaPreguntas, finde: modoFinde(envH, hora, mensajes),
+    pedirEdades: !preguntando && faltanEdades(lead, mensajes),   // si está preguntando, la edad la pide preguntas.js
   });
   if (res.agente && res.agente.clave !== conv.agente_activo) {
     await db.prepare('UPDATE wa_conversaciones SET agente_activo = ? WHERE id = ?').bind(res.agente.clave, conv.id).run();
@@ -324,7 +325,9 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   }
   // La IA arma la propuesta: repite la pregunta que quedó sin contestar, o al derivar arranca las preguntas de lo que falta.
   if (!cortada && armaIa) {
-    let pregunta = repetir;
+    let pregunta = null;
+    // Claude pudo haber guardado la respuesta o el lead haber contado algo (viajan niños): se vuelve a mirar qué falta.
+    if (repetir) pregunta = (await iniciar(db, conv, lead, ahora(), mensajes)) || CIERRE;
     // Arranca al derivar, al consultar al equipo o cuando el chat ya dice qué quiere ver y cuántos viajan
     // (el domingo 20/12 la IA consultó disponibilidad o mandó opciones y nunca derivó: no se armó ninguna).
     if (!pregunta && !arm && !escucha) {
@@ -336,8 +339,10 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
           await db.prepare('UPDATE leads SET dias = ?, actualizado_en = ? WHERE id = ?').bind(dias, ahora(), fresco.id).run();
           fresco = { ...fresco, dias };
         }
-        pregunta = await iniciar(db, conv, fresco, ahora()).catch(() => null);
+        pregunta = await iniciar(db, conv, fresco, ahora(), mensajes).catch(() => null);
         await evento(db, conv, 'ia_armado_inicio', `${motivo}: ${pregunta ? 'pregunta lo que falta' : 'tiene todos los datos'}`, ahora());
+        // Si la respuesta de recién ya pidió la edad, no se repite: queda esperando esa respuesta.
+        if (pregunta === PREGUNTAS.edades && pideEdad(texto)) pregunta = null;
       }
     }
     if (pregunta && (await sigueActiva())) {

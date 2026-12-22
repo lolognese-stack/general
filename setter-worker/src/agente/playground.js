@@ -5,6 +5,7 @@
 import { CAMPOS_LEAD, IA_ESTADOS, modoFinde } from './contexto.js';
 import { correrAgentes, clienteClaude, modeloDe } from './loop.js';
 import { partirBurbujas } from './turno.js';
+import { faltanEdades } from './preguntas.js';
 
 import { MODELO_ANALISIS } from './analisis.js';
 
@@ -87,6 +88,7 @@ export async function playground(env, pedido, { claude = null } = {}) {
     // pedido.finde fuerza el modo fuera de horario para probarlo cualquier día ('noche' = hasta mañana).
     finde: pedido.finde ? { marca: env.SETTER_FINDE_MARCA || 'la agencia', nombre: env.SETTER_FINDE_NOMBRE || '', hasta: pedido.finde === 'noche' ? 'mañana' : 'lunes', yaPresentada: mensajes.some((m) => m.direccion === 'out') }
       : modoFinde(env, ahora, []),
+    pedirEdades: faltanEdades(lead, mensajes),
     ejecutar: ejecutarSimulado,
     promptDe: async (a) => (a.id === base.id && pedido.texto_prompt ? { texto: pedido.texto_prompt }
       : env.DB.prepare(`SELECT * FROM setter_prompts WHERE agente_id = ? AND estado = 'publicado' ORDER BY version DESC LIMIT 1`).bind(a.id).first()),
