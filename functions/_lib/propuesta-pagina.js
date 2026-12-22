@@ -77,18 +77,12 @@ const imgDia = (u, alt) => {
 };
 const MES_LARGO = { ENE: 'enero', FEB: 'febrero', MAR: 'marzo', ABR: 'abril', MAY: 'mayo', JUN: 'junio', JUL: 'julio', AGO: 'agosto', SEP: 'septiembre', OCT: 'octubre', NOV: 'noviembre', DIC: 'diciembre' };
 const DIA_LARGO = { DOM: 'Domingo', LUN: 'Lunes', MAR: 'Martes', 'MIÉ': 'Miércoles', JUE: 'Jueves', VIE: 'Viernes', 'SÁB': 'Sábado' };
-// Cómo se marca cada día (config › franjaDia): 'negra' = franja ancha; 'calendario' = hoja de calendario al lado del título;
-// 'linea' = número grande y línea fina; 'foto' = el día escrito sobre su foto. Lorenzo elige una (22/12/2026) y las otras se sacan.
-export const FRANJAS = ['negra', 'calendario', 'linea', 'foto'];
-export function marcaDia(it, tipo) {
-  const [diaTxt, ...resto] = String(it.label || `DÍA ${pad2(it.dia)}`).split(' · '), fecha = resto.join(' · ');
+// Cómo se marca cada día: "Día 3", la fecha completa y el lugar, escritos sobre su foto (lo eligió Lorenzo, 22/12/2026).
+export function marcaDia(it) {
+  const m = String(it.label || '').split(' · ').slice(1).join(' · ').match(/^(\S+) (\d+) (\S+)$/);
+  const fecha = m ? `${DIA_LARGO[m[1]] || m[1]} ${m[2]} de ${MES_LARGO[m[3]] || m[3].toLowerCase()}` : '';
   const lugar = it.empieza_en && it.ciudad && it.empieza_en !== it.ciudad ? `${it.empieza_en} → ${it.ciudad}` : it.ciudad || it.lugar || '';
-  if (tipo === 'negra') return { antes: `<div class="dband" role="presentation"><div class="dband__in"><b>${esc(diaTxt)}</b>${fecha ? `<span>${esc(fecha)}</span>` : ''}${it.lugar || it.ciudad ? `<span class="dband__l">${esc(it.lugar || it.ciudad)}</span>` : ''}</div></div>`, foto: `<span class="day__no">${esc(it.label)}</span>` };
-  const m = fecha.match(/^(\S+) (\d+) (\S+)$/), n = Number(it.dia);
-  const larga = m ? `${DIA_LARGO[m[1]] || m[1]} ${m[2]} de ${MES_LARGO[m[3]] || m[3].toLowerCase()}` : '';
-  if (tipo === 'calendario') return { cabeza: `<div class="dcal">${m ? `<div class="dcal__h" aria-hidden="true"><i>${esc(m[3])}</i><b>${esc(m[2])}</b></div>` : ''}<div><b>Día ${n}</b><span>${esc([m ? DIA_LARGO[m[1]] || m[1] : '', lugar].filter(Boolean).join(' · '))}</span></div></div>` };
-  if (tipo === 'linea') return { antes: `<div class="dlin"><b>${pad2(n)}</b><div><span>${esc(larga || `Día ${n}`)}</span><small>${esc(lugar)}</small></div></div>` };
-  return { foto: `<div class="dfot"><b>Día ${n}</b><span>${esc([larga, lugar].filter(Boolean).join(' · '))}</span></div>` };
+  return `<div class="dfot"><b>Día ${Number(it.dia)}</b><span>${esc([fecha, lugar].filter(Boolean).join(' · '))}</span></div>`;
 }
 
 // Config efectivo: el de la plantilla + lo que el CRM pise (propuestas_config › 'plantilla', JSON parcial).
@@ -237,7 +231,6 @@ export function renderPagina(datos, opciones = {}) {
   }).join('\n');
 
   // ----- día por día -----
-  const franja = [opciones.franja, cfg.franjaDia].find((x) => FRANJAS.includes(x)) || 'negra';
   const flujo = (Array.isArray(d.flujo) ? d.flujo : []).map((x) => {
     const it = x && (x.t === 'cap' || x.t === 'dia') ? { ...x, foto: fotoSegura(x.foto, x.t === 'cap' ? x.ciudad : x.lugar, x.titulo, x.ciudad, (ciudades[0] || {}).nombre) } : x;
     if (it.t === 'cap') {
@@ -265,8 +258,7 @@ export function renderPagina(datos, opciones = {}) {
         bloqueDx('Para tener en cuenta', acl, 'punto') + bloqueDx('Qué llevar', llevar, 'si'),
       ].filter(Boolean);
       const extra = cols.length ? `<div class="dx${cols.length === 1 ? ' dx--1' : ''}">${cols.map((c) => `<div class="dx__c">${c}</div>`).join('')}</div>` : '';
-      const marca = marcaDia(it, franja);
-      return (marca.antes || '') + `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}">${marca.cabeza || ''}<div class="day__photo">${imgDia(it.foto, it.titulo)}${marca.foto || ''}</div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
+      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo">${imgDia(it.foto, it.titulo)}${marcaDia(it)}</div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
       // Fotos propias del hotel (habitación, recepción, desayuno, baño): la primera va arriba, el resto acá.

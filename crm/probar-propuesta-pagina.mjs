@@ -31,12 +31,12 @@ await test('con los datos de Ulises da el mismo esqueleto que la página publica
     .replace(/<div class="flow__linea"[^>]*><i><\/i><\/div>/, '')
     .replace(/<section class="sec" id="con-nosotros">[\s\S]*?<\/section>/, '')
     .replace(/<div class="pasap rv">[\s\S]*?data-cta="pasaportes">[^<]*<\/a>\s*<\/div>/, '');
-  // 21/12/2026 (lote de propuestas): el recorrido pasó de mapa a lista abierta, cada día tiene una franja "DÍA 01",
+  // 21/12/2026 (lote de propuestas): el recorrido pasó de mapa a lista abierta, la etiqueta de cada día va escrita sobre su foto,
   // las listas de "No incluye" / "Para tener en cuenta" son checklists con ícono y #confianza suma "Agencia registrada".
   // Se sacan de los dos lados (en la publicada, el bloque del mapa entero) antes de comparar.
   const sinLote = sinNuevo
     .replace(/<div class="mapa mapa--lista">[\s\S]*?<\/ol><\/div>/, '')
-    .replace(/<div class="dband"[^>]*><div class="dband__in">[\s\S]*?<\/div><\/div>/g, '')
+    .replace(/<div class="dfot">[\s\S]*?<\/div>/g, '<span class="day__no"></span>')
     .replace(/<div class="docs rv">[\s\S]*?<\/ul><\/div>/, '')
     .replace(/<ul class="ck ck--\w+">[\s\S]*?<\/ul>/g, '<ck>');
   const nuevo = esqueleto(sinLote).filter((x) => x !== 'ck');
