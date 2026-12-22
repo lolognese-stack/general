@@ -20,6 +20,11 @@
 #view-cotizaciones #ct-raiz button.cm-mas,.pp .pp-dia-mas{display:inline-flex;align-items:center;gap:6px}
 .cm-mas .cm-ico,.pp-dia-mas .pp-ico3{display:inline-grid;place-items:center;width:18px;height:18px;transform:translateY(1px)}
 .cm-mas.cm-abierto .cm-ico,.pp-dia-mas[aria-expanded="true"] .pp-ico3{transform:translateY(1px) rotate(90deg)}
+/* Centrado óptico (medido a 3x): con el texto al lado, los puntos del ⋯ quedaban 1,5 px por debajo del centro de las letras. */
+.cm-mas .cm-ico{transform:none}
+.cm-mas.cm-abierto .cm-ico{transform:rotate(90deg)}
+/* Copiar → ✓ Copiado: el ancho queda fijo mientras cambia el texto. */
+.cm-cruz{display:inline-block}
 .cm-mas .cm-ico,.pp-dia-mas .pp-ico3{transition:transform .2s var(--cm-sale)}
 
 /* ---------- Menú ⋯ (compu: crece desde el botón; celular: hoja chica) ---------- */
@@ -82,6 +87,10 @@ dialog.cm-menu button.cm-peligro{color:var(--danger)}
 #view-cotizaciones dialog label.cm-fl:focus-within>.cm-fl-txt{color:var(--ink)}
 #view-cotizaciones dialog label.cm-fl>:is(input,textarea)::placeholder{opacity:0;transition:opacity .15s ease}
 #view-cotizaciones dialog label.cm-fl:focus-within>:is(input,textarea)::placeholder{opacity:1}
+/* Editor de la propuesta (#ct-pp-f): sus reglas de dos ids le ganan a las de arriba, se repiten con el id. */
+#view-cotizaciones #ct-pp-f label.cm-fl{display:block;position:relative}
+#view-cotizaciones #ct-pp-f label.cm-fl>input{min-height:52px;padding:20px 11px 6px}
+#view-cotizaciones #ct-pp-f label.cm-fl>textarea{padding:24px 11px 8px}
 /* Pre-pedido: la etiqueta de Cliente, Llega el, País y Nivel de hotel vive dentro del campo. */
 .pp .pp-fl{position:relative}
 .pp .pp-fl>label{position:absolute;left:13px;top:22px;z-index:1;pointer-events:none;transform-origin:left top;transform:translateY(-50%);font-size:15px;font-weight:500;color:var(--ink-3);transition:transform .18s var(--cm-sale),color .15s ease}
