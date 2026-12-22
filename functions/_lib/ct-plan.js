@@ -11,7 +11,7 @@
 //   - un tour de varios días va en su primer día; los siguientes llevan { parte: 2, de: 2 } (solo para mostrarlo).
 //   - { texto, pendiente: true } = lo que el cliente pidió y no se reconoció (ámbar): no se puede crear el pedido así.
 import { armarBorrador, sumarDias, descontarNochesIncluidas, diasDe } from './cotizar.js';
-import { normCiudad, armarPaquete, lineaDeCandidato, llenarHuecos, candidatosDe, buscarTour } from './ct-armado.js';
+import { normCiudad, armarPaquete, lineaDeCandidato, llenarHuecos, candidatosDe, buscarTour, cubreAeropuerto } from './ct-armado.js';
 import { leerExcursion, esAguasCalientes } from './ct-lugares.js';
 
 export const NIVELES = ['economico', 'confort', 'premium'];
@@ -89,9 +89,11 @@ export function rutaDelTour(x, d, ctx) {
   return r && r.servicio_id === x.servicio.id ? r : null;
 }
 
-// Por día: { continua (un tour de varios días sigue mañana: el traslado lo hace el tour), fin (dónde deja el último tour), pasos }.
+// Por día: { continua (un tour de varios días sigue mañana: el traslado lo hace el tour), fin (dónde deja el último tour), pasos,
+// incluye: [{ texto, ciudades }] de los tours que cubren ese día (si nombra el aeropuerto, el traslado ya va en el tour) }.
+const listaDe = (v) => (Array.isArray(v) ? v : (() => { try { const x = JSON.parse(v || '[]'); return Array.isArray(x) ? x : [String(v)]; } catch { return [String(v || '')]; } })());
 export function coberturaDe(dias, ctx) {
-  const out = dias.map(() => ({ continua: false, fin: null, pasos: '' }));
+  const out = dias.map(() => ({ continua: false, fin: null, pasos: '', incluye: [] }));
   dias.forEach((d, i) => {
     for (const t of d.tours || []) {
       const x = infoTour(t, ctx);
@@ -102,6 +104,10 @@ export function coberturaDe(dias, ctx) {
       if (rutaDelTour(x, d, ctx)) out[ult].fin = d.hasta;
       else if (x.termina) out[ult].fin = x.termina;
       for (let k = i + 1; k <= ult; k++) out[k].pasos += ` ${x.pasos}`;
+      const s = x.servicio, f = x.ficha;
+      const texto = [s && s.incluye, ...(f ? listaDe(f.incluye) : [])].filter(Boolean).join(' · ');
+      const ciudades = [s && s.ciudad, s && s.termina_en, f && f.ciudad_base, ...(f ? listaDe(f.ciudades) : [])].filter(Boolean);
+      if (texto) for (let k = i; k <= ult; k++) out[k].incluye.push({ texto, ciudades });
     }
   });
   return out;
@@ -364,7 +370,7 @@ function lineaDeTour(t, x, { dia, fecha, pax, ctx }) {
 }
 
 // Líneas de transporte de un día. tr = trasladoDelDia; medio = el del plan.
-function lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo, pasos }) {
+function lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo, pasos, incluye = [] }) {
   const out = [];
   const medio = d.medio;
   if (!medio || medio === 'propio' || medio === 'incluido') return out;
@@ -390,6 +396,8 @@ function lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo, pasos })
       const n = lado === 'sale' ? `Traslado ${ciudad} → ${punto}` : `Traslado ${punto} → ${ciudad}`;
       const s = porNombre(n); out.push(s ? deServicio(s) : aConfirmar(n)); return;
     }
+    // El paquete o tour del día ya trae el traslado del aeropuerto de esa ciudad: no se duplica.
+    if (medio === 'avion' && (cubreAeropuerto(incluye, ciudad) || (punto && cubreAeropuerto(incluye, punto)))) return;
     const lugar = medio === 'avion' ? `aeropuerto de ${punto || ciudad}` : `terminal de ${punto || ciudad}`;
     const nombres = lado === 'sale' ? [`Traslado ${lugar}`, `Traslado hotel → ${lugar}`] : [`Recojo ${lugar}`, `Traslado ${lugar} → hotel`];
     const s = nombres.map(porNombre).find(Boolean);
@@ -435,7 +443,9 @@ export function armarDesdePlan({ pedido, plan, catalogo, web, rutas: filasRutas 
   // Paquete de la web sin tocar: se cotiza con su precio.
   const p = plan.paquete_web_id ? web.find((x) => x.id === plan.paquete_web_id) : null;
   if (p && planEsPaquete(plan, p)) {
-    const r = armarPaquete({ pedido: { ...pedido, categoria_hotel: categoria, traslados: [], dias: plan.dias.length }, p, catalogo, reglas: reglas || { alturas: new Map(), conexiones: new Map(), aclimatacion: {}, hayPrueba: false }, sinVuelta: true });
+    // Los vuelos del Pre-pedido (días en avión): sus traslados al aeropuerto, salvo los que ya trae el paquete.
+    const vuelos = plan.dias.filter((d) => d.medio === 'avion').map((d) => ({ dia: d.dia, desde: esLlegada(d.desde) ? null : d.desde, hasta: esSalida(d.hasta) || d.dia === plan.dias.length ? null : d.hasta }));
+    const r = armarPaquete({ pedido: { ...pedido, categoria_hotel: categoria, traslados: [], dias: plan.dias.length }, p, catalogo, reglas: reglas || { alturas: new Map(), conexiones: new Map(), aclimatacion: {}, hayPrueba: false }, sinVuelta: true, vuelos });
     const m = aplicarTrasladosMano(r.lineas, plan.traslados_mano, { catalogo, nDias: plan.dias.length });
     return { lineas: m.lineas, avisos: [...r.avisos.filter((a) => !/^(No hay altura|No hay regla de traslado)/.test(a)), ...m.avisos], precio_modo: r.precio_modo, paquete_web_cent: r.paquete_web_cent, paquete_web_id: p.id, destinos };
   }
@@ -462,7 +472,7 @@ export function armarDesdePlan({ pedido, plan, catalogo, web, rutas: filasRutas 
       (x.ciudad && misma(x.ciudad, d.hasta) && !misma(x.ciudad, d.desde) && !esLlegada(d.desde) ? despues : antes).push(l);
     }
     const tr = trasladoDelDia(d, cob[i]);
-    const mov = tr ? lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo: i === plan.dias.length - 1, pasos: cob[i].pasos }) : [];
+    const mov = tr ? lineasTransporte(tr, d, { rutas, catalogo, pax, fecha, ultimo: i === plan.dias.length - 1, pasos: cob[i].pasos, incluye: cob[i].incluye }) : [];
     const enOrden = esLlegada(d.desde) ? [...mov, ...antes, ...despues] : [...antes, ...mov, ...despues];
     for (const l of enOrden) { l.orden = d.dia * 100 + o++; (mov.includes(l) ? transporte : tours).push(l); }
   });
