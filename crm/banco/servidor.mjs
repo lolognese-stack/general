@@ -117,7 +117,7 @@ http.createServer(async (req, res) => {
       else if (zona === 'leads' && !resto.filter(Boolean).length && req.method === 'GET') r = await leadsGet({ request, env });
       else if (zona === 'ventas' && !resto.filter(Boolean).length && req.method === 'GET') r = await ventasGet({ request, env });
       else if (zona === 'ventas' && !resto.filter(Boolean).length && req.method === 'POST') r = await ventasPost({ request, env });
-      else if (zona === 'ventas' && resto.length === 1 && ['GET', 'PATCH'].includes(req.method)) r = await (req.method === 'GET' ? ventaUna.onRequestGet : ventaUna.onRequestPatch)({ request, env, params: { id: resto[0] } });
+      else if (zona === 'ventas' && resto.length === 1 && ['GET', 'PATCH', 'DELETE'].includes(req.method)) r = await ({ GET: ventaUna.onRequestGet, PATCH: ventaUna.onRequestPatch, DELETE: ventaUna.onRequestDelete })[req.method]({ request, env, params: { id: resto[0] } });
       else if (zona === 'ventas' && resto[1] === 'pagos' && req.method === 'POST') r = await ventaPagos({ request, env, params: { id: resto[0] } });
       else if (zona === 'formularios') r = await formularios({ request, env, params: { ruta: resto.filter(Boolean) } });
       else if (zona === 'waweb' && env.PUENTE_SECRET && WAWEB[resto[0]]) {

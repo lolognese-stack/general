@@ -1,6 +1,6 @@
 import { rolDe, json } from '../_lib/auth.js';
 import { purgarPasaportes } from '../_lib/cifrado.js';
-import { listar, calcular, cargar, evento, leadGanado, autorDe, tokenNuevo, venceDe, slug, recargoMarcado, ESTADOS } from '../_lib/ventas.js';
+import { listar, calcular, cargar, evento, leadGanado, autorDe, tokenNuevo, venceDe, slug, recargoMarcado, pagoInicial, ESTADOS } from '../_lib/ventas.js';
 import { config } from '../_lib/op.js';
 
 // GET /api/ventas?estado=&desde=&hasta=&q=&lead_id=
@@ -81,6 +81,8 @@ export async function onRequestPost({ request, env }) {
     token_viajeros: tokenNuevo(), token_vence: venceDe(b.fecha_inicio),
     creado_en: ahora, actualizado_en: ahora,
   };
+  const inicial = pagoInicial(env, venta, b, autor, ahora);
+  if (inicial.error) return json({ error: inicial.error }, 400);
   const cols = Object.keys(venta);
   const st = [
     env.DB.prepare(`INSERT INTO ventas (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
@@ -88,6 +90,7 @@ export async function onRequestPost({ request, env }) {
     evento(env, id, 'creada', `Venta ${origen === 'whatsapp' ? 'por WhatsApp' : 'manual'}: ${producto}`, autor, ahora),
     // Venta elegida desde un lead: el lead ya se ganó.
     ...(await leadGanado(env, venta, ahora)),
+    ...inicial.st,
   ];
   await env.DB.batch(st);
   return json(await cargar(env, id), 201);

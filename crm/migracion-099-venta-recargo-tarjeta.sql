@@ -1,8 +1,7 @@
--- Migración 099: al crear la venta se marca si lleva el recargo por pago con tarjeta.
+-- Migración 099: al cargar la venta se marca si el total ya incluye el recargo por pago con tarjeta.
 --
--- NULL = sin marcar (ventas viejas y reservas de la web: decide el medio de cada pago, como siempre)
--- 0    = sin recargo · 6 = se le suma 6 % a lo que paga con tarjeta.
--- total_centavos sigue siendo el precio del viaje SIN recargo; lo cobrado de más va en venta_pagos.recargo_centavos.
+-- Es solo una marca: total_centavos es la plata que se cobra, tal como la cargó el usuario, y no se le suma ni resta nada.
+-- NULL = sin marcar (ventas viejas y reservas de la web) · 0 = no incluye recargo · 6 = el total ya incluye el 6 %.
 --
 -- Aplicar ANTES de publicar el código:
 --   npx wrangler d1 execute crm-plantilla --remote --file crm/migracion-099-venta-recargo-tarjeta.sql

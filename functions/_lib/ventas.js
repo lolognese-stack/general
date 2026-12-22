@@ -47,10 +47,54 @@ export function formatoMonto(centavos, moneda = 'USD') {
   return `${moneda} ${neg}${enteros}${cent ? ',' + String(cent).padStart(2, '0') : ''}`;
 }
 
-// Recargo por tarjeta de la venta: con_tarjeta true = el % vigente, false = 0; sin marcar = null (decide cada pago).
+// Marca informativa: si el total cargado YA incluye el recargo por tarjeta (true = el % vigente, false = 0, sin marcar = null).
+// Nunca se suma ni se resta nada: el total es la plata que se cobró.
 export function recargoMarcado(conTarjeta, pct) {
   if (conTarjeta === undefined || conTarjeta === null || conTarjeta === '') return null;
   return conTarjeta === true || conTarjeta === 1 || conTarjeta === 'si' ? Number(pct) || 0 : 0;
+}
+
+// Lo ya recibido al cargar la venta: entra como pago en el mismo batch que la crea y la deja en "Seña pagada".
+// Devuelve { error } o { st }.
+export function pagoInicial(env, venta, b, autor, ahora) {
+  if (b.recibido_centavos === undefined || b.recibido_centavos === null || b.recibido_centavos === '') return { st: [] };
+  const monto = Number(b.recibido_centavos);
+  if (!Number.isInteger(monto) || monto < 0) return { error: 'Lo recibido tiene que ser 0 o más' };
+  if (monto > venta.total_centavos) return { error: 'Lo recibido no puede ser más que el total' };
+  if (!monto) return { st: [] };
+  const medio = String(b.medio || '').trim().slice(0, 40);
+  if (!medio) return { error: 'Elige por dónde llegó la plata' };
+  return { st: [
+    env.DB.prepare(`INSERT INTO venta_pagos (venta_id, tipo, monto_centavos, moneda, proveedor, estado, registrado_por, creado_en, fecha_pago, recibo_num)
+      VALUES (?, 'sena', ?, ?, ?, 'aprobado', 'panel', ?, ?, (SELECT COALESCE(MAX(recibo_num), 0) + 1 FROM venta_pagos))`)
+      .bind(venta.id, monto, venta.moneda, medio, ahora, new Date(Date.parse(ahora) - 5 * 3600e3).toISOString().slice(0, 10)),
+    evento(env, venta.id, 'pago', `Recibido al cargar la venta: ${formatoMonto(monto, venta.moneda)} por ${medio}`, autor, ahora),
+    ...sentenciasEstado(env, venta, 'sena_pagada', autor, ahora, { auto: true }),
+  ] };
+}
+
+// Borra la venta con todo lo suyo (pagos, servicios, viajeros, archivos…). Se confirma con el nombre de la persona.
+// Los gastos a proveedores y el saldo a favor del cliente son plata aparte: quedan, sin la venta.
+export async function borrarVenta(env, id, confirmar) {
+  const v = await env.DB.prepare('SELECT id, nombre, ct_pedido_id FROM ventas WHERE id = ?').bind(id).first();
+  if (!v) return { status: 404, error: 'No existe esa venta' };
+  const norm = (s) => (s || '').toString().trim().toLowerCase();
+  if (norm(confirmar) !== norm(v.nombre)) return { status: 400, error: 'Para borrar escribe el nombre exacto de quien reserva.' };
+  const de = (sql) => env.DB.prepare(sql).bind(id);
+  await env.DB.batch([
+    de('UPDATE op_gastos SET venta_id = NULL, servicio_id = NULL WHERE venta_id = ?'),
+    de('UPDATE op_archivos SET venta_id = NULL WHERE venta_id = ? AND gasto_id IS NOT NULL'),
+    de('DELETE FROM op_archivos WHERE venta_id = ?'),
+    de('DELETE FROM op_saldos WHERE venta_uso_id = ?'),          // el saldo a favor que usó vuelve al cliente
+    de('UPDATE op_saldos SET venta_origen_id = NULL WHERE venta_origen_id = ?'),
+    de('UPDATE ventas SET venta_padre_id = NULL WHERE venta_padre_id = ?'),
+    ...['venta_pagos', 'venta_servicios', 'venta_cuotas', 'venta_cargos', 'venta_viajeros', 'venta_eventos', 'op_tareas'].map((t) => de(`DELETE FROM ${t} WHERE venta_id = ?`)),
+    de('DELETE FROM ventas WHERE id = ?'),
+    // El pedido que se había cerrado con esta venta se puede volver a vender.
+    env.DB.prepare(`UPDATE ct_pedidos SET estado = 'aprobada', estado_desde = datetime('now'), actualizado_en = datetime('now')
+      WHERE id = ? AND estado = 'cerrada' AND NOT EXISTS (SELECT 1 FROM ventas WHERE ct_pedido_id = ct_pedidos.id AND estado <> 'cancelada')`).bind(v.ct_pedido_id),
+  ]);
+  return { status: 200 };
 }
 
 export function tokenNuevo() {

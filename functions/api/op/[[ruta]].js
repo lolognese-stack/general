@@ -26,6 +26,7 @@ import {
   listarPropuestasExtras, guardarExtras, saldoAFavor, fichaCliente, importarClientes, mandarWhatsApp, avisosBiblioteca, exportarTarifario,
   listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe, serviciosDeEleccion,
 } from '../../_lib/op-mas.js';
+import { borrarVenta } from '../../_lib/ventas.js';
 import { tareaCerradaEnOperacion } from '../../_lib/chat-extras.js';
 
 function quien(request, rol) {
@@ -103,6 +104,11 @@ export async function onRequest({ request, env, params }) {
     if (a === 'ventas' && id && !sub) {
       if (metodo === 'GET') { const f = await ficha(env, id); if (!f) return json({ error: 'No existe esa venta' }, 404); return json(rol === 'operativo' ? sinMontos(f) : f); }
       if (metodo === 'PATCH') return editarVenta(env, id, b, por);
+      if (metodo === 'DELETE') {
+        if (rol !== 'admin') return json({ error: 'Solo el admin puede borrar ventas.' }, 403);
+        const r = await borrarVenta(env, id, (await leerJson(request)).confirmar);
+        return r.error ? json({ error: r.error }, r.status) : json({ ok: true });
+      }
     }
     if (a === 'ventas' && id && metodo === 'POST') {
       if (sub === 'estado') return estadoVenta(env, id, b.estado, por);

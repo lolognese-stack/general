@@ -1,4 +1,4 @@
-// Precio cambiado a mano y recargo por tarjeta al crear una venta (migración 099).
+// Total a mano, marca de recargo por tarjeta, plata ya recibida, archivos y borrado de ventas (migración 099).
 // Uso: node crm/probar-venta-recargo.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,8 +6,7 @@ import { baseCompleta, TOKENS } from './banco/base.mjs';
 import { onRequest as op } from '../functions/api/op/[[ruta]].js';
 import { onRequest as ct } from '../functions/api/ct/[[ruta]].js';
 import { onRequestPost as crearVenta } from '../functions/api/ventas.js';
-import { onRequestPatch as editarVenta, onRequestGet as verVenta, onRequestDelete as borrarVenta } from '../functions/api/ventas/[id].js';
-import { onRequestPost as pagar } from '../functions/api/ventas/[id]/pagos.js';
+import { onRequestGet as verVenta, onRequestDelete as borrarVenta } from '../functions/api/ventas/[id].js';
 
 const { DB, env } = baseCompleta();
 const pedir = async (fn, metodo, url, body, params) => {
@@ -24,11 +23,11 @@ const desde = async (extra) => enOp('POST', 'ventas/desde-cotizacion', { cotizac
 
 test('el recargo vigente queda en 6 %', async () => { assert.equal((await enOp('GET', 'config')).d.recargo_tarjeta_pct, 6); });
 
-test('desde cotización: precio a mano + 6 %; la seña sale del precio nuevo y el total no incluye el recargo', async () => {
+test('desde cotización: total a mano con la marca del 6 %; el total queda tal cual', async () => {
   const { status, d } = await desde({ total_centavos: 90000, con_tarjeta: true, sena_pct: 50 });
   assert.equal(status, 201);
   assert.equal(d.venta.total_centavos, 90000); assert.equal(d.venta.sena_centavos, 45000); assert.equal(d.venta.recargo_tarjeta_pct, 6);
-  assert.ok(d.eventos.some((e) => /precio cambiado: la cotización daba/.test(e.detalle) && /6% de recargo/.test(e.detalle)));
+  assert.ok(d.eventos.some((e) => /precio cambiado: la cotización daba/.test(e.detalle) && /ya incluye el 6%/.test(e.detalle)));
   const cot = DB.sqlite.prepare('SELECT total_venta_cent FROM ct_cotizaciones WHERE id = ?').get(d.venta.ct_cotizacion_id);
   assert.notEqual(cot.total_venta_cent, 90000);
 });
@@ -48,15 +47,31 @@ test('Cobros: se puede cambiar la marca; reenviar la misma no cambia el % vendid
   assert.equal((await enOp('PATCH', `ventas/${v.id}`, { con_tarjeta: 'no' })).d.venta.recargo_tarjeta_pct, 0);
   assert.equal((await enOp('PATCH', `ventas/${v.id}`, { con_tarjeta: '' })).d.venta.recargo_tarjeta_pct, null);
 });
-test('Nueva venta a mano: guarda la marca, el pago con tarjeta anota el recargo aparte y la transferencia no', async () => {
-  const { status, d } = await pedir(crearVenta, 'POST', '/api/ventas', { nombre: 'Luis', producto_nombre: 'Cusco', fecha_inicio: '2027-06-01', total_centavos: 100000, sena_pct: 30, con_tarjeta: 'si' });
-  assert.equal(status, 201); assert.equal(d.recargo_tarjeta_pct, 6); assert.equal(d.total_centavos, 100000);
-  const p = { id: d.id };
-  const r = await pedir(pagar, 'POST', '/x', { tipo: 'sena', monto_centavos: 30000, proveedor: 'paypal' }, p);
-  assert.equal(r.d.pagado_centavos, 30000);
-  await pedir(pagar, 'POST', '/x', { tipo: 'saldo', monto_centavos: 10000, proveedor: 'transferencia' }, p);
-  assert.deepEqual(DB.sqlite.prepare('SELECT recargo_centavos r FROM venta_pagos WHERE venta_id = ? ORDER BY id').all(d.id).map((x) => x.r), [1800, 0]);
-  assert.equal((await pedir(editarVenta, 'PATCH', '/x', { con_tarjeta: 'no' }, p)).d.recargo_tarjeta_pct, 0);
+test('Nueva venta a mano: total tal cual y lo recibido entra como pago, sin recargo aparte', async () => {
+  const base = { nombre: 'Luis', producto_nombre: 'Cusco', fecha_inicio: '2027-06-01', total_centavos: 106000, sena_pct: 30, con_tarjeta: 'si' };
+  const { status, d } = await pedir(crearVenta, 'POST', '/api/ventas', { ...base, recibido_centavos: 106000, medio: 'transferencia' });
+  assert.equal(status, 201); assert.equal(d.recargo_tarjeta_pct, 6); assert.equal(d.total_centavos, 106000);
+  assert.equal(d.pagado_centavos, 106000); assert.equal(d.saldo_centavos, 0); assert.equal(d.estado, 'sena_pagada');
+  assert.equal(DB.sqlite.prepare('SELECT recargo_centavos r FROM venta_pagos WHERE venta_id = ?').get(d.id).r, 0);
+  assert.equal((await pedir(crearVenta, 'POST', '/api/ventas', { ...base, recibido_centavos: 0 })).d.estado, 'pendiente_pago');
+  assert.equal((await pedir(crearVenta, 'POST', '/api/ventas', { ...base, recibido_centavos: 106001, medio: 'yape' })).status, 400);
+  assert.equal((await pedir(crearVenta, 'POST', '/api/ventas', { ...base, recibido_centavos: 100 })).status, 400);
+});
+test('desde cotización: lo recibido en parte deja el saldo que falta', async () => {
+  const d = (await desde({ total_centavos: 90000, recibido_centavos: 40000, medio: 'Yape' })).d;
+  assert.equal(d.plata.pagado, 40000); assert.equal(d.plata.saldo, 50000); assert.equal(d.pagos[0].recargo_centavos, 0); assert.ok(d.pagos[0].recibo_num > 0);
+});
+test('borrar una venta con pagos: solo admin y con el nombre; se va todo lo suyo, el gasto queda y el pedido se puede vender otra vez', async () => {
+  const v = (await desde({ total_centavos: 90000, recibido_centavos: 90000, medio: 'Yape' })).d.venta;
+  DB.sqlite.prepare(`INSERT INTO op_gastos (fecha, total_cent, total_usd_cent, venta_id, creado_en, actualizado_en) VALUES ('2027-01-01', 5000, 5000, ?, '', '')`).run(v.id);
+  assert.equal((await enOp('DELETE', `ventas/${v.id}`, { confirmar: 'Otro' })).status, 400);
+  const r = await op({ request: new Request('http://x', { method: 'DELETE', headers: { 'x-crm-token': TOKENS.cliente }, body: JSON.stringify({ confirmar: 'Ana' }) }), env, params: { ruta: ['ventas', v.id] } });
+  assert.equal(r.status, 403);
+  assert.equal((await enOp('DELETE', `ventas/${v.id}`, { confirmar: ' ana ' })).status, 200);
+  for (const t of ['venta_pagos', 'venta_servicios', 'venta_eventos', 'op_gastos']) assert.equal(DB.sqlite.prepare(`SELECT COUNT(*) n FROM ${t} WHERE venta_id = ?`).get(v.id).n, 0, t);
+  assert.equal(DB.sqlite.prepare('SELECT COUNT(*) n FROM op_gastos').get().n, 1);
+  assert.equal(DB.sqlite.prepare('SELECT estado e FROM ct_pedidos WHERE id = ?').get(v.ct_pedido_id).e, 'aprobada');
+  assert.equal((await enOp('POST', 'ventas/desde-cotizacion', { cotizacion_id: v.ct_cotizacion_id, forzar: true })).status, 201);
 });
 test('archivos: la ficha de la venta los lista sin traer el contenido y se borran con la venta', async () => {
   const v = (await pedir(crearVenta, 'POST', '/api/ventas', { nombre: 'Eva', producto_nombre: 'Cusco', fecha_inicio: '2027-06-01', total_centavos: 5000 })).d;

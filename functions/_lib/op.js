@@ -2,7 +2,7 @@
 // Venta desde la cotización, servicios con estado, cobros con voucher, cuotas, cargos,
 // "Qué sigue", link único del cliente y archivos. Montos en centavos enteros (USD salvo que diga).
 import { json } from './auth.js';
-import { cargar, evento, leadGanado, sentenciasEstado, formatoMonto, tokenNuevo, venceDe, slug, recargoMarcado } from './ventas.js';
+import { cargar, evento, leadGanado, sentenciasEstado, formatoMonto, tokenNuevo, venceDe, slug, recargoMarcado, pagoInicial } from './ventas.js';
 import { cifrar, descifrarViajeros, hayClave } from './cifrado.js';
 import { serviciosDeEleccion, siguienteNumero, asegurarNumero, moverSaldo, saldoDe } from './op-mas.js';
 
@@ -241,10 +241,12 @@ export async function ventaDesdeCotizacion(env, b, por) {
     intermediario: txt(b.intermediario, 80), comision_pct: Number(b.comision_pct) > 0 ? Number(b.comision_pct) : null,
     recargo_tarjeta_pct: recargoPct,
   };
+  const inicial = pagoInicial(env, venta, b, `panel:${por}`, ahora);
+  if (inicial.error) return json({ error: inicial.error }, 400);
   const cols = Object.keys(venta);
   const st = [
     env.DB.prepare(`INSERT INTO ventas (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((c) => venta[c])),
-    evento(env, id, 'creada', `Venta desde la cotización #${cid}${cot.variante ? ' (opción ' + cot.variante + ')' : ''} · ${formatoMonto(total)}${total !== totalCot ? ` (precio cambiado: la cotización daba ${formatoMonto(totalCot)})` : ''}${recargoPct ? ` · con ${recargoPct}% de recargo por tarjeta` : ''}`, `panel:${por}`, ahora),
+    evento(env, id, 'creada', `Venta desde la cotización #${cid}${cot.variante ? ' (opción ' + cot.variante + ')' : ''} · ${formatoMonto(total)}${total !== totalCot ? ` (precio cambiado: la cotización daba ${formatoMonto(totalCot)})` : ''}${recargoPct ? ` · el total ya incluye el ${recargoPct}% por tarjeta` : ''}`, `panel:${por}`, ahora),
     env.DB.prepare(`UPDATE ct_pedidos SET estado = 'cerrada', estado_desde = datetime('now'), actualizado_en = datetime('now') WHERE id = ?`).bind(ped.id),
     ...(await leadGanado(env, venta, ahora)),
   ];
@@ -269,6 +271,7 @@ export async function ventaDesdeCotizacion(env, b, por) {
     const n = Math.max(1, Math.min(24, entero(b.cuotas_n) || 3));
     st.push(...cuotasAuto(env, id, total, venta.sena_centavos, n, esFecha(b.primera_cuota) ? b.primera_cuota : sumarDias(hoyLima(), 30)));
   }
+  st.push(...inicial.st);
   await env.DB.batch(st);
   return json(await ficha(env, id), 201);
 }
@@ -297,7 +300,7 @@ export async function editarVenta(env, id, b, por) {
   if ('con_tarjeta' in b) {
     const pct = recargoMarcado(b.con_tarjeta, (await config(env)).recargo_tarjeta_pct);
     // Si ya estaba marcada con recargo, conserva el % con el que se vendió.
-    if (!(pct > 0 && v.recargo_tarjeta_pct > 0) && pct !== v.recargo_tarjeta_pct) pon('recargo_tarjeta_pct', pct, `Recargo por tarjeta: ${pct === null ? 'según el medio de pago' : pct ? pct + '%' : 'no'}`);
+    if (!(pct > 0 && v.recargo_tarjeta_pct > 0) && pct !== v.recargo_tarjeta_pct) pon('recargo_tarjeta_pct', pct, `El total incluye recargo por tarjeta: ${pct === null ? 'sin marcar' : pct ? pct + '%' : 'no'}`);
   }
   if ('saldo_limite' in b) { if (b.saldo_limite && !esFecha(b.saldo_limite)) return json({ error: 'Fecha límite inválida' }, 400); pon('saldo_limite', b.saldo_limite || null, `Saldo hasta ${b.saldo_limite || '—'}`); }
   if ('operativo' in b) pon('operativo', txt(b.operativo, 60), `Encargado operativo: ${b.operativo || '—'}`);

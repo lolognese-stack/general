@@ -9366,14 +9366,13 @@ async function vtRecargar(){
 // Lo que se escribió en los campos y no se guardó sobrevive a repintar el
 // drawer (abrir "Registrar pago", recargar después de un pago, etc.).
 const VT_CAMPOS = ['producto_nombre', 'opcion', 'producto_categoria', 'producto_slug', 'fecha_inicio', 'fecha_fin', 'adultos', 'menores',
-  'nombre', 'email', 'whatsapp', 'pais', 'moneda', 'total', 'con_tarjeta', 'sena_pct', 'origen', 'notas_internas'];
+  'nombre', 'email', 'whatsapp', 'pais', 'moneda', 'total', 'con_tarjeta', 'recibido', 'medio', 'sena_pct', 'origen', 'notas_internas'];
 let vtAdj = null;             // archivos elegidos y todavía sin subir
 let vtRecargoPct = 6;         // % de recargo por tarjeta (Operación › Ajustes)
 async function vtCargarRecargo(){
   try{ const c = await api('/api/op/config'); if(Number(c.recargo_tarjeta_pct) >= 0) vtRecargoPct = Number(c.recargo_tarjeta_pct); }catch(e){ return; }
   const o = document.querySelector('#vt-f-con_tarjeta option[value="si"]');
-  if(o && !(vtDetalle && vtDetalle.recargo_tarjeta_pct > 0)) o.textContent = `Sí, sumar ${vtRecargoPct}%`;
-  vtActualizarSena();
+  if(o && !(vtDetalle && vtDetalle.recargo_tarjeta_pct > 0)) o.textContent = `Sí, ya incluye el ${vtRecargoPct}%`;
 }
 const vtConTarjeta = v => v.recargo_tarjeta_pct == null ? '' : v.recargo_tarjeta_pct > 0 ? 'si' : 'no';
 function vtLeerBorrador(){
@@ -9445,8 +9444,12 @@ function vtCamposMontos(){
       ${vtCampo('moneda', 'Moneda', { opciones: monedas.map(m => [m, m]), defecto:'USD' })}
       ${vtCampo('total', 'Total', { tipo:'number', attrs:' min="0" step="0.01" inputmode="decimal" required' })}
     </div>
-    ${vtCampo('con_tarjeta', 'Recargo por tarjeta', { defecto:'no', hint:'<span id="vt-tarjeta-calc" aria-live="polite"></span>',
-      opciones: [...(v ? [['', 'Según el medio de cada pago']] : []), ['no', 'No lleva'], ['si', `Sí, sumar ${(v && v.recargo_tarjeta_pct) || vtRecargoPct}%`]] })}
+    ${vtCampo('con_tarjeta', '¿El total incluye recargo por tarjeta?', { defecto:'no',
+      opciones: [...(v ? [['', 'Sin marcar']] : []), ['no', 'No'], ['si', `Sí, ya incluye el ${(v && v.recargo_tarjeta_pct) || vtRecargoPct}%`]] })}
+    ${v ? '' : `<div class="grid2">
+      ${vtCampo('recibido', 'Ya recibido', { tipo:'number', attrs:' min="0" step="0.01" inputmode="decimal"', hint:'Queda registrado como pago. Si entró solo una parte, pon esa parte; si no entró nada, 0.' })}
+      ${vtCampo('medio', 'Por dónde llegó', { opciones: VT_PROVEEDORES, defecto:'transferencia' })}
+    </div>`}
     ${vtCampo('sena_pct', '% de seña', { tipo:'number', defecto:'30', attrs:' min="0" max="100" step="1" inputmode="numeric"',
       hint: bloqueada ? 'La seña ya se cobró: cambiar el % no cambia lo cobrado.' : `<span id="vt-sena-calc"></span>` })}`;
 }
@@ -9489,7 +9492,6 @@ function vtPanelHtml(v){
           <div class="field"><label for="vt-p-referencia">Referencia</label><input id="vt-p-referencia" autocomplete="off" placeholder="Nro. de operación"></div>
         </div>
         <div class="field"><label for="vt-p-nota">Nota</label><input id="vt-p-nota" autocomplete="off"></div>
-        ${v.recargo_tarjeta_pct > 0 && tipo !== 'reembolso' ? `<p class="vt-motivo">Venta con recargo por tarjeta: si paga por Stripe o PayPal se anota aparte un ${v.recargo_tarjeta_pct}% más. Escribe el monto sin recargo.</p>` : ''}
         <p class="vt-motivo">Con la referencia, el mismo pago no se puede cargar dos veces. ${tipo === 'reembolso' ? 'El reembolso de verdad se hace en el medio de pago; acá solo se registra.' : ''}</p>
         <div class="vt-sub-foot">
           <button type="button" class="btn btn-ghost" data-vt-accion="cerrar-panel">Cancelar</button>
@@ -9511,7 +9513,7 @@ function vtPanelHtml(v){
   if(vtPanel === 'borrar') return `
     <form class="vt-sub" id="vt-form-borrar" novalidate>
       <h3>Borrar la venta para siempre</h3>
-      <p class="vt-motivo">No se puede deshacer. Se borran la venta, sus viajeros y su historial. Para confirmar, escribe <b>${esc((v.nombre || '').trim())}</b>.</p>
+      <p class="vt-motivo">No se puede deshacer. Se borran la venta, ${v.pagado_centavos > 0 ? `sus pagos (<b>${esc(vtMonto(v.pagado_centavos, v.moneda))}</b> cobrados), ` : ''}sus viajeros, archivos y su historial. Para confirmar, escribe <b>${esc((v.nombre || '').trim())}</b>.</p>
       <div class="field"><label for="vt-b-nombre">Nombre de quien reserva</label><input id="vt-b-nombre" autocomplete="off"></div>
       <div class="vt-sub-foot">
         <button type="button" class="btn btn-ghost" data-vt-accion="cerrar-panel">Volver</button>
@@ -9714,7 +9716,7 @@ function vtPintar(){
       </li>`).join('') || '<li><span>Sin movimientos.</span></li>'}</ol>
     </fieldset>`;
 
-  const puedeBorrar = obRol === 'admin' && !(v.pagos || []).length;
+  const puedeBorrar = obRol === 'admin';
   el('vt-drawer-foot').innerHTML = `
     ${puedeBorrar ? `<button type="button" class="btn btn-danger" data-vt-accion="borrar">Borrar</button>` : ''}
     <a class="btn btn-ghost" href="#/op/venta/${encodeURIComponent(v.id)}/guia" onclick="vtCerrar()">Operación →</a>
@@ -9744,24 +9746,11 @@ function vtPintarNueva(){
 }
 
 function vtActualizarSena(){
-  vtActualizarTarjeta();
   const out = el('vt-sena-calc');
   if(!out) return;
   const total = Math.round(Number(el('vt-f-total').value || 0) * 100);
   const pct = Number(el('vt-f-sena_pct').value || 0);
   out.textContent = total > 0 ? `Seña: ${vtMonto(Math.round(total * pct / 100), el('vt-f-moneda').value)}` : '';
-}
-
-function vtActualizarTarjeta(){
-  const out = el('vt-tarjeta-calc');
-  if(!out) return;
-  const total = Math.round(Number(el('vt-f-total').value || 0) * 100);
-  const mon = el('vt-f-moneda').value;
-  const pct = (vtDetalle && vtDetalle.recargo_tarjeta_pct) || vtRecargoPct;
-  const rec = Math.round(total * pct / 100);
-  out.textContent = !(total > 0) ? '' : el('vt-f-con_tarjeta').value === 'si'
-    ? `El cliente paga ${vtMonto(total + rec, mon)} (${vtMonto(total, mon)} + ${vtMonto(rec, mon)} de recargo)`
-    : el('vt-f-con_tarjeta').value === 'no' ? `El cliente paga ${vtMonto(total, mon)}, sin recargo` : '';
 }
 
 function vtWireDrawer(){
@@ -9773,8 +9762,14 @@ function vtWireDrawer(){
   }
   cont.querySelectorAll('[data-vt-arch]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); window.op.abrirArchivo(a.dataset.vtArch); }));
   cont.querySelectorAll('[data-vt-accion]').forEach(b => b.addEventListener('click', () => vtAccion(b.dataset.vtAccion)));
-  ['vt-f-total', 'vt-f-con_tarjeta', 'vt-f-sena_pct', 'vt-f-moneda'].forEach(id => { const n = el(id); if(n) n.addEventListener('input', vtActualizarSena); });
+  ['vt-f-total', 'vt-f-sena_pct', 'vt-f-moneda'].forEach(id => { const n = el(id); if(n) n.addEventListener('input', vtActualizarSena); });
   vtActualizarSena();
+  // "Ya recibido" acompaña al total hasta que se escribe otro monto.
+  const tot = el('vt-f-total'), rec = el('vt-f-recibido');
+  if(rec){
+    let antes = tot.value;
+    tot.addEventListener('input', () => { if(rec.value === antes) rec.value = tot.value; antes = tot.value; });
+  }
   const q = el('vt-lead-q');
   if(q){ q.addEventListener('input', vtPintarLeadRes); vtPintarLeadRes(); }
   const tipo = el('vt-p-tipo');
@@ -9878,6 +9873,12 @@ async function vtCrear(){
     return toast('Falta ' + falta.map(f => f[1]).join(', ') + '.', { tipo:'error' });
   }
   if(vtNuevaLead) d.lead_id = vtNuevaLead;
+  d.recibido_centavos = Math.round(Number(el('vt-f-recibido').value || 0) * 100);
+  d.medio = el('vt-f-medio').value;
+  if(d.recibido_centavos < 0 || d.recibido_centavos > d.total_centavos){
+    el('vt-f-recibido').focus();
+    return toast('Lo recibido no puede ser más que el total.', { tipo:'error' });
+  }
   await vtConEspera(async () => {
     try{
       const r = await api('/api/ventas', { method:'POST', body:JSON.stringify(d) });
@@ -9889,7 +9890,7 @@ async function vtCrear(){
       vtNuevaLead = null;
       cargarVentas();
       if(d.lead_id) load();
-      await vtAbrir(r.id, { panel:'sena-oferta' });
+      await vtAbrir(r.id, d.recibido_centavos ? {} : { panel:'sena-oferta' });
     }catch(e){
       if(e.message !== 'unauthorized') toast('No se pudo crear: ' + e.message, { tipo:'error' });
     }
