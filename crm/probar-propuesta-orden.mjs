@@ -47,7 +47,7 @@ await test('el día de Machu Picchu trae el cronograma y la foto del día 2 de s
   const d = D(armar(), 4);
   assert.deepEqual(d.momentos.map((m) => m.title), ['Bus a la ciudadela', 'Visita guiada']);
   assert.ok(fotosDe('machu-picchu').includes(d.foto), d.foto);
-  assert.ok(d.momentos.every((m) => !m.image || /fotos\/(machu-picchu|tren)-/.test(m.image)));
+  assert.ok(d.momentos.every((m) => !m.image || /fotos\/(machu-picchu|bus-machu-picchu|tren)-/.test(m.image)));
   assert.ok(!d.chips.includes('Programa de 2 días y 1 noche'));
   assert.ok(d.chips.includes('entrada a Machu Picchu'));
 });

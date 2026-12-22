@@ -19,6 +19,7 @@ const VERIFICAR_RUC = `${WEB}/contacto/#empresa`;
 import { detectarMachuPicchu, queEmitimos, seccionPasajeros } from './propuesta-pasajeros.js';
 import { viajerosTxt } from './edades.js';
 import { recorridoHtml, paradasDe, fotoSegura } from './ct-mapa.js';
+import { conFotosNitidas, fotoGrande } from './ct-fotos.js';
 
 export const ASSETS_VENTA = 'https://luna-llena-propuestas.vercel.app';
 export const CRM_PUBLICO = 'https://crm-plantilla.pages.dev';
@@ -65,6 +66,29 @@ const ISO = { mexico: 'MX', argentina: 'AR', chile: 'CL', colombia: 'CO', peru: 
 export function bandera(pais) {
   const iso = ISO[String(pais || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()];
   return iso ? String.fromCodePoint(...[...iso].map((l) => 0x1F1E6 + l.charCodeAt(0) - 65)) : '';
+}
+
+// Foto a pantalla completa: la grande encima de la del banco, que se ve mientras la grande baja (o si no llega).
+const fondo = (que, u) => { const g = fotoGrande(u, 2400); return g ? `--${que}-image:url('${esc(g)}');--${que}-base:url('${esc(u)}')` : `--${que}-image:url('${esc(u)}')`; };
+// Foto de un día (hasta 820 px de ancho en pantalla): al doble para que se vea nítida en celulares y pantallas retina.
+const imgDia = (u, alt) => {
+  const g = fotoGrande(u, 1640), chica = fotoGrande(u, 900);
+  return `<img src="${esc(u)}"${g && g !== chica ? ` srcset="${esc(chica)} 900w, ${esc(g)} 1640w" sizes="(max-width: 860px) 100vw, 820px"` : g ? ` srcset="${esc(g)} 2x"` : ''} alt="${esc(alt)}" loading="lazy">`;
+};
+const MES_LARGO = { ENE: 'enero', FEB: 'febrero', MAR: 'marzo', ABR: 'abril', MAY: 'mayo', JUN: 'junio', JUL: 'julio', AGO: 'agosto', SEP: 'septiembre', OCT: 'octubre', NOV: 'noviembre', DIC: 'diciembre' };
+const DIA_LARGO = { DOM: 'Domingo', LUN: 'Lunes', MAR: 'Martes', 'MIÉ': 'Miércoles', JUE: 'Jueves', VIE: 'Viernes', 'SÁB': 'Sábado' };
+// Cómo se marca cada día (config › franjaDia): 'negra' = franja ancha; 'calendario' = hoja de calendario al lado del título;
+// 'linea' = número grande y línea fina; 'foto' = el día escrito sobre su foto. Lorenzo elige una (22/12/2026) y las otras se sacan.
+export const FRANJAS = ['negra', 'calendario', 'linea', 'foto'];
+export function marcaDia(it, tipo) {
+  const [diaTxt, ...resto] = String(it.label || `DÍA ${pad2(it.dia)}`).split(' · '), fecha = resto.join(' · ');
+  const lugar = it.empieza_en && it.ciudad && it.empieza_en !== it.ciudad ? `${it.empieza_en} → ${it.ciudad}` : it.ciudad || it.lugar || '';
+  if (tipo === 'negra') return { antes: `<div class="dband" role="presentation"><div class="dband__in"><b>${esc(diaTxt)}</b>${fecha ? `<span>${esc(fecha)}</span>` : ''}${it.lugar || it.ciudad ? `<span class="dband__l">${esc(it.lugar || it.ciudad)}</span>` : ''}</div></div>`, foto: `<span class="day__no">${esc(it.label)}</span>` };
+  const m = fecha.match(/^(\S+) (\d+) (\S+)$/), n = Number(it.dia);
+  const larga = m ? `${DIA_LARGO[m[1]] || m[1]} ${m[2]} de ${MES_LARGO[m[3]] || m[3].toLowerCase()}` : '';
+  if (tipo === 'calendario') return { cabeza: `<div class="dcal">${m ? `<div class="dcal__h" aria-hidden="true"><i>${esc(m[3])}</i><b>${esc(m[2])}</b></div>` : ''}<div><b>Día ${n}</b><span>${esc([m ? DIA_LARGO[m[1]] || m[1] : '', lugar].filter(Boolean).join(' · '))}</span></div></div>` };
+  if (tipo === 'linea') return { antes: `<div class="dlin"><b>${pad2(n)}</b><div><span>${esc(larga || `Día ${n}`)}</span><small>${esc(lugar)}</small></div></div>` };
+  return { foto: `<div class="dfot"><b>Día ${n}</b><span>${esc([larga, lugar].filter(Boolean).join(' · '))}</span></div>` };
 }
 
 // Config efectivo: el de la plantilla + lo que el CRM pise (propuestas_config › 'plantilla', JSON parcial).
@@ -114,7 +138,8 @@ function rellenar(texto, pago) {
 
 // opciones: { slug, cfg, hoy, vista: bool (vista previa interna), banda: texto de la banda roja, assets }
 //   vista previa = sin el script de seguimiento, con los placeholders visibles y sin canonical público.
-export function renderPagina(d, opciones = {}) {
+export function renderPagina(datos, opciones = {}) {
+  const d = conFotosNitidas(datos);
   const cfg = opciones.cfg || configEfectivo();
   const slug = opciones.slug || d.slug || '';
   const hoy = opciones.hoy || hoyLima();
@@ -178,7 +203,7 @@ export function renderPagina(d, opciones = {}) {
   const flag = bandera(viaje.paisOrigen);
   const espera = personas > 1 ? 'los está esperando' : 'te está esperando';
   const titulo = viaje.pais ? `${esc(d.cliente)}, ${esc(viaje.pais)} ${espera}.` : `${esc(d.cliente)}, ${escBr(txt(d.portada && d.portada.lugar, 80))} ${espera}.`;
-  const portada = `<header class="cover" id="inicio" style="--cover-image:url('${esc(fotoSegura(d.portada && d.portada.foto, d.portada && d.portada.lugar, viaje.nombre))}')">
+  const portada = `<header class="cover" id="inicio" style="${fondo('cover', fotoSegura(d.portada && d.portada.foto, d.portada && d.portada.lugar, viaje.nombre))}">
     <div class="cover__top"><div class="shell"><div class="cover__logo"><img src="${WEB}/assets/logo.svg" alt=""><span>Luna Llena Travel</span></div></div></div>
     <div class="shell cover__body">
       <h1>${titulo}</h1>
@@ -212,11 +237,12 @@ export function renderPagina(d, opciones = {}) {
   }).join('\n');
 
   // ----- día por día -----
+  const franja = [opciones.franja, cfg.franjaDia].find((x) => FRANJAS.includes(x)) || 'negra';
   const flujo = (Array.isArray(d.flujo) ? d.flujo : []).map((x) => {
     const it = x && (x.t === 'cap' || x.t === 'dia') ? { ...x, foto: fotoSegura(x.foto, x.t === 'cap' ? x.ciudad : x.lugar, x.titulo, x.ciudad, (ciudades[0] || {}).nombre) } : x;
     if (it.t === 'cap') {
       const pills = [it.noches ? `${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}` : 'De paso', ...lista(it.pills, 3).filter((x) => !/^\d+ noches?$/.test(x))].slice(0, 4);
-      return `<section class="chapter" data-city-start="${esc(it.ciudad)}" style="--chapter-image:url('${esc(it.foto)}')"><div class="chapter__in rv">${unSoloLugar ? (it.fecha ? `<span class="chapter__step">${esc(it.fecha)}</span>` : '') : `<span class="chapter__step">${esc(`Capítulo ${pad2(it.n)}${it.fecha ? ' · ' + it.fecha : ''}`)}</span>`}<h3>${escBr(unSoloLugar ? it.ciudad : txt(it.titulo, 80) || it.ciudad)}</h3>${txt(it.copy, 300) ? `<p>${esc(txt(it.copy, 300))}</p>` : ''}<div class="pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div></section>`;
+      return `<section class="chapter" data-city-start="${esc(it.ciudad)}" style="${fondo('chapter', it.foto)}"><div class="chapter__in rv">${unSoloLugar ? (it.fecha ? `<span class="chapter__step">${esc(it.fecha)}</span>` : '') : `<span class="chapter__step">${esc(`Capítulo ${pad2(it.n)}${it.fecha ? ' · ' + it.fecha : ''}`)}</span>`}<h3>${escBr(unSoloLugar ? it.ciudad : txt(it.titulo, 80) || it.ciudad)}</h3>${txt(it.copy, 300) ? `<p>${esc(txt(it.copy, 300))}</p>` : ''}<div class="pills">${pills.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div></section>`;
     }
     if (it.t === 'dia') {
       const momentos = Array.isArray(it.momentos) ? it.momentos : [];
@@ -232,11 +258,15 @@ export function renderPagina(d, opciones = {}) {
       // Lo que se paga allá (tasas de ingreso: ct_pagos_destino) y las aclaraciones del día (recojo, altura, comidas…).
       const pagos = (Array.isArray(it.pagos) ? it.pagos : []).slice(0, 6).map((p) => `${txt(p && p.concepto, 100)}: ${txt(p && p.monto, 40)}${p && p.nota ? ` (${txt(p.nota, 80)})` : ''}`).filter((x) => !/^: /.test(x));
       const acl = (Array.isArray(it.aclaraciones) ? it.aclaraciones : []).slice(0, 8).map((a) => (a && a.texto ? `${TITULO_ACL[a.tipo] && a.tipo !== 'otro' ? `${TITULO_ACL[a.tipo]}: ` : ''}${txt(a.texto, 260)}` : '')).filter(Boolean);
-      const extra = noInc.length || llevar.length || confirmar.length || pagos.length || acl.length ? `<div class="dx">${bloqueDx('Precio', confirmar, 'punto')}${bloqueDx('Se paga allá', pagos, 'punto')}${bloqueDx('Para tener en cuenta', acl, 'punto')}${bloqueDx('No incluye', noInc, 'no')}${bloqueDx('Qué llevar', llevar, 'si')}</div>` : '';
-      // Franja ancha negra antes del día: "DÍA 03" grande, la fecha y el lugar.
-      const [diaTxt, ...fechaTxt] = String(it.label || `DÍA ${pad2(it.dia)}`).split(' · ');
-      const franja = `<div class="dband" role="presentation"><div class="dband__in"><b>${esc(diaTxt)}</b>${fechaTxt.length ? `<span>${esc(fechaTxt.join(' · '))}</span>` : ''}${it.lugar || it.ciudad ? `<span class="dband__l">${esc(it.lugar || it.ciudad)}</span>` : ''}</div></div>`;
-      return franja + `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
+      // Dos columnas: lo que cuesta y no entra a la izquierda ("Se paga allá" debajo de "No incluye": suele ser corto), y lo que
+      // hay que saber a la derecha. Una columna vacía no deja hueco.
+      const cols = [
+        bloqueDx('Precio', confirmar, 'punto') + bloqueDx('No incluye', noInc, 'no') + bloqueDx('Se paga allá', pagos, 'punto'),
+        bloqueDx('Para tener en cuenta', acl, 'punto') + bloqueDx('Qué llevar', llevar, 'si'),
+      ].filter(Boolean);
+      const extra = cols.length ? `<div class="dx${cols.length === 1 ? ' dx--1' : ''}">${cols.map((c) => `<div class="dx__c">${c}</div>`).join('')}</div>` : '';
+      const marca = marcaDia(it, franja);
+      return (marca.antes || '') + `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}">${marca.cabeza || ''}<div class="day__photo">${imgDia(it.foto, it.titulo)}${marca.foto || ''}</div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
       // Fotos propias del hotel (habitación, recepción, desayuno, baño): la primera va arriba, el resto acá.
@@ -268,13 +298,13 @@ export function renderPagina(d, opciones = {}) {
   const noIncluyeLista = noIncluye.split(/\s*[;,·]\s*/).map((x) => x.replace(/\.$/, '').trim()).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1));
 
   // ----- inversión -----
-  // Ítems: texto suelto (propuestas viejas o paquete) o { t, pp, nota, total? } con el precio de cada cosa, que se despliega.
+  // Ítems: texto suelto (propuestas viejas o paquete) o { t, pp, nota, total? } con el precio de cada cosa, siempre a la vista (Lorenzo, 22/12/2026).
   // Con total (habitaciones de hotel) se muestra el precio de la habitación entera, no por persona.
   const itemsPrecio = (xs) => {
     if (!xs.length) return '';
     if (xs.every((x) => typeof x === 'string')) return `<ul>${xs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
-    return `<details class="det"><summary>Ver el precio de cada cosa</summary><ol>${xs.map((x) => typeof x === 'string' ? `<li><span>${esc(x)}</span></li>`
-      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.total) > 0 ? `${esc(usdR(x.total))} <small>total</small>` : Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : x.falta ? 'A confirmar' : 'Incluido'}</b></li>`).join('')}</ol></details>`;
+    return `<div class="det"><ol>${xs.map((x) => typeof x === 'string' ? `<li><span>${esc(x)}</span></li>`
+      : `<li><span>${esc(x.t)}${x.nota ? `<em>${esc(x.nota)}</em>` : ''}</span><b>${Number(x.total) > 0 ? `${esc(usdR(x.total))} <small>total</small>` : Number(x.pp) > 0 ? `${esc(usdR(x.pp))} <small>p/p</small>` : x.falta ? 'A confirmar' : 'Incluido'}</b></li>`).join('')}</ol></div>`;
   };
   const filasPrecio = (Array.isArray(d.precio && d.precio.filas) ? d.precio.filas : []).map((f) => `<div class="row rv"><div><h4>${esc(f.titulo)}</h4><small>${esc(f.detalle || '')}</small></div><div class="amt">${!(Number(f.montoPP) > 0) && (f.items || []).some((x) => x && x.falta) ? 'A confirmar' : `${esc(usdR(f.montoPP))} <small>p/p</small>`}</div>${itemsPrecio(f.items || [])}</div>`).join('\n');
   const notaExtra = txt(d.precio && d.precio.nota, 400);
@@ -284,7 +314,8 @@ export function renderPagina(d, opciones = {}) {
   const pd = d.pagosDestino && Array.isArray(d.pagosDestino.items) ? d.pagosDestino : null;
   const fmtM = (n, mon) => `${mon} ${new Intl.NumberFormat('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
   const totalAlla = pd ? [Number(pd.totalPen) > 0 ? fmtM(pd.totalPen, 'S/') : '', Number(pd.totalUsd) > 0 ? `~${fmtM(pd.totalUsd, 'USD')}` : ''].filter(Boolean).join(' · ') : '';
-  const pagosAlla = pd && pd.items.length ? `<div class="alla rv"><h4>Lo que pagas allá</h4><p>Tasas de ingreso que no están en el precio: se pagan en el lugar. Son por persona y pueden cambiar.</p><ul>${pd.items.slice(0, 12).map((p) => `<li><span>${esc(txt(p.concepto, 100))}${p.nota ? `<small>${esc(txt(p.nota, 80))}</small>` : ''}${p.dia ? `<small>Día ${esc(String(p.dia))}</small>` : ''}</span><b>${esc(txt(p.monto, 40))}</b></li>`).join('')}</ul>${totalAlla ? `<div class="alla__t"><span>Total aproximado por persona</span><b>${esc(totalAlla)}</b></div>` : ''}</div>` : '';
+  // Resumen chico a propósito (Lorenzo, 22/12/2026): el detalle está en cada día; acá alcanza con saber que existe y cuánto suma.
+  const pagosAlla = pd && pd.items.length ? `<div class="alla rv"><p><b>Lo que pagas allá</b>${totalAlla ? `, aprox. ${esc(totalAlla)} por persona` : ''}. No está en el precio y puede cambiar.</p><ul>${pd.items.slice(0, 12).map((p) => `<li>${esc(txt(p.concepto, 100))}: ${esc(txt(p.monto, 40))}${p.nota ? ` (${esc(txt(p.nota, 80))})` : ''}${p.dia ? `, día ${esc(String(p.dia))}` : ''}</li>`).join('')}</ul></div>` : '';
   const notaInv = `Valor referencial por persona. No incluye vuelo internacional. Sujeto a disponibilidad al momento de reservar.${notaFaltan}${notaExtra ? ' ' + esc(notaExtra) : ''}`;
   const conf = cfg.agencia.confianza || [];
   const confianzaInv = conf.length
@@ -427,7 +458,7 @@ export function renderPagina(d, opciones = {}) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261221e">
+  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261222a">
 <style>
 @media print{ .pbar,.bottom,.btn--pdf,.btn--wa{display:none!important} .rv{opacity:1!important;transform:none!important} }
 </style>
@@ -474,7 +505,7 @@ export function renderPagina(d, opciones = {}) {
 </div>
       ${conMenores
         ? `<div class="total rv"><div><span>${ia ? 'Precio estimado del grupo' : 'Inversión total del grupo'}</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
-        : `<div class="total rv"><div><span>${ia ? 'Precio estimado por pasajero' : 'Inversión total por pasajero'}</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? 'En habitación doble · ' : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
+        : `<div class="total rv"><div><span>${ia ? 'Precio estimado por pasajero' : 'Inversión total por pasajero'}</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? `En habitación ${personas === 1 ? 'simple' : 'doble'} · ` : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
       ${ia ? `<p class="rv" style="margin:10px 0 0;font-weight:700;color:#B35500">Precio estimado: lo confirma un agente al aprobar la propuesta.</p>` : ''}
       ${pagosAlla}
       ${vence('venta-vence venta-vence--precio rv')}
@@ -492,7 +523,7 @@ export function renderPagina(d, opciones = {}) {
   <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
   <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> ${ia ? `<a class="btn" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="barra-reserva-bloqueado">Por aprobar</a>` : `<a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a>`}</div></aside>
-  <script src="${crm}/p-assets/ll.js?v=20261221e"></script>
+  <script src="${crm}/p-assets/ll.js?v=20261222a"></script>
 ${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>
 `;

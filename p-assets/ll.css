@@ -30,7 +30,7 @@ section{position:relative}.sec{padding:clamp(64px,9vw,112px) 0}.sec--paper{backg
 
 /* portada */
 .cover{min-height:100svh;display:grid;align-items:end;position:relative;color:#fff;overflow:hidden;background:#1E1B18}
-.cover:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(30,27,24,.55),rgba(30,27,24,.15) 38%,rgba(30,27,24,.82)),var(--cover-image) center/cover;transform:scale(1.03);animation:hero 18s var(--ease) forwards}
+.cover:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(30,27,24,.55),rgba(30,27,24,.15) 38%,rgba(30,27,24,.82)),var(--cover-image) center/cover,var(--cover-base,none) center/cover;transform:scale(1.03);animation:hero 18s var(--ease) forwards}
 @keyframes hero{to{transform:scale(1)}}
 .cover__top{position:absolute;inset:0 0 auto 0;z-index:2}
 .cover__top .shell{display:flex;align-items:center;justify-content:space-between;height:84px}
@@ -66,7 +66,7 @@ section{position:relative}.sec{padding:clamp(64px,9vw,112px) 0}.sec--paper{backg
 /* itinerario: un día debajo del otro */
 .flow{display:grid;gap:clamp(40px,6vw,72px)}
 .chapter{position:relative;min-height:46svh;display:grid;place-items:center;text-align:center;color:#fff;overflow:hidden;background:#1E1B18;margin-inline:calc(50% - 50vw)}
-.chapter:before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(30,27,24,.5),rgba(30,27,24,.62)),var(--chapter-image) center/cover}
+.chapter:before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(30,27,24,.5),rgba(30,27,24,.62)),var(--chapter-image) center/cover,var(--chapter-base,none) center/cover}
 .chapter__in{position:relative;padding:60px 20px;max-width:760px}
 .chapter__step{display:block;font:600 .68rem/1 var(--head);letter-spacing:.26em;text-transform:uppercase;color:#FFD3AB}
 .chapter h3{font-size:clamp(2.2rem,6vw,4.2rem);margin:16px 0;color:#fff}
@@ -150,7 +150,7 @@ section{position:relative}.sec{padding:clamp(64px,9vw,112px) 0}.sec--paper{backg
 .row{display:grid;grid-template-columns:1fr auto;gap:8px 24px;padding:22px 0;border-bottom:1px solid var(--line-2);align-items:start}
 .row h4{font:600 1rem/1.3 var(--head);letter-spacing:-.01em}.row small{display:block;margin-top:4px;color:var(--muted);font-size:.86rem;font-weight:400}
 .row ul{grid-column:1/-1;margin:2px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--ink-2);font-size:.9rem}.row li:before{content:"—";margin-right:8px;color:var(--orange-ink)}
-.row .det{grid-column:1/-1;margin-top:2px}.row .det summary{cursor:pointer;color:var(--orange-ink);font-size:.9rem;font-weight:600;list-style:none}.row .det summary::-webkit-details-marker{display:none}.row .det summary:after{content:" ↓"}.row .det[open] summary:after{content:" ↑"}
+.row .det{grid-column:1/-1;margin-top:2px}
 .row .det ol{margin:10px 0 0;padding:0;list-style:none}.row .det li{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-top:1px dashed var(--line-2);font-size:.92rem;color:var(--ink-2)}
 .row .det li:before{content:none}.row .det em{display:block;font-style:normal;font-size:.78rem;color:var(--muted)}.row .det b{font-weight:600;white-space:nowrap}.row .det b small{display:inline;font-size:.75rem;color:var(--muted)}
 .row .amt{font:300 1.6rem/1 var(--head);letter-spacing:-.03em;white-space:nowrap}.row .amt small{display:inline;font-size:.8rem;color:var(--muted)}
@@ -256,14 +256,18 @@ body{overflow-x:clip}
 }
 /* Recorrido sin mapa (21/12/2026): lista 1, 2, 3 con cada destino abierto. */
 .mapa--lista{display:block}
-.mapa--lista .pa{padding:22px 0}
-.pa__cab{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:14px;margin-bottom:16px}
-.pa__cab b{font:400 clamp(1.25rem,2.2vw,1.7rem)/1.2 var(--head);letter-spacing:-.02em}
-.pa__cab small{font:500 .86rem/1.2 var(--head);color:#FFD3A8;text-align:right}
-.mapa--lista .pa__c{padding:0}
-.mapa--lista .pa__f{margin:0 0 16px}
-.mapa--lista .pa__f img{aspect-ratio:16/10}
-@media(min-width:820px){.mapa--lista .pa__c{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}.mapa--lista .pa__c--sin{display:block}.mapa--lista .pa__f{margin:0}}
+/* Lista del recorrido: foto chica a la derecha, para que se lea de una mirada (Lorenzo, 22/12/2026). */
+.mapa--lista .pa{display:grid;grid-template-columns:30px minmax(0,1fr) 88px;gap:4px 14px;align-items:start;padding:16px 0}
+.pa__cab{display:contents}
+.pa__cab .pa__n{grid-area:1/1}
+.pa__cab b{grid-area:1/2;font:400 clamp(1.1rem,1.8vw,1.35rem)/1.3 var(--head);letter-spacing:-.02em;align-self:center}
+.pa__cab small{grid-area:2/2;font:500 .84rem/1.3 var(--head);color:#FFD3A8}
+.mapa--lista .pa__c{display:contents}
+.mapa--lista .pa__t{grid-area:3/2}
+.mapa--lista .pa__c p{font-size:.94rem;line-height:1.45}.mapa--lista .pa__c .pa__h{margin-top:4px;font-size:.86rem}
+.mapa--lista .pa__f{grid-area:1/3/4/4;margin:0}
+.mapa--lista .pa__f img{width:88px;height:66px;aspect-ratio:auto}
+@media(min-width:720px){.mapa--lista .pa{grid-template-columns:30px minmax(0,1fr) 132px;gap:4px 18px}.mapa--lista .pa__f img{width:132px;height:88px}}
 @keyframes mpTraza{to{stroke-dashoffset:0}}
 @keyframes paEntra{from{opacity:0;transform:translateY(6px)}}
 @media print{.js .mapa figure .mp__l{stroke-dashoffset:0!important}}
@@ -277,18 +281,13 @@ body{overflow-x:clip}
 .dx{display:grid;gap:22px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
 .dx ul{margin:10px 0 0;padding:0 0 0 18px;color:var(--ink-2);font-size:.95rem}
 .dx li{margin:4px 0}
-@media(min-width:720px){.dx{grid-template-columns:1fr 1fr}}
+.dx__c{display:grid;gap:22px;align-content:start}
+@media(min-width:720px){.dx{grid-template-columns:1fr 1fr;gap:22px 32px}.dx--1{grid-template-columns:1fr}}
 .venta-confianza a,.foot a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 /* "Lo que pagas allá": tasas de ingreso que no van en el precio (ct_pagos_destino) */
-.alla{margin-top:28px;padding:22px 24px;border:1px solid var(--line);background:var(--bg)}
-.alla h4{margin:0;font:700 1.05rem/1.3 var(--head)}
-.alla>p{margin:6px 0 0;color:var(--muted);font-size:.9rem}
-.alla ul{list-style:none;margin:14px 0 0;padding:0}
-.alla li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line)}
-.alla li small{display:block;color:var(--muted);font-size:.8rem}
-.alla li b{white-space:nowrap;font-weight:600}
-.alla__t{display:flex;justify-content:space-between;gap:16px;margin-top:6px;padding-top:12px;border-top:2px solid var(--ink)}
-.alla__t b{white-space:nowrap}
+.alla{margin-top:16px;color:var(--muted);font-size:.82rem;line-height:1.5}
+.alla p{margin:0}.alla b{font-weight:600;color:var(--ink-2)}
+.alla ul{margin:4px 0 0;padding:0 0 0 16px}
 /* 21/12/2026. Línea vertical del viaje, como en la web: círculo numerado por día y un punto por horario del cronograma.
    Reemplaza a la línea horizontal de la barra de arriba. --g = ancho de la canaleta; --dp = padding de .day__body. */
 .flow{--g:34px;--dp:clamp(24px,4vw,44px);position:relative;padding-left:var(--g)}
@@ -349,19 +348,23 @@ body{overflow-x:clip}
 .lb img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 .lb button{position:absolute;top:14px;right:14px;width:44px;height:44px;border:0;border-radius:50%;background:#fff;color:#111;font:700 1.4rem/1 var(--head);cursor:pointer}
 .hotel__srv{margin:16px 0 0}.hotel__srv .ck{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px 22px;margin:0}
-/* Celular: hoja con resorte para "Ver el precio de cada cosa" (ll.js). Solo transform/opacity. */
-.ll-hoja{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:100%;max-height:82dvh;padding:0 20px calc(16px + env(safe-area-inset-bottom));border:0;border-radius:22px 22px 0 0;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;box-shadow:0 -1px 2px rgba(30,27,24,.06),0 -12px 40px rgba(30,27,24,.18);transition:transform .25s var(--ease);animation:ll-resorte .5s cubic-bezier(.32,1.32,.6,1) both}
-.ll-hoja:not([open]){display:none}
-.ll-hoja::backdrop{background:rgba(30,27,24,.45);animation:ll-velo .3s ease both}
-.ll-hoja--sale{animation:ll-sale .18s ease-in forwards}
-.ll-hoja__tirador{flex:none;width:40px;height:5px;margin:10px auto 6px;border-radius:3px;background:var(--line-2)}
-.ll-hoja__cab{flex:none;padding:6px 0 4px}.ll-hoja__cab .eyebrow{margin:0 0 8px}.ll-hoja__cab h4{font:700 1.1rem/1.3 var(--head);letter-spacing:-.01em;text-wrap:balance}
-.ll-hoja__cuerpo{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -20px;padding:0 20px}
-.ll-hoja ol{margin:8px 0 0;padding:0;list-style:none}.ll-hoja li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px dashed var(--line-2);font-size:.95rem;color:var(--ink-2)}
-.ll-hoja li:before{content:none}.ll-hoja em{display:block;font-style:normal;font-size:.8rem;color:var(--muted)}.ll-hoja b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.ll-hoja b small{display:inline;font-size:.75rem;color:var(--muted)}
-.ll-hoja__cerrar{flex:none;margin-top:12px;min-height:48px;border:1px solid var(--line-2);border-radius:14px;background:transparent;color:var(--ink);font:600 .95rem var(--head);transition:transform .12s ease}
-.ll-hoja__cerrar:active{transform:scale(.97)}
-@keyframes ll-resorte{from{transform:translateY(100%)}to{transform:none}}
-@keyframes ll-velo{from{opacity:0}}
-@keyframes ll-sale{to{transform:translateY(60%);opacity:0}}
-@media (prefers-reduced-motion:reduce){.ll-hoja,.ll-hoja::backdrop,.ll-hoja--sale{animation:none!important}}
+
+/* Marca de cada día (config › franjaDia): las tres opciones que se muestran junto a la franja negra. */
+/* calendario: hoja de calendario y "Día 3" arriba de la foto, dentro de la tarjeta */
+.dcal{display:flex;align-items:center;gap:16px;padding:16px var(--dp)}
+.dcal__h{flex:none;width:58px;border:1px solid var(--line-2);border-radius:8px;overflow:hidden;text-align:center;background:var(--paper)}
+.dcal__h i{display:block;padding:5px 0 4px;background:var(--orange);color:#1E1B18;font:700 .68rem/1 var(--head);letter-spacing:.1em}
+.dcal__h b{display:block;padding:7px 0 8px;font:500 1.55rem/1 var(--head);letter-spacing:-.03em;color:var(--ink)}
+.dcal>div:last-child>b{display:block;font:500 clamp(1.3rem,2.6vw,1.6rem)/1.15 var(--head);letter-spacing:-.02em;color:var(--ink)}
+.dcal>div:last-child>span{display:block;margin-top:4px;font-size:.95rem;color:var(--ink-2)}
+.flow .day:has(>.dcal):before{top:30px}
+/* linea: número grande y fino, la fecha completa y una línea naranja, sin fondo */
+.dlin{display:flex;align-items:flex-end;gap:18px;margin-bottom:calc(-1 * clamp(40px,6vw,72px) + 18px);padding-bottom:14px;border-bottom:2px solid var(--orange)}
+.dlin b{font:200 clamp(3.2rem,9vw,5rem)/.82 var(--head);letter-spacing:-.05em;color:var(--ink)}
+.dlin span{display:block;font:600 1.05rem/1.25 var(--head);color:var(--ink)}
+.dlin small{display:block;margin-top:3px;font-size:.92rem;color:var(--ink-2)}
+/* foto: el día escrito sobre su propia foto */
+.dfot{position:absolute;inset:auto 0 0 0;padding:72px var(--dp) 18px;color:#fff;background:linear-gradient(transparent,rgba(20,17,14,.82))}
+.dfot b{display:block;font:300 clamp(2.2rem,6vw,3.4rem)/1 var(--head);letter-spacing:-.03em}
+.dfot span{display:block;margin-top:6px;font:500 1rem/1.3 var(--head)}
+@media(max-width:560px){.day__photo:has(>.dfot){aspect-ratio:4/3}}

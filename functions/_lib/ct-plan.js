@@ -11,6 +11,7 @@
 //   - un tour de varios días va en su primer día; los siguientes llevan { parte: 2, de: 2 } (solo para mostrarlo).
 //   - { texto, pendiente: true } = lo que el cliente pidió y no se reconoció (ámbar): no se puede crear el pedido así.
 import { armarBorrador, sumarDias, descontarNochesIncluidas, diasDe } from './cotizar.js';
+import { nochesDePaquete } from './ct-noches.js';
 import { normCiudad, armarPaquete, lineaDeCandidato, llenarHuecos, candidatosDe, buscarTour, cubreAeropuerto } from './ct-armado.js';
 import { leerExcursion, esAguasCalientes } from './ct-lugares.js';
 
@@ -282,12 +283,9 @@ export function paqueteDeServicio(s, { catalogo, web = [] }) {
   if (!s) return null;
   const n = Math.max(1, diasDe(s.duracion));
   const termina = s.termina_en || s.ciudad;
-  const noches = [];
-  for (const h of [...(s.hoteles || [])].sort((a, b) => (a.orden || 0) - (b.orden || 0))) {
-    const ho = (catalogo.hoteles || []).find((x) => x.id === h.hotel_id);
-    for (let k = 0; k < (Number(h.noches) || 0) && ho; k++) noches.push(ho.ciudad);
-  }
   const ficha = s.web_id ? web.find((p) => p.id === s.web_id) : null;
+  // Qué noche va en cada hotel lo dice la ficha (la de Aguas Calientes de Cusco Completo es la 2, no la última).
+  const noches = nochesDePaquete(s, { catalogo, ficha, dias: n }).noches.map((x) => (x.hotel ? x.hotel.ciudad : null));
   const ciudadFicha = (dia) => { const d = ficha && (ficha.dias_detalle || []).find((x) => Number(x.dia) === dia); return (d && d.ciudad) || null; };
   const hastas = [];
   for (let k = 1; k <= n; k++) {

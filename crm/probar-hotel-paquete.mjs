@@ -1,6 +1,7 @@
 // Hotel cambiado en un paquete (pedido 42: Luz Garden en vez del Vista): precio, triple y propuesta.
 import assert from 'node:assert/strict';
 import { precioLinea, cambioHotelPaquete, estadiasPaquete } from '../functions/_lib/cotizar.js';
+import { nochesDePaquete } from '../functions/_lib/ct-noches.js';
 import { conHotelDelPaquete, conHotelElegidoEnTextos } from '../functions/_lib/ct-propuesta-datos.js';
 
 const tf = (hotel_id, hab, soles) => ({ id: hotel_id * 100 + hab.length, hotel_id, habitacion: hab, temporada: 'todas', neto_cent: soles * 100, moneda: 'PEN', vigente_desde: '2026-01-01', vigente_hasta: '2027-12-31' });
@@ -47,4 +48,18 @@ assert.deepEqual(conHotelElegidoEnTextos(datos, { vista: { lineas: [base] }, cat
 // Si otra noche del viaje duerme en el Vista, no se toca.
 const conVista = { lineas: [...vista.lineas, { tipo: 'hotel', hotel_id: 34, dia: 8 }] };
 assert.match(JSON.stringify(conHotelElegidoEnTextos(datos, { vista: conVista, catalogo })), /Vista Machupicchu/);
+
+// Qué noche va en cada hotel (pedido 47: 6 noches en el Auri y 1 en el Vista, que es la segunda, no la séptima).
+const auri = { id: 32, nombre: 'Hotel Boutique Auri', ciudad: 'Cusco', activo: 1, tarifas: [] };
+const completo = { id: 226, tipo: 'paquete', hoteles: [{ hotel_id: 32, noches: 3, orden: 0 }, { hotel_id: 34, noches: 1, orden: 1 }] };
+const paso = (texto) => ({ titulo: 'Noche', texto });
+const ficha = { dias_detalle: [{ dia: 2, pasos: [paso('Nuestro personal te lleva al Hotel Vista Machupicchu.')] }, { dia: 4, pasos: [paso('Noche en Santa Teresa, en un hotel sencillo.')] }] };
+const cat2 = { hoteles: [...hoteles, auri] };
+const nn = nochesDePaquete(completo, { catalogo: cat2, ficha, dias: 6 });
+assert.deepEqual(nn.noches.map((x) => (x.hotel ? x.hotel.id : x.ciudad)), [32, 34, 32, 'Santa Teresa', 32]);
+assert.equal(nn.seguro, true);
+// Sin ficha, el orden del tarifario; y si no alcanza para todas las noches, lo dice.
+const sf = nochesDePaquete(completo, { catalogo: cat2, dias: 6 });
+assert.deepEqual(sf.noches.map((x) => x.hotel && x.hotel.id), [32, 32, 32, 34, null]);
+assert.equal(sf.seguro, false);
 console.log('hotel del paquete: ok');

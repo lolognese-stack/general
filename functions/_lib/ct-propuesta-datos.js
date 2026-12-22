@@ -9,6 +9,7 @@ import { sumarDias, estadiasPaquete, cambiosHotelDe } from './cotizar.js';
 import { claudeJson } from './claude.js';
 import { CRITERIO_PROPUESTAS } from './criterio-propuestas.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
+import { nochesDePaquete } from './ct-noches.js';
 import { registroFotos, reservadasDe, fotografiarDia } from './ct-fotos.js';
 import { fotosDe, fotosHotel, lugar, lugaresDe, lugarDeCiudad, paradasDeActividad, paradasDe } from './ct-mapa.js';
 
@@ -217,10 +218,49 @@ export function conHotelDelPaquete(lineas, catalogo, pax, config = {}) {
   return out;
 }
 
+// Las noches de hotel que van dentro de un paquete: Map(día del viaje -> { hotel, ciudad, l, seguro }). Una noche con un hotel
+// cargado en la cotización no entra: manda ese.
+export function nochesIncluidas(lineas, catalogo, web = []) {
+  const out = new Map();
+  const cargada = (d) => lineas.some((h) => h.tipo === 'hotel' && (h.dia || 0) <= d && d < (h.dia || 0) + (Number(h.cantidad) || 1));
+  for (const l of lineas) {
+    const s = l.tipo !== 'hotel' && l.dia ? (catalogo.servicios || []).find((x) => x.id === l.servicio_id) : null;
+    const m = s && (s.hoteles || []).length ? String(s.duracion || '').match(/(\d+)\s*D/i) : null;
+    if (!m) continue;
+    const r = nochesDePaquete(s, { catalogo, ficha: fichaDe(web, l.web_producto_id) || fichaDe(web, s.web_id), dias: Number(m[1]), cambios: cambiosHotelDe(l) });
+    r.noches.forEach((x, k) => { const d = l.dia + k; if ((x.hotel || x.ciudad) && !cargada(d) && !out.has(d)) out.set(d, { ...x, l, seguro: r.seguro }); });
+  }
+  return out;
+}
+// Reordena las estadías del pedido según las noches del paquete. Solo cambia el ORDEN: si las noches por ciudad no son las mismas
+// (alguien cambió el itinerario a mano), quedan como están. La noche en un pueblo sin hotel cargado sigue contada donde estaba.
+export function destinosPorNoche(destinos, noches) {
+  const antes = destinos.flatMap((d) => Array(Math.max(0, Number(d.noches) || 0)).fill(d.ciudad));
+  const dias = [...noches].filter(([d, x]) => x.seguro && d <= antes.length).map(([d]) => d);
+  if (!dias.length) return destinos;
+  const quedan = dias.map((d) => antes[d - 1]), despues = antes.slice(), sinCiudad = [];
+  for (const d of dias) {
+    const x = noches.get(d), i = x.hotel ? quedan.findIndex((c) => normalizar(c) === normalizar(x.ciudad)) : -1;
+    if (i >= 0) despues[d - 1] = quedan.splice(i, 1)[0]; else if (x.hotel) return destinos; else sinCiudad.push(d);
+  }
+  for (const d of sinCiudad) despues[d - 1] = quedan.shift();
+  if (despues.every((c, i) => c === antes[i])) return destinos;
+  const out = [];
+  for (const c of despues) { const u = out[out.length - 1]; if (u && u.ciudad === c) u.noches++; else out.push({ ciudad: c, noches: 1 }); }
+  const ultimo = destinos[destinos.length - 1];   // la última ciudad puede no tener noches (se vuela desde ahí)
+  if (!(Number(ultimo.noches) > 0)) out.push(ultimo);
+  return out;
+}
+
 function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [], textos = {}, hoy, numero, previo = null }, reservar) {
-  const { cotizacion: c, pedido: p, totales: t } = vista;
+  const { cotizacion: c, totales: t } = vista;
+  let p = vista.pedido;
   const pax = Math.max(1, Number(p.pasajeros) || 1);
   const lineas = conHotelDelPaquete(vista.lineas, catalogo, pax, c.config);
+  // Los hoteles que trae un paquete van en su propio bloque con fotos, igual que uno cargado aparte (Lorenzo, 22/12/2026), y la
+  // noche fuera de Cusco en el día que dice la ficha. El precio no cambia: siguen dentro del paquete.
+  const nochesPaq = nochesIncluidas(lineas, catalogo, web);
+  p = { ...p, destinos: destinosPorNoche(p.destinos || [], nochesPaq) };
   const tentativa = Boolean(p.fecha_tentativa);   // fecha elegida al crear el pedido, sin pasajes todavía
   const inicio = p.fecha_inicio || null;
   const { dest, n: nDias, ciudadIdx } = diasDe(p, lineas);
@@ -327,6 +367,15 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     if (enRango.some((l) => esTraslado(l) && /nocturno|bus cama|de noche/i.test(l.descripcion || ''))) return 'Noche en bus cama';
     return sinHotel(p) ? 'Alojamiento por tu cuenta' : 'Hotel a confirmar';
   };
+  // Los hoteles de una estadía, con los que trae el paquete: "Hotel Boutique Auri, 1 noche en Santa Teresa y Hotel Polo".
+  const hotelesDeEstadia = (e) => {
+    const xs = [];
+    for (let d = e.primerDia; d < e.ultimoDia; d++) {
+      const h = hoteles.find((y) => (y.dia || 1) <= d && d < (y.dia || 1) + (Number(y.cantidad) || 1)), i = nochesPaq.get(d);
+      if (h) xs.push(nombreHotel(h)); else if (i) xs.push(i.hotel ? i.hotel.nombre : `una noche en ${i.ciudad}`);
+    }
+    return [...new Set(xs)];
+  };
   const nombreHotel = (l) => (l ? String(l.descripcion).split(' · ')[0] : 'Hotel a confirmar');
   // Textos de cada estadía: por número de tramo (puede haber dos en Cusco); los guardados de antes, por nombre.
   const textoDe = (ciudad, i = null) => (textos.ciudades || []).find((x) => x.tramo != null && x.tramo === (i == null ? -1 : i + 1))
@@ -335,15 +384,18 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const fotosEstadia = (e) => [...new Set(resto.filter((l) => !esTraslado(l) && !esVuelo(l) && (l.dia || 1) >= e.primerDia && (l.dia || 1) <= Math.max(e.primerDia, e.ultimoDia - 1)).flatMap((l) => fotosFicha(fichaLinea(l))))];
 
   // Portada: si el viaje pasa por Machu Picchu, esa; si no, la primera ciudad.
-  const vaAMachu = resto.some((l) => lugaresDe(l.descripcion).some((x) => x.id === 'machu-picchu'));
+  // Un paquete no lo dice en su nombre (Cusco Completo): se mira también el título de cada día de su ficha.
+  const vaAMachu = resto.some((l) => [l.descripcion, ...(diasDeLinea(l) > 1 ? ((fichaLinea(l) || {}).dias_detalle || []).map((x) => x.titulo || '') : [])]
+    .some((tx) => lugaresDe(tx).some((x) => x.id === 'machu-picchu')));
   const fotoPortada = vaAMachu ? usar(fotosDe('machu-picchu')[1]) : fotoCiudad(dest[0] && dest[0].ciudad, 1, fotosEstadia(estadias[0]), false);
 
   const ciudades = estadias.map((e) => {
     const h = hotelDeEstadia(e);
     const tx = textoDe(e.ciudad, e.i);
+    const varios = [...nochesPaq.keys()].some((d) => d >= e.primerDia && d < e.ultimoDia) ? hotelesDeEstadia(e) : [];
     return {
       nombre: e.ciudad, rango: inicio ? rango(fechaDia(e.primerDia), fechaDia(Math.min(nDias, e.ultimoDia))) : '',
-      titulo: tx.titulo || e.ciudad, noches: e.noches, hotel: h ? nombreHotel(h) : alojamientoSinHotel(e), propio: !h && alojamientoSinHotel(e) === 'Alojamiento por tu cuenta', linea: tx.linea || '', tags: lista4(tx.tags),
+      titulo: tx.titulo || e.ciudad, noches: e.noches, ...(varios.length > 1 ? { hoteles: varios } : {}), hotel: varios.length ? listaY(varios) : h ? nombreHotel(h) : alojamientoSinHotel(e), propio: !varios.length && !h && alojamientoSinHotel(e) === 'Alojamiento por tu cuenta', linea: tx.linea || '', tags: lista4(tx.tags),
       foto: '',   // la de su capítulo: se completa al armar el día por día
     };
   });
@@ -460,8 +512,10 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     const otroHotel = (x) => hotelesDia.length && /\bhotel\b/i.test(x) && /^hotel\s+\S/i.test(x.trim()) && !hotelesDia.some((n) => normalizar(x).includes(n));
     const todosChips = [...new Set([...cambiadosDia, ...partes.flatMap(incluyeParte).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean)])].filter((x) => !otroHotel(x));
     const enteros = todosChips.filter((x) => x.length <= 60 && !chipsUsados.has(x));
-    const chips = (enteros.length ? enteros : todosChips.filter((x) => !chipsUsados.has(x)).map((x) => recorta(x, 60))).slice(0, 4);
-    if (partes.some((p) => p.x.de > 1)) chips.forEach((x) => chipsUsados.add(x));
+    const variosDias = partes.some((p) => p.x.de > 1);
+    // En un paquete, lo que no entra entero ya está en "Qué incluye": recortado y repetido cada día no dice nada.
+    const chips = (enteros.length || (variosDias && partes.some((p) => p.x.parte > 1)) ? enteros : todosChips.filter((x) => !chipsUsados.has(x)).map((x) => recorta(x, 60))).slice(0, 4);
+    if (variosDias) chips.forEach((x) => chipsUsados.add(x));
     // Lo que NO incluye y qué llevar, de la ficha de cada actividad (en un 2D/1N, solo su primer día).
     // Si el servicio es un solo día de su ficha, manda lo que dice el tarifario (es lo que se vende).
     const noIncDia = [], llevarDia = [];
@@ -511,6 +565,24 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
           // Lo que ve el cliente son las estrellas (el Nivel Básico/Intermedio/Lujo es interno). Sin estrellas, no hay fila.
           ha && Number(ha.estrellas) >= 1 ? ['Categoría', `${Number(ha.estrellas)}★`] : null,
           tarifas.length ? ['Tarifa estimativa', `${tarifas.join(' · ')} por noche`] : null,
+        ].filter(Boolean),
+      });
+    }
+    // El hotel que trae el paquete, la primera noche que se duerme ahí. Un bloque por hotel, con todas sus noches.
+    const inc = nochesPaq.get(d);
+    if (inc && inc.hotel && ![...nochesPaq].some(([k, x]) => k < d && x.hotel && x.hotel.id === inc.hotel.id)) {
+      const suyas = [...nochesPaq].filter(([, x]) => x.hotel && x.hotel.id === inc.hotel.id).map(([k]) => k).sort((a, b) => a - b);
+      const seguidas = suyas.every((k, i) => !i || k === suyas[i - 1] + 1), n = suyas.length, fotos = fotosHotel(inc.hotel.nombre);
+      const habs = habitacionesPara(pax), tipos = [...new Set(habs)].map((h) => [habs.filter((x) => x === h).length, HAB[h]]);
+      flujo.push({
+        t: 'hotel', dia: d, ciudad: inc.hotel.ciudad || e.ciudad, nombre: inc.hotel.nombre, noches: n, incluido: true, foto: fotos[0] || FOTO_HOTEL, galeria: fotos.slice(1),
+        ...descripcionHotel(inc.hotel),
+        filas: [
+          ['Estadía', `${n} ${n === 1 ? 'noche' : 'noches'}${inc.seguro && !seguidas ? `: días ${listaY(suyas)}` : ''}`],
+          inicio && inc.seguro && seguidas ? ['Entrada · salida', `${corta(fechaDia(d))} → ${corta(fechaDia(d + n))}`] : null,
+          ['Habitación', tipos.length > 1 ? tipos.map(([k, x]) => `${k} ${x}`).join(' y ') : `${tipos[0][0]} ${tipos[0][0] === 1 ? 'habitación' : 'habitaciones'} ${tipos[0][1]}`],
+          Number(inc.hotel.estrellas) >= 1 ? ['Categoría', `${Number(inc.hotel.estrellas)}★`] : null,
+          ['Precio', 'Incluido en el total'],
         ].filter(Boolean),
       });
     }
@@ -591,7 +663,7 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     ciudades,
     flujo,
     final: { stats: `${nDias} ${nDias === 1 ? 'día' : 'días'} · ${paradas.length || nDestinos} ${(paradas.length || nDestinos) === 1 ? 'destino' : 'destinos'} · ${Math.max(0, nDias - 1)} noches`, titulo: (textos.final && textos.final.titulo) || '', nota: (textos.final && textos.final.nota) || '' },
-    incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length, fichaLinea, sinHotel(p) ? hoteles : null), no_incluye: recorta([sinHotel(p) ? (hoteles.length ? 'Alojamiento (salvo el indicado)' : 'Alojamiento') : '', noIncluyeDe(resto, servicioDe, fichaLinea)].filter(Boolean).join(' · '), 600) },
+    incluye: { copy: '', items: incluyeDe(resto, servicioDe, hoteles.length, fichaLinea, sinHotel(p) ? hoteles : null, pax), no_incluye: recorta([sinHotel(p) ? (hoteles.length ? 'Alojamiento (salvo el indicado)' : 'Alojamiento') : '', noIncluyeDe(resto, servicioDe, fichaLinea)].filter(Boolean).join(' · '), 600) },
     precio: { totalPP, totalGrupo: Math.round(t.venta_cent) / 100, ventaAdultos: t.venta_adultos_cent == null ? null : Math.round(t.venta_adultos_cent) / 100, ventaMenores: t.venta_menores_cent == null ? null : Math.round(t.venta_menores_cent) / 100, copy: '', filas,
       aConfirmar: [...new Set(resto.filter(aConfirmar).map((l) => String(l.descripcion).split(' · ')[0]))], nota: hayEstimativos || porPaquete && c.usa_prueba ? 'Las tarifas marcadas como estimativas se confirman al reservar.' : '' },
   };
@@ -602,14 +674,14 @@ const lista4 = (v) => (Array.isArray(v) ? v.map((x) => recorta(x, 40)).filter(Bo
 
 // "Qué incluye" desde el catálogo: lo que el cliente compra, sin netos ni notas internas.
 // Sin "incluye" en el tarifario, el de la ficha de la web (lo que el cliente ve publicado).
-function incluyeDe(resto, servicioDe, hayHoteles, fichaLinea = () => null, sueltos = null) {
+function incluyeDe(resto, servicioDe, hayHoteles, fichaLinea = () => null, sueltos = null, pax = 2) {
   const items = [];
   // Alojamiento por su cuenta salvo alguna noche puntual (Aguas Calientes): se nombra ese hotel, no "alojamiento con desayuno".
   if (sueltos && sueltos.length) {
     const nombres = [...new Set(sueltos.map((h) => String(h.descripcion).split(' · ')[0]))];
     const noches = Math.max(...sueltos.map((h) => Number(h.cantidad) || 1));
     items.push({ title: `Alojamiento en ${nombres.join(' y ')}`, detail: `Solo ${noches === 1 ? 'esa noche' : 'esas noches'}: el resto del alojamiento va por tu cuenta.` });
-  } else if (hayHoteles) items.push({ title: 'Alojamiento con desayuno', detail: 'En habitación doble, según el detalle de cada ciudad.' });
+  } else if (hayHoteles) items.push({ title: 'Alojamiento con desayuno', detail: `En habitación ${pax === 1 ? 'simple' : 'doble'}, según el detalle de cada ciudad.` });
   const vistos = new Set();
   for (const l of resto) {
     const s = servicioDe(l);

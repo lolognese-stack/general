@@ -91,8 +91,14 @@ await test('la propuesta generada por el equipo los trae y la página los muestr
   assert.ok(datos.pagosDestino.items.length >= 2);
   const html = renderPagina(datos, { slug: 'ana-x', vista: true });
   assert.match(html, /<p class="tl__t">Se paga allá<\/p><ul class="ck ck--punto"><li><i aria-hidden="true"><\/i><span>Ingreso a la Montaña de Colores \(Vinicunca\): ~USD 8.60<\/span><\/li>/);
-  assert.match(html, /<h4>Lo que pagas allá<\/h4>/);
-  assert.match(html, /Total aproximado por persona<\/span><b>~USD 28.70<\/b>/);
+  // El resumen del final es chico: un párrafo y la lista, sin título propio (Lorenzo, 22/12/2026).
+  assert.match(html, /<div class="alla rv"><p><b>Lo que pagas allá<\/b>, aprox\. ~USD 28\.70 por persona\./);
+  assert.doesNotMatch(html, /<h4>Lo que pagas allá/);
+  // En cada día, "Se paga allá" va debajo de "No incluye".
+  const dia = datos.flujo.find((x) => x.t === 'dia' && (x.pagos || []).length);
+  dia.no_incluye = ['Almuerzo'];
+  const h2 = renderPagina(datos, { slug: 'ana-x', vista: true });
+  assert.match(h2, /<div class="dx__c"><[^>]*><p class="tl__t">No incluye<\/p>(?:(?!<div class="dx__c">)[\s\S])*?<p class="tl__t">Se paga allá<\/p>/);
 });
 
 console.log(`pagos-destino: ${n} pruebas OK`);

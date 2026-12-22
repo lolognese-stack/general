@@ -18,7 +18,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // n: cuántas fotos tiene en el banco.  ll: [longitud, latitud].
 const L = (id, nombre, tipo, n, ll, re, texto = '', extra = {}) => ({ id, nombre, tipo, n, ll, re, texto, ...extra });
 export const LUGARES = [
-  L('cusco', 'Cusco', 'ciudad', 7, [-71.978, -13.517], /\bcus[cq]o\b|\bcuzco\b/, 'La antigua capital inca, con calles de piedra y una plaza que se vive de día y de noche.', { amb: [/\bplaza de armas\b/, /\b(cus[cq]o|cuzco|valle sagrado|urubamba|ollanta\w*|aguas calientes|machu\w*|pisa[cq]|chinchero|maras|moray|sa[cq]say\w*)\b/] }),
+  L('cusco', 'Cusco', 'ciudad', 10, [-71.978, -13.517], /\bcus[cq]o\b|\bcuzco\b/, 'La antigua capital inca, con calles de piedra y una plaza que se vive de día y de noche.', { amb: [/\bplaza de armas\b/, /\b(cus[cq]o|cuzco|valle sagrado|urubamba|ollanta\w*|aguas calientes|machu\w*|pisa[cq]|chinchero|maras|moray|sa[cq]say\w*)\b/] }),
   L('sacsayhuaman', 'Sacsayhuamán', 'detalle', 4, null, /\bsa[ck]say ?huaman\b/),
   L('catedral-cusco', 'Iglesias del Cusco', 'detalle', 1, null, /\bcircuito religioso\b/),
   L('san-pedro', 'Mercado de San Pedro', 'detalle', 1, null, /\bmercado (central )?(de )?san pedro\b/),
@@ -40,7 +40,7 @@ export const LUGARES = [
   L('inka-jungle', 'Inka Jungle', 'lugar', 2, [-72.6, -13.1], /\bin[ck]a jungle\b|\bhidroelectrica\b/, 'Bicicleta, selva y vías de tren hasta Machu Picchu.'),
   L('camino-inka', 'Camino Inka', 'lugar', 1, [-72.45, -13.23], /\bcamino in[ck]a\b|\bin[ck]a trail\b/, 'El sendero de piedra original que llega a Machu Picchu.'),
   L('salkantay', 'Salkantay', 'lugar', 3, [-72.545, -13.335], /\bsal[ck]antay\b/, 'El paso de montaña al pie de un nevado de más de 6.000 metros.'),
-  L('humantay', 'Laguna Humantay', 'lugar', 3, [-72.585, -13.353], /\bhumantay\b/, 'Laguna turquesa al pie del glaciar, a 4.200 metros.'),
+  L('humantay', 'Laguna Humantay', 'lugar', 5, [-72.585, -13.353], /\bhumantay\b/, 'Laguna turquesa al pie del glaciar, a 4.200 metros.'),
   L('choquequirao', 'Choquequirao', 'lugar', 2, [-72.874, -13.394], /\bchoquequirao\b/, 'La hermana de Machu Picchu, a la que solo se llega caminando.'),
   L('montana-colores', 'Montaña de Colores', 'lugar', 3, [-71.303, -13.87], /\bmontanas? (de )?(los )?((7|siete) )?colores\b|\bvinicunca\b|\b(7|siete) colores\b/, 'Vinicunca: franjas de minerales de colores, a más de 5.000 metros.'),
   L('valle-rojo', 'Valle Rojo', 'lugar', 2, null, /\bvalle rojo\b/, 'Montañas rojas junto a la Montaña de Colores.', { de: 'montana-colores' }),
@@ -219,7 +219,7 @@ export function paradasDe(d) {
     if (!visitas.length) sumar(idDe(x.duerme || x.empieza), x.dia, x.duermeNombre || x.empiezaNombre);
     else if (x.duermeNombre) sumar(idDe(x.duerme), null, x.duermeNombre);
   }
-  for (const c of d.ciudades || []) { const p = sumar(idDe(lugarDeCiudad(c.nombre)), null, c.nombre); if (p && Number(c.noches) > 0) p.estadias.push({ noches: Number(c.noches), hotel: c.hotel, propio: !!c.propio, ciudad: c.nombre }); }
+  for (const c of d.ciudades || []) { const p = sumar(idDe(lugarDeCiudad(c.nombre)), null, c.nombre); if (p && Number(c.noches) > 0) p.estadias.push({ noches: Number(c.noches), hotel: c.hotel, hoteles: c.hoteles, propio: !!c.propio, ciudad: c.nombre }); }
   // Pasos que no son parada propia se nombran, pero no se numeran (quedan como puntos chicos en el mapa).
   return out;
 }
@@ -324,7 +324,7 @@ export function mapaSvg(d, marcoId, paradas, assets) {
 }
 
 const listaY = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
-// El recorrido: la lista 1, 2, 3 de destinos, cada uno abierto (foto grande, texto y noches). Sin mapa desde el 21/12/2026
+// El recorrido: la lista 1, 2, 3 de destinos, cada uno abierto (una foto chica al costado, texto y noches). Sin mapa desde el 21/12/2026
 // (Lorenzo: "recorrido sin mapa"); mapaSvg queda por si vuelve. Devuelve '' si ningún destino está en el banco de lugares
 // (la página muestra las tarjetas de ciudades como antes).
 export function recorridoHtml(d) {
@@ -334,7 +334,7 @@ export function recorridoHtml(d) {
     const fotos = fotosDe(p.id).slice(0, 1);   // solo la primera: las otras van en los días y en los pasos, sin repetirse
     const dias = p.dias.length ? `${p.dias.length > 1 ? 'Días' : 'Día'} ${listaY(p.dias.slice().sort((a, b) => a - b))}` : '';
     const noches = p.estadias.reduce((s, e) => s + e.noches, 0);
-    const donde = [...new Set(p.estadias.map((e) => (e.propio ? 'alojamiento por tu cuenta' : e.hotel)).filter(Boolean))];
+    const donde = [...new Set(p.estadias.flatMap((e) => (e.propio ? ['alojamiento por tu cuenta'] : e.hoteles || [e.hotel])).filter(Boolean))];
     const otra = p.estadias.find((e) => norm(e.ciudad) !== norm(p.nombre) && norm(e.ciudad) === 'aguas calientes');
     const cuando = dias || (noches ? `${noches} ${noches === 1 ? 'noche' : 'noches'}` : '');
     const foto = fotos.length ? `<div class="pa__f"><img src="${esc(fotos[0])}" alt="${esc(p.nombre)}" loading="lazy"></div>` : '';

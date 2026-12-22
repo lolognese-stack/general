@@ -2,6 +2,7 @@
 // Contenido fijo de la plantilla de propuesta (quiénes somos, cómo reservar, medios de pago, cancelación, FAQ,
 // testimonios por tag, términos). null o [] = falta: se ve como placeholder solo en la vista previa.
 export const CONFIG_PROPUESTA = {
+  "franjaDia": "negra",
   "agencia": {
     "nombre": "Luna Llena Travel",
     "razonSocial": "Full Moon Travel Agency EIRL",

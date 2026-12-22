@@ -4,7 +4,7 @@
 // La primera de cada lugar es la más reconocible: es la que va en el capítulo y en el mapa.
 // 'w:' = repo lunallenatravel-web/assets · 'u:' = Unsplash (licencia libre).
 export const FUENTES = {
-  'cusco': ['w:wp/2023/04/notacusco-1024x448.jpg', 'w:wp/2023/11/cusco2-1024x678.jpg', 'u:1733163013310-5778c3ad78b9', 'w:wp/2023/11/cusco-1024x478.jpg', 'u:1769358730767-ea63216351b7', 'w:wp/2023/11/Loreto-Street-in-Cusco.jpg', 'w:guia/cusco-plaza.webp'],
+  'cusco': ['w:wp/2023/04/notacusco-1024x448.jpg', 'w:wp/2023/11/cusco2-1024x678.jpg', 'u:1733163013310-5778c3ad78b9', 'w:wp/2023/11/cusco-1024x478.jpg', 'u:1769358730767-ea63216351b7', 'w:wp/2023/11/Loreto-Street-in-Cusco.jpg', 'w:guia/cusco-plaza.webp', 'u:1588328275598-aa9ff7afa1f5', 'u:1733163013333-4e406168f751', 'u:1623430829903-f73d401e5473'],
   'sacsayhuaman': ['u:1640525041130-3db495dde1b8', 'u:1640549768697-6e9483127244', 'u:1640525042061-a319d65fb66c', 'u:1640549768434-db515723b626'],
   'catedral-cusco': ['w:wp/2023/11/Circuito-Religioso.jpg'],
   'san-pedro': ['u:1775855032244-628ace213aa3'],
@@ -24,7 +24,7 @@ export const FUENTES = {
   'camino-inka': ['u:1674483789217-0032049e1d6b'],
   'salkantay': ['w:wp/2023/04/salkantay.jpg', 'u:1716618872436-199299927658', 'u:1789262996732-92b3cf4e72f2'],
   'choquequirao': ['w:wp/2023/11/choquequirao-trek-peru-4-days-1.jpg', 'u:1739888040155-4751104e8d1d'],
-  'humantay': ['u:1716618704106-b335685a6b4d', 'w:wp/2023/11/lake-humantay.webp', 'w:guia/humantay.webp'],
+  'humantay': ['u:1716618704106-b335685a6b4d', 'w:wp/2023/11/lake-humantay.webp', 'w:guia/humantay.webp', 'u:1587951877320-fb37b26214a7', 'u:1693964639327-3028919b906e'],
   'montana-colores': ['w:wp/2023/11/vinicunca.jpg', 'w:wp/2023/11/mountain.jpg', 'w:wp/2023/11/montana-7-colores-2.jpg'],
   'valle-rojo': ['u:1789262103544-9c63ac480113', 'u:1581098769797-f663926c91d9'],
   'cuatrimotos': ['w:fm/cusco.aventura/Cuatrimotos-ATV.jpg'],

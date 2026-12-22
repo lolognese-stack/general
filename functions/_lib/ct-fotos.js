@@ -6,6 +6,7 @@
 //  - La primera foto de cada ciudad o parada es del capítulo y del mapa (reservadas); los días, los pasos y las galerías toman
 //    las siguientes. Un paso al que no le queda foto sin repetir va sin foto.
 //  - El "Plaza de Armas" de un día de Lima es el de Lima (lugaresDe con el contexto del día).
+import { GRANDES, CHICAS } from './fotos-grandes.js';
 import { LUGARES, fotosDe, lugar, lugaresDe, lugarDeCiudad, paradasDe, paradasDeActividad } from './ct-mapa.js';
 // Con espacios entre palabras (el normalizar del tarifario usa guiones).
 const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -16,14 +17,44 @@ const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u03
 const IGUALES = [['ausangate-2', 'siete-lagunas-2'], ['chinchero-1', 'lares-2'], ['puno-2', 'uros-2']];
 export const clave = (u) => { const id = String(u).replace(/^.*\//, '').replace(/\.webp$/, ''); const g = IGUALES.find((x) => x.includes(id)); return g ? g[0] : id; };
 
+export const idFoto = (u) => { const m = String(u || '').match(/\/p-assets\/fotos\/([a-z0-9-]+)\.webp$/); return m ? m[1] : ''; };
+// La versión grande de una foto, para las que van a pantalla completa ('' si no hay): el banco guarda 1.360 px como mucho y en una
+// portada se ven borrosas (Lorenzo, 22/12/2026). Unsplash la da al ancho que se le pida; las de la web, en su original.
+const WEB_FOTOS = 'https://lunallenatravel.vercel.app/assets/';
+export function fotoGrande(u, ancho = 2400) {
+  const f = GRANDES[idFoto(u)];
+  if (f) return f.startsWith('u:') ? `https://images.unsplash.com/photo-${f.slice(2)}?auto=format&fit=max&w=${ancho}&q=80` : WEB_FOTOS + f.slice(2).split('/').map(encodeURIComponent).join('/');
+  return /^https:\/\/images\.unsplash\.com\//.test(u || '') && /[?&]w=\d+/.test(u) ? u.replace(/([?&]w=)\d+/, `$1${ancho}`) : '';
+}
+// La portada y los capítulos ocupan toda la pantalla: una foto chica de origen, o una que ya salió en otro de ellos, se cambia por
+// otra grande del mismo lugar que la propuesta no use. Corre al dibujar: arregla también las propuestas ya publicadas.
+// Devuelve d con esas fotos cambiadas (sin tocar el original).
+export function conFotosNitidas(d) {
+  const flujo = Array.isArray(d.flujo) ? d.flujo : [], usadas = new Set(), vistas = new Set();
+  for (const x of flujo) for (const u of [x.foto, ...(x.galeria || []).map((g) => g && (g.src || g)), ...(x.momentos || []).map((m) => m && m.image)]) if (u) usadas.add(clave(u));
+  if (d.portada) usadas.add(clave(d.portada.foto));
+  const elegir = (u) => {
+    const id = idFoto(u);
+    if (id && (CHICAS.has(id) || vistas.has(clave(u)))) {
+      const otra = fotosDe(id.replace(/-\d+$/, '')).find((x) => GRANDES[idFoto(x)] && !usadas.has(clave(x)));
+      if (otra) { usadas.add(clave(otra)); return otra; }
+    }
+    vistas.add(clave(u));
+    return u;
+  };
+  const portada = d.portada ? { ...d.portada, foto: elegir(d.portada.foto) } : d.portada;
+  return { ...d, portada, flujo: flujo.map((x) => (x && x.t === 'cap' ? { ...x, foto: elegir(x.foto) } : x)) };
+}
+
 export function registroFotos(reservar = null) {
   const usadas = new Set();
   const ids = reservar ? [...reservar] : LUGARES.filter((x) => x.tipo !== 'detalle').map((x) => x.id);
-  const reservadas = new Set(ids.map((id) => fotosDe(id)[0]).filter(Boolean).map(clave));
+  // Un lugar que se visita y tiene una sola foto (Cocalmayo) no la reserva: vale más en grande en su día que solo en la lista.
+  const reservadas = new Set(ids.filter((id) => !((lugar(id) || {}).tipo === 'lugar' && fotosDe(id).length === 1)).map((id) => fotosDe(id)[0]).filter(Boolean).map(clave));
   const usar = (u) => { if (u) usadas.add(clave(u)); return u || ''; };
-  const nueva = (ids, { capitulo = false } = {}) => { for (const id of ids) { const u = fotosDe(id).find((x) => !usadas.has(clave(x)) && (capitulo || !reservadas.has(clave(x)))); if (u) return u; } return ''; };
+  const nueva = (ids, { capitulo = false, grande = false } = {}) => { for (const id of ids) { const xs = fotosDe(id).filter((x) => !usadas.has(clave(x)) && (capitulo || !reservadas.has(clave(x)))); if (xs.length) return (grande && xs.find((x) => !CHICAS.has(idFoto(x)))) || xs[0]; } return ''; };
   // Para un capítulo: la primera sin usar y, si ya no quedan, repetir la primera antes que dejarlo sin foto.
-  const delBanco = (ids, o) => nueva(ids, o) || nueva(ids, { capitulo: true }) || ids.flatMap(fotosDe)[0] || '';
+  const delBanco = (ids, o) => nueva(ids, { grande: true, ...o }) || nueva(ids, { capitulo: true, grande: true }) || ids.flatMap(fotosDe)[0] || '';
   return { usadas, reservadas, usar, nueva, delBanco };
 }
 
@@ -90,7 +121,7 @@ export function fotografiarDia(reg, { momentos, delNombre, propios, enPasos, ctx
   // La foto del día: lo que nombra el día (Taquile, no el lago), después las paradas.
   const sinTren = delNombre.filter((id) => !DEL_CAMINO.includes(id));
   // Sin foto nueva de lo suyo, '' (el día toma una de la ciudad): repetir la del capítulo o la del mapa no.
-  const foto = usar(nueva([...sinTren.filter((id) => lugar(id).tipo === 'detalle'), ...propios, ...sinTren]));
+  const foto = usar(nueva([...sinTren.filter((id) => lugar(id).tipo === 'detalle'), ...propios, ...sinTren], { grande: true }));
   // Galería: lo del nombre (cuatrimotos, valle rojo), las paradas y lo que aparece en los pasos. Un día con varios pasos con foto
   // ya es visual: sin galería.
   const grupo = [...new Set([...delNombre, ...propios, ...enPasos.map((x) => x.id)])];
