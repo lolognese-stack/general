@@ -9716,7 +9716,7 @@ function vtPintar(){
       </li>`).join('') || '<li><span>Sin movimientos.</span></li>'}</ol>
     </fieldset>`;
 
-  const puedeBorrar = obRol === 'admin';
+  const puedeBorrar = obRol === 'admin' || obRol === 'cliente';
   el('vt-drawer-foot').innerHTML = `
     ${puedeBorrar ? `<button type="button" class="btn btn-danger" data-vt-accion="borrar">Borrar</button>` : ''}
     <a class="btn btn-ghost" href="#/op/venta/${encodeURIComponent(v.id)}/guia" onclick="vtCerrar()">Operación →</a>

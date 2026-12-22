@@ -61,13 +61,14 @@ test('desde cotización: lo recibido en parte deja el saldo que falta', async ()
   const d = (await desde({ total_centavos: 90000, recibido_centavos: 40000, medio: 'Yape' })).d;
   assert.equal(d.plata.pagado, 40000); assert.equal(d.plata.saldo, 50000); assert.equal(d.pagos[0].recargo_centavos, 0); assert.ok(d.pagos[0].recibo_num > 0);
 });
-test('borrar una venta con pagos: solo admin y con el nombre; se va todo lo suyo, el gasto queda y el pedido se puede vender otra vez', async () => {
+test('borrar una venta con pagos: admin y equipo, con el nombre; se va todo lo suyo, el gasto queda y el pedido se puede vender otra vez', async () => {
   const v = (await desde({ total_centavos: 90000, recibido_centavos: 90000, medio: 'Yape' })).d.venta;
   DB.sqlite.prepare(`INSERT INTO op_gastos (fecha, total_cent, total_usd_cent, venta_id, creado_en, actualizado_en) VALUES ('2027-01-01', 5000, 5000, ?, '', '')`).run(v.id);
   assert.equal((await enOp('DELETE', `ventas/${v.id}`, { confirmar: 'Otro' })).status, 400);
-  const r = await op({ request: new Request('http://x', { method: 'DELETE', headers: { 'x-crm-token': TOKENS.cliente }, body: JSON.stringify({ confirmar: 'Ana' }) }), env, params: { ruta: ['ventas', v.id] } });
+  const r = await op({ request: new Request('http://x', { method: 'DELETE', headers: { 'x-crm-token': TOKENS.cotizador }, body: JSON.stringify({ confirmar: 'Ana' }) }), env, params: { ruta: ['ventas', v.id] } });
   assert.equal(r.status, 403);
-  assert.equal((await enOp('DELETE', `ventas/${v.id}`, { confirmar: ' ana ' })).status, 200);
+  const eq = await op({ request: new Request('http://x', { method: 'DELETE', headers: { 'x-crm-token': TOKENS.cliente }, body: JSON.stringify({ confirmar: ' ana ' }) }), env, params: { ruta: ['ventas', v.id] } });
+  assert.equal(eq.status, 200);
   for (const t of ['venta_pagos', 'venta_servicios', 'venta_eventos', 'op_gastos']) assert.equal(DB.sqlite.prepare(`SELECT COUNT(*) n FROM ${t} WHERE venta_id = ?`).get(v.id).n, 0, t);
   assert.equal(DB.sqlite.prepare('SELECT COUNT(*) n FROM op_gastos').get().n, 1);
   assert.equal(DB.sqlite.prepare('SELECT estado e FROM ct_pedidos WHERE id = ?').get(v.ct_pedido_id).e, 'aprobada');

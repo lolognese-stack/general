@@ -105,7 +105,7 @@ export async function onRequest({ request, env, params }) {
       if (metodo === 'GET') { const f = await ficha(env, id); if (!f) return json({ error: 'No existe esa venta' }, 404); return json(rol === 'operativo' ? sinMontos(f) : f); }
       if (metodo === 'PATCH') return editarVenta(env, id, b, por);
       if (metodo === 'DELETE') {
-        if (rol !== 'admin') return json({ error: 'Solo el admin puede borrar ventas.' }, 403);
+        if (rol !== 'admin' && rol !== 'cliente') return json({ error: 'Solo el equipo puede borrar ventas.' }, 403);
         const r = await borrarVenta(env, id, (await leerJson(request)).confirmar);
         return r.error ? json({ error: r.error }, r.status) : json({ ok: true });
       }
