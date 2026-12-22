@@ -324,9 +324,25 @@ const insertarLinea = (env, cotId, l) => env.DB.prepare(`INSERT INTO ct_lineas (
 
 export async function cambiarEstado(env, pedidoId, estado, por, nota = null) {
   return env.DB.batch([
-    env.DB.prepare(`UPDATE ct_pedidos SET estado = ?, estado_desde = ${ahora}, actualizado_en = ${ahora} WHERE id = ?`).bind(estado, pedidoId),
+    // propuesta_en = la PRIMERA vez que pasa a 'enviada' (calificado en Objetivos, migración 098); no se pisa después.
+    env.DB.prepare(`UPDATE ct_pedidos SET estado = ?, estado_desde = ${ahora}, actualizado_en = ${ahora},
+      propuesta_en = CASE WHEN ? = 'enviada' THEN coalesce(propuesta_en, ${ahora}) ELSE propuesta_en END WHERE id = ?`).bind(estado, estado, pedidoId),
     env.DB.prepare(`INSERT INTO ct_pedido_estados (pedido_id, estado, por, nota) VALUES (?, ?, ?, ?)`).bind(pedidoId, estado, por, nota),
   ]);
+}
+
+// Probabilidad de reservar (migración 098). La pone SOLO una persona, nunca la IA, y solo con la propuesta ya enviada.
+export const PROBABILIDADES = ['muy', 'probable', 'poco', 'no'];
+export async function probabilidadPedido(env, id, valor, por) {
+  const v = valor || null;
+  if (v !== null && !PROBABILIDADES.includes(v)) return json({ error: 'probabilidad inválida' }, 400);
+  const p = await env.DB.prepare(`SELECT id, lead_id, propuesta_en FROM ct_pedidos WHERE id = ?`).bind(id).first();
+  if (!p) return json({ error: 'No existe' }, 404);
+  if (!p.propuesta_en) return json({ error: 'La probabilidad se marca después de enviar la primera propuesta' }, 409);
+  await env.DB.prepare(`UPDATE ct_pedidos SET probabilidad = ?, probabilidad_por = ?, probabilidad_en = ${ahora} WHERE id = ?`).bind(v, v ? (por || 'equipo') : null, id).run();
+  // Los chats del lead muestran el chip: que el panel los vuelva a pedir.
+  if (p.lead_id) await env.DB.prepare(`UPDATE waweb_chats SET actualizado_en = ? WHERE lead_id = ?`).bind(Date.now(), p.lead_id).run().catch(() => {});
+  return json({ ok: true, id: p.id, lead_id: p.lead_id, probabilidad: v });
 }
 
 const ultimaCotizacion = (env, pedidoId) => env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE pedido_id = ? ORDER BY version DESC LIMIT 1`).bind(pedidoId).first();
@@ -392,6 +408,7 @@ export const duenoDe = (estado) => (estado === 'en_revision' ? 'cotizador' : 'eq
 export async function listarPedidos(env) {
   const r = await env.DB.prepare(`SELECT p.id, p.nombre, p.pais, p.fecha_inicio, p.fecha_fin, p.fecha_tentativa, p.dias, p.origen, p.pasajeros, p.destinos, p.estado, p.estado_desde, p.creado_en, p.creado_por,
       p.urgente, p.nota_pase, p.pasado_en,
+      p.propuesta_en, p.probabilidad,
       c.id AS cotizacion_id, c.version, c.estado AS cot_estado, c.total_venta_cent, c.usa_prueba, c.problemas, c.revisor, c.notas_alvaro,
       (SELECT COUNT(*) FROM ct_lineas l WHERE l.cotizacion_id = c.id AND (l.problema IS NOT NULL OR l.sin_confirmar = 1 OR (l.es_ilustrativa = 1 AND l.pisado_neto = 0 AND l.pisado_venta = 0)))
         + CASE WHEN c.precio_modo = 'paquete_web' AND c.paquete_web_confirmado = 0 THEN 1 ELSE 0 END
@@ -424,7 +441,7 @@ export async function chatDePedido(env, id) {
 
 // Pedidos de un lead o de un chat del inbox (el chip de estado y el link del pase).
 export async function pedidosDe(env, leadId, convId) {
-  const r = await env.DB.prepare(`SELECT p.id, p.nombre, p.estado, p.estado_desde, p.fecha_inicio, p.fecha_tentativa, p.origen,
+  const r = await env.DB.prepare(`SELECT p.id, p.nombre, p.estado, p.estado_desde, p.fecha_inicio, p.fecha_tentativa, p.origen, p.propuesta_en, p.probabilidad,
       c.id AS cotizacion_id, c.version, c.estado AS cot_estado, c.total_venta_cent, c.usa_prueba
     FROM ct_pedidos p
     LEFT JOIN ct_cotizaciones c ON c.id = (SELECT id FROM ct_cotizaciones WHERE pedido_id = p.id ORDER BY version DESC LIMIT 1)

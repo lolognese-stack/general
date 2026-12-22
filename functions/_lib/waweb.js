@@ -14,7 +14,8 @@ export const COLS_MSJ = `jid, id, de_mi, autor_jid, autor_nombre, ts, tipo, text
 // El último pedido y las ventas se juntan una sola vez por consulta (no una subconsulta por chat).
 export const COLS_CHAT = `c.jid, c.nombre, c.numero, c.es_grupo, c.ultimo_ts, c.ultimo_texto, c.ultimo_de_mi, c.ultimo_estado,
   c.no_leidos, c.archivado, c.fijado, c.lead_id, l.nombre AS lead_nombre, c.espera_desde, c.necesita, c.asignado_a,
-  l.etapa, l.ia_calificacion, l.ia_calificacion_por, pe.estado AS pedido_estado, pe.creado_en AS pedido_en, (vv.lead_id IS NOT NULL) AS compro`;
+  l.etapa, l.ia_calificacion, l.ia_calificacion_por, pe.estado AS pedido_estado, pe.creado_en AS pedido_en, (vv.lead_id IS NOT NULL) AS compro,
+  pe.id AS pedido_id, pe.propuesta_en AS pedido_propuesta_en, pe.probabilidad`;
 export const DE_CHATS = `waweb_chats c LEFT JOIN leads l ON l.id = c.lead_id
   LEFT JOIN (SELECT lead_id, MAX(id) AS pid FROM ct_pedidos WHERE lead_id IS NOT NULL GROUP BY lead_id) up ON up.lead_id = c.lead_id
   LEFT JOIN ct_pedidos pe ON pe.id = up.pid
@@ -150,6 +151,7 @@ export async function ingerir(env, b) {
   const msjs = (Array.isArray(b.mensajes) ? b.mensajes : []).slice(0, 3000);
   // El último mensaje de cada chat en este lote: para la vista previa de la lista.
   const ultimos = new Map();
+  const primeros = new Map();
   // Entrantes en vivo de chats 1 a 1 (ni grupos, ni propios, ni historial): los que se avisan.
   const entrantes = [];
   const nombrados = new Set();
@@ -171,6 +173,8 @@ export async function ingerir(env, b) {
     if (m.tipo !== 'sistema') {
       const u = ultimos.get(m.jid);
       if (!u || Number(m.ts) >= Number(u.ts)) ultimos.set(m.jid, m);
+      const p = primeros.get(m.jid);
+      if (p == null || Number(m.ts) < p) primeros.set(m.jid, Number(m.ts));
     }
     // Chats de un usuario de WhatsApp sin número a la vista (@lid): el nombre que puso la persona, para no mostrar el id.
     if (!m.de_mi && m.autor_nombre && !m.jid.endsWith('@g.us') && !nombrados.has(m.jid)) {
@@ -186,6 +190,10 @@ export async function ingerir(env, b) {
       `UPDATE waweb_chats SET ultimo_ts = ?1, ultimo_texto = ?2, ultimo_de_mi = ?3, ultimo_estado = ?4, actualizado_en = ?5
        WHERE jid = ?6 AND (ultimo_ts IS NULL OR ultimo_ts <= ?1 OR ultimo_texto IS NULL)`
     ).bind(Number(m.ts), vistaPrevia(m), m.de_mi ? 1 : 0, num(m.estado), t, jid));
+  }
+  // Primer mensaje conocido del chat: de acá sale "Consulta" en Objetivos (migración 098). Uno por chat y por lote.
+  for (const [jid, ts] of primeros) {
+    stmts.push(env.DB.prepare(`UPDATE waweb_chats SET primer_ts = ?1 WHERE jid = ?2 AND (primer_ts IS NULL OR primer_ts > ?1)`).bind(ts, jid));
   }
 
   for (const c of (Array.isArray(b.cambios) ? b.cambios : []).slice(0, 3000)) {

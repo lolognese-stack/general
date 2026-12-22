@@ -86,16 +86,25 @@ async function propuestas(env) {
 
 // ---------- leads calientes ----------
 async function leadsCalientes(env) {
-  const consulta = (conScore) => env.DB.prepare(`SELECT id, nombre, destinos, personas, fecha_viaje FROM leads
-    WHERE (ia_calificacion = 'caliente'${conScore ? ' OR score >= 7' : ''}) AND CAST(id AS TEXT) NOT IN (SELECT clave FROM chat_avisos WHERE clase = 'lead_caliente') ORDER BY id LIMIT 20`).all();
-  let filas;
-  try { filas = (await consulta(true)).results; } catch { try { filas = (await consulta(false)).results; } catch { return 0; } }
+  // Desde la migración 098 la IA ya no califica: caliente = score >= 7 o un pedido marcado "Muy probable" por una persona.
+  // Sin ct_pedidos (CRM sin cotizador) queda solo el score; sin score, la etiqueta vieja.
+  const CONDS = [
+    `score >= 7 OR id IN (SELECT lead_id FROM ct_pedidos WHERE probabilidad = 'muy' AND lead_id IS NOT NULL)`,
+    `score >= 7`,
+    `ia_calificacion = 'caliente'`,
+  ];
+  let cond = CONDS[0];
+  const consulta = () => env.DB.prepare(`SELECT id, nombre, destinos, personas, fecha_viaje FROM leads
+    WHERE (${cond}) AND CAST(id AS TEXT) NOT IN (SELECT clave FROM chat_avisos WHERE clase = 'lead_caliente') ORDER BY id LIMIT 20`).all();
+  let filas = null;
+  for (const c of CONDS) { cond = c; try { filas = (await consulta()).results; break; } catch {} }
+  if (!filas) return 0;
   if (!filas.length) { if ((await leerN(env, 'sis_leads')) === null) await guardarN(env, 'sis_leads', 1); return 0; }
   const marcar = (l, mensajeId) => env.DB.prepare(`INSERT OR IGNORE INTO chat_avisos (clase, clave, mensaje_id) VALUES ('lead_caliente', ?, ?)`).bind(String(l.id), mensajeId);
   // Primera vez: los que ya eran calientes quedan anotados sin anunciarse (no se publica el historial).
   if ((await leerN(env, 'sis_leads')) === null) {
     let resto = filas;
-    while (resto.length) { await env.DB.batch(resto.map((l) => marcar(l, null))); resto = (await consulta(true).catch(() => consulta(false))).results; }
+    while (resto.length) { await env.DB.batch(resto.map((l) => marcar(l, null))); resto = (await consulta()).results; }
     await guardarN(env, 'sis_leads', 1);
     return 0;
   }

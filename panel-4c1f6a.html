@@ -1648,156 +1648,141 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .cv-kpi .lbl{font-size:11px;font-weight:700;letter-spacing:.02em;color:var(--ink-2)}
 .cv-kpi .sub{font-size:11px;color:var(--ink-3);margin-top:2px}
 
-/* ---------------- Objetivos ---------------- */
-.ob-top{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;margin-bottom:var(--s4)}
-.ob-top .spacer{flex:1}
-.ob-rol{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);background:var(--surface-sunk);border-radius:6px;padding:4px 8px}
-.ob-aviso{background:var(--masomenos-bg);color:var(--masomenos);border-radius:var(--radius-sm);padding:10px 12px;font-size:12.5px;font-weight:600;margin-bottom:var(--s4)}
-.ob-grid{display:grid;grid-template-columns:1fr;gap:var(--s3)}
-@media (min-width:761px){.ob-grid{grid-template-columns:repeat(3,1fr)}.ob-grid .span2{grid-column:span 2}.ob-grid .span3{grid-column:span 3}}
-.ob-derivado{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--s3);margin-top:var(--s2)}
-.ob-derivado .kpi dd{font-size:20px}
-.ob-curva{overflow-x:auto}
-.ob-curva table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:720px}
-.ob-curva th{background:var(--surface-2);text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);padding:8px var(--s2);border-bottom:1px solid var(--line);white-space:nowrap}
-.ob-curva td{padding:4px var(--s2);border-bottom:1px solid var(--line-soft)}
-.ob-curva td:first-child{font-weight:700;color:var(--ink-2);white-space:nowrap}
-.ob-curva input[type=number]{width:74px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface-2);font-size:12.5px;font-variant-numeric:tabular-nums;min-height:32px}
-.ob-curva input[type=number]:focus{border-color:var(--glacier);outline:none}
-.ob-curva input.derivado{background:transparent;border-color:transparent;color:var(--ink-3);font-weight:700}
-.ob-curva tfoot td{font-weight:700;color:var(--ink);background:var(--surface-2)}
-.ob-curva tfoot td.mal{color:var(--obj-no)}
-.ob-actions{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin-top:var(--s4)}
-.ob-saved{font-size:12px;color:var(--si);font-weight:600}
-.ob-chip{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.04em;border-radius:5px;padding:2px 7px;text-transform:uppercase}
-.ob-chip[data-e="superado"]{color:var(--obj-superado);background:var(--obj-superado-bg)}
-.ob-chip[data-e="cumplido"]{color:var(--si);background:var(--si-bg)}
-.ob-chip[data-e="cerca"]{color:var(--obj-cerca);background:var(--obj-cerca-bg)}
-.ob-chip[data-e="no_cumplido"]{color:var(--obj-no);background:var(--obj-no-bg)}
-.ob-chip[data-e="en_curso"]{color:var(--glacier);background:var(--glacier-soft)}
-.ob-chip[data-e="sin_datos"],.ob-chip[data-e="pendiente"]{color:var(--ink-3);background:var(--surface-sunk)}
-.ob-vacio{padding:var(--s6);text-align:center;color:var(--ink-3);font-size:13px}
-
-/* Objetivos -- vista del cliente. Mobile first: una columna, todo apilado;
-   desde 761px el hero y el gráfico van lado a lado. */
-.ob-hero{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:var(--s5);box-shadow:var(--shadow);margin-bottom:var(--s4)}
-.ob-hero .ob-meta{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin-bottom:4px}
-.ob-hero .ob-titulo{font-size:16px;font-weight:700;letter-spacing:-.01em;line-height:1.35;margin-bottom:var(--s4)}
-.ob-big{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.ob-big b{font-size:40px;font-weight:800;letter-spacing:-.035em;line-height:1;font-variant-numeric:tabular-nums}
-.ob-big span{font-size:14px;color:var(--ink-3);font-weight:600}
-.ob-track{position:relative;height:12px;background:var(--surface-sunk);border-radius:99px;margin:var(--s3) 0 22px;overflow:visible}
-.ob-track .fill{position:absolute;left:0;top:0;bottom:0;background:var(--glacier);border-radius:99px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
-.ob-track .mark{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink);border-radius:2px;transform:translateX(-50%)}
-.ob-track .mark::after{content:attr(data-l);position:absolute;top:100%;margin-top:6px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:700;color:var(--ink-2);white-space:nowrap}
-.ob-leyenda{display:flex;gap:var(--s4);font-size:12px;color:var(--ink-2);flex-wrap:wrap;margin-top:var(--s3)}
-.ob-leyenda b{font-variant-numeric:tabular-nums;color:var(--ink)}
-.ob-reloj{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s2);margin-top:var(--s4);padding-top:var(--s4);border-top:1px solid var(--line-soft)}
-.ob-reloj div{font-size:11px;color:var(--ink-3);font-weight:600}
-.ob-reloj div b{display:block;font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums;margin-top:1px}
-@media (min-width:761px){.ob-reloj{grid-template-columns:repeat(4,1fr)}}
-
-.ob-semanas{display:flex;gap:6px;overflow-x:auto;padding:2px 2px var(--s2);margin-bottom:var(--s4);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
-.ob-sem{flex:none;min-width:58px;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);padding:6px 8px;text-align:center;cursor:pointer;color:var(--ink-2);transition:border-color .18s,transform .18s;touch-action:manipulation}
-.ob-sem:hover{border-color:var(--ink-3)}
-.ob-sem b{display:block;font-size:12px;font-weight:800}
-.ob-sem i{display:block;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;margin-top:2px}
-.ob-sem[data-e="superado"]{border-color:var(--obj-superado);background:var(--obj-superado-bg);color:var(--obj-superado)}
-.ob-sem[data-e="cumplido"]{border-color:var(--si);background:var(--si-bg);color:var(--si)}
-.ob-sem[data-e="cerca"]{border-color:var(--obj-cerca);background:var(--obj-cerca-bg);color:var(--obj-cerca)}
-.ob-sem[data-e="no_cumplido"]{border-color:var(--obj-no);background:var(--obj-no-bg);color:var(--obj-no)}
-.ob-sem[data-e="en_curso"]{border-color:var(--glacier);background:var(--glacier-soft);color:var(--glacier);box-shadow:0 0 0 3px color-mix(in srgb,var(--glacier) 22%,transparent)}
-.ob-sem[data-e="pendiente"]{opacity:.55}
-
-.ob-dos{display:grid;grid-template-columns:1fr;gap:var(--s4)}
-@media (min-width:761px){.ob-dos{grid-template-columns:1fr 1fr}}
-.ob-chart{width:100%;height:auto;display:block;overflow:visible}
-.ob-chart text{font-family:inherit;font-size:10.5px;fill:var(--ink-3);font-weight:600}
-.ob-chart .lbl{font-size:10px;fill:var(--ink-2);font-weight:700}
-.ob-legend{display:flex;gap:var(--s4);font-size:11.5px;color:var(--ink-2);flex-wrap:wrap;margin-bottom:var(--s3)}
-.ob-legend span{display:inline-flex;align-items:center;gap:6px}
-.ob-legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
-.ob-legend i.linea{height:3px;border-radius:2px;width:16px}
-
-.ob-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:var(--s4) var(--s5);box-shadow:var(--shadow);margin-bottom:var(--s3);scroll-margin-top:var(--s4)}
-.ob-card.previa{border-style:dashed;background:var(--surface-2)}
-.ob-card.previa .ob-principal b{color:var(--ink-3)}
-.ob-previa{background:none;border:1px dashed var(--line);color:var(--ink-3)}
-.ob-h-previa small{display:block;margin-top:2px;font-size:11.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-3)}
-.ob-card.actual{border-color:var(--glacier)}
-.ob-card-head{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
-.ob-card-head h4{margin:0;font-size:14px;font-weight:800;letter-spacing:-.01em}
-.ob-card-head .fechas{font-size:11.5px;color:var(--ink-3);font-weight:600}
-.ob-card-head .spacer{flex:1}
-.ob-principal{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px}
-.ob-principal b{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
-.ob-principal span{font-size:13px;color:var(--ink-3);font-weight:600}
-.ob-ritmo{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--glacier);background:var(--glacier-soft);border-radius:8px;padding:5px 9px;margin:4px 0 var(--s2)}
-.ob-ind{display:grid;grid-template-columns:1fr;gap:8px;margin-top:var(--s3)}
-@media (min-width:761px){.ob-ind{grid-template-columns:1fr 1fr}}
-.ob-bullet{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;font-size:12px}
-.ob-bullet .n{color:var(--ink-2);font-weight:600}
-.ob-bullet .v{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink);white-space:nowrap}
-.ob-bullet .v small{color:var(--ink-3);font-weight:600}
-.ob-bullet .bar{grid-column:1/-1;position:relative;height:6px;background:var(--surface-sunk);border-radius:99px}
-.ob-bullet .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--ink-3)}
-.ob-bullet .bar i[data-e="superado"]{background:var(--obj-superado)}
-.ob-bullet .bar i[data-e="cumplido"]{background:var(--si)}
-.ob-bullet .bar i[data-e="cerca"]{background:var(--obj-cerca)}
-.ob-bullet .bar i[data-e="no_cumplido"]{background:var(--obj-no)}
-.ob-bullet .bar em{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);transform:translateX(-50%)}
-.ob-notas{display:grid;grid-template-columns:1fr;gap:var(--s3);margin-top:var(--s4);padding-top:var(--s3);border-top:1px solid var(--line-soft)}
-@media (min-width:761px){.ob-notas{grid-template-columns:1fr 1fr}}
-.ob-notas h5{margin:0 0 3px;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
-.ob-notas p{margin:0;font-size:13px;line-height:1.5;color:var(--ink)}
-.ob-notas p.vacio{color:var(--ink-3);font-style:italic}
-.ob-pendientes{font-size:12.5px;color:var(--ink-3);padding:var(--s3) var(--s4);background:var(--surface-2);border:1px dashed var(--line);border-radius:var(--radius-sm);margin-bottom:var(--s4)}
-.ob-h{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin:var(--s5) 0 var(--s3)}
-@media (prefers-reduced-motion:reduce){.ob-track .fill,.ob-sem{transition:none}}
-
-/* Objetivos -- admin: carga por semana y modo weekly */
-.ob-sel{display:flex;gap:6px;overflow-x:auto;padding:2px 2px var(--s2);margin-bottom:var(--s4)}
-.ob-sel .ob-sem[aria-current="true"]{outline:2px solid var(--ink);outline-offset:1px}
-.ob-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
-.ob-tbl th{background:var(--surface-2);text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);padding:8px var(--s2);border-bottom:1px solid var(--line);white-space:nowrap}
-.ob-tbl td{padding:7px var(--s2);border-bottom:1px solid var(--line-soft);vertical-align:middle;font-variant-numeric:tabular-nums}
-.ob-tbl td:first-child{font-weight:700;color:var(--ink-2);white-space:nowrap}
-.ob-tbl .num{text-align:right;white-space:nowrap}
-.ob-tbl input[type=number]{width:84px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface-2);font-size:12.5px;min-height:34px}
-.ob-tbl input[type=text]{width:100%;min-width:120px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface-2);font-size:12.5px;min-height:34px}
-.ob-tbl input:focus{border-color:var(--glacier);outline:none}
-.ob-tbl input[disabled]{opacity:.45}
-.ob-tbl .acc{white-space:nowrap}
-.ob-tbl .acc button{margin-left:4px}
 .btn-sm{padding:5px 10px;font-size:12px;min-height:32px}
-.ob-fuente{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:1px 5px;margin-left:5px;color:var(--ink-3);background:var(--surface-sunk)}
-.ob-fuente[data-f="manual"]{color:var(--masomenos);background:var(--masomenos-bg)}
-.ob-fuente[data-f="congelado"]{color:var(--glacier);background:var(--glacier-soft)}
-.ob-fuente[data-f="auto"]{color:var(--si);background:var(--si-bg)}
-.ob-post{font-size:12px;color:var(--ink-2);background:var(--surface-2);border-left:3px solid var(--masomenos);padding:8px 10px;border-radius:0 8px 8px 0;margin-top:var(--s3)}
-.ob-cerrada{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);background:var(--glacier-soft);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:var(--s3)}
-.ob-cerrada b{color:var(--glacier)}
-.ob-tblwrap{overflow-x:auto}
 
-/* Weekly: pantalla para compartir en la llamada. Se esconden rail y topbar. */
-body.ob-weekly .rail,body.ob-weekly .topbar{display:none}
-body.ob-weekly .shell{grid-template-columns:1fr;grid-template-rows:1fr}
-body.ob-weekly .view{padding:var(--s5) var(--s6)}
-.ob-wk-top{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;margin-bottom:var(--s4)}
-.ob-wk-top h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em}
-.ob-wk-top .spacer{flex:1}
-.ob-wk-acum{display:grid;grid-template-columns:1fr;gap:var(--s3);margin-bottom:var(--s5)}
-@media (min-width:761px){.ob-wk-acum{grid-template-columns:2fr 1fr 1fr 1fr}}
-.ob-wk-grid{display:grid;grid-template-columns:1fr;gap:var(--s4);align-items:start}
-@media (min-width:1000px){.ob-wk-grid{grid-template-columns:3fr 2fr}}
-.ob-wk-grid .ob-card{margin:0}
-.ob-wk-grid .grande .ob-principal b{font-size:56px}
-.ob-wk-grid .grande .ob-card-head h4{font-size:20px}
-.ob-wk-grid .grande .ob-bullet{font-size:14px}
-.ob-wk-grid .grande .ob-notas p{font-size:15px}
-.ob-wk-grid .grande .ob-ritmo{font-size:14px}
-.ob-wk-grid .chica{opacity:.9}
-@media (prefers-reduced-motion:reduce){.ob-track .fill{transition:none}}
+/* ---------------- Objetivos (proyección a 4 meses, prefijo oj-) ----------------
+   Blanco y negro como el resto del CRM: sin píldoras de color. El estado va en texto con un punto chico
+   (Bien = tinta, Ajustar = ámbar oscuro, Crítico = rojo oscuro) y la barra de avance lleva una marca
+   de "dónde deberías estar hoy". Solo se animan opacity y transform. */
+.oj{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:var(--s4);font-variant-numeric:tabular-nums}
+.oj-top{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
+#oj-cuerpo{display:flex;flex-direction:column;gap:var(--s4)}
+.oj-top .oj-esp{flex:1}
+.oj-tabs{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-sunk);overflow-x:auto;max-width:100%}
+.oj-tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:600;color:var(--ink-2);text-decoration:none;white-space:nowrap;transition:background .15s ease,color .15s ease}
+.oj-tabs a:hover{color:var(--ink)}
+.oj-tabs a[aria-current="page"]{background:var(--ink);color:var(--surface)}
+.oj-tabs a:focus-visible,.oj button:focus-visible,.oj input:focus-visible,.oj select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.oj-meta{font-size:12.5px;color:var(--ink-3)}
+.oj-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:transform .12s ease,background .15s ease}
+.oj-btn:hover{background:var(--surface-2)}
+.oj-btn:active{transform:scale(.97)}
+.oj-btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.oj-btn.prim{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.oj-btn.prim:hover{opacity:.88;background:var(--ink)}
+.oj-btn.sm{min-height:32px;padding:0 12px;font-size:12px}
+.oj-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:var(--s5)}
+.oj-card h3{margin:0;font-size:14px;font-weight:700;letter-spacing:-.01em}
+.oj-card .oj-sub{margin:2px 0 var(--s4);font-size:12.5px;color:var(--ink-3)}
+.oj-k{font-size:12px;font-weight:600;color:var(--ink-3)}
+.oj-grid2{display:grid;grid-template-columns:1fr;gap:var(--s4)}
+@media (min-width:1000px){.oj-grid2{grid-template-columns:3fr 2fr}}
+.oj-vacio{padding:var(--s6) var(--s5);text-align:center;color:var(--ink-2);font-size:14px;line-height:1.55}
+.oj-vacio b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.oj-vacio .oj-btn{margin-top:var(--s4)}
+
+/* Héroe del mes */
+.oj-hero{display:grid;grid-template-columns:1fr;gap:var(--s5)}
+@media (min-width:860px){.oj-hero{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
+.oj-big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:6px 0 2px}
+.oj-big b{font-size:clamp(34px,5vw,48px);font-weight:800;letter-spacing:-.03em;line-height:1}
+.oj-big span{font-size:14px;color:var(--ink-2)}
+.oj-bar{position:relative;height:10px;border-radius:999px;background:var(--surface-sunk);margin:var(--s4) 0 6px;overflow:visible}
+.oj-bar i{position:absolute;inset:0 auto 0 0;width:100%;border-radius:inherit;background:var(--ink);transform-origin:left center;transform:scaleX(var(--p,0));transition:transform .5s var(--salida,cubic-bezier(.2,.8,.2,1))}
+.oj-bar u{position:absolute;top:-5px;bottom:-5px;width:2px;border-radius:2px;background:var(--ink-3);left:calc(var(--d,0) * 100%);transform:translateX(-1px)}
+.oj-bar-ley{display:flex;justify-content:space-between;gap:var(--s3);font-size:12px;color:var(--ink-3)}
+.oj-lados{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+@media (min-width:860px){.oj-lados{grid-template-columns:1fr;align-content:start}}
+.oj-dato{padding:var(--s3) var(--s4);border-radius:var(--radius-sm);background:var(--surface-2)}
+.oj-dato b{display:block;font-size:22px;font-weight:750;letter-spacing:-.02em;margin-top:2px}
+.oj-dato small{display:block;font-size:12px;color:var(--ink-3);margin-top:2px;line-height:1.4}
+
+/* Cuello de botella: la única tarjeta en negro */
+.oj-cuello{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.oj-cuello .oj-k{color:color-mix(in srgb,var(--surface) 60%,transparent)}
+.oj-cuello h3{font-size:20px;margin-top:4px}
+.oj-cuello p{margin:6px 0 0;font-size:14px;line-height:1.5;color:color-mix(in srgb,var(--surface) 82%,transparent)}
+.oj-cuello strong{color:var(--surface)}
+.oj-cuello.ok{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.oj-cuello.ok p{color:var(--ink-2)}
+
+/* Embudo real vs plan */
+.oj-emb{display:flex;flex-direction:column}
+.oj-fila{display:grid;grid-template-columns:minmax(96px,1.1fr) minmax(0,2fr) 86px;gap:var(--s3);align-items:center;padding:12px 0;border-top:1px solid var(--line-soft)}
+.oj-fila:first-child{border-top:0}
+.oj-fila .oj-n{font-size:14px;font-weight:650}
+.oj-fila .oj-n small{display:block;font-weight:500;font-size:12px;color:var(--ink-3)}
+.oj-mini{position:relative;height:6px;border-radius:999px;background:var(--surface-sunk)}
+.oj-mini i{position:absolute;inset:0 auto 0 0;width:100%;border-radius:inherit;background:var(--ink);transform-origin:left center;transform:scaleX(var(--p,0))}
+.oj-mini u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink-3);left:calc(var(--d,0) * 100%)}
+.oj-num{font-size:13px;color:var(--ink-2);margin-top:6px}
+.oj-num b{color:var(--ink);font-weight:700}
+.oj-paso{display:flex;align-items:center;gap:8px;padding:2px 0 2px 12px;margin-left:6px;border-left:2px dashed var(--line);font-size:12px;color:var(--ink-3)}
+.oj-paso b{color:var(--ink-2);font-weight:650}
+.oj-est{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;color:var(--ink);white-space:nowrap}
+.oj-est::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.oj-est[data-e="ajustar"]{color:var(--masomenos)}
+.oj-est[data-e="critico"]{color:var(--danger)}
+.oj-est[data-e="sin"]{color:var(--ink-3);font-weight:500}
+.oj-paso .oj-est{font-size:11.5px}
+
+/* Tablas */
+.oj-tblw{overflow-x:auto;margin:0 calc(var(--s5) * -1);padding:0 var(--s5)}
+.oj-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.oj-tbl th{font-size:12px;font-weight:600;color:var(--ink-3);text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.oj-tbl th:first-child,.oj-tbl td:first-child{text-align:left;padding-left:0}
+.oj-tbl td{padding:10px;text-align:right;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+.oj-tbl tr.oj-actual td{font-weight:700}
+.oj-tbl td small{display:block;font-size:11.5px;font-weight:500;color:var(--ink-3)}
+.oj-tbl tfoot td{border-bottom:0;color:var(--ink-3);font-size:12px}
+
+/* Simulador */
+.oj-sim{display:grid;grid-template-columns:1fr;gap:var(--s4);align-items:start}
+@media (min-width:1000px){.oj-sim{grid-template-columns:340px minmax(0,1fr)}.oj-sim .oj-ctrl{position:sticky;top:var(--s4)}}
+.oj-ctrl fieldset{border:0;margin:0 0 var(--s4);padding:0}
+.oj-ctrl legend{font-size:12px;font-weight:700;color:var(--ink);padding:0;margin-bottom:var(--s2)}
+.oj-campos{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2) var(--s3)}
+.oj-campo{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--ink-2)}
+.oj-campo.ancho{grid-column:1 / -1}
+.oj-campo input,.oj-campo select,.oj-campo textarea{font:inherit;font-size:16px;font-weight:600;color:var(--ink);min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);width:100%;box-sizing:border-box}
+.oj-campo textarea{font-size:14px;font-weight:500;min-height:60px;resize:vertical}
+.oj-campo .oj-suf{position:relative}
+.oj-campo .oj-suf input{padding-right:42px}
+.oj-campo .oj-suf em{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;font-size:12px;color:var(--ink-3);pointer-events:none}
+.oj-campo small{font-weight:500;color:var(--ink-3)}
+.oj-rango{display:flex;align-items:center;gap:var(--s3)}
+.oj-rango input[type=range]{flex:1;accent-color:var(--ink);min-height:auto;padding:0;border:0}
+.oj-rango output{min-width:72px;text-align:right;font-size:16px;font-weight:750}
+.oj-acc{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+.oj-esc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+@media (min-width:700px){.oj-esc{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.oj-esc-mes{padding:var(--s4);border-radius:var(--radius-sm);background:var(--surface-2);display:flex;flex-direction:column;gap:6px;transition:opacity .2s ease}
+.oj-esc-mes.oj-hoy{background:var(--surface);box-shadow:0 0 0 2px var(--ink)}
+.oj-esc-mes h4{margin:0;font-size:12px;font-weight:700;color:var(--ink-3)}
+.oj-esc-mes .oj-r{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.oj-esc-mes .oj-r small{font-size:12px;font-weight:600;color:var(--ink-3);letter-spacing:0}
+.oj-esc-mes dl{margin:4px 0 0;display:grid;grid-template-columns:1fr auto;gap:3px 8px;font-size:12.5px}
+.oj-esc-mes dt{color:var(--ink-3)}
+.oj-esc-mes dd{margin:0;text-align:right;font-weight:650}
+.oj-esc-mes .oj-real{margin-top:4px;padding-top:6px;border-top:1px dashed var(--line);font-size:12px;color:var(--ink-2)}
+.oj-aviso{font-size:12.5px;color:var(--ink-2);background:var(--surface-2);border-radius:var(--radius-sm);padding:10px 12px;line-height:1.5}
+.oj-hist{list-style:none;margin:0;padding:0}
+.oj-hist li{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line-soft);font-size:13px}
+.oj-hist li:first-child{border-top:0}
+.oj-hist .oj-esp{flex:1}
+.oj-vig{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--ink);color:var(--surface)}
+
+/* KPIs de inversión */
+.oj-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+@media (min-width:860px){.oj-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.oj-kpis .oj-dato b{font-size:24px}
+.oj-gastos{display:grid;grid-template-columns:1fr;gap:var(--s2);margin-top:var(--s3)}
+@media (min-width:700px){.oj-gastos{grid-template-columns:130px minmax(0,1fr) 130px auto;align-items:end}}
+
+.oj-entra{animation:oj-entra .28s var(--salida,cubic-bezier(.2,.8,.2,1)) both}
+@keyframes oj-entra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.oj-entra{animation:none}.oj-bar i,.oj-btn{transition:none}}
+@media (max-width:760px){.oj-card{padding:var(--s4)}.oj-tblw{margin:0 calc(var(--s4) * -1);padding:0 var(--s4)}.oj-fila{grid-template-columns:1fr auto}.oj-fila .oj-barcol{grid-column:1 / -1;order:3}}
 
 
 .cv-vswitch{display:inline-flex;background:var(--surface-sunk);border-radius:9px;padding:3px;gap:2px}
@@ -2307,6 +2292,9 @@ dialog.pp-mp.ff-dlg::backdrop{background:rgba(0,0,0,.45)}
 .ib-chip-c[data-c="cotizado"]{--cc:var(--ib-c-cotizado)}
 .ib-chip-c[data-c="curioso"]{--cc:var(--ib-c-curioso)}
 .ib-chip-c[data-c="no_califica"]{--cc:var(--ib-c-frio)}
+/* Probabilidad (Objetivos): sin colores, punto negro; "No va" y "Sin probabilidad" en gris. */
+.ib-chip-c[data-c^="prob-"]{--cc:var(--ink)}
+.ib-chip-c[data-c="prob-no"],.ib-chip-c[data-c="prob-sin"]{--cc:var(--ink-3)}
 .ib-calif .ib-calif-fl{transition:transform .16s ease-out}
 .ib-calif[aria-expanded="true"] .ib-calif-fl{transform:rotate(180deg)}
 .ib-calif-pop{position:absolute;left:calc(100% + 6px);top:50%;z-index:30;display:flex;gap:6px;padding:5px;border:1px solid var(--line);border-radius:999px;background:var(--surface);box-shadow:var(--shadow-lift);
@@ -2853,6 +2841,12 @@ dialog.pp-mp::backdrop{background:rgba(0,0,0,.45)}
 #view-cotizaciones .ped .hace.tarde{color:var(--danger);font-weight:600}
 #view-cotizaciones .ped .nota-pase{display:block;margin-top:6px;font-size:.8rem;color:var(--ink);background:var(--surface-2);padding:4px 6px;border-radius:3px;white-space:pre-wrap}
 #view-cotizaciones .ped .pend{color:var(--danger)}
+#view-cotizaciones .ped .ped-prob{display:flex;align-items:center;gap:6px;color:var(--ink);font-weight:600}
+#view-cotizaciones .ped .ped-prob::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink)}
+#view-cotizaciones .ped .ped-prob[data-p="sin"],#view-cotizaciones .ped .ped-prob[data-p="no"]{color:var(--ink-3);font-weight:500}
+#view-cotizaciones .ped .ped-prob[data-p="sin"]::before,#view-cotizaciones .ped .ped-prob[data-p="no"]::before{background:var(--ink-3)}
+#view-cotizaciones .pd-prob{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);font-weight:600}
+#view-cotizaciones .pd-prob select{font:inherit;font-weight:600;color:var(--ink);padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-height:32px}
 #view-cotizaciones .chip.urg{border-color:var(--danger);color:var(--danger);font-weight:700}
 #view-cotizaciones .col.mia{background:var(--surface-2);outline:1px solid var(--line)}
 #view-cotizaciones .ct-dueno{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);font-size:.92rem}
@@ -4642,7 +4636,7 @@ let hsDragPlaca = null;   // indice de la placa que se esta arrastrando
 let wbCargado = false, wbData = null, wbPeriodo = '30', wbCargando = false;   // pestaña Web
 let obRol = null;        // 'admin' | 'cliente' -- solo para mostrar u ocultar; el server decide
 let obData = null;       // respuesta de /api/objetivos
-let obVista = 'resumen'; // resumen | config | semana | weekly
+let obVista = 'mes';     // mes | plan | inversion | equipo (Objetivos)
 let obSemanaN = null;    // semana elegida en Carga/Weekly
 let pfVista = 'informe';   // informe | contenido | ranking | leads | detalle | cuenta | calendario
 let pfVistaTabla = 'contenido'; // última sub-pestaña de Tabla, para volver desde Calendario
@@ -5179,7 +5173,7 @@ function parseHash(){
     }
     return;
   }
-  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|informe|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
+  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|informe|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|mes|plan|inversion|equipo|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
   if(!m) return;
   // Agendas & Setteo es la cuarta vista de Leads; #/agendas sigue andando.
   if(m[1] === 'leads' && m[2] === 'agendas'){ m[1] = 'agendas'; m[2] = undefined; }
@@ -14411,675 +14405,378 @@ function entrar(){
   arrancarSesion().then(() => { if(!getToken()) el('gate-error').classList.add('show'); });
 }
 
-/* ---------------- Objetivos ---------------- */
-// El programa de 90 días contra lo acordado en la kick-off. El rol viene
-// del server en cada respuesta: acá solo decide qué botones dibujar.
+/* ---------------- Objetivos: proyección a 4 meses ---------------- */
+// Modelo de la clase ("matemática inversa") adaptado a Luna Llena, decidido el 21/12/2026:
+//   Consulta (chat nuevo de WhatsApp) → Pedido → Calificado (primera propuesta enviada) → Reserva (seña).
+// La ganancia es reservas × ganancia por reserva (USD 100 por defecto, se ajusta en el simulador).
+// Solo admin: el server da 403 al resto y el menú se esconde en arrancarSesion.
+// Sub-pestañas: #/objetivos/mes | plan | inversion | equipo. Cálculo del server: functions/_lib/proyeccion.js.
 
-const OB_METRICAS = [
-  ['consultas',     'Consultas',            ''],
-  ['piezas',        'Piezas',               ''],
-  ['visitas_video', 'Visitas × video',      ''],
-  ['conv_pub',      'Conversaciones × pub', ''],
-  ['conv_dia',      'Conversaciones × día', ''],
-  ['pct_conv',      '% conv. a consulta',   '%'],
-];
+const OJ_TABS = [['mes', 'Este mes'], ['plan', 'Plan 4 meses'], ['inversion', 'Inversión'], ['equipo', 'Equipo']];
+const OJ_ETAPA = { consultas: 'Consultas', pedidos: 'Pedidos', calificados: 'Calificados', reservas: 'Reservas' };
+const OJ_ETAPA_SUB = { consultas: 'chats nuevos de WhatsApp', pedidos: 'pedidos de cotización', calificados: 'con propuesta enviada', reservas: 'con seña pagada' };
+const OJ_TASA = { pct_pedido: 'Consulta → pedido', pct_calificado: 'Pedido → calificado', pct_reserva: 'Calificado → reserva' };
+const OJ_CUELLO = { consultas: 'Faltan consultas', pct_pedido: 'Consulta → pedido', pct_calificado: 'Pedido → calificado', pct_reserva: 'Calificado → reserva' };
+const OJ_EST = { bien: 'Bien', ajustar: 'Ajustar', critico: 'Crítico' };
+const OJ_PROB = [['muy', 'Muy probable'], ['probable', 'Probable'], ['poco', 'Poco probable'], ['no', 'No va']];
+const OJ_MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const OJ_DEF = { reservas_mes4: 20, ganancia_reserva: 100, pct_pedido: 0.2, pct_calificado: 0.6, pct_reserva: 0.2, cac_max: 50, pesos: { muy: 0.6, probable: 0.3, poco: 0.1, no: 0 } };
+
+let ojSim = null;      // borrador del simulador { inicio, partida, meta, nota }
+let ojGastos = null;   // lista de otros gastos (se pide al entrar a Inversión)
+let ojPlanes = null;   // historial de planes
+
+const ojNum = (n, d = 0) => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('es-AR', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const ojUsd = (n) => n == null || !Number.isFinite(n) ? '—' : 'USD ' + Math.round(n).toLocaleString('es-AR');
+const ojPct = (f, d = 0) => f == null || !Number.isFinite(f) ? '—' : (f * 100).toLocaleString('es-AR', { maximumFractionDigits: d }) + ' %';
+const ojMesLbl = (ym) => { const [y, m] = ym.split('-').map(Number); return OJ_MESES[m - 1] + (y !== new Date().getFullYear() ? ' ' + y : ''); };
+const ojSumarMes = (ym, k) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7); };
+const ojEst = (e) => e ? `<span class="oj-est" data-e="${e === 'sin_datos' ? 'sin' : e}">${OJ_EST[e] || 'Sin datos'}</span>` : '<span class="oj-est" data-e="sin">Sin plan</span>';
+const ojClamp = (x) => Math.max(0, Math.min(1, x || 0));
+
+// Copia de escalera() de functions/_lib/proyeccion.js: el simulador recalcula en vivo sin ir al server.
+function ojEscalera(partida, meta){
+  const n = (v) => typeof v === 'number' && Number.isFinite(v) ? v : null;
+  const r0 = n(partida.reservas) ?? 0, rT = n(meta.reservas_mes4) ?? 0;
+  const t0 = (k) => (n(partida[k]) > 0 ? partida[k] : n(meta[k]) ?? 0);   // 0 o vacía = sin dato: arranca en la de la meta
+  const out = [];
+  for(let i = 1; i <= 4; i++){
+    const t = i / 4;
+    const tasas = {};
+    ['pct_pedido', 'pct_calificado', 'pct_reserva'].forEach(k => { tasas[k] = t0(k) + ((n(meta[k]) ?? t0(k)) - t0(k)) * t; });
+    const reservas = Math.round(r0 + (rT - r0) * t);
+    const calificados = tasas.pct_reserva > 0 ? Math.ceil(reservas / tasas.pct_reserva) : null;
+    const pedidos = calificados != null && tasas.pct_calificado > 0 ? Math.ceil(calificados / tasas.pct_calificado) : null;
+    const consultas = pedidos != null && tasas.pct_pedido > 0 ? Math.ceil(pedidos / tasas.pct_pedido) : null;
+    const costo = n(meta.costo_consulta) ?? n(partida.costo_consulta);
+    out.push({ mes: i, ...tasas, consultas, pedidos, calificados, reservas,
+      ganancia: Math.round(reservas * (meta.ganancia_reserva ?? 100)),
+      presupuesto: consultas != null && costo != null ? Math.round(consultas * costo) : null,
+      tope_cac: n(meta.cac_max) != null ? Math.round(reservas * meta.cac_max) : null });
+  }
+  return out;
+}
 
 async function cargarObjetivos(){
   const v = el('view-objetivos');
-  if(!obData) v.innerHTML = '<div class="ob-vacio">Cargando…</div>';
+  if(!OJ_TABS.some(([k]) => k === obVista)) obVista = 'mes';
+  if(!obData) v.innerHTML = '<div class="oj"><div class="oj-card oj-vacio">Cargando…</div></div>';
   try{
     obData = await api('/api/objetivos');
-    obRol = obData.rol;
   }catch(err){
-    if(err.message !== 'unauthorized') v.innerHTML = `<div class="ob-vacio">No se pudo cargar: ${err.message}</div>`;
+    v.innerHTML = `<div class="oj"><div class="oj-card oj-vacio">${err.message === 'forbidden' ? '<b>Solo para el admin</b>Objetivos lo ve solo quien administra el CRM.' : 'No se pudo cargar: ' + esc(err.message)}</div></div>`;
     return;
   }
-  if(obVista !== 'resumen' && obRol !== 'admin'){ obVista = 'resumen'; location.hash = '#/objetivos/resumen'; }
   renderObjetivos();
 }
 
 function renderObjetivos(){
   const v = el('view-objetivos');
-  if(!obData) return;
-  const admin = obRol === 'admin';
-  v.innerHTML = `
-    <div class="ob-top">
-      <div class="cv-vswitch" id="ob-vswitch">
-        <button data-v="resumen" aria-current="${obVista === 'resumen'}">Resumen</button>
-        ${admin ? `<button data-v="semana" aria-current="${obVista === 'semana'}">Carga y notas</button><button data-v="weekly" aria-current="${obVista === 'weekly'}">Weekly</button><button data-v="config" aria-current="${obVista === 'config'}">Configurar</button>` : ''}
-      </div>
-      <div class="spacer"></div>
-      <span class="ob-rol">${admin ? 'Admin' : 'Solo lectura'}</span>
+  const d = obData; if(!d) return;
+  const p = d.plan;
+  const idx = p && d.estado_plan === 'en_curso' ? d.meses.find(m => m.en_curso)?.idx : null;
+  const estadoTxt = !p ? 'Sin plan guardado' : d.estado_plan === 'no_empezo' ? `El plan arranca en ${ojMesLbl(p.inicio)}` : d.estado_plan === 'terminado' ? 'El plan terminó: armá el siguiente' : `Mes ${idx} de 4 · ${ojMesLbl(d.mes)}`;
+  v.innerHTML = `<div class="oj">
+    <div class="oj-top">
+      <nav class="oj-tabs" aria-label="Objetivos">${OJ_TABS.map(([k, l]) => `<a href="#/objetivos/${k}" data-oj="${k}" ${k === obVista ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+      <span class="oj-esp"></span>
+      <span class="oj-meta">${estadoTxt} · día ${d.dia} de ${d.dias}</span>
     </div>
-    <div id="ob-body"></div>`;
-  v.querySelectorAll('#ob-vswitch button').forEach(b => b.addEventListener('click', () => {
-    obVista = b.dataset.v;
-    location.hash = '#/objetivos/' + obVista;
-    renderObjetivos();
-  }));
-  document.body.classList.toggle('ob-weekly', admin && obVista === 'weekly');
-  if(obVista === 'config' && admin) renderObConfig();
-  else if(obVista === 'semana' && admin) renderObSemana();
-  else if(obVista === 'weekly' && admin) renderObWeekly();
-  else renderObResumen();
-}
-
-function fmtFechaLarga(ymd){
-  if(!ymd) return '—';
-  const d = new Date(ymd + 'T00:00:00');
-  return d.toLocaleDateString('es-AR', { day:'numeric', month:'short', year:'numeric' });
-}
-function fmtFechaCorta(ymd){
-  if(!ymd) return '—';
-  const d = new Date(ymd + 'T00:00:00');
-  return d.toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit' });
-}
-
-const OB_ESTADO_TXT = { superado:'Superado', cumplido:'Cumplido', cerca:'Cerca', no_cumplido:'No cumplido', en_curso:'En curso', pendiente:'Pendiente', sin_datos:'Sin datos' };
-const OB_IND = [
-  ['piezas',        'Piezas publicadas',            v => num(v)],
-  ['visitas_video', 'Visitas promedio por video',   v => num(v)],
-  ['conv_pub',      'Conversaciones por publicación', v => num(v)],
-  ['conv_dia',      'Conversaciones por día',       v => num(v)],
-  ['pct_conv',      'Conversación a consulta',      v => (v*100).toFixed(1).replace('.',',') + '%'],
-  ['seguidores',    'Seguidores',                   v => num(v)],
-];
-
-function obEstadoSemana(s){
-  if(s.fase === 'en_curso') return 'en_curso';
-  if(s.fase === 'pendiente') return 'pendiente';
-  return s.estado_semana || 'sin_datos';
-}
-
-// Vista del cliente: cómo viene el programa contra lo acordado. Todo lo que
-// se dibuja acá lo ve el cliente -- nada interno.
-function renderObResumen(){
-  const p = obData.programa, r = obData.resumen, semanas = obData.semanas;
-  const b = el('ob-body');
-  if(!p.fecha_primera_publicacion){
-    b.innerHTML = `<div class="cv-card"><div class="ob-vacio">El programa todavía no está configurado.${obRol === 'admin' ? ' Entrá a <b>Configurar programa</b> para cargar las fechas de la kick-off.' : ''}</div></div>`;
-    return;
-  }
-  const pct = Math.min(100, r.acumulado / r.objetivo * 100);
-  const pctDeb = Math.min(100, r.deberiamos / r.objetivo * 100);
-  const delta = r.acumulado - r.deberiamos;
-  const semActual = semanas.find(s => s.es_actual);
-
-  const tira = semanas.map(s => {
-    const e = obEstadoSemana(s);
-    return `<button class="ob-sem" data-e="${e}" data-n="${s.numero}" aria-label="Semana ${s.numero}: ${OB_ESTADO_TXT[e]}"><b>S${s.numero}</b><i>${OB_ESTADO_TXT[e]}</i></button>`;
-  }).join('');
-
-  const conDetalle = semanas.filter(s => s.fase !== 'pendiente' && s.fase !== 'sin_programa');
-  const pendientes = semanas.filter(s => s.fase === 'pendiente');
-
-  b.innerHTML = `
-    <div class="ob-hero">
-      <div class="ob-meta">Objetivo del programa</div>
-      <div class="ob-titulo">${p.texto_objetivo || ''}</div>
-      <div class="ob-big"><b>${num(r.acumulado)}</b><span>de ${num(r.objetivo)} consultas</span></div>
-      <div class="ob-track" role="img" aria-label="Llevan ${r.acumulado} de ${r.objetivo}; deberían ir en ${r.deberiamos}">
-        <div class="fill" style="width:${pct}%"></div>
-        <div class="mark" style="left:${pctDeb}%" data-l="deberíamos ${num(r.deberiamos)}"></div>
-      </div>
-      <div class="ob-leyenda">
-        <span>Deberíamos ir en <b>${num(r.deberiamos)}</b> <span class="ob-chip" data-e="${delta >= 0 ? 'cumplido' : 'cerca'}">${delta >= 0 ? '+' : ''}${num(delta)}</span></span>
-        <span>Proyección al cierre <b>${r.proyeccion != null ? num(r.proyeccion) : '—'}</b>${r.proyeccion != null ? ` <small style="color:var(--ink-3)">(${Math.round(r.proyeccion / r.objetivo * 100)}% del objetivo)</small>` : ''}</span>
-      </div>
-      <div class="ob-reloj">
-        <div>Día del programa<b>${r.dia_programa != null ? `${r.dia_programa} de ${p.duracion_dias}` : '—'}</b></div>
-        <div>Día 0<b>${fmtFechaCorta(p.fecha_dia_0)}${p.fecha_dia_0 ? '/' + p.fecha_dia_0.slice(0,4) : ''}</b></div>
-        <div>Vencimiento ajustado<b>${fmtFechaCorta(p.vencimiento_ajustado)}${p.vencimiento_ajustado ? '/' + p.vencimiento_ajustado.slice(0,4) : ''}</b></div>
-        <div>Días en pausa<b>${p.dias_pausa || 0}</b></div>
-      </div>
-    </div>
-
-    <div class="ob-semanas" aria-label="Semanas del programa">${tira}</div>
-
-    <div class="ob-dos">
-      <div class="cv-card" style="margin:0">
-        <h3>Consultas por semana</h3>
-        <div class="csub">Meta acordada contra lo que entró cada semana. El número de arriba de cada barra es la meta de esa semana.</div>
-        <div class="ob-legend"><span><i style="background:var(--surface-sunk);border:1px solid var(--line)"></i>Meta</span><span><i style="background:var(--glacier)"></i>Real</span></div>
-        <div id="ob-chart-sem"></div>
-      </div>
-      <div class="cv-card" style="margin:0">
-        <h3>Acumulado contra plan</h3>
-        <div class="csub">Suma de consultas semana a semana. Cada punto es el checkpoint de la semana: arriba, las consultas que tiene que sumar; abajo, las conversaciones por publicación que las sostienen.</div>
-        <div class="ob-legend"><span><i class="linea" style="background:var(--ink-3)"></i>Plan</span><span><i class="linea" style="background:var(--glacier)"></i>Real</span><span><i style="background:var(--si)"></i>Checkpoint cumplido</span><span><i style="background:var(--danger)"></i>No cumplido</span><span><i style="background:var(--surface);border:1px solid var(--ink-3)"></i>Por venir</span></div>
-        <div id="ob-chart-acum"></div>
-      </div>
-    </div>
-
-    <div class="ob-h">Detalle por semana</div>
-    ${conDetalle.slice().reverse().map(obCardSemana).join('')}
-    ${pendientes.length ? `<div class="ob-h ob-h-previa">Lo que viene <small>${pendientes.length} semanas con la meta ya acordada; los números se completan solos cuando llegue cada una</small></div>
-    ${pendientes.map(obCardSemana).join('')}` : ''}
-    ${!conDetalle.length ? `<div class="ob-pendientes">La semana 1 arranca el ${fmtFechaLarga(p.fecha_primera_publicacion)}.</div>` : ''}
-  `;
-
-  b.querySelectorAll('.ob-sem').forEach(btn => btn.addEventListener('click', () => {
-    const card = el('ob-sem-' + btn.dataset.n);
-    if(card) card.scrollIntoView({ behavior:'smooth', block:'start' });
-  }));
-  obPintarCharts();
-}
-
-function obCardSemana(s){
-  const e = obEstadoSemana(s);
-  const o = s.objetivo, real = s.real;
-  const principal = s.principal;
-  const nombrePrincipal = principal === 'consultas' ? 'consultas' : 'piezas publicadas';
-  let ritmo = '';
-  if(s.fase === 'en_curso' && s.ritmo){
-    ritmo = `<div class="ob-ritmo">A este ritmo cierran la semana en ${num(s.ritmo.proyectado)} ${nombrePrincipal} <small style="font-weight:600;opacity:.8">(día ${s.ritmo.dias} de 7)</small></div>`;
-  } else if(s.fase === 'en_curso'){
-    ritmo = `<div class="ob-ritmo">Semana en curso, todavía sin datos cargados.</div>`;
-  }
-  const indicadores = OB_IND.filter(([k]) => o[k] != null && k !== principal).map(([k, label, fmt]) => obBullet(label, real[k], o[k], s.estado[k], fmt)).join('');
-  const ventas = real.ventas != null ? `<div class="ob-bullet"><span class="n">Ventas cerradas</span><span class="v">${num(real.ventas)}</span></div>` : '';
-
-  // Las semanas que todavía no arrancaron también tienen tarjeta: muestran
-  // las metas acordadas con los reales en blanco, para poder abrirlas y ver
-  // de antemano qué se va a medir y dónde van a aparecer los números.
-  const previa = s.fase === 'pendiente'
-    ? `<div class="ob-ritmo ob-previa">Todavía no arrancó — empieza el ${fmtFechaCorta(s.desde)}. Acá van a aparecer las consultas que entren, el ritmo de cierre y las notas de la llamada de esa semana.</div>`
-    : '';
-
-  return `<article class="ob-card${s.es_actual ? ' actual' : ''}${s.fase === 'pendiente' ? ' previa' : ''}" id="ob-sem-${s.numero}">
-    <div class="ob-card-head">
-      <h4>Semana ${s.numero}</h4>
-      <span class="fechas">${fmtFechaCorta(s.desde)} – ${fmtFechaCorta(s.hasta)}</span>
-      <span class="spacer"></span>
-      <span class="ob-chip" data-e="${e}">${OB_ESTADO_TXT[e]}</span>
-    </div>
-    ${principal ? `<div class="ob-principal"><b>${real[principal] != null ? num(real[principal]) : '—'}</b><span>de ${num(o[principal])} ${nombrePrincipal}${real[principal] != null && o[principal] ? ` · ${Math.round(real[principal] / o[principal] * 100)}%` : ''}</span></div>` : ''}
-    ${ritmo || previa}
-    ${(indicadores || ventas) ? `<div class="ob-ind">${indicadores}${ventas}</div>` : ''}
-    ${(s.porque || s.que_hacemos) ? `<div class="ob-notas">
-      <div><h5>Por qué</h5><p class="${s.porque ? '' : 'vacio'}">${s.porque ? escapeHtml(s.porque) : 'Sin comentarios todavía.'}</p></div>
-      <div><h5>Qué hacemos</h5><p class="${s.que_hacemos ? '' : 'vacio'}">${s.que_hacemos ? escapeHtml(s.que_hacemos) : 'Sin comentarios todavía.'}</p></div>
-    </div>` : ''}
-  </article>`;
-}
-
-function obBullet(label, real, obj, estado, fmt){
-  const ratio = real != null && obj ? real / obj : 0;
-  const escala = Math.max(1.3, ratio); // la barra llega al 100% en la meta; si se supera, la meta queda a la izquierda
-  const w = real != null ? Math.min(100, ratio / escala * 100) : 0;
-  const m = 100 / escala;
-  return `<div class="ob-bullet">
-    <span class="n">${label}</span>
-    <span class="v">${real != null ? fmt(real) : '—'} <small>/ ${fmt(obj)}</small></span>
-    <div class="bar" role="img" aria-label="${label}: ${real != null ? fmt(real) : 'sin dato'} de ${fmt(obj)}"><i data-e="${estado || ''}" style="width:${w}%"></i><em style="left:${m}%"></em></div>
+    <div id="oj-cuerpo" class="oj-entra"></div>
   </div>`;
-}
-
-function escapeHtml(t){ return String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-
-// Dos SVG chicos con escala compartida entre meta y real (a diferencia de
-// mlRender, que usa una escala por serie: acá comparar alturas ES el punto).
-function obPintarCharts(){
-  const semanas = obData.semanas.filter(s => s.objetivo.consultas != null || s.real.consultas != null);
-  const hostA = el('ob-chart-sem'), hostB = el('ob-chart-acum');
-  if(!hostA || !hostB) return;
-  const W = Math.max(260, Math.round(hostA.clientWidth || 320)), H = 170, PT = 14, PB = 22, PL = 28, PR = 6;
-  const n = semanas.length;
-  const slot = (W - PL - PR) / n;
-
-  // --- barras meta vs real ---
-  let maxA = 1;
-  semanas.forEach(s => { maxA = Math.max(maxA, s.objetivo.consultas || 0, s.real.consultas || 0); });
-  const yA = v => H - PB - (v / maxA) * (H - PT - PB);
-  let a = obGrid(W, H, PT, PB, PL, PR, maxA);
-  semanas.forEach((s, i) => {
-    const x0 = PL + i * slot, bw = Math.max(4, slot * 0.34);
-    const meta = s.objetivo.consultas, real = s.real.consultas;
-    if(meta != null){
-      a += `<rect x="${(x0 + slot/2 - bw - 1).toFixed(1)}" y="${yA(meta).toFixed(1)}" width="${bw.toFixed(1)}" height="${(H - PB - yA(meta)).toFixed(1)}" rx="2" fill="var(--surface-sunk)" stroke="var(--line)"><title>Semana ${s.numero}: meta ${num(meta)} consultas</title></rect>`;
-      // La meta de la semana escrita arriba de su barra: es el número que se
-      // acordó y no estaba en ninguna parte del resumen.
-      a += `<text x="${(x0 + slot/2 - bw/2 - 1).toFixed(1)}" y="${(yA(meta) - 4).toFixed(1)}" text-anchor="middle" class="lbl">${num(meta)}</text>`;
-    }
-    if(real != null){
-      a += `<rect x="${(x0 + slot/2 + 1).toFixed(1)}" y="${yA(real).toFixed(1)}" width="${bw.toFixed(1)}" height="${(H - PB - yA(real)).toFixed(1)}" rx="2" fill="${s.fase === 'en_curso' ? 'var(--glacier-soft)' : 'var(--glacier)'}" ${s.fase === 'en_curso' ? 'stroke="var(--glacier)" stroke-dasharray="3 2"' : ''}><title>Semana ${s.numero}: ${real} de ${meta ?? '—'}</title></rect>`;
-      a += `<text x="${(x0 + slot/2 + bw/2 + 1).toFixed(1)}" y="${(yA(real) - 4).toFixed(1)}" text-anchor="middle" class="lbl" style="fill:var(--glacier)">${num(real)}</text>`;
-    }
-    a += `<text x="${(x0 + slot/2).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="lbl">S${s.numero}</text>`;
-  });
-  hostA.innerHTML = `<svg class="ob-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Consultas por semana, meta contra real">${a}</svg>`;
-
-  // --- acumulado: plan vs real ---
-  const maxB = Math.max(1, ...semanas.map(s => Math.max(s.acumulado.plan, s.acumulado.real)));
-  const yB = v => H - PB - (v / maxB) * (H - PT - PB);
-  const cx = i => PL + i * slot + slot / 2;
-  let bsvg = obGrid(W, H, PT, PB, PL, PR, maxB);
-  const plan = semanas.map((s, i) => `${cx(i).toFixed(1)},${yB(s.acumulado.plan).toFixed(1)}`).join(' ');
-  bsvg += `<polyline points="${plan}" fill="none" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>`;
-  const conReal = semanas.filter(s => s.fase !== 'pendiente');
-  if(conReal.length){
-    const pts = conReal.map((s) => `${cx(semanas.indexOf(s)).toFixed(1)},${yB(s.acumulado.real).toFixed(1)}`).join(' ');
-    bsvg += `<polyline points="${pts}" fill="none" stroke="var(--glacier)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-    const u = conReal[conReal.length - 1];
-    bsvg += `<circle cx="${cx(semanas.indexOf(u)).toFixed(1)}" cy="${yB(u.acumulado.real).toFixed(1)}" r="4" fill="var(--surface)" stroke="var(--glacier)" stroke-width="2.5"/>`;
-    bsvg += `<text x="${(cx(semanas.indexOf(u)) + 8).toFixed(1)}" y="${(yB(u.acumulado.real) - 8).toFixed(1)}" class="lbl" style="fill:var(--glacier)">${num(u.acumulado.real)}</text>`;
-  }
-  // Checkpoints: una marca por semana sobre la línea del plan con las
-  // conversaciones por publicación de esa semana. Es el número que empuja la
-  // curva y no se veía en ninguna parte del resumen. El color nunca va solo:
-  // el valor está escrito arriba y el detalle completo en el title.
-  semanas.forEach((s, i) => {
-    const meta = s.objetivo.conv_pub, real = s.real.conv_pub;
-    const x = cx(i), y = yB(s.acumulado.plan);
-    const cumplido = meta != null && real != null ? real >= meta : null;
-    const color = cumplido === null ? 'var(--ink-3)' : cumplido ? 'var(--si)' : 'var(--danger)';
-    const detalle = meta != null ? `${num(meta)} conversaciones por publicación` : 'sin meta de conversaciones por publicación';
-    const consultas = s.objetivo.consultas;
-    bsvg += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="${cumplido ? color : 'var(--surface)'}" stroke="${color}" stroke-width="2"><title>Semana ${s.numero}: meta ${consultas != null ? num(consultas) + ' consultas' : 'sin meta de consultas'} · ${detalle}${real != null ? ` · reales ${num(real)}` : ''} · plan acumulado ${num(s.acumulado.plan)} consultas</title></circle>`;
-    // Arriba del punto, la meta de consultas de esa semana; abajo y más
-    // chico, las conversaciones por publicación que la sostienen.
-    if(consultas != null) bsvg += `<text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" text-anchor="middle" class="lbl" style="fill:${color}">${num(consultas)}</text>`;
-    if(meta != null) bsvg += `<text x="${x.toFixed(1)}" y="${(y + 13).toFixed(1)}" text-anchor="middle" class="lbl" style="fill:var(--ink-3);font-size:8px">${num(meta)}/pub</text>`;
-  });
-  semanas.forEach((s, i) => { bsvg += `<text x="${cx(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="lbl">S${s.numero}</text>`; });
-  hostB.innerHTML = `<svg class="ob-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Acumulado de consultas contra plan">${bsvg}</svg>`;
-}
-
-function obGrid(W, H, PT, PB, PL, PR, max){
-  let g = '';
-  [0, .5, 1].forEach(f => {
-    const y = (H - PB - f * (H - PT - PB)).toFixed(1);
-    g += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="var(--line-soft)"/><text x="${PL - 5}" y="${(+y + 3.5).toFixed(1)}" text-anchor="end">${num(Math.round(max * f))}</text>`;
-  });
-  return g;
-}
-
-
-/* ---- Objetivos: admin, carga y notas por semana ---- */
-const OB_METRICAS_ADMIN = [
-  ['consultas',     'Consultas',                    v => num(v)],
-  ['piezas',        'Piezas publicadas',            v => num(v)],
-  ['visitas_video', 'Visitas promedio por video',   v => num(v)],
-  ['conv_pub',      'Conversaciones por publicación', v => num(v)],
-  ['conv_dia',      'Conversaciones por día',       v => num(v)],
-  ['pct_conv',      'Conversación a consulta (%)',  v => (v*100).toFixed(1).replace('.',',')],
-  ['seguidores',    'Seguidores',                   v => num(v)],
-  ['ventas',        'Ventas cerradas',              v => num(v)],
-];
-
-// Semana por defecto para cargar: la última que terminó y no está cerrada;
-// si no hay, la que está en curso; si no, la última cerrada.
-function obSemanaDefault(){
-  const ss = obData.semanas;
-  const vencida = ss.filter(s => s.fase === 'vencida').pop();
-  if(vencida) return vencida.numero;
-  const actual = ss.find(s => s.es_actual);
-  if(actual) return actual.numero;
-  const cerrada = ss.filter(s => s.cerrada_en).pop();
-  return cerrada ? cerrada.numero : ss[0].numero;
-}
-
-function obSelector(onPick){
-  return `<div class="ob-sel">${obData.semanas.map(s => {
-    const e = obEstadoSemana(s);
-    return `<button class="ob-sem" data-e="${e}" data-n="${s.numero}" aria-current="${s.numero === obSemanaN}"><b>S${s.numero}</b><i>${s.cerrada_en ? 'Cerrada' : OB_ESTADO_TXT[e]}</i></button>`;
-  }).join('')}</div>`;
-}
-
-function renderObSemana(){
-  const b = el('ob-body');
-  const p = obData.programa;
-  if(!p.fecha_primera_publicacion){
-    b.innerHTML = `<div class="cv-card"><div class="ob-vacio">Primero configurá el programa (fechas de la kick-off).</div></div>`;
-    return;
-  }
-  if(!obSemanaN || !obData.semanas.some(s => s.numero === obSemanaN)) obSemanaN = obSemanaDefault();
-  const s = obData.semanas.find(x => x.numero === obSemanaN);
-  const e = obEstadoSemana(s);
-  const cerrada = !!s.cerrada_en;
-
-  // Ajuste "a mano" = pct se escribe en %, se guarda en fracción.
-  const aVer = (k, v) => v == null ? '' : (k === 'pct_conv' ? +(v * 100).toFixed(2) : v);
-  const filas = OB_METRICAS_ADMIN.map(([k, label, fmt]) => {
-    const aj = s.ajustes[k];
-    const vivo = s.vivo[k];
-    const real = s.real[k], fuente = s.fuente[k];
-    return `<tr data-k="${k}">
-      <td>${label}</td>
-      <td class="num">${s.objetivo[k] != null ? fmt(s.objetivo[k]) : '<span style="color:var(--ink-3)">—</span>'}</td>
-      <td class="num">${vivo != null ? fmt(vivo) : '<span style="color:var(--ink-3)" title="El cálculo automático llega en la fase 4">—</span>'}</td>
-      <td class="num"><b>${real != null ? fmt(real) : '—'}</b>${fuente ? `<span class="ob-fuente" data-f="${fuente}">${fuente}</span>` : ''}${s.estado[k] ? ` <span class="ob-chip" data-e="${s.estado[k]}">${OB_ESTADO_TXT[s.estado[k]]}</span>` : ''}</td>
-      <td><input type="number" step="any" data-in="${k}" value="${aj && !aj.post_cierre ? aVer(k, aj.valor_manual) : ''}" placeholder="${real != null ? aVer(k, real) : 'valor'}" aria-label="Corregir ${label}"></td>
-      <td><input type="text" data-motivo="${k}" value="${aj ? escapeHtml(aj.motivo || '') : ''}" placeholder="motivo" aria-label="Motivo de la corrección"></td>
-      <td class="acc"><button class="btn btn-primary btn-sm" data-guardar="${k}">Guardar</button>${aj && !aj.post_cierre ? `<button class="btn btn-ghost btn-sm" data-quitar="${aj.id}" title="Volver al cálculo automático">Quitar</button>` : ''}</td>
-    </tr>`;
-  }).join('');
-
-  const post = Object.entries(s.ajustes).filter(([,a]) => a.post_cierre);
-
-  b.innerHTML = `
-    ${obSelector()}
-    <div class="cv-card">
-      <div class="ob-card-head" style="margin-bottom:var(--s3)">
-        <h4 style="margin:0;font-size:16px;font-weight:800">Semana ${s.numero}</h4>
-        <span class="fechas" style="font-size:12px;color:var(--ink-3);font-weight:600">${fmtFechaCorta(s.desde)} – ${fmtFechaCorta(s.hasta)}</span>
-        <span class="ob-chip" data-e="${e}">${OB_ESTADO_TXT[e]}</span>
-        <span class="spacer"></span>
-        ${cerrada
-          ? `<button class="btn btn-ghost btn-sm" id="ob-reabrir">Reabrir</button>`
-          : (s.fase === 'pendiente' ? '' : `<button class="btn btn-primary btn-sm" id="ob-cerrar">Cerrar semana</button>`)}
-      </div>
-      ${cerrada ? `<div class="ob-cerrada"><b>Cerrada el ${new Date(s.cerrada_en).toLocaleString('es-AR', { dateStyle:'short', timeStyle:'short' })}.</b> Los números quedaron congelados; lo que guardes acá queda como nota de corrección y no cambia el historial.</div>` : ''}
-      <div class="ob-tblwrap"><table class="ob-tbl">
-        <thead><tr><th>Métrica</th><th class="num">Objetivo</th><th class="num">Automático</th><th class="num">Vigente</th><th>Corregir a</th><th>Motivo</th><th></th></tr></thead>
-        <tbody>${filas}</tbody>
-      </table></div>
-      ${post.length ? `<div class="ob-post"><b>Correcciones posteriores al cierre</b> (no cambian el historial):<br>${post.map(([k,a]) => `${OB_METRICAS_ADMIN.find(m => m[0] === k)[1]}: ${aVer(k, a.valor_manual)}${a.motivo ? ` — ${escapeHtml(a.motivo)}` : ''} <small style="color:var(--ink-3)">(${new Date(a.creado_en).toLocaleDateString('es-AR')})</small>`).join('<br>')}</div>` : ''}
-    </div>
-
-    <form class="cv-card" id="ob-notas-form">
-      <h3>Notas de la semana</h3>
-      <div class="csub">"Por qué" y "Qué hacemos" las ve el cliente. La nota interna, no.</div>
-      <div class="ob-grid">
-        <div class="field"><label for="ob-porque">Por qué</label><textarea id="ob-porque" name="porque" rows="4">${escapeHtml(s.porque || '')}</textarea></div>
-        <div class="field"><label for="ob-que">Qué hacemos</label><textarea id="ob-que" name="que_hacemos" rows="4">${escapeHtml(s.que_hacemos || '')}</textarea></div>
-        <div class="field"><label for="ob-nota">Nota interna (no la ve el cliente)</label><textarea id="ob-nota" name="nota_interna" rows="4">${escapeHtml(s.nota_interna || '')}</textarea></div>
-      </div>
-      <div class="ob-actions"><button type="submit" class="btn btn-primary" id="ob-notas-save">Guardar notas</button><span class="ob-saved" id="ob-notas-ok" hidden>Guardado.</span></div>
-    </form>`;
-
-  b.querySelectorAll('.ob-sel .ob-sem').forEach(btn => btn.addEventListener('click', () => { obSemanaN = +btn.dataset.n; renderObSemana(); }));
-
-  b.querySelectorAll('[data-guardar]').forEach(btn => btn.addEventListener('click', async () => {
-    const k = btn.dataset.guardar;
-    const inp = b.querySelector(`input[data-in="${k}"]`);
-    if(inp.value === '') { inp.focus(); return; }
-    let v = Number(inp.value);
-    if(k === 'pct_conv') v = v / 100;
-    btn.disabled = true;
-    try{
-      await api('/api/objetivos/ajustes', { method:'POST', body: JSON.stringify({
-        semana: s.numero, metrica: k, valor_manual: v,
-        motivo: b.querySelector(`input[data-motivo="${k}"]`).value.trim() || null,
-        valor_original: s.vivo[k] ?? null,
-      })});
-      await recargarObjetivos();
-    }catch(err){ if(err.message !== 'unauthorized') toast('No se pudo guardar: ' + err.message, { tipo:'error' }); }
-    finally{ btn.disabled = false; }
+  v.querySelectorAll('[data-oj]').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault(); obVista = a.dataset.oj; history.replaceState(null, '', '#/objetivos/' + obVista); renderObjetivos();
   }));
-
-  b.querySelectorAll('[data-quitar]').forEach(btn => btn.addEventListener('click', async () => {
-    btn.disabled = true;
-    try{ await api('/api/objetivos/ajustes/' + btn.dataset.quitar, { method:'DELETE' }); await recargarObjetivos(); }
-    catch(err){ if(err.message !== 'unauthorized') toast('No se pudo quitar: ' + err.message, { tipo:'error' }); }
-  }));
-
-  el('ob-notas-form').addEventListener('submit', async ev => {
-    ev.preventDefault();
-    const f = new FormData(ev.target);
-    const btn = el('ob-notas-save'); btn.disabled = true;
-    try{
-      await api('/api/objetivos/semanas/' + s.numero, { method:'PATCH', body: JSON.stringify({
-        porque: f.get('porque'), que_hacemos: f.get('que_hacemos'), nota_interna: f.get('nota_interna'),
-      })});
-      await recargarObjetivos();
-      const ok = el('ob-notas-ok'); if(ok){ ok.hidden = false; setTimeout(() => { ok.hidden = true; }, 2500); }
-    }catch(err){ if(err.message !== 'unauthorized') toast('No se pudo guardar: ' + err.message, { tipo:'error' }); }
-    finally{ btn.disabled = false; }
-  });
-
-  const cerrarBtn = el('ob-cerrar');
-  if(cerrarBtn) cerrarBtn.addEventListener('click', () => obCerrarSemana(s.numero));
-  const reabrirBtn = el('ob-reabrir');
-  if(reabrirBtn) reabrirBtn.addEventListener('click', async () => {
-    if(!await preguntar(`Reabrir la semana ${s.numero}: los números vuelven a calcularse en vivo y se pierde la foto del cierre. ¿Seguir?`)) return;
-    try{ await api('/api/objetivos/semanas/' + s.numero + '/cerrar', { method:'DELETE' }); await recargarObjetivos(); }
-    catch(err){ if(err.message !== 'unauthorized') toast('No se pudo reabrir: ' + err.message, { tipo:'error' }); }
-  });
+  const c = el('oj-cuerpo');
+  if(obVista === 'plan') ojPlan(c);
+  else if(obVista === 'inversion') ojInversion(c);
+  else if(obVista === 'equipo') ojEquipo(c);
+  else ojMes(c);
 }
 
-async function obCerrarSemana(n){
-  const s = obData.semanas.find(x => x.numero === n);
-  const faltan = OB_METRICAS_ADMIN.filter(([k]) => s.objetivo[k] != null && s.real[k] == null).map(m => m[1]);
-  const aviso = faltan.length ? `\n\nOjo: sin dato en ${faltan.join(', ')}.` : '';
-  if(!await preguntar(`Cerrar la semana ${n}: los números quedan congelados tal como están ahora. Después, cualquier corrección queda como nota.${aviso}\n\n¿Cerrar?`)) return;
-  try{ await api('/api/objetivos/semanas/' + n + '/cerrar', { method:'POST' }); await recargarObjetivos(); }
-  catch(err){ if(err.message !== 'unauthorized') toast('No se pudo cerrar: ' + err.message, { tipo:'error' }); }
-}
-
-async function recargarObjetivos(){
-  obData = await api('/api/objetivos');
-  obRol = obData.rol;
-  renderObjetivos();
-}
-
-/* ---- Objetivos: modo weekly ---- */
-function renderObWeekly(){
-  const b = el('ob-body');
-  const p = obData.programa, r = obData.resumen;
-  if(!p.fecha_primera_publicacion){
-    b.innerHTML = `<div class="cv-card"><div class="ob-vacio">Primero configurá el programa.</div></div>`;
-    return;
-  }
-  if(!obSemanaN || !obData.semanas.some(s => s.numero === obSemanaN)) obSemanaN = obSemanaDefault();
-  const s = obData.semanas.find(x => x.numero === obSemanaN);
-  const ant = obData.semanas.find(x => x.numero === obSemanaN - 1);
-  const pct = Math.min(100, r.acumulado / r.objetivo * 100);
-  const pctDeb = Math.min(100, r.deberiamos / r.objetivo * 100);
-  const delta = r.acumulado - r.deberiamos;
-
-  b.innerHTML = `
-    <div class="ob-wk-top">
-      <h2>Weekly · Semana ${s.numero}</h2>
-      <span style="font-size:13px;color:var(--ink-3);font-weight:600">${fmtFechaCorta(s.desde)} – ${fmtFechaCorta(s.hasta)}</span>
-      <span class="spacer"></span>
-      <div class="cv-vswitch" id="ob-wk-nav">
-        <button data-d="-1" ${ant ? '' : 'disabled'} aria-label="Semana anterior">‹</button>
-        <button data-d="1" ${obData.semanas.some(x => x.numero === s.numero + 1) ? '' : 'disabled'} aria-label="Semana siguiente">›</button>
-      </div>
-      ${!s.cerrada_en && s.fase !== 'pendiente' ? `<button class="btn btn-primary" id="ob-wk-cerrar">Cerrar semana ${s.numero}</button>` : (s.cerrada_en ? `<span class="ob-chip" data-e="cumplido">Cerrada</span>` : '')}
-      <button class="btn btn-ghost" id="ob-wk-salir">Salir</button>
+/* ---- Este mes ---- */
+function ojMes(c){
+  const d = obData, m = d.este_mes, p = d.plan, gan = d.ganancia_reserva;
+  const metaMes = m.plan ? m.plan.ganancia : null;
+  const esperado = m.ganancia_esperada;
+  const pr = m.pronostico;
+  const nivel = OJ_PROB.filter(([k]) => pr.por_nivel[k]).map(([k, l]) => `${pr.por_nivel[k]} ${l.toLowerCase()}`).join(' · ');
+  const hero = `<section class="oj-card oj-hero" aria-label="Avance del mes">
+    <div>
+      <span class="oj-k">Ganancia de ${ojMesLbl(d.mes)}</span>
+      <div class="oj-big"><b>${ojUsd(m.ganancia)}</b><span>${metaMes != null ? 'de ' + ojUsd(metaMes) : 'sin meta para este mes'}</span></div>
+      <span class="oj-meta">${m.real.reservas} ${m.real.reservas === 1 ? 'reserva' : 'reservas'} × ${ojUsd(gan)} por reserva${esperado != null ? ` · a hoy deberías llevar <b>${ojUsd(esperado)}</b>` : ''}</span>
+      ${metaMes ? `<div class="oj-bar" role="img" aria-label="Llevás ${ojUsd(m.ganancia)} de ${ojUsd(metaMes)}; a hoy deberías llevar ${ojUsd(esperado)}" style="--p:${ojClamp(m.ganancia / metaMes)};--d:${ojClamp(esperado / metaMes)}"><i></i><u></u></div>
+      <div class="oj-bar-ley"><span>Llevás ${ojPct(m.ganancia / metaMes)}</span><span>La marca es dónde deberías estar hoy</span></div>` : ''}
     </div>
-
-    <div class="ob-wk-acum">
-      <div class="kpi" style="justify-content:center">
-        <dt>Acumulado del programa</dt>
-        <dd style="display:flex;align-items:baseline;gap:6px"><span>${num(r.acumulado)}</span><small style="font-size:13px;color:var(--ink-3);font-weight:600">de ${num(r.objetivo)} consultas</small></dd>
-        <div class="ob-track" style="margin-bottom:20px"><div class="fill" style="width:${pct}%"></div><div class="mark" style="left:${pctDeb}%" data-l="deberíamos ${num(r.deberiamos)}"></div></div>
-      </div>
-      <div class="kpi" data-tone="${delta >= 0 ? 'si' : 'warn'}"><dt>Contra el plan</dt><dd>${delta >= 0 ? '+' : ''}${num(delta)}</dd></div>
-      <div class="kpi" data-tone="brand"><dt>Proyección al cierre</dt><dd>${r.proyeccion != null ? num(r.proyeccion) : '—'}</dd></div>
-      <div class="kpi"><dt>Día del programa</dt><dd>${r.dia_programa != null ? `${r.dia_programa} <small style="font-size:12px;color:var(--ink-3)">de ${p.duracion_dias}</small>` : '—'}</dd></div>
+    <div class="oj-lados">
+      <div class="oj-dato"><span class="oj-k">A este ritmo</span><b>${ojNum(pr.ritmo)} ${pr.ritmo === 1 ? 'reserva' : 'reservas'}</b><small>${ojUsd(pr.ganancia_ritmo)} al cierre del mes${m.plan ? ` · plan ${m.plan.reservas}` : ''}</small></div>
+      <div class="oj-dato"><span class="oj-k">En juego</span><b>~${ojNum(pr.en_juego, 1)} ${pr.en_juego === 1 ? 'reserva' : 'reservas'}</b><small>${pr.abiertas ? `${ojUsd(pr.ganancia_en_juego)} · ${pr.abiertas} propuestas abiertas${nivel ? ': ' + nivel : ''}${pr.por_nivel.sin ? ` · ${pr.por_nivel.sin} sin probabilidad` : ''}` : 'No hay propuestas abiertas'}</small></div>
     </div>
+  </section>`;
 
-    <div class="ob-wk-grid">
-      <div class="grande">${obCardSemana(s)}</div>
-      <div class="chica">${ant ? `<div class="ob-h" style="margin-top:0">Semana anterior</div>${obCardSemana(ant)}` : `<div class="ob-pendientes">Es la primera semana del programa.</div>`}</div>
+  const cu = m.cuello;
+  const cuello = !m.plan ? '' : cu ? `<section class="oj-card oj-cuello" aria-label="Cuello de botella">
+      <span class="oj-k">Cuello de botella</span>
+      <h3>${OJ_CUELLO[cu.k]}</h3>
+      <p>${cu.k === 'consultas' ? `Llevás <strong>${ojNum(cu.real)}</strong> consultas y a hoy el plan pide <strong>${ojNum(cu.plan)}</strong>.` : `Está en <strong>${ojPct(cu.real)}</strong> y el plan pide <strong>${ojPct(cu.plan)}</strong>.`}
+        Si llega al plan son <strong>+${cu.reservas_extra} ${cu.reservas_extra === 1 ? 'reserva' : 'reservas'} (+${ojUsd(cu.ganancia_extra)})</strong> este mes. Es lo que más plata deja sobre la mesa.</p>
+    </section>` : `<section class="oj-card oj-cuello ok" aria-label="Cuello de botella"><span class="oj-k">Cuello de botella</span><h3>Todo en plan</h3><p>Ninguna etapa está abajo de lo que el plan pide a hoy.</p></section>`;
+
+  const filas = m.etapas.map((e, i) => {
+    const max = Math.max(e.real, e.plan_mes || 0, 1);
+    const fila = `<div class="oj-fila">
+      <div class="oj-n">${OJ_ETAPA[e.k]}<small>${OJ_ETAPA_SUB[e.k]}</small></div>
+      <div class="oj-barcol">
+        <div class="oj-mini" ${e.plan_mes ? `style="--p:${ojClamp(e.real / e.plan_mes)};--d:${ojClamp(e.esperado / e.plan_mes)}"` : `style="--p:${e.real ? 1 : 0}"`}><i></i>${e.plan_mes ? '<u></u>' : ''}</div>
+        <div class="oj-num"><b>${ojNum(e.real)}</b>${e.plan_mes != null ? ` · a hoy ${ojNum(e.esperado, e.esperado < 10 ? 1 : 0)} · mes ${ojNum(e.plan_mes)}` : ''}</div>
+      </div>
+      ${ojEst(e.estado)}
     </div>`;
+    const t = m.tasas[i];
+    const paso = t && i < 3 ? `<div class="oj-paso">${OJ_TASA[t.k]} <b>${ojPct(t.real)}</b>${t.plan != null ? ` · plan ${ojPct(t.plan)}` : ''} ${t.real != null && t.plan != null ? ojEst(t.estado) : ''}</div>` : '';
+    return fila + paso;
+  }).join('');
+  const embudo = `<section class="oj-card" aria-label="Embudo del mes">
+    <h3>Embudo de ${ojMesLbl(d.mes)}</h3>
+    <p class="oj-sub">Real contra lo que el plan pide a hoy (día ${d.dia} de ${d.dias}). Bien desde 100 %, Ajustar desde 80 %, Crítico debajo.</p>
+    <div class="oj-emb">${filas}</div>
+  </section>`;
 
-  el('ob-wk-nav').querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => { obSemanaN += +btn.dataset.d; renderObWeekly(); }));
-  el('ob-wk-salir').addEventListener('click', () => { obVista = 'semana'; location.hash = '#/objetivos/semana'; renderObjetivos(); });
-  const c = el('ob-wk-cerrar');
-  if(c) c.addEventListener('click', () => obCerrarSemana(s.numero));
+  const sinPlan = !p || d.estado_plan === 'terminado' ? `<section class="oj-card oj-vacio">
+      <b>${p ? 'El plan de 4 meses terminó' : 'Todavía no hay proyección'}</b>
+      Armá el plan: dónde estás hoy, a cuántas reservas por mes querés llegar en el mes 4 y con qué tasas. El sistema calcula cuántas consultas, pedidos y calificados hacen falta cada mes.
+      <div><button class="oj-btn prim" type="button" id="oj-ir-plan">Armar proyección</button></div>
+    </section>` : '';
+  c.innerHTML = sinPlan + hero + cuello + embudo;
+  const b = el('oj-ir-plan'); if(b) b.onclick = () => { obVista = 'plan'; history.replaceState(null, '', '#/objetivos/plan'); renderObjetivos(); };
 }
 
+/* ---- Plan 4 meses: simulador ---- */
+async function ojPlanInicial(){
+  const p = obData.plan;
+  if(p && obData.estado_plan !== 'terminado'){
+    return { inicio: p.inicio, partida: { ...p.partida }, meta: { ...OJ_DEF, ...p.meta, pesos: { ...OJ_DEF.pesos, ...(p.meta.pesos || {}) } }, nota: '' };
+  }
+  const s = await api('/api/objetivos/partida');
+  const partida = { consultas: s.consultas, reservas: s.reservas, pct_pedido: s.pct_pedido, pct_calificado: s.pct_calificado, pct_reserva: s.pct_reserva, costo_consulta: s.costo_consulta };
+  const meta = { ...OJ_DEF, ...(p ? { ganancia_reserva: p.meta.ganancia_reserva, pesos: p.meta.pesos, cac_max: p.meta.cac_max } : {}) };
+  // Las tasas objetivo arrancan en las actuales (o en las de referencia si no hay dato).
+  ['pct_pedido', 'pct_calificado', 'pct_reserva'].forEach(k => { if(partida[k] != null && partida[k] > 0) meta[k] = Math.round(partida[k] * 1000) / 1000; });
+  return { inicio: ojSumarMes(obData.mes, obData.dia > 20 ? 1 : 0), partida, meta, nota: '', conteos: s.conteos };
+}
 
-
-let obResizeT;
-window.addEventListener('resize', () => {
-  if(seccion !== 'objetivos' || obVista !== 'resumen') return;
-  clearTimeout(obResizeT); obResizeT = setTimeout(obPintarCharts, 120);
-});
-
-function renderObConfig(){
-  const p = obData.programa;
-  const b = el('ob-body');
-  const u = p.umbrales;
-  const filas = p.curva.map((w, i) => `<tr data-i="${i}">
-    <td>Semana ${w.semana}</td>
-    ${OB_METRICAS.map(([k]) => `<td><input type="number" step="any" min="0" data-k="${k}" value="${k === 'pct_conv' && w[k] != null ? Math.round(w[k]*100) : (w[k] ?? '')}" placeholder="—"${(k === 'conv_pub' || k === 'conv_dia') && w.derivado ? ' readonly class="derivado" title="Se calcula desde consultas, % y piezas"' : ''}></td>`).join('')}
-    <td><input type="checkbox" data-k="seguidores" ${w.seguidores ? 'checked' : ''}></td>
-  </tr>`).join('');
-
-  b.innerHTML = `
-    ${p.aviso_curva ? `<div class="ob-aviso" id="ob-aviso">${p.aviso_curva}</div>` : '<div class="ob-aviso" id="ob-aviso" hidden></div>'}
-    <form id="ob-form">
-      <div class="cv-card">
-        <h3>Kick-off</h3>
-        <div class="csub">Lo que se acordó al arrancar. Se carga una vez; después solo se toca <b>días de pausa</b>.</div>
-        <div class="ob-grid">
-          <div class="field"><label for="ob-dia0">Día 0 (arranca el reloj de ${p.duracion_dias} días)</label><input id="ob-dia0" name="fecha_dia_0" type="date" value="${p.fecha_dia_0 || ''}"></div>
-          <div class="field"><label for="ob-pausa">Días de pausa acumulados</label><input id="ob-pausa" name="dias_pausa" type="number" min="0" step="1" value="${p.dias_pausa || 0}"><div class="hint">Demoras del cliente. Corren el vencimiento, no las semanas.</div></div>
-          <div class="field"><label for="ob-pub">Primera publicación (semana 1 arranca acá)</label><input id="ob-pub" name="fecha_primera_publicacion" type="date" value="${p.fecha_primera_publicacion || ''}"></div>
-          <div class="field"><label for="ob-total">Objetivo total de consultas</label><input id="ob-total" name="objetivo_total_consultas" type="number" min="1" step="1" value="${p.objetivo_total_consultas}"></div>
-          <div class="field"><label for="ob-seg0">Seguidores al arrancar</label><input id="ob-seg0" name="seguidores_inicio" type="number" min="0" step="1" value="${p.seguidores_inicio ?? ''}"></div>
-          <div class="field"><label for="ob-segobj">Meta de seguidores (semana 4)</label><input id="ob-segobj" name="objetivo_seguidores" type="number" min="0" step="1" value="${p.objetivo_seguidores ?? ''}" placeholder="${p.objetivo_seguidores_calculado ?? 'auto'}"><div class="hint">Vacío = máx(10.000, inicio + 7.000) = <b id="ob-segcalc">${p.objetivo_seguidores_calculado ?? '—'}</b></div></div>
-          <div class="field span3"><label for="ob-texto">Objetivo del programa (texto que ve el cliente)</label><input id="ob-texto" name="texto_objetivo" type="text" value="${(p.texto_objetivo || '').replace(/"/g,'&quot;')}"></div>
-        </div>
-        <dl class="kpis ob-derivado">
-          <div class="kpi" data-tone="brand"><dt>Vencimiento ajustado</dt><dd id="ob-venc">${fmtFechaLarga(p.vencimiento_ajustado)}</dd></div>
-          <div class="kpi"><dt>Semana actual</dt><dd id="ob-semact">${obData.semana_actual || '—'}</dd></div>
-        </dl>
-      </div>
-
-      <div class="cv-card">
-        <h3>Curva semanal</h3>
-        <div class="csub">Metas por semana. Vacío = esa semana no mide ese indicador. El % se escribe como número entero (5 = 5%). Con consultas y % cargados, <b>conversaciones × publicación</b> y <b>× día</b> se calculan solos: conversaciones necesarias = consultas ÷ %, dividido por piezas o por 7. "Seg." marca la semana en que se exige la meta de seguidores.</div>
-        <div class="ob-curva"><table id="ob-curva">
-          <thead><tr><th>Semana</th>${OB_METRICAS.map(([,l]) => `<th>${l}</th>`).join('')}<th>Seg.</th></tr></thead>
-          <tbody>${filas}</tbody>
-          <tfoot><tr><td>Total</td><td id="ob-suma">0</td><td colspan="6"></td></tr></tfoot>
-        </table></div>
-      </div>
-
-      <div class="cv-card">
-        <h3>Reporte semanal por mail</h3>
-        <div class="csub">Cada lunes a las 9 (hora Argentina) el cliente recibe el resumen de la semana que cerró: métrica principal, acumulado del programa, indicadores, por qué / qué hacemos y lo que viene. Se manda una sola vez por semana.</div>
-        <div class="ob-grid">
-          <div class="field span2"><label for="ob-mail">Mail del cliente</label><input id="ob-mail" name="email_reporte" type="text" inputmode="email" autocomplete="off" value="${escapeHtml(p.email_reporte || '')}" placeholder="dueño@agencia.com, socio@agencia.com"><div class="hint">Varios separados por coma. Vacío = no se manda.</div></div>
-          <div class="field"><label for="ob-nombre">Nombre para el saludo</label><input id="ob-nombre" name="nombre_cliente" type="text" value="${escapeHtml(p.nombre_cliente || '')}" placeholder="Visite"></div>
-        </div>
-        <div class="ob-actions" style="margin-top:var(--s2)">
-          <button type="button" class="btn btn-ghost btn-sm" id="ob-mail-ver">Ver el mail</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="ob-mail-prueba">Mandarme una prueba</button>
-          <button type="button" class="btn btn-primary btn-sm" id="ob-mail-enviar">Enviar ahora al cliente</button>
-          <span style="font-size:12px;color:var(--ink-3)">${p.reporte_ultimo_envio ? `Último envío: semana ${p.reporte_ultima_semana}, ${new Date(p.reporte_ultimo_envio).toLocaleString('es-AR', { dateStyle:'short', timeStyle:'short' })}` : 'Todavía no se mandó ninguno.'}</span>
-        </div>
-      </div>
-
-      <div class="cv-card">
-        <h3>Umbrales de estado</h3>
-        <div class="csub">Sobre real ÷ objetivo. Superado ≥ violeta, cumplido ≥ verde, cerca ≥ naranja, abajo rojo.</div>
-        <div class="ob-grid">
-          <div class="field"><label for="ob-u1"><span class="ob-chip" data-e="superado">Superado</span> desde (%)</label><input id="ob-u1" name="u_superado" type="number" min="1" step="1" value="${Math.round(u.superado*100)}"></div>
-          <div class="field"><label for="ob-u2"><span class="ob-chip" data-e="cumplido">Cumplido</span> desde (%)</label><input id="ob-u2" name="u_cumplido" type="number" min="1" step="1" value="${Math.round(u.cumplido*100)}"></div>
-          <div class="field"><label for="ob-u3"><span class="ob-chip" data-e="cerca">Cerca</span> desde (%)</label><input id="ob-u3" name="u_cerca" type="number" min="1" step="1" value="${Math.round(u.cerca*100)}"></div>
-        </div>
-      </div>
-
-      <div class="ob-actions">
-        <button type="submit" class="btn btn-primary" id="ob-save">Guardar programa</button>
-        <span class="ob-saved" id="ob-saved" hidden>Guardado.</span>
-      </div>
-    </form>`;
-
-  const form = el('ob-form');
-  const recalcular = () => {
-    // Suma de la curva y aviso en vivo, antes de guardar.
-    let suma = 0;
-    form.querySelectorAll('#ob-curva tbody input[data-k="consultas"]').forEach(i => { suma += Number(i.value) || 0; });
-    const total = Number(el('ob-total').value) || 0;
-    el('ob-suma').textContent = suma;
-    el('ob-suma').classList.toggle('mal', suma !== total);
-    const av = el('ob-aviso');
-    if(suma !== total){ av.textContent = `La curva suma ${suma} consultas y el objetivo es ${total} (diferencia ${suma - total}). Se guarda igual, pero conviene cuadrarlo.`; av.hidden = false; }
-    else av.hidden = true;
-    // conv × publicación y × día derivados de consultas, % y piezas
-    form.querySelectorAll('#ob-curva tbody tr').forEach(tr => {
-      const g = k => tr.querySelector(`input[data-k="${k}"]`);
-      const c = g('consultas').value, pct = g('pct_conv').value, pz = g('piezas').value;
-      const der = c !== '' && pct !== '' && Number(pct) > 0;
-      [g('conv_pub'), g('conv_dia')].forEach(i => { i.readOnly = der; i.classList.toggle('derivado', der); });
-      if(der){
-        const conv = Number(c) / (Number(pct) / 100);
-        g('conv_dia').value = Math.round(conv / 7);
-        if(pz !== '' && Number(pz) > 0) g('conv_pub').value = Math.round(conv / Number(pz));
-      }
-    });
-    // Seguidores calculado
-    const s0 = Number(el('ob-seg0').value);
-    el('ob-segcalc').textContent = el('ob-seg0').value === '' ? '—' : Math.max(10000, s0 + 7000);
-    // Vencimiento
-    const d0 = el('ob-dia0').value;
-    if(d0){
-      const d = new Date(d0 + 'T00:00:00'); d.setDate(d.getDate() + p.duracion_dias + (Number(el('ob-pausa').value) || 0));
-      el('ob-venc').textContent = d.toLocaleDateString('es-AR', { day:'numeric', month:'short', year:'numeric' });
-    } else el('ob-venc').textContent = '—';
+async function ojPlan(c){
+  if(!ojSim){
+    c.innerHTML = '<div class="oj-card oj-vacio">Calculando el punto de partida…</div>';
+    try{ ojSim = await ojPlanInicial(); }catch(err){ c.innerHTML = `<div class="oj-card oj-vacio">No se pudo calcular: ${esc(err.message)}</div>`; return; }
+  }
+  const s = ojSim;
+  const campo = (grupo, k, lbl, tipo, ayuda = '') => {
+    const val = s[grupo][k];
+    const pct = tipo === 'pct';
+    const v = val == null ? '' : pct ? Math.round(val * 1000) / 10 : val;
+    return `<label class="oj-campo"><span>${lbl}</span><span class="oj-suf"><input type="number" inputmode="decimal" min="0" ${pct ? 'max="100" step="any"' : 'step="any"'} data-g="${grupo}" data-k="${k}" data-t="${tipo}" value="${v}">${pct ? '<em>%</em>' : tipo === 'usd' ? '<em>USD</em>' : ''}</span>${ayuda ? `<small>${ayuda}</small>` : ''}</label>`;
   };
-  form.addEventListener('input', recalcular);
-  recalcular();
+  const vigente = obData.plan && obData.estado_plan !== 'terminado';
+  c.innerHTML = `<div class="oj-sim">
+    <form class="oj-card oj-ctrl" id="oj-form" autocomplete="off" novalidate>
+      <h3>${vigente ? 'Ajustar el plan' : 'Armar el plan'}</h3>
+      <p class="oj-sub">Mové los números y la escalera se recalcula. Cuenta recién cuando lo guardás.</p>
+      <fieldset><legend>Arranque</legend><div class="oj-campos">
+        <label class="oj-campo ancho"><span>Mes 1 del plan</span><input type="month" id="oj-inicio" value="${s.inicio}"></label>
+      </div></fieldset>
+      <fieldset><legend>Dónde estás hoy <small style="font-weight:500;color:var(--ink-3)">(por mes)</small></legend><div class="oj-campos">
+        ${campo('partida', 'consultas', 'Consultas', 'n')}
+        ${campo('partida', 'reservas', 'Reservas', 'n')}
+        ${campo('partida', 'pct_pedido', 'Consulta → pedido', 'pct')}
+        ${campo('partida', 'pct_calificado', 'Pedido → calificado', 'pct')}
+        ${campo('partida', 'pct_reserva', 'Calificado → reserva', 'pct')}
+        ${campo('partida', 'costo_consulta', 'Costo por consulta', 'usd')}
+      </div>
+      <p class="oj-meta" style="margin:6px 0 0">Una tasa en 0 % se toma como sin dato: la escalera arranca en la de la meta.</p>
+      <div class="oj-acc" style="margin-top:8px"><button type="button" class="oj-btn sm" id="oj-recalc">Volver a traer los últimos 30 días</button></div></fieldset>
+      <fieldset><legend>Meta del mes 4</legend><div class="oj-campos">
+        ${campo('meta', 'reservas_mes4', 'Reservas por mes', 'n')}
+        ${campo('meta', 'cac_max', 'CAC máximo', 'usd', 'Lo máximo que pagás por reserva')}
+        <label class="oj-campo ancho"><span>Ganancia por reserva</span><span class="oj-rango"><input type="range" min="20" max="500" step="10" id="oj-gan-r" value="${s.meta.ganancia_reserva}" aria-label="Ganancia por reserva en USD"><output id="oj-gan-o">${ojUsd(s.meta.ganancia_reserva)}</output></span><small>Supuesto para pasar reservas a plata. Movelo para jugar con la proyección.</small></label>
+        ${campo('meta', 'pct_pedido', 'Consulta → pedido', 'pct')}
+        ${campo('meta', 'pct_calificado', 'Pedido → calificado', 'pct')}
+        ${campo('meta', 'pct_reserva', 'Calificado → reserva', 'pct')}
+      </div></fieldset>
+      <fieldset><legend>Peso de cada Probabilidad <small style="font-weight:500;color:var(--ink-3)">(para "en juego")</small></legend><div class="oj-campos">
+        ${OJ_PROB.map(([k, l]) => `<label class="oj-campo"><span>${l}</span><span class="oj-suf"><input type="number" inputmode="decimal" min="0" max="100" step="any" data-g="pesos" data-k="${k}" data-t="pct" value="${Math.round((s.meta.pesos[k] ?? 0) * 100)}"><em>%</em></span></label>`).join('')}
+      </div></fieldset>
+      <label class="oj-campo ancho" style="margin-bottom:var(--s4)"><span>Nota (opcional)</span><textarea id="oj-nota" maxlength="500" placeholder="Por qué este plan, qué cambió">${esc(s.nota || '')}</textarea></label>
+      <div class="oj-acc"><button type="submit" class="oj-btn prim" id="oj-guardar">Guardar como plan</button>${vigente ? '<button type="button" class="oj-btn" id="oj-descartar">Descartar cambios</button>' : ''}</div>
+      <p class="oj-meta" id="oj-err" role="alert" style="margin:8px 0 0"></p>
+    </form>
+    <div style="display:flex;flex-direction:column;gap:var(--s4);min-width:0">
+      <section class="oj-card" aria-label="Escalera de 4 meses"><h3>Escalera</h3><p class="oj-sub" id="oj-esc-sub"></p><div class="oj-esc" id="oj-esc"></div><div id="oj-esc-aviso"></div></section>
+      <section class="oj-card" aria-label="Planes guardados"><h3>Planes guardados</h3><p class="oj-sub">Cada vez que guardás queda una versión. Se mide contra la vigente.</p><ul class="oj-hist" id="oj-hist"><li class="oj-meta">Cargando…</li></ul></section>
+    </div>
+  </div>`;
 
-  // Reporte por mail. "Ver" abre el HTML en una pestaña (el fetch lleva el
-  // token; una URL directa no podría). Las pruebas no cuentan como envío.
-  el('ob-mail-ver').addEventListener('click', async () => {
-    const res = await fetch('/api/objetivos/reporte', { headers: { 'x-crm-token': getToken() } });
-    if(!res.ok){ const e = await res.json().catch(() => ({})); toast('No se pudo armar: ' + (e.error || res.status), { tipo:'error' }); return; }
-    const w = window.open('', '_blank'); w.document.write(await res.text()); w.document.close();
-  });
-  el('ob-mail-prueba').addEventListener('click', async () => {
-    const a = prompt('¿A qué mail mando la prueba?');
-    if(!a) return;
-    try{ const r = await api('/api/objetivos/reporte', { method:'POST', body: JSON.stringify({ a }) }); toast('Mandado a ' + r.a.join(', ') + '\nAsunto: ' + r.asunto, { tipo:'ok' }); }
-    catch(err){ if(err.message !== 'unauthorized') toast('No se pudo mandar: ' + err.message, { tipo:'error' }); }
-  });
-  el('ob-mail-enviar').addEventListener('click', async () => {
-    const mails = el('ob-mail').value.trim();
-    if(!mails){ toast('Primero cargá el mail del cliente y guardá.', { tipo:'error' }); return; }
-    if(!await preguntar('Mandar el reporte de la última semana cerrada a: ' + mails + '\n\n¿Enviar?')) return;
-    try{
-      const r = await api('/api/objetivos/reporte', { method:'POST', body: JSON.stringify({ forzar: true }) });
-      toast('Mandado. Semana ' + r.semana + ' a ' + r.a.join(', '), { tipo:'ok' });
-      obData = await api('/api/objetivos'); renderObjetivos();
-    }catch(err){ if(err.message !== 'unauthorized') toast('No se pudo mandar: ' + err.message, { tipo:'error' }); }
-  });
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const f = new FormData(form);
-    const num = k => f.get(k) === '' ? null : Number(f.get(k));
-    const curva = [...form.querySelectorAll('#ob-curva tbody tr')].map(tr => {
-      const w = { semana: p.curva[+tr.dataset.i].semana };
-      OB_METRICAS.forEach(([k]) => {
-        const inp = tr.querySelector(`input[data-k="${k}"]`);
-        const v = inp.value;
-        w[k] = (v === '' || inp.readOnly) ? null : (k === 'pct_conv' ? Number(v) / 100 : Number(v));
-      });
-      w.seguidores = tr.querySelector('input[data-k="seguidores"]').checked || undefined;
-      return w;
+  const form = el('oj-form');
+  const leer = () => {
+    form.querySelectorAll('input[data-g]').forEach(i => {
+      const raw = i.value.trim(), num = raw === '' ? null : Number(raw);
+      const val = num == null || !Number.isFinite(num) ? null : i.dataset.t === 'pct' ? num / 100 : num;
+      if(i.dataset.g === 'pesos') s.meta.pesos[i.dataset.k] = val ?? 0; else s[i.dataset.g][i.dataset.k] = val;
     });
-    const body = {
-      fecha_dia_0: f.get('fecha_dia_0') || null,
-      dias_pausa: num('dias_pausa') || 0,
-      fecha_primera_publicacion: f.get('fecha_primera_publicacion') || null,
-      objetivo_total_consultas: num('objetivo_total_consultas'),
-      seguidores_inicio: num('seguidores_inicio'),
-      objetivo_seguidores: num('objetivo_seguidores'),
-      texto_objetivo: f.get('texto_objetivo'),
-      email_reporte: f.get('email_reporte').trim(),
-      nombre_cliente: f.get('nombre_cliente').trim(),
-      curva,
-      umbrales: { superado: num('u_superado')/100, cumplido: num('u_cumplido')/100, cerca: num('u_cerca')/100 },
-    };
-    const btn = el('ob-save'); btn.disabled = true;
-    try{
-      await api('/api/objetivos', { method:'PATCH', body: JSON.stringify(body) });
-      obData = await api('/api/objetivos');
-      renderObjetivos();
-      const ok = el('ob-saved'); if(ok){ ok.hidden = false; setTimeout(() => { ok.hidden = true; }, 2500); }
-    }catch(err){
-      if(err.message !== 'unauthorized') toast('No se pudo guardar: ' + err.message, { tipo:'error' });
-    }finally{ btn.disabled = false; }
+    s.inicio = el('oj-inicio').value || s.inicio;
+    s.nota = el('oj-nota').value;
+  };
+  const pintar = () => { leer(); ojPintarEscalera(); };
+  form.addEventListener('input', e => {
+    if(e.target.id === 'oj-gan-r'){ s.meta.ganancia_reserva = Number(e.target.value); el('oj-gan-o').textContent = ojUsd(s.meta.ganancia_reserva); }
+    pintar();
   });
+  el('oj-recalc').onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try{
+      const r = await api('/api/objetivos/partida');
+      Object.assign(s.partida, { consultas: r.consultas, reservas: r.reservas, pct_pedido: r.pct_pedido, pct_calificado: r.pct_calificado, pct_reserva: r.pct_reserva, costo_consulta: r.costo_consulta });
+      s.conteos = r.conteos; ojPlan(c);
+    }catch(err){ toast('No se pudo: ' + err.message, { tipo:'error' }); b.disabled = false; }
+  };
+  const dsc = el('oj-descartar'); if(dsc) dsc.onclick = () => { ojSim = null; ojPlan(c); };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); leer();
+    const errEl = el('oj-err'); errEl.textContent = '';
+    const falta = ['pct_pedido', 'pct_calificado', 'pct_reserva'].filter(k => !(s.meta[k] > 0 && s.meta[k] <= 1));
+    if(falta.length){ errEl.textContent = 'Las tasas de la meta tienen que estar entre 0 y 100 %.'; form.querySelector(`[data-g="meta"][data-k="${falta[0]}"]`)?.focus(); return; }
+    if(!(s.meta.reservas_mes4 >= 0)){ errEl.textContent = 'Falta la meta de reservas por mes.'; return; }
+    const btn = el('oj-guardar'); btn.disabled = true; btn.textContent = 'Guardando…';
+    try{
+      const partida = { ...s.partida, consultas: s.partida.consultas ?? 0, reservas: s.partida.reservas ?? 0 };
+      await api('/api/objetivos/proyecciones', { method:'POST', body: JSON.stringify({ inicio: s.inicio, partida, meta: s.meta, nota: s.nota }) });
+      toast('Plan guardado: desde ahora se mide contra este');
+      ojSim = null; ojPlanes = null;
+      obData = await api('/api/objetivos');
+      obVista = 'mes'; history.replaceState(null, '', '#/objetivos/mes'); renderObjetivos();
+    }catch(err){ errEl.textContent = 'No se pudo guardar: ' + err.message; btn.disabled = false; btn.textContent = 'Guardar como plan'; }
+  });
+  ojPintarEscalera();
+  ojPintarHistorial(c);
+}
+
+function ojPintarEscalera(){
+  const s = ojSim, box = el('oj-esc'); if(!box) return;
+  const esc4 = ojEscalera(s.partida, s.meta);
+  const reales = obData.plan && obData.plan.inicio === s.inicio ? obData.meses : [];
+  const total = esc4.reduce((a, x) => a + x.ganancia, 0);
+  el('oj-esc-sub').textContent = `De ${ojNum(s.partida.reservas)} a ${ojNum(s.meta.reservas_mes4)} reservas por mes · ${ojUsd(total)} de ganancia en los 4 meses`;
+  box.innerHTML = esc4.map((m, i) => {
+    const ym = ojSumarMes(s.inicio, i);
+    const real = reales.find(x => x.mes === ym && x.real);
+    return `<article class="oj-esc-mes ${ym === obData.mes ? 'oj-hoy' : ''}">
+      <h4>Mes ${m.mes} · ${ojMesLbl(ym)}</h4>
+      <div class="oj-r">${ojNum(m.reservas)} <small>reservas</small></div>
+      <dl>
+        <dt>Ganancia</dt><dd>${ojUsd(m.ganancia)}</dd>
+        <dt>Calificados</dt><dd>${ojNum(m.calificados)}</dd>
+        <dt>Pedidos</dt><dd>${ojNum(m.pedidos)}</dd>
+        <dt>Consultas</dt><dd>${ojNum(m.consultas)}</dd>
+        <dt>Por día</dt><dd>${m.consultas != null ? ojNum(m.consultas / 30, 1) : '—'}</dd>
+        <dt>Presupuesto</dt><dd>${ojUsd(m.presupuesto)}</dd>
+      </dl>
+      <div class="oj-meta">Tasas ${ojPct(m.pct_pedido, 1)} · ${ojPct(m.pct_calificado, 1)} · ${ojPct(m.pct_reserva, 1)}</div>
+      ${real ? `<div class="oj-real">Real${real.en_curso ? ' a hoy' : ''}: <b>${real.real.reservas}</b> reservas · ${real.real.consultas} consultas</div>` : ''}
+    </article>`;
+  }).join('');
+  const m4 = esc4[3];
+  const avisos = [];
+  if(m4.presupuesto != null && m4.tope_cac != null && m4.presupuesto > m4.tope_cac) avisos.push(`En el mes 4 las consultas cuestan ${ojUsd(m4.presupuesto)} al costo actual, más que el tope del CAC máximo (${ojUsd(m4.tope_cac)}). O baja el costo por consulta, o suben las tasas.`);
+  if(esc4.some(x => x.consultas == null)) avisos.push('Con alguna tasa en 0 no se pueden calcular las consultas: completá las tasas.');
+  el('oj-esc-aviso').innerHTML = avisos.length ? `<p class="oj-aviso" style="margin:var(--s4) 0 0">${avisos.join('<br>')}</p>` : '';
+}
+
+async function ojPintarHistorial(c){
+  const ul = el('oj-hist'); if(!ul) return;
+  try{ if(!ojPlanes) ojPlanes = (await api('/api/objetivos/proyecciones')).planes; }
+  catch(err){ ul.innerHTML = `<li class="oj-meta">No se pudo cargar: ${esc(err.message)}</li>`; return; }
+  if(!el('oj-hist')) return;
+  ul.innerHTML = ojPlanes.length ? ojPlanes.map(p => `<li>
+      <span><b>${ojMesLbl(p.inicio)} → ${ojMesLbl(ojSumarMes(p.inicio, 3))}</b><br><span class="oj-meta">${p.meta.reservas_mes4} reservas/mes · ${ojUsd(p.meta.ganancia_reserva)} c/u · ${new Date(p.creada_en).toLocaleDateString('es-AR', { day:'numeric', month:'short' })}${p.nota ? ' · ' + esc(p.nota) : ''}</span></span>
+      <span class="oj-esp"></span>
+      ${p.vigente ? '<span class="oj-vig">Vigente</span>' : `<button type="button" class="oj-btn sm" data-activar="${p.id}">Usar este</button>`}
+    </li>`).join('') : '<li class="oj-meta">Todavía no guardaste ningún plan.</li>';
+  ul.querySelectorAll('[data-activar]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try{ await api(`/api/objetivos/proyecciones/${b.dataset.activar}/activar`, { method:'POST', body:'{}' }); ojPlanes = null; ojSim = null; obData = await api('/api/objetivos'); toast('Ese plan quedó vigente'); renderObjetivos(); }
+    catch(err){ toast('No se pudo: ' + err.message, { tipo:'error' }); b.disabled = false; }
+  });
+}
+
+/* ---- Inversión ---- */
+async function ojInversion(c){
+  const d = obData, inv = d.este_mes.inversion, cacMax = d.plan ? d.plan.meta.cac_max : null;
+  const estCac = inv.cac != null && cacMax ? (inv.cac <= cacMax ? 'bien' : inv.cac <= cacMax / 0.8 ? 'ajustar' : 'critico') : null;
+  const filas = d.meses.map(m => {
+    const i = m.inversion;
+    return `<tr class="${m.en_curso ? 'oj-actual' : ''}"><td>${ojMesLbl(m.mes)}${m.idx ? ` <small>mes ${m.idx}</small>` : ''}</td>
+      <td>${i ? ojUsd(i.gasto) : '—'}${m.plan && m.plan.presupuesto != null ? `<small>plan ${ojUsd(m.plan.presupuesto)}</small>` : ''}</td>
+      <td>${m.real ? ojNum(m.real.consultas) : '—'}</td><td>${i ? ojUsd(i.costo_consulta) : '—'}</td>
+      <td>${m.real ? ojNum(m.real.reservas) : '—'}</td><td>${i ? ojUsd(i.cac) : '—'}</td>
+      <td>${i && i.retorno != null ? ojNum(i.retorno, 1) + '×' : '—'}</td></tr>`;
+  }).join('');
+  c.innerHTML = `<section class="oj-card" aria-label="Inversión del mes">
+      <h3>Inversión de ${ojMesLbl(d.mes)}</h3>
+      <p class="oj-sub">Anuncios (sale solo de la planilla de anuncios) + otros gastos de marketing que cargás abajo.</p>
+      <div class="oj-kpis">
+        <div class="oj-dato"><span class="oj-k">Gasto</span><b>${ojUsd(inv.gasto)}</b><small>Anuncios ${ojUsd(inv.gasto_ads)} · otros ${ojUsd(inv.gasto_otros)}</small></div>
+        <div class="oj-dato"><span class="oj-k">Costo por consulta</span><b>${ojUsd(inv.costo_consulta)}</b><small>${d.este_mes.real.consultas} consultas</small></div>
+        <div class="oj-dato"><span class="oj-k">CAC</span><b>${ojUsd(inv.cac)}</b><small>${cacMax ? `Máximo ${ojUsd(cacMax)} ` + (estCac ? ojEst(estCac) : '') : 'Gasto por reserva'}</small></div>
+        <div class="oj-dato"><span class="oj-k">Retorno</span><b>${inv.retorno != null ? ojNum(inv.retorno, 1) + '×' : '—'}</b><small>Ganancia por cada dólar invertido</small></div>
+      </div>
+    </section>
+    <section class="oj-card" aria-label="Inversión por mes">
+      <h3>Por mes${d.plan ? ' del plan' : ''}</h3><p class="oj-sub">El presupuesto del plan es lo que cuestan las consultas objetivo al costo por consulta de partida.</p>
+      <div class="oj-tblw"><table class="oj-tbl"><thead><tr><th>Mes</th><th>Gasto</th><th>Consultas</th><th>Costo/consulta</th><th>Reservas</th><th>CAC</th><th>Retorno</th></tr></thead><tbody>${filas}</tbody></table></div>
+    </section>
+    <section class="oj-card" aria-label="Otros gastos de marketing">
+      <h3>Otros gastos de marketing</h3><p class="oj-sub">Agencia, editores, herramientas: todo lo que no es anuncio.</p>
+      <form class="oj-gastos" id="oj-gasto-form" autocomplete="off">
+        <label class="oj-campo"><span>Mes</span><input type="month" name="mes" value="${d.mes}" required></label>
+        <label class="oj-campo"><span>Concepto</span><input type="text" name="concepto" maxlength="120" placeholder="Ej.: Organic Travelling" required></label>
+        <label class="oj-campo"><span>Monto</span><span class="oj-suf"><input type="number" name="monto" min="0" step="any" inputmode="decimal" required><em>USD</em></span></label>
+        <button class="oj-btn prim" type="submit">Agregar</button>
+      </form>
+      <div class="oj-tblw" style="margin-top:var(--s4)"><table class="oj-tbl"><thead><tr><th>Mes</th><th>Concepto</th><th>Monto</th><th></th></tr></thead><tbody id="oj-gastos"><tr><td colspan="4" class="oj-meta">Cargando…</td></tr></tbody></table></div>
+    </section>`;
+  el('oj-gasto-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget, b = f.querySelector('button'); b.disabled = true;
+    try{
+      await api('/api/objetivos/gastos', { method:'POST', body: JSON.stringify({ mes: f.mes.value, concepto: f.concepto.value, monto_usd: Number(f.monto.value) }) });
+      ojGastos = null; obData = await api('/api/objetivos'); toast('Gasto agregado'); renderObjetivos();
+    }catch(err){ toast('No se pudo: ' + err.message, { tipo:'error' }); b.disabled = false; }
+  });
+  try{ if(!ojGastos) ojGastos = (await api('/api/objetivos/gastos')).gastos; }catch(err){ ojGastos = []; }
+  const tb = el('oj-gastos'); if(!tb) return;
+  tb.innerHTML = ojGastos.length ? ojGastos.map(g => `<tr><td>${ojMesLbl(g.mes)}</td><td style="text-align:left;white-space:normal">${esc(g.concepto)}</td><td>${ojUsd(g.monto_usd)}</td><td><button type="button" class="oj-btn sm" data-borrar="${g.id}" aria-label="Borrar ${esc(g.concepto)}">Borrar</button></td></tr>`).join('')
+    : '<tr><td colspan="4" class="oj-meta">Sin gastos cargados.</td></tr>';
+  tb.querySelectorAll('[data-borrar]').forEach(b => b.onclick = async () => {
+    if(!confirm('¿Borrar este gasto?')) return;
+    b.disabled = true;
+    try{ await api('/api/objetivos/gastos/' + b.dataset.borrar, { method:'DELETE' }); ojGastos = null; obData = await api('/api/objetivos'); renderObjetivos(); }
+    catch(err){ toast('No se pudo: ' + err.message, { tipo:'error' }); b.disabled = false; }
+  });
+}
+
+/* ---- Equipo ---- */
+function ojEquipo(c){
+  const eq = obData.equipo;
+  const tot = eq.reduce((a, x) => ({ pedidos: a.pedidos + x.pedidos, propuestas: a.propuestas + x.propuestas, reservas: a.reservas + x.reservas }), { pedidos: 0, propuestas: 0, reservas: 0 });
+  c.innerHTML = `<section class="oj-card" aria-label="Equipo">
+    <h3>Equipo en ${ojMesLbl(obData.mes)}</h3>
+    <p class="oj-sub">Sin metas por persona: sirve para ver dónde se traba. Pedidos = los que creó; propuestas = primeras propuestas que envió; reservas = ventas a su nombre (asesor).</p>
+    ${eq.length ? `<div class="oj-tblw"><table class="oj-tbl"><thead><tr><th>Persona</th><th>Pedidos</th><th>Propuestas</th><th>Reservas</th><th>% cierre</th></tr></thead>
+      <tbody>${eq.map(x => `<tr><td>${esc(x.quien)}</td><td>${x.pedidos}</td><td>${x.propuestas}</td><td>${x.reservas}</td><td>${ojPct(x.cierre)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td>${tot.pedidos}</td><td>${tot.propuestas}</td><td>${tot.reservas}</td><td>${ojPct(tot.propuestas ? tot.reservas / tot.propuestas : null)}</td></tr></tfoot></table></div>`
+    : '<div class="oj-vacio">Todavía no hay movimiento este mes.</div>'}
+  </section>`;
 }
 
 el('gate-btn').addEventListener('click', entrar);
@@ -18134,12 +17831,13 @@ function ibSinRespuesta(c){
 function ibColorDe(c){
   const eq = ibEquipoDe(c);
   if(eq) return { color:'equipo', lbl:'Equipo · ' + eq };
-  const cal = c.ia_calificacion;
+  // Desde el 21/12/2026 la etiqueta de la IA (ia_calificacion) no se usa: manda la Probabilidad del último pedido,
+  // que pone una persona después de la propuesta (solo llega en los chats de WhatsApp por QR).
+  const prob = c.probabilidad;
   if(c.compro || c.etapa === 'ganado' || c.pedido_estado === 'cerrada') return { color:'compro', lbl:'Compró / reservó' };
-  if(cal === 'caliente') return { color:'caliente', lbl:'Lead caliente' };
-  if(cal === 'curioso') return { color:'curioso', lbl:'Curioso' };
-  if(cal === 'no_califica' || c.etapa === 'perdido' || c.pedido_estado === 'perdida') return { color:'frio', lbl: cal === 'no_califica' ? 'No califica' : 'Perdido' };
-  if(cal === 'cotizado' || c.pedido_estado === 'enviada'){
+  if(prob === 'muy') return { color:'caliente', lbl:'Muy probable' };
+  if(prob === 'no' || c.etapa === 'perdido' || c.pedido_estado === 'perdida') return { color:'frio', lbl: prob === 'no' ? 'No va' : 'Perdido' };
+  if(c.pedido_estado === 'enviada'){
     // Cotizado = en seguimiento (línea punteada). Si el seguimiento de hoy ya pasó hace más de 24 h, alerta ámbar.
     const sg = c.wa_id && c.id ? ibSegDe(c.id) : null;   // solo chats del Inbox (el Pipeline se dibuja antes de que exista ibSeg)
     return { color:'cotizado', lbl:'Cotizado', alerta: sg && sg.atraso > 0 ? 'ambar' : '', atraso: sg ? sg.atraso : 0 };
@@ -18326,10 +18024,7 @@ function ibPintarHilo(){
   el('ib-head').innerHTML = `
     <button type="button" class="btn btn-ghost btn-sm ib-volver" id="ib-volver">Chats</button>
     ${ibAvatar(nombre)}
-    <div class="ib-head-quien"><b>${esc(nombre)}${d.lead ? ` <span class="ib-calif-w">
-        <button type="button" class="ib-chip-c ib-calif" id="ib-calif" data-c="${esc(d.lead.ia_calificacion || '')}" aria-haspopup="true" aria-expanded="false" aria-controls="ib-calif-pop" title="${d.lead.ia_calificacion_por === 'persona' ? 'Calificación puesta por una persona' : 'Calificación de la IA'} · tocá para cambiarla">${esc(ibCalifLbl(d.lead.ia_calificacion || ''))}<svg class="ib-calif-fl" width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <span class="ib-calif-pop" id="ib-calif-pop" role="radiogroup" aria-label="Calificación" hidden>${[['', 'Sin calificar'], ...IB_CALIF].filter(([k]) => k !== (d.lead.ia_calificacion || '')).map(([k, lbl]) => `<button type="button" class="ib-chip-c" role="radio" aria-checked="false" data-c="${k}" data-calif="${k}">${lbl}</button>`).join('')}</span>
-      </span>` : ''}</b><small>+${esc(c.wa_id)}${c.asignada_a ? ' · ' + esc(c.asignada_a) : ''} · <span class="ib-ia" data-on="${c.ia_activa ? 1 : 0}"><i></i>${c.ia_activa ? 'IA activa' + (c.agente_activo ? ' · ' + esc(c.agente_activo) : '') : 'IA pausada' + (c.ia_pausa_motivo ? ' · ' + esc(IB_PAUSA_LBL[c.ia_pausa_motivo] || c.ia_pausa_motivo) : '')}</span></small></div>
+    <div class="ib-head-quien"><b>${esc(nombre)}</b><small>+${esc(c.wa_id)}${c.asignada_a ? ' · ' + esc(c.asignada_a) : ''} · <span class="ib-ia" data-on="${c.ia_activa ? 1 : 0}"><i></i>${c.ia_activa ? 'IA activa' + (c.agente_activo ? ' · ' + esc(c.agente_activo) : '') : 'IA pausada' + (c.ia_pausa_motivo ? ' · ' + esc(IB_PAUSA_LBL[c.ia_pausa_motivo] || c.ia_pausa_motivo) : '')}</span></small></div>
     <div class="ib-head-acc">
     <button type="button" class="btn btn-sm ib-ia-btn" id="ib-ia-btn" data-on="${c.ia_activa ? 1 : 0}" title="${c.ia_activa ? 'La IA deja de escribir en este chat hasta que la reanudes' : 'La IA vuelve a contestar en este chat'}">${c.ia_activa ? 'Pausar IA' : 'Reanudar IA'}</button>
     <details class="ib-mas"><summary class="btn btn-ghost btn-sm">Más</summary><div class="ib-mas-menu">
@@ -20192,6 +19887,8 @@ function mantenerParaConfirmar(b, accion, ms = 1100) {
 
 if (window.cm) window.cm.mantener = mantenerParaConfirmar;
 
+// Probabilidad de reservar (Objetivos, migración 098). Mismas claves que ct_pedidos.probabilidad.
+const PROB_LBL = { muy: 'Muy probable', probable: 'Probable', poco: 'Poco probable', no: 'No va' };
 async function api(ruta, opt = {}) {
   const r = await fetch('/api/ct/' + ruta, {
     method: opt.method || 'GET',
@@ -20419,6 +20116,7 @@ async function pintarPedidos() {
       <small>${p.pasajeros} pax · ${p.fecha_inicio ? fecha(p.fecha_inicio) + (p.fecha_tentativa ? ' (tentativa)' : '') : 'sin fecha'}${p.destinos.length ? ' · ' + esc(p.destinos.map((d) => d.ciudad).join(' · ')) : ''}${p.total_venta_cent ? ` · v${p.version}` : ''}</small>
       ${p.pendientes && ['nuevo', 'borrador_listo', 'en_revision'].includes(p.estado) ? `<small class="pend">Falta${p.pendientes > 1 ? 'n' : ''} ${p.pendientes} cosa${p.pendientes > 1 ? 's' : ''}</small>` : ''}
       ${enRev && p.nota_pase && esCotizador() ? `<span class="nota-pase">${esc(p.nota_pase.slice(0, 160))}</span>` : ''}
+      ${p.propuesta_en && !['cerrada', 'perdida'].includes(p.estado) ? `<small class="ped-prob" data-p="${esc(p.probabilidad || 'sin')}">${esc(PROB_LBL[p.probabilidad] || 'Sin probabilidad')}</small>` : ''}
       <span class="hace ${enRev && h >= 24 ? 'tarde' : ''}" title="${enRev ? 'Desde que se le pasó a ' + REVISOR : 'Tiempo en este estado'}">${enRev ? 'esperando hace ' : 'hace '}${haceCuanto(p.pasado_en && enRev ? p.pasado_en : p.estado_desde)}</span></a>`;
   };
   const grupos = bandejas.map((b) => ({ b, ps: ordenBandeja(b, j.pedidos.filter((p) => b.estados.includes(p.estado))) }));
@@ -20873,6 +20571,8 @@ function dibujarPedido() {
         <h2 class="pd-nombre"><span class="pd-num">#${p.id}</span> ${esc(p.nombre)}</h2>
         ${p.urgente && !cerrado ? '<span class="pd-tag" data-tono="mal">Urgente</span>' : ''}
         ${p.estado === 'perdida' ? '<span class="pd-tag" data-tono="mal">Perdida</span>' : ''}
+        ${p.propuesta_en ? `<label class="pd-prob" title="Qué tan probable es que reserve. La marca una persona; Objetivos la usa para el pronóstico del mes.">Probabilidad
+          <select id="ct-prob">${[['', 'Sin marcar'], ...Object.entries(PROB_LBL)].map(([k, l]) => `<option value="${k}" ${k === (p.probabilidad || '') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
         <span class="pd-esp"></span>
         <button type="button" id="ct-exportar" class="cm-solo-compu" title="Lo que recibe Opus en el Proyecto de propuestas: para mirarlo o pegarlo en otro chat">Exportar #${p.id}</button>
         ${esCotizador() ? '' : `<button type="button" id="ct-pegar-opus" class="cm-solo-compu" title="Plan B: pegar el JSON de la propuesta que devolvió Opus (queda como borrador)">Pegar de Opus</button>`}
@@ -20913,6 +20613,13 @@ function dibujarPedido() {
     sc.addEventListener('scroll', () => { const c = document.querySelector('#ct-raiz .pd-cab'); if (c) c.classList.toggle('pd-cab-chica', sc.scrollTop > 56); }, { passive: true });
   }
   if (sc && cab) cab.classList.toggle('pd-cab-chica', sc.scrollTop > 56);
+  const selProb = $('#ct-prob');
+  if (selProb) selProb.addEventListener('change', async () => {
+    selProb.disabled = true;
+    try { await api(`pedidos/${p.id}/probabilidad`, { method: 'POST', body: { probabilidad: selProb.value || null } }); p.probabilidad = selProb.value || null; }
+    catch (x) { alert(x.message); selProb.value = p.probabilidad || ''; }
+    selProb.disabled = false;
+  });
   $('#ct-ir-chat').addEventListener('click', async (e) => {
     const b = e.currentTarget; b.disabled = true;
     try {
@@ -23420,6 +23127,9 @@ async function arrancarSesion(){
     const r = await fetch('/api/yo', { headers:{ 'x-crm-token': getToken() } });
     if(r.ok) window.crmRol = (await r.json()).rol;
   }catch(e){}
+  // Objetivos (proyección y plata) es solo del admin: el server da 403 al resto, acá se saca del menú.
+  document.querySelectorAll('[data-seccion="objetivos"]').forEach(b => { b.hidden = window.crmRol !== 'admin'; });
+  if(seccion === 'objetivos' && window.crmRol && window.crmRol !== 'admin') irA('leads');
   // Con el acceso de guías no se piden los pedidos: Cotizaciones les contesta 401 y ese 401 cerraba la sesión.
   if(window.ct && window.crmRol !== 'operativo') window.ct.contar();
   if(window.equipo) window.equipo.arrancarFondo();   // chat interno: aparece solo si este CRM lo tiene activado

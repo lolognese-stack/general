@@ -91,7 +91,8 @@ describe('conversación completa', () => {
     // Derivado: espera a una persona, pero la IA lee una respuesta más.
     expect(await uno('SELECT ia_activa, ia_pausa_motivo, espera_persona, agente_activo FROM wa_conversaciones'))
       .toEqual({ ia_activa: 1, ia_pausa_motivo: null, espera_persona: 1, agente_activo: 'calificacion' });
-    expect(lead).toMatchObject({ ia_calificacion: 'interesado', ia_calificacion_por: 'ia' });
+    // La IA ya no etiqueta (Probabilidad la pone una persona): la etiqueta vieja queda vacía.
+    expect(lead).toMatchObject({ ia_calificacion: null, ia_calificacion_por: null });
 
     // Dos burbujas de texto y después el link.
     expect(enviadosMeta.map((m) => m.text?.body)).toEqual([
@@ -329,7 +330,7 @@ describe('después de derivar', () => {
     expect(await correr(conv, claude)).toMatch(/^respondio:/);
     expect(claude.pedidos[0].messages.at(-1).content).toContain('ya derivaste este chat');
     expect(await uno('SELECT ia_activa, ia_pausa_motivo, espera_persona FROM wa_conversaciones')).toEqual({ ia_activa: 0, ia_pausa_motivo: 'handoff', espera_persona: 1 });
-    expect(await uno('SELECT ia_calificacion FROM leads')).toEqual({ ia_calificacion: 'curioso' });
+    expect(await uno('SELECT ia_calificacion FROM leads')).toEqual({ ia_calificacion: null });   // la IA ya no etiqueta
     // El mensaje siguiente ya no lo contesta la IA.
     await webhookFirmado(exports.default, payloadMensaje({ texto: '¿Hola?', id: 'wamid.R3', en: new Date(Date.now() + 10000).toISOString() }));
     expect(await correr(conv, claudeFalso([]))).toBe('pausada');
@@ -366,7 +367,7 @@ describe('consultar al equipo', () => {
   });
 });
 
-describe('etiqueta comercial', () => {
+describe('etiqueta comercial (la IA ya no la pone desde el 21/12/2026)', () => {
   it('la IA no pisa la etiqueta que puso una persona', async () => {
     const conv = await chatConLead('Hola');
     const lead = await uno('SELECT id FROM leads');
@@ -375,10 +376,10 @@ describe('etiqueta comercial', () => {
     expect(await uno('SELECT ia_calificacion, calificado FROM leads')).toEqual({ ia_calificacion: 'cotizado', calificado: 'curioso' });
   });
 
-  it('descartar como no calificado lo etiqueta "no califica"', async () => {
+  it('descartar como no calificado no toca la etiqueta', async () => {
     const conv = await chatConLead('Busco algo gratis');
     await correr(conv, claudeFalso([resp(usar('descartar', { tipo: 'no_calificado', motivo: 'x' })), resp(texto('Gracias.'))]));
-    expect(await uno('SELECT ia_calificacion FROM leads')).toEqual({ ia_calificacion: 'no_califica' });
+    expect(await uno('SELECT ia_calificacion FROM leads')).toEqual({ ia_calificacion: null });
   });
 });
 

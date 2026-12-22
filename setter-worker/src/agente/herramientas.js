@@ -120,14 +120,8 @@ async function cambiarEstado(ctx, nuevo) {
   ctx.lead.ia_estado = nuevo;
 }
 
-// Etiqueta comercial del Inbox. La IA no pisa lo que eligió una persona.
-const ETIQUETA_DE = { si: 'interesado', masomenos: 'interesado', curioso: 'curioso' };
-async function etiquetar(ctx, valor) {
-  if (!valor || ctx.lead.ia_calificacion_por === 'persona' || ctx.lead.ia_calificacion === valor) return;
-  await ctx.db.prepare(`UPDATE leads SET ia_calificacion = ?, ia_calificacion_por = 'ia', actualizado_en = ? WHERE id = ?`)
-    .bind(valor, ctx.ahora, ctx.lead.id).run();
-  ctx.lead.ia_calificacion = valor;
-}
+// La IA ya no pone la etiqueta comercial (leads.ia_calificacion): desde el 21/12/2026 la reemplaza la Probabilidad
+// del pedido, que pone SOLO una persona después de la primera propuesta (migración 098 del CRM).
 
 async function pausar(ctx, motivo, extra = '') {
   await ctx.db.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = ?${extra}, actualizado_en = ? WHERE id = ?`)
@@ -176,7 +170,6 @@ const EJECUTAR = {
       `UPDATE leads SET calificado = coalesce(nullif(calificado, ''), ?), score = coalesce(score, ?), ia_score_motivo = ?, actualizado_en = ? WHERE id = ?`
     ).bind(calificacion, n, String(motivo || '').slice(0, 500), ctx.ahora, ctx.lead.id).run();
     await evento(ctx, 'calificacion', `${calificacion} ${n ?? ''} · ${motivo || ''}`.trim());
-    await etiquetar(ctx, ETIQUETA_DE[calificacion]);
     if (calificacion === 'si' && !['cotizador_enviado', 'derivado'].includes(ctx.lead.ia_estado)) await cambiarEstado(ctx, 'calificado');
     return `Calificado como ${calificacion}.`;
   },
@@ -218,7 +211,6 @@ const EJECUTAR = {
     if (!['no_es_lead', 'no_calificado'].includes(tipo)) return 'Tipo inválido.';
     await pausar(ctx, 'descartado');
     await cambiarEstado(ctx, tipo);
-    if (tipo === 'no_calificado') await etiquetar(ctx, 'no_califica');
     await evento(ctx, 'descarte', motivo);
     ctx.estado.descartado = true;
     return 'Descartado. Si corresponde, despídete con amabilidad en un mensaje corto; si es spam, no escribas nada.';

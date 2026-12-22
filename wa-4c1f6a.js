@@ -84,6 +84,9 @@
     return ibColorDe(c.espera_desde !== undefined ? { ...c, ultimo_de_mi: 1, ultimo_texto: c.ultimo_texto ?? '' } : c);
   };
   const califLbl = (k) => (typeof ibCalifLbl === 'function' ? ibCalifLbl(k || '') : k || 'Sin calificar');
+  // Probabilidad de reservar (migración 098): mismas claves que ct_pedidos.probabilidad.
+  const PROBS = [['muy', 'Muy probable'], ['probable', 'Probable'], ['poco', 'Poco probable'], ['no', 'No va']];
+  const probLbl = (k) => (PROBS.find((x) => x[0] === k) || [null, 'Sin probabilidad'])[1];
   const nombreChat = (c) => c.nombre || c.lead_nombre || (c.numero ? '+' + c.numero : c.es_grupo ? 'Grupo' : c.jid.split('@')[0]);
   const iniciales = (n) => (String(n || '?').replace(/^\+/, '').match(/\p{L}|\d/gu) || ['?']).slice(0, 2).join('').toUpperCase();
   const colorDe = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 45% 42%)`; };
@@ -349,11 +352,11 @@ html.wa-cel #ib-tabs{display:none!important}
             <div class="ib-nuevo-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-nuevo-no">Cancelar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-nuevo-ok">Agregar</button></div>
           </form>
           <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar chats">
-            <button type="button" data-f="interesados" aria-pressed="true" title="Sin los curiosos ni los que no califican">Interesados<i id="wa-n-in"></i></button>
+            <button type="button" data-f="interesados" aria-pressed="true" title="Sin los chats con Probabilidad «No va»">Interesados<i id="wa-n-in"></i></button>
             <button type="button" data-f="espera" aria-pressed="false" title="Chats donde todavía no contestó una persona (aunque haya contestado el bot)">Esperan<i id="wa-n-es"></i></button>
             <button type="button" data-f="falta" aria-pressed="false" title="Chats con algo que quedó sin cotizar">Falta cotizar<i id="wa-n-fc"></i></button>
             <button type="button" data-f="no_leidos" aria-pressed="false">No leídos<i id="wa-n-nl"></i></button>
-            <button type="button" data-f="todos" aria-pressed="false" title="El número cuenta solo los mensajes de curiosos y no calificados">Todos<i id="wa-n-cu"></i></button>
+            <button type="button" data-f="todos" aria-pressed="false" title="El número cuenta solo los mensajes de los chats con Probabilidad «No va»">Todos<i id="wa-n-cu"></i></button>
             <button type="button" data-f="archivados" aria-pressed="false">Archivados</button>
           </div>
           <div class="ib-lista" id="wa-lista"><div class="ib-vacio">Cargando…</div></div>
@@ -565,8 +568,9 @@ html.wa-cel #ib-tabs{display:none!important}
     filtro = f;
     $('wa-filtros').querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.f === f)));
   }
-  // Curiosos y no calificados: no están en "Interesados", y sus mensajes sin leer se cuentan aparte, en "Todos".
-  const apartado = (c) => ['curioso', 'no_califica'].includes(c.ia_calificacion);
+  // Los que tienen Probabilidad "No va" (la marca una persona, después de la propuesta): no están en "Interesados",
+  // y sus mensajes sin leer se cuentan aparte, en "Todos". Desde el 21/12/2026 la etiqueta vieja de la IA no se usa.
+  const apartado = (c) => c.probabilidad === 'no';
   function contarNoLeidos() {
     let n = 0, aparte = 0;
     for (const c of chats.values()) if (c.no_leidos > 0 && !c.archivado) { n++; if (apartado(c)) aparte++; }
@@ -798,12 +802,13 @@ html.wa-cel #ib-tabs{display:none!important}
     const col = estadoDe(c);
     const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : 'Número oculto por WhatsApp') + (col ? ' · ' + col.lbl : '');
     const equipo = window.crmRol !== 'cotizador';
-    // Etiqueta del lead, tocable: el mismo control del Inbox.
-    const cal = c.ia_calificacion || '';
-    const califs = typeof IB_CALIF !== 'undefined' ? [['', 'Sin calificar'], ...IB_CALIF] : [];
-    const calif = col && califs.length ? ` <span class="ib-calif-w">
-        <button type="button" class="ib-chip-c ib-calif" id="wa-calif" data-c="${esc(cal)}" aria-haspopup="true" aria-expanded="false" aria-controls="wa-calif-pop" title="${c.ia_calificacion_por === 'persona' ? 'Calificación puesta por una persona' : 'Calificación de la IA'} · tocá para cambiarla">${esc(califLbl(cal))}<svg class="ib-calif-fl" width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <span class="ib-calif-pop" id="wa-calif-pop" role="radiogroup" aria-label="Calificación" hidden>${califs.filter(([k]) => k !== cal).map(([k, lbl]) => `<button type="button" class="ib-chip-c" role="radio" aria-checked="false" data-c="${k}" data-calif="${k}">${lbl}</button>`).join('')}</span>
+    // Probabilidad de reservar del último pedido del lead: aparece recién con la primera propuesta enviada y la pone
+    // una persona (Objetivos la usa para el pronóstico del mes). Antes de la propuesta no hay chip.
+    const cal = c.probabilidad || '';
+    const califs = c.pedido_id && c.pedido_propuesta_en ? [['', 'Sin probabilidad'], ...PROBS] : [];
+    const calif = califs.length ? ` <span class="ib-calif-w">
+        <button type="button" class="ib-chip-c ib-calif" id="wa-calif" data-c="prob-${esc(cal || 'sin')}" aria-haspopup="true" aria-expanded="false" aria-controls="wa-calif-pop" title="Probabilidad de que reserve el pedido #${c.pedido_id} · tocá para cambiarla">${esc(probLbl(cal))}<svg class="ib-calif-fl" width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <span class="ib-calif-pop" id="wa-calif-pop" role="radiogroup" aria-label="Probabilidad" hidden>${califs.filter(([k]) => k !== cal).map(([k, lbl]) => `<button type="button" class="ib-chip-c" role="radio" aria-checked="false" data-c="prob-${k || 'sin'}" data-calif="${k}">${lbl}</button>`).join('')}</span>
       </span>` : '';
     const lead = c.lead_id > 0 ? (window.crmRol === 'cotizador' ? `<span class="wa-tag">Lead: ${esc(c.lead_nombre || '#' + c.lead_id)}</span>` : `<button type="button" class="btn btn-ghost btn-sm" id="wa-lead">Ver lead${c.lead_nombre ? ': ' + esc(c.lead_nombre) : ''}</button>`)
       : c.es_grupo ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="wa-buscar-lead" title="Busca en el CRM un lead con este número">Buscar lead</button>${equipo ? '<button type="button" class="btn btn-ghost btn-sm" id="wa-crear-lead" title="Crea un lead con el nombre y el número de este chat, para poder darle estado">+ Crear lead</button>' : ''}`;
@@ -850,13 +855,11 @@ html.wa-cel #ib-tabs{display:none!important}
         const b = e.target.closest('[data-calif]'); if (!b) return;
         const nuevo = b.dataset.calif;
         cerrarPop();
-        if (!await preguntar(`¿Cambiar la calificación de ${nombreChat(c)} de "${califLbl(cal)}" a "${califLbl(nuevo)}"? La IA ya no la va a cambiar.`)) return;
         try {
-          await api('lead', { body: { jid: c.jid, accion: 'calificacion', ia_calificacion: nuevo } });
+          await api('lead', { body: { jid: c.jid, accion: 'probabilidad', probabilidad: nuevo || null } });
           // El sondeo pudo haber cambiado el objeto del chat mientras tanto: se toca el que está en la lista ahora.
-          for (const x of new Set([c, chats.get(c.jid) || c])) { x.ia_calificacion = nuevo || null; x.ia_calificacion_por = nuevo ? 'persona' : null; }
-          // La ficha y el Inbox leen el mismo lead: se les avisa el cambio sin esperar la próxima recarga.
-          try { const l = leads.find((x) => x.id === c.lead_id); if (l) { l.ia_calificacion = c.ia_calificacion; l.ia_calificacion_por = c.ia_calificacion_por; } } catch {}
+          for (const x of new Set([c, chats.get(c.jid) || c])) x.probabilidad = nuevo || null;
+          aviso(`Probabilidad: ${probLbl(nuevo)}`);
           pintarCabeza(); pintarLista(); contarNoLeidos();
           cursor = Math.max(0, cursor - 60000); poll();   // y se vuelve a pedir, por si venía una respuesta vieja en camino
         } catch (x) { aviso(x.message, true); }
