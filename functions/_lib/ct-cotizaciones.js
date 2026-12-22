@@ -2,7 +2,7 @@
 import { json } from './auth.js';
 import { aCentavos, aFecha, CATEGORIAS, HABITACIONES, habPax, habTxt } from './tarifario.js';
 import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe, nochesIncluidasDe, quitarNochesHotel, devolverNochesHotel, cambioHotelPaquete, cambiosHotelDe, estadiasPaquete } from './cotizar.js';
-import { armarItinerario, indexarReglas, lineasTraslados } from './ct-armado.js';
+import { armarItinerario, indexarReglas, lineasTraslados, trasladosDeVuelos, vueloDeTexto, incluyePorDia } from './ct-armado.js';
 import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
 import { mejorFicha, diasDeDuracion } from './ct-vincular.js';
@@ -219,6 +219,14 @@ export const FOTO_AVION = 'https://images.unsplash.com/photo-1436491865332-7a61a
 // Vuelo escrito a mano ("Avión Lima → Cusco") o traslado manual con flecha: van con su foto fija, no con la de una ficha.
 const esVueloLinea = (l) => /^(avi[oó]n|vuelo)\b/i.test(String(l.descripcion || '').trim());
 const esTrasladoManual = (l) => l.tipo === 'manual' && !l.web_producto_id && /(→|->)/.test(l.descripcion || '');
+// Actividades de un día de la ficha: los títulos de sus pasos, sin horarios ni repetidos.
+export function actividadesDePasos(pasos) {
+  const xs = parse(pasos, []);
+  if (!Array.isArray(xs)) return [];
+  const out = [];
+  for (const p of xs) { const t = String((p && p.titulo) || '').replace(/\s+/g, ' ').trim(); if (t && !out.includes(t)) out.push(t); }
+  return out;
+}
 async function conFotos(env, lineas) {
   const fija = (l) => l.tipo === 'hotel' ? FOTO_HOTEL : esVueloLinea(l) ? FOTO_AVION : (l.tipo === 'traslado' || esTrasladoManual(l)) ? FOTO_TRASLADO : null;
   const otras = lineas.filter((l) => !fija(l));
@@ -242,17 +250,18 @@ async function conFotos(env, lineas) {
   }
   const wId = (l) => l.web_producto_id || webDe.get(l.servicio_id) || adivinada.get(l.id) || null;
   const wIds = [...new Set(otras.map(wId).filter(Boolean))];
-  const fichas = new Map(), dias = new Map(), ciudades = new Map();
+  const fichas = new Map(), dias = new Map(), ciudades = new Map(), fichaDias = new Map();
   if (wIds.length) {
     const q = wIds.map(() => '?').join(',');
     const [f, d] = await env.DB.batch([
       env.DB.prepare(`SELECT id, fotos FROM ct_web_productos WHERE id IN (${q})`).bind(...wIds),
-      env.DB.prepare(`SELECT producto_id, dia, foto, ciudad FROM ct_web_dias WHERE producto_id IN (${q})`).bind(...wIds),
+      env.DB.prepare(`SELECT producto_id, dia, foto, ciudad, titulo, pasos FROM ct_web_dias WHERE producto_id IN (${q})`).bind(...wIds),
     ]);
     for (const x of f.results) { const fs = parse(x.fotos, []).filter((u) => /^https:\/\//.test(u)); if (fs.length) fichas.set(x.id, fs[0]); }
     for (const x of d.results) {
       if (/^https:\/\//.test(x.foto || '')) dias.set(`${x.producto_id}|${x.dia}`, x.foto);
       if (x.ciudad) ciudades.set(`${x.producto_id}|${x.dia}`, x.ciudad);
+      fichaDias.set(`${x.producto_id}|${x.dia}`, { titulo: String(x.titulo || '').trim(), actividades: actividadesDePasos(x.pasos) });
     }
   }
   return lineas.map((l) => {
@@ -261,9 +270,12 @@ async function conFotos(env, lineas) {
     const w = wId(l);
     // fotos_dias: la foto de cada día de la ficha desde este (una actividad de 2D/1N muestra la del día 2 en el día siguiente).
     const serv = datosServ.get(l.servicio_id), d0 = l.web_dia || (serv && serv.web_dia && serv.web_id === w ? serv.web_dia : 1), fotosDias = [];
-    if (w) for (let k = 0; k < 8; k++) { const key = `${w}|${d0 + k}`; if (!dias.has(key) && !ciudades.has(key)) break; fotosDias.push(dias.get(key) || null); }
+    // dias_ficha: el título y las actividades (títulos de los pasos, sin horarios) de cada día de la ficha desde este,
+    // para que el Itinerario muestre qué se hace cada día de un paquete y no solo "día 3 de 8".
+    const diasFicha = [];
+    if (w) for (let k = 0; k < 15; k++) { const key = `${w}|${d0 + k}`; if (!dias.has(key) && !ciudades.has(key) && !fichaDias.has(key)) break; if (k < 8) fotosDias.push(dias.get(key) || null); diasFicha.push(fichaDias.get(key) || null); }
     // ciudad_web: la ciudad de ese día en la ficha de la web (paquetes): dice dónde está el viaje cada día.
-    return { ...l, foto: (w && (dias.get(`${w}|${d0}`) || dias.get(`${w}|1`) || fichas.get(w))) || null, fotos_dias: fotosDias,
+    return { ...l, foto: (w && (dias.get(`${w}|${d0}`) || dias.get(`${w}|1`) || fichas.get(w))) || null, fotos_dias: fotosDias, dias_ficha: diasFicha,
       ciudad_web: (w && l.web_dia && ciudades.get(`${w}|${l.web_dia}`)) || null };
   });
 }
@@ -782,10 +794,38 @@ export async function agregarLinea(env, cotId, body, por) {
     if (!s) return json({ error: 'El servicio no existe' }, 400);
     l = { ...base, tipo: s.tipo, servicio_id: s.id, descripcion: s.nombre, pasajeros: entero(body.pasajeros, 1, 60) || cot.pasajeros };
   }
-  await insertarLinea(env, cotId, l).run();
+  const ins = await insertarLinea(env, cotId, l).run();
+  l.id = ins.meta && ins.meta.last_row_id;
   if (l.tipo !== 'hotel') await ajustarHotel(env, cotId, 'quitar', l.dia, await nochesDeLinea(env, l));
+  // Un vuelo cargado a mano ("Avión Lima → Cusco") suma solo sus traslados aeropuerto ↔ hotel (misma regla que el armado).
+  const sumados = body.tipo === 'traslado' ? await trasladosDeVueloAMano(env, cot, l) : [];
   await dejarPaquete(env, cot, por, `agregó ${l.descripcion}`);
-  return json(await vistaCotizacion(env, cotId));
+  return json({ ...(await vistaCotizacion(env, cotId)), traslados_sumados: sumados });
+}
+
+// Traslados del vuelo que se acaba de agregar: llegada en la ciudad a la que llega (salvo el último día, que no se duerme)
+// y salida en la de donde sale. No duplica lo que ya está ni lo que trae el paquete de ese día. -> descripciones sumadas.
+async function trasladosDeVueloAMano(env, cot, l) {
+  const v = vueloDeTexto(l.descripcion);
+  if (!v) return [];
+  const lineas = (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ?`).bind(cot.id).all()).results;
+  const ped = await env.DB.prepare(`SELECT dias FROM ct_pedidos WHERE id = ?`).bind(cot.pedido_id).first();
+  const ultimo = Math.max(Number(ped && ped.dias) || 0, ...lineas.map((x) => (x.tipo === 'hotel' ? x.dia + (x.cantidad || 1) : x.dia) || 0));
+  const catalogo = await cargarCatalogo(env), web = await cargarWeb(env);
+  const max = await env.DB.prepare(`SELECT COALESCE(MAX(orden), -1) + 1 AS o FROM ct_lineas WHERE cotizacion_id = ?`).bind(cot.id).first();
+  const m = incluyePorDia(lineas, { catalogo, web });
+  // Sin el vuelo nuevo en la lista: los traslados quedan al final del día y después se acomodan alrededor del vuelo.
+  const r = trasladosDeVuelos({ vuelos: [{ dia: l.dia, desde: v.desde, hasta: l.dia >= ultimo ? null : v.hasta }], lineas: lineas.filter((x) => x.id !== l.id), catalogo, pax: l.pasajeros || cot.pasajeros,
+    fechaDia: (d) => fechaDia(cot.fecha_inicio, d), orden: max.o, incluyeDia: (d) => m.get(d) || [] });
+  if (!r.lineas.length) return [];
+  // Orden del día: hotel → aeropuerto, el vuelo, aeropuerto → hotel.
+  const sale = r.lineas.filter((x) => !/^(recojo|recogida)\b|(→|->)\s*hotel/i.test(x.descripcion)), llega = r.lineas.filter((x) => !sale.includes(x));
+  let o = max.o;
+  for (const x of sale) x.orden = o++;
+  const ordenVuelo = o++;
+  for (const x of llega) x.orden = o++;
+  await env.DB.batch([...r.lineas.map((x) => insertarLinea(env, cot.id, x)), ...(l.id ? [env.DB.prepare(`UPDATE ct_lineas SET orden = ? WHERE id = ?`).bind(ordenVuelo, l.id)] : [])]);
+  return r.lineas.map((x) => x.descripcion);
 }
 
 // Guarda el precio de una línea como tarifa del servicio u hotel (en USD, por persona o por habitación y noche).
