@@ -36,6 +36,8 @@
   let porContactar = [];            // leads del formulario de la web a los que todavía nadie les escribió
   let tContactar = null, pContactar = Promise.resolve();
   let busca = '';
+  let pendientes = [];              // "Falta cotizar" abiertos (migración 096), de todos los chats
+  let tPend = null;
   let cita = null;                  // mensaje que se está respondiendo
   let est = null;                   // estado del puente
   let verQr = false;
@@ -189,6 +191,26 @@
 .wa-salto{outline:2px solid var(--si);outline-offset:2px;transition:outline-color 1.2s}
 #wa-fup{display:flex;align-items:baseline;gap:10px;padding:6px 16px 0;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}
 #wa-fup[hidden]{display:none}
+/* "Falta cotizar" (migración 096): franja arriba del chat, etiqueta en la lista y formulario */
+#wa-pend{display:grid;gap:2px;padding:8px 16px;border-top:1px solid var(--line);background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}
+#wa-pend[hidden]{display:none}
+#wa-pend[data-vacio="1"]{padding:2px 16px;border-top:0;background:none}
+.wa-filtros{overflow-x:auto;scrollbar-width:none}
+.wa-filtros::-webkit-scrollbar{display:none}
+.wa-filtros button{flex:1 0 auto;padding-left:7px;padding-right:7px}
+.wa-pend-fila{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.wa-pend-fila b{color:var(--ink);font-weight:650}
+.wa-pend-fila[data-vencido="1"] .wa-pend-cuando{color:var(--danger);font-weight:700}
+.wa-pend-fila small{color:var(--ink-3)}
+.wa-pend-fila button{flex:none;border:0;background:none;padding:2px 0;font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.wa-pend-fila.wa-pend-mas button{color:var(--ink-3);text-decoration:none;font-size:12px}
+.wa-pend-fila.wa-pend-mas button:hover{color:var(--ink);text-decoration:underline}
+.wa-pend-tag{font-weight:600;color:var(--ink-2)}
+.wa-pend-tag[data-vencido="1"]{color:var(--danger);font-weight:700}
+#wa-pend-form input[type=text],#wa-pend-form input[type=datetime-local]{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--ink)}
+.wa-pend-horas{display:flex;flex-wrap:wrap;gap:6px}
+.wa-pend-horas button{border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
+.wa-pend-horas button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
 #wa-fup button{flex:none;border:0;background:none;padding:4px 0;font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .wa-citando{display:flex;align-items:flex-start;gap:8px;padding:8px 16px 0;background:var(--surface-2)}
 .wa-citando[hidden]{display:none}
@@ -329,6 +351,7 @@ html.wa-cel #ib-tabs{display:none!important}
           <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar chats">
             <button type="button" data-f="interesados" aria-pressed="true" title="Sin los curiosos ni los que no califican">Interesados<i id="wa-n-in"></i></button>
             <button type="button" data-f="espera" aria-pressed="false" title="Chats donde todavía no contestó una persona (aunque haya contestado el bot)">Esperan<i id="wa-n-es"></i></button>
+            <button type="button" data-f="falta" aria-pressed="false" title="Chats con algo que quedó sin cotizar">Falta cotizar<i id="wa-n-fc"></i></button>
             <button type="button" data-f="no_leidos" aria-pressed="false">No leídos<i id="wa-n-nl"></i></button>
             <button type="button" data-f="todos" aria-pressed="false" title="El número cuenta solo los mensajes de curiosos y no calificados">Todos<i id="wa-n-cu"></i></button>
             <button type="button" data-f="archivados" aria-pressed="false">Archivados</button>
@@ -352,6 +375,21 @@ html.wa-cel #ib-tabs{display:none!important}
             <div class="hint" id="wa-rs-res" aria-live="polite"></div>
             <div class="ib-leccion-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-rs-no">Cerrar</button><button type="button" class="btn btn-ghost btn-sm" id="wa-rs-copiar" disabled>Copiar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-rs-ok" disabled>Enviar a Álvaro</button></div>
           </form>
+          <form class="ib-leccion" id="wa-pend-form" hidden>
+            <h4 id="wa-pend-tit">Falta cotizar</h4>
+            <label>Qué falta<input type="text" id="wa-pend-txt" maxlength="200" placeholder="Hotel en Lima" autocomplete="off" required></label>
+            <div class="wa-pend-horas" id="wa-pend-horas" role="group" aria-label="Cuándo avisar">
+              <button type="button" data-h="1h" aria-pressed="false">En 1 h</button>
+              <button type="button" data-h="3h" aria-pressed="true">En 3 h</button>
+              <button type="button" data-h="manana" aria-pressed="false">Mañana 9:00</button>
+              <button type="button" data-h="otro" aria-pressed="false">Otro día</button>
+              <button type="button" data-h="nada" aria-pressed="false">Sin hora</button>
+            </div>
+            <input type="datetime-local" id="wa-pend-fecha" aria-label="Día y hora (Perú)" hidden>
+            <div class="hint" id="wa-pend-res" aria-live="polite">A esa hora (de Perú) llega un aviso al celular.</div>
+            <div class="ib-leccion-acc"><button type="button" class="btn btn-ghost btn-sm" id="wa-pend-no">Cancelar</button><button type="submit" class="btn btn-primary btn-sm" id="wa-pend-ok">Guardar</button></div>
+          </form>
+          <div id="wa-pend" hidden></div>
           <div id="wa-fup" hidden></div>
           <div id="wa-pie"></div>
         </div>
@@ -360,6 +398,7 @@ html.wa-cel #ib-tabs{display:none!important}
     $('wa-np-no').onclick = () => { $('wa-pedido').hidden = true; };
     $('wa-pedido').addEventListener('submit', crearPedido);
     enlazarResumen();
+    enlazarPend();
     $('wa-q').addEventListener('input', (e) => { busca = e.target.value.trim().toLowerCase(); pintarLista(); });
     $('wa-estado').addEventListener('change', (e) => { estadoF = e.target.value; e.target.classList.toggle('on', !!estadoF); pintarLista(); });
     $('wa-filtros').addEventListener('click', (e) => {
@@ -538,6 +577,8 @@ html.wa-cel #ib-tabs{display:none!important}
     const x = $('wa-n-nl'); if (x) x.textContent = n ? String(n) : '';
     let es = 0; for (const c of chats.values()) if (esperaDe(c) && !c.archivado) es++;
     const xe = $('wa-n-es'); if (xe) xe.textContent = es ? String(es) : '';
+    const nf = new Set(pendientes.map((p) => p.jid)).size;
+    const xf = $('wa-n-fc'); if (xf) xf.textContent = nf ? String(nf) : '';
   }
 
   // ---------- lista ----------
@@ -548,6 +589,13 @@ html.wa-cel #ib-tabs{display:none!important}
       return l.sort((a, b) => (b.ultimo_ts || 0) - (a.ultimo_ts || 0));
     }
     let l = [...chats.values()].filter((c) => c.ultimo_ts);
+    if (filtro === 'falta') {   // los que tienen algo sin cotizar, primero el que vence antes (archivados incluidos)
+      const orden = new Map();
+      for (const p of pendientes) if (!orden.has(p.jid)) orden.set(p.jid, p.vence || Infinity);
+      l = [...chats.values()].filter((c) => orden.has(c.jid));
+      if (busca) { const d = busca.replace(/\D/g, ''); l = l.filter((c) => nombreChat(c).toLowerCase().includes(busca) || (d.length >= 3 && (c.numero || '').includes(d)) || pendDe(c.jid).some((p) => p.texto.toLowerCase().includes(busca))); }
+      return l.sort((a, b) => orden.get(a.jid) - orden.get(b.jid) || (b.ultimo_ts || 0) - (a.ultimo_ts || 0));
+    }
     if (filtro === 'archivados') l = l.filter((c) => c.archivado);
     else l = l.filter((c) => !c.archivado || (busca && true));
     if (filtro === 'no_leidos') l = l.filter((c) => c.no_leidos > 0);
@@ -620,7 +668,7 @@ html.wa-cel #ib-tabs{display:none!important}
         <span>
           <span class="ib-item-top"><b>${esc(nombreChat(c))}</b><time>${esc(cuandoLista(c.ultimo_ts))}</time></span>
           <span class="ib-prev">${c.ultimo_de_mi ? tildes(c.ultimo_estado || 2) : ''}<span>${esc(c.ultimo_texto || '')}</span>${c.asignado_a && !cel() ? `<i class="wa-deriv" title="Derivado: lo atiende ${esc(DERIVADO[c.asignado_a] || c.asignado_a)} desde su celular">${esc(DERIVADO[c.asignado_a] || c.asignado_a)}</i>` : ''}${c.lead_id > 0 && !col && !cel() ? '<i class="wa-tag">Lead</i>' : ''}${c.fijado ? '<svg class="wa-fij" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="Fijado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-5-5 5-1-1 5-5-5-4 1-2 5 1 4-4z"/></svg>' : ''}${c.no_leidos > 0 ? `<i class="ib-nl">${c.no_leidos}</i>` : ''}</span>
-          ${rotulo ? `<span class="ib-meta wa-meta">${rotulo}</span>` : ''}
+          ${rotulo ? `<span class="ib-meta wa-meta">${rotulo}</span>` : ''}${pendTag(c.jid)}
         </span>
       </button>`; }).join('');
     cargarFotos(host);
@@ -648,7 +696,7 @@ html.wa-cel #ib-tabs{display:none!important}
 
   // ---------- chat ----------
   async function abrir(jid, empujar) {
-    if (sel !== jid) { msjs = []; hayMas = true; cita = null; archivo = null; }
+    if (sel !== jid) { msjs = []; hayMas = true; cita = null; archivo = null; const pf = $('wa-pend-form'); if (pf) pf.hidden = true; }
     sel = jid;
     $('wa-root').dataset.abierto = '1';
     marcarHtml();
@@ -735,15 +783,17 @@ html.wa-cel #ib-tabs{display:none!important}
     const c = sel && chats.get(sel);
     marcarHtml();
     if (cel()) {   // Álvaro: volver, foto, nombre y número; nada más
-      if (!c) { h.innerHTML = ''; return; }
+      if (!c) { h.innerHTML = ''; pintarPend(); return; }
       h.innerHTML = `<button type="button" class="btn btn-ghost btn-sm ib-volver" id="wa-volver">Chats</button>
         ${avatar(c, true)}
         <div class="ib-head-quien"><b>${esc(nombreChat(c))}</b><small>${esc(c.numero ? '+' + c.numero : 'Número oculto por WhatsApp')}</small></div>`;
+      pintarPend();
       $('wa-volver').onclick = () => { if (history.state && history.state.waChat) history.back(); else { cerrar(); history.replaceState(null, '', '#/whatsapp'); } };
       cargarFotos(h);
       return;
     }
     pintarEspera(c);
+    pintarPend();
     if (!c) { h.innerHTML = ''; fichaSiCambio(); return; }
     const col = estadoDe(c);
     const sub = (c.es_grupo ? 'Grupo' : c.numero ? '+' + c.numero : 'Número oculto por WhatsApp') + (col ? ' · ' + col.lbl : '');
@@ -1218,6 +1268,107 @@ html.wa-cel #ib-tabs{display:none!important}
     try { const r = await api('fup?jid=' + encodeURIComponent(jid)); if (sel === jid) pintarFup(r.fup); } catch { /* el chat anda igual */ }
   }
 
+  // ---------- "Falta cotizar" (migración 096) ----------
+  // Lo que quedó sin cotizar en cada chat cuando apareció otra prioridad ("hotel en Lima"), con hora opcional:
+  // a esa hora llega un aviso al celular (app-avisos.js) y en la lista se pone en rojo. No son los seguimientos.
+  const ZONA_PE = 'America/Lima';
+  const partesPe = (ms) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_PE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const DIA_CORTO = { Sun: 'dom', Mon: 'lun', Tue: 'mar', Wed: 'mié', Thu: 'jue', Fri: 'vie', Sat: 'sáb' };
+  function cuandoPend(ms) {
+    if (!ms) return '';
+    const p = partesPe(ms), hoy = partesPe(Date.now()), man = partesPe(Date.now() + 864e5);
+    const hh = `${Number(p.hour)}:${p.minute}`, dia = `${p.year}-${p.month}-${p.day}`;
+    if (dia === `${hoy.year}-${hoy.month}-${hoy.day}`) return 'hoy ' + hh;
+    if (dia === `${man.year}-${man.month}-${man.day}`) return 'mañana ' + hh;
+    return `${DIA_CORTO[p.weekday] || ''} ${Number(p.day)}/${Number(p.month)} ${hh}`;
+  }
+  // Fecha y hora de Perú (UTC-5, sin horario de verano) → ms.
+  const msPe = (y, m, d, h, min) => Date.UTC(y, m - 1, d, h + 5, min);
+  const vencido = (p) => !!p.vence && p.vence <= Date.now();
+  const pendDe = (jid) => pendientes.filter((p) => p.jid === jid);
+  function pendTag(jid) {
+    const l = pendDe(jid); if (!l.length) return '';
+    const p = l[0], v = vencido(p);
+    return `<span class="ib-meta wa-meta"><span class="wa-pend-tag" data-vencido="${v ? 1 : 0}" title="${esc(l.map((x) => x.texto).join(' · '))}">Falta cotizar: ${esc(p.texto)}${p.vence ? ` · ${v ? 'venció ' : ''}${esc(cuandoPend(p.vence))}` : ''}${l.length > 1 ? ` · +${l.length - 1}` : ''}</span></span>`;
+  }
+  async function cargarPendientes() {
+    clearTimeout(tPend);
+    try { const r = await api('pendientes'); pendientes = r.pendientes || []; } catch { /* sin la migración 096: nada */ }
+    pintarLista(); pintarPend(); contarNoLeidos();
+    if (visible) tPend = setTimeout(cargarPendientes, 60000);   // también repinta lo que venció
+  }
+  function pintarPend() {
+    const d = $('wa-pend'); if (!d) return;
+    const c = sel && chats.get(sel);
+    const l = sel ? pendDe(sel) : [];
+    d.hidden = !c || (c.es_grupo && !l.length);
+    if (d.hidden) { d.innerHTML = ''; return; }
+    d.dataset.vacio = l.length ? '0' : '1';
+    d.innerHTML = l.map((p) => `<div class="wa-pend-fila" data-vencido="${vencido(p) ? 1 : 0}">
+      <span><b>Falta cotizar: ${esc(p.texto)}</b>${p.vence ? ` · <span class="wa-pend-cuando">${vencido(p) ? 'venció ' : 'aviso '}${esc(cuandoPend(p.vence))} (hora de Perú)</span>` : ''}
+      <small> · ${p.creado_por ? esc(p.creado_por) + ', ' : ''}${esc(haceRato(new Date(p.creado_en).toISOString()))}</small></span>
+      <button type="button" data-pend-hecho="${p.id}">Hecho</button><button type="button" data-pend-editar="${p.id}">Cambiar</button></div>`).join('')
+      + `<div class="wa-pend-fila wa-pend-mas"><button type="button" data-pend-nuevo title="Anotá lo que quedó sin cotizar (por ejemplo, hotel en Lima) y a qué hora te aviso">+ Anotar lo que falta cotizar</button></div>`;
+  }
+  function elegirHora(h) {
+    $('wa-pend-horas').querySelectorAll('[data-h]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.h === h)));
+    $('wa-pend-fecha').hidden = h !== 'otro';
+    $('wa-pend-res').textContent = h === 'nada' ? 'Queda anotado en el chat y en "Falta cotizar", sin aviso.' : 'A esa hora (de Perú) llega un aviso al celular.';
+    if (h === 'otro') { const f = $('wa-pend-fecha'); if (!f.value) { const p = partesPe(Date.now() + 864e5); f.value = `${p.year}-${p.month}-${p.day}T09:00`; } f.focus(); }
+  }
+  function venceElegido() {
+    const h = ($('wa-pend-horas').querySelector('[aria-pressed="true"]') || {}).dataset?.h || 'nada';
+    if (h === '1h') return Date.now() + 3600e3;
+    if (h === '3h') return Date.now() + 3 * 3600e3;
+    if (h === 'manana') { const p = partesPe(Date.now() + 864e5); return msPe(+p.year, +p.month, +p.day, 9, 0); }
+    if (h === 'otro') { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec($('wa-pend-fecha').value); return m ? msPe(+m[1], +m[2], +m[3], +m[4], +m[5]) : undefined; }
+    return null;
+  }
+  function abrirPendForm(c, p = null) {
+    const f = $('wa-pend-form'); if (!f || !c) return;
+    f.dataset.jid = c.jid; f.dataset.id = p ? p.id : '';
+    $('wa-pend-tit').textContent = (p ? 'Cambiar: falta cotizarle a ' : 'Falta cotizarle a ') + nombreChat(c);
+    $('wa-pend-txt').value = p ? p.texto : '';
+    $('wa-pend-fecha').value = '';
+    if (p && p.vence) { const x = partesPe(p.vence); $('wa-pend-fecha').value = `${x.year}-${x.month}-${x.day}T${x.hour}:${x.minute}`; }
+    elegirHora(p ? (p.vence ? 'otro' : 'nada') : '3h');
+    f.hidden = false;
+    $('wa-pend-txt').focus();
+  }
+  function enlazarPend() {
+    const f = $('wa-pend-form');
+    $('wa-pend-no').onclick = () => { f.hidden = true; };
+    $('wa-pend-horas').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (b) elegirHora(b.dataset.h); });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const texto = $('wa-pend-txt').value.trim();
+      if (!texto) { $('wa-pend-txt').focus(); return; }
+      const vence = venceElegido();
+      if (vence === undefined) { $('wa-pend-res').textContent = 'Elegí el día y la hora.'; $('wa-pend-fecha').focus(); return; }
+      const ok = $('wa-pend-ok'); ok.disabled = true;
+      try {
+        const id = Number(f.dataset.id) || 0;
+        const r = await api('pendientes', { body: id ? { accion: 'editar', id, texto, vence } : { accion: 'crear', jid: f.dataset.jid, texto, vence } });
+        pendientes = pendientes.filter((x) => x.id !== r.pendiente.id).concat(r.pendiente).sort((a, b) => (a.vence || Infinity) - (b.vence || Infinity) || a.id - b.id);
+        f.hidden = true;
+        aviso(vence ? `Anotado: te aviso ${cuandoPend(vence)}` : 'Anotado');
+        pintarLista(); pintarPend(); contarNoLeidos();
+      } catch (er) { $('wa-pend-res').textContent = er.message; } finally { ok.disabled = false; }
+    });
+    $('wa-pend').addEventListener('click', async (e) => {
+      const h = e.target.closest('[data-pend-hecho]'), ed = e.target.closest('[data-pend-editar]');
+      if (e.target.closest('[data-pend-nuevo]')) { const c = sel && chats.get(sel); if (c) abrirPendForm(c); return; }
+      if (ed) { const p = pendientes.find((x) => x.id === Number(ed.dataset.pendEditar)); if (p) abrirPendForm(chats.get(p.jid) || { jid: p.jid }, p); return; }
+      if (!h) return;
+      const id = Number(h.dataset.pendHecho); h.disabled = true;
+      try {
+        await api('pendientes', { body: { accion: 'hecho', id } });
+        pendientes = pendientes.filter((x) => x.id !== id);
+        pintarLista(); pintarPend(); contarNoLeidos();
+      } catch (er) { h.disabled = false; aviso(er.message, true); }
+    });
+  }
+
   // ---------- escribir ----------
   let archivo = null;   // { nombre, mime, base64, tam }
   let pieEscribible = null;   // lo que mostraba el pie la última vez: así el chequeo de estado (cada 15 s) no lo repinta si no cambió
@@ -1450,6 +1601,7 @@ html.wa-cel #ib-tabs{display:none!important}
     marcarHtml();
     $('wa-banda').hidden = false;
     cargarContactar();
+    cargarPendientes();
     // Los chats ya pueden estar cargados (el contador de la pestaña los trae de fondo): se pintan al armar.
     if (chats.size) { pintarLista(); contarNoLeidos(); }
     const jid = leerHash(), num = jid ? null : numeroDelHash();
@@ -1459,7 +1611,7 @@ html.wa-cel #ib-tabs{display:none!important}
     cargarEstado();
     clearTimeout(tPoll); poll();
   }
-  function ocultar() { visible = false; marcarHtml(); clearTimeout(tEstado); clearTimeout(tContactar); const tb = $('wa-banda'); if (tb) tb.hidden = true; }
+  function ocultar() { visible = false; marcarHtml(); clearTimeout(tEstado); clearTimeout(tContactar); clearTimeout(tPend); const tb = $('wa-banda'); if (tb) tb.hidden = true; }
   window.addEventListener('popstate', () => { if (visible && !leerHash() && sel) cerrar(); });
   document.addEventListener('visibilitychange', () => { if (visible && document.visibilityState === 'visible') { clearTimeout(tPoll); poll(); } });
 

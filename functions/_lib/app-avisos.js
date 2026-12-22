@@ -118,6 +118,20 @@ export async function avisosDiario(env, { forzar = false } = {}) {
   return avisos;
 }
 
+// "Falta cotizar" de la pestaña WhatsApp (migración 096): un aviso cuando vence la hora que se le puso.
+// Los de chats derivados a Álvaro le llegan también a él; el resto, solo al equipo.
+export async function avisosPendientes(env, ahora = Date.now()) {
+  const { results } = await env.DB.prepare(`SELECT p.id, p.jid, p.texto, c.nombre, c.numero, c.asignado_a, l.nombre AS lead_nombre
+    FROM waweb_pendientes p LEFT JOIN waweb_chats c ON c.jid = p.jid LEFT JOIN leads l ON l.id = c.lead_id
+    WHERE p.estado = 'pendiente' AND p.vence IS NOT NULL AND p.vence <= ? AND p.avisado_en IS NULL ORDER BY p.vence LIMIT 50`).bind(ahora).all();
+  if (!results.length) return [];
+  await env.DB.prepare(`UPDATE waweb_pendientes SET avisado_en = ? WHERE id IN (${results.map(() => '?').join(',')})`).bind(ahora, ...results.map((p) => p.id)).run();
+  return results.map((p) => ({
+    tipo: 'inbox', titulo: `Falta cotizarle a ${p.lead_nombre || p.nombre || (p.numero ? '+' + p.numero : 'un chat')}`, texto: corto(p.texto, 180),
+    url: `${APP}#/whatsapp?c=${encodeURIComponent(p.jid)}`, tag: 'pend-' + p.id, ...(p.asignado_a ? {} : { roles: EQUIPO }),
+  }));
+}
+
 export async function revisar(env, { forzarDiario = false, fetchImpl } = {}) {
   // Chat del equipo: los avisos que publica "Sistema" en los canales. Va primero y aparte: si falla, lo del celular sigue.
   let chat = null;
@@ -135,7 +149,9 @@ export async function revisar(env, { forzarDiario = false, fetchImpl } = {}) {
   // Propuestas armadas por la IA que esperan aprobación: un aviso a las 9 (lunes a sábado). Sin la migración 090 no hace nada.
   let ia9 = [];
   try { ia9 = await (await import('./ia-armado.js')).avisoNueve(env, { leer, guardar }); } catch (e) { if (!/no such (table|column)/.test(String(e.message))) console.log('aviso ia 9:', e.message); }
-  const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario })), ...espera, ...ia9];
+  let pend = [];
+  try { pend = await avisosPendientes(env); } catch (e) { if (!/no such table/.test(String(e.message))) console.log('falta cotizar:', e.message); }
+  const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario })), ...espera, ...ia9, ...pend];
   if (!avisos.length) return { avisos: 0, chat };
   return { ...(await avisar(env, avisos, fetchImpl)), chat };
 }
