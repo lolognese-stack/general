@@ -1628,6 +1628,7 @@ html.wa-cel #ib-tabs{display:none!important}
     const b = document.querySelector('#ib-tabs [data-ib="whatsapp"]');
     if (b) b.hidden = false;
     window.wa.activa = true;   // el panel muestra "Abrir WhatsApp" en los leads
+    if (typeof window.irSiInboxEsWhatsapp === 'function') window.irSiInboxEsWhatsapp();   // se entró al Inbox antes de saber que había WhatsApp
     // Álvaro: el botón del menú pasa a ser "WhatsApp" (sus chats derivados) en lugar del Inbox de Kapso.
     if (cel()) {
       const n = document.getElementById('nav-inbox');

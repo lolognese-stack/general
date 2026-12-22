@@ -164,6 +164,21 @@ export async function asegurarNumero(env, v) {
 }
 
 // ======================================================================
+// IR AL CHAT
+// ======================================================================
+// A dónde lleva "Ir al chat" de una venta: el chat del WhatsApp del QR de su lead; si no hay, el número; y el Inbox de respaldo.
+export async function chatDeVenta(env, id) {
+  const v = await env.DB.prepare(`SELECT v.whatsapp, COALESCE(v.lead_id, p.lead_id) AS lead_id, p.conversacion_id, l.whatsapp AS lead_whatsapp
+    FROM ventas v LEFT JOIN ct_pedidos p ON p.id = v.ct_pedido_id LEFT JOIN leads l ON l.id = COALESCE(v.lead_id, p.lead_id) WHERE v.id = ?`).bind(id).first();
+  if (!v) return json({ error: 'No existe esa venta' }, 404);
+  const numeroDe = (t) => { const d = String(t || '').replace(/[\s()+.-]/g, ''); return /^\d{8,15}$/.test(d) ? d : null; };
+  const una = (sql) => (v.lead_id ? env.DB.prepare(sql).bind(v.lead_id).first().catch(() => null) : null);
+  const qr = await una('SELECT jid FROM waweb_chats WHERE lead_id = ? AND es_grupo = 0 ORDER BY ultimo_ts DESC LIMIT 1');
+  const conv = v.conversacion_id ? { id: v.conversacion_id } : await una('SELECT id FROM wa_conversaciones WHERE lead_id = ? ORDER BY actualizado_en DESC LIMIT 1');
+  return json({ jid: qr ? qr.jid : null, numero: numeroDe(v.whatsapp) || numeroDe(v.lead_whatsapp), conversacion_id: conv ? conv.id : null });
+}
+
+// ======================================================================
 // SALDO A FAVOR
 // ======================================================================
 export async function saldoDe(env, leadId) {

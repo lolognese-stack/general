@@ -2,7 +2,7 @@
 // Venta desde la cotización, servicios con estado, cobros con voucher, cuotas, cargos,
 // "Qué sigue", link único del cliente y archivos. Montos en centavos enteros (USD salvo que diga).
 import { json } from './auth.js';
-import { cargar, evento, leadGanado, sentenciasEstado, formatoMonto, tokenNuevo, venceDe, slug, recargoMarcado, pagoInicial } from './ventas.js';
+import { cargar, evento, leadGanado, sentenciasEstado, formatoMonto, tokenNuevo, venceDe, slug, recargoMarcado, pagoInicial, SQL_NRO } from './ventas.js';
 import { cifrar, descifrarViajeros, hayClave } from './cifrado.js';
 import { serviciosDeEleccion, siguienteNumero, asegurarNumero, moverSaldo, saldoDe } from './op-mas.js';
 
@@ -166,13 +166,15 @@ export async function listaVentas(env, { filtro = '', q = '' } = {}) {
   const hoy = hoyLima();
   const binds = [];
   let where = '1=1';
-  if (q) { where += ' AND (v.nombre LIKE ? OR v.producto_nombre LIKE ? OR v.whatsapp LIKE ? OR v.id LIKE ?)'; const k = `%${q}%`; binds.push(k, k, k, k); }
+  const nro = /^#(\d+)$/.exec(q.trim());   // "#2" busca la venta número 2 (y sus agregados)
+  if (nro) { where += ' AND (v.nro = ? OR v.venta_padre_id IN (SELECT id FROM ventas WHERE nro = ?))'; binds.push(Number(nro[1]), Number(nro[1])); }
+  else if (q) { where += ' AND (v.nombre LIKE ? OR v.producto_nombre LIKE ? OR v.whatsapp LIKE ? OR v.id LIKE ?)'; const k = `%${q}%`; binds.push(k, k, k, k); }
   if (filtro === 'proximas') { where += ' AND v.estado <> \'cancelada\' AND COALESCE(v.fecha_fin, v.fecha_inicio) >= ?'; binds.push(hoy); }
   if (filtro === 'pasadas') { where += ' AND COALESCE(v.fecha_fin, v.fecha_inicio) < ?'; binds.push(hoy); }
   if (filtro === 'canceladas') where += ' AND v.estado = \'cancelada\'';
   else if (filtro !== 'todas' && filtro !== 'pasadas') where += ' AND v.estado <> \'cancelada\'';
   const [vs, ss, ps, cs, gs, ws] = await env.DB.batch([
-    env.DB.prepare(`SELECT v.*, l.nombre AS lead_nombre FROM ventas v LEFT JOIN leads l ON l.id = v.lead_id WHERE ${where} ORDER BY v.fecha_inicio`).bind(...binds),
+    env.DB.prepare(`SELECT v.*, ${SQL_NRO}, l.nombre AS lead_nombre FROM ventas v LEFT JOIN leads l ON l.id = v.lead_id WHERE ${where} ORDER BY v.fecha_inicio`).bind(...binds),
     env.DB.prepare('SELECT venta_id, estado, del_pasajero, costo_cent FROM venta_servicios'),
     env.DB.prepare('SELECT venta_id, tipo, monto_centavos, estado FROM venta_pagos'),
     env.DB.prepare('SELECT venta_id, fecha, monto_centavos FROM venta_cuotas ORDER BY n'),
