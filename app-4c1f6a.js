@@ -1,9 +1,9 @@
 // App del celular (PWA): modo app, service worker y botón de notificaciones.
 // Modo app = abierta desde el ícono (display-mode standalone) o con ?app=1. En modo app no se ven
-// las secciones de marketing (contenido, performance, anuncios, objetivos, web y formulario) y en el
-// celular el menú va abajo.
+// las secciones de marketing (contenido, performance, anuncios, web y formulario) y en el
+// celular el menú va abajo. Objetivos sí está (solo admin; el panel lo saca al resto).
 // En la compu (mouse) no hay modo app del celular. Instalada como app (ventana propia) es la "app de
-// escritorio": solo Cotizaciones, Operación y los chats, sin pedir leads ni contenido, para que ande
+// escritorio": solo Cotizaciones, Operación, los chats y Objetivos (admin), sin pedir leads ni contenido, para que ande
 // liviana. En una pestaña de Chrome se ve el CRM completo. Las dos suman el botón de notificaciones.
 (function () {
   const q = new URLSearchParams(location.search);
@@ -18,8 +18,8 @@
   const appEscritorio = escritorio && ventanaPropia;
   window.esAppEscritorio = appEscritorio;
   // Lo único que se abre en la app de escritorio (el panel lo aplica en irA y modoAppEscritorio).
-  window.APP_ESCRITORIO = ['cotizaciones', 'propuestas', 'op', 'equipo', 'inbox', 'whatsapp'];
-  window.APP_OCULTAS = ['planificador', 'historias', 'estadisticas', 'performance', 'anuncios', 'objetivos', 'web', 'formulario'];
+  window.APP_ESCRITORIO = ['cotizaciones', 'propuestas', 'op', 'equipo', 'inbox', 'whatsapp', 'objetivos'];
+  window.APP_OCULTAS = ['planificador', 'historias', 'estadisticas', 'performance', 'anuncios', 'web', 'formulario'];
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -194,7 +194,7 @@
   }
 
   // ---------- barra de abajo: 4 secciones + "⋯ Más" ----------
-  const PRIORIDAD = ['inbox', 'leads', 'op', 'equipo', 'cotizaciones', 'ventas', 'propuestas', 'conversacion', 'cotizador'];
+  const PRIORIDAD = ['inbox', 'leads', 'op', 'equipo', 'cotizaciones', 'ventas', 'propuestas', 'conversacion', 'cotizador', 'objetivos'];   // lo que no está acá ordena primero (indexOf -1)
   const EN_BARRA = 4;
   const ICO = {
     recargar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/></svg>',
