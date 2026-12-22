@@ -295,3 +295,6 @@ dialog.cm-menu button.cm-peligro{color:var(--danger)}
   .cm-mas .cm-ico,.pp-dia-mas .pp-ico3,#view-cotizaciones dialog label.cm-fl>.cm-fl-txt,.pp .pp-fl>label,#view-cotizaciones .pd-cab-fila .pd-nombre,.pp-chat{transition:none!important}
 }
 @media (max-width:760px){button.cm-solo-movil{display:inline-flex!important;align-items:center;gap:6px}}
+/* Tarjeta limpia en la compu (PR 2): las marcas de la línea no se estiran a todo el ancho; el ⋯ del día lista a la izquierda. */
+#view-cotizaciones .pd .it-item.it-limpia .it-que>.chip,#view-cotizaciones .pd .it-item.it-limpia .it-que>.prueba{align-self:flex-start;margin:2px 0}
+#view-cotizaciones #ct-raiz .pd .it-dia-menu button{display:flex;align-items:center;gap:8px;text-align:left;justify-content:flex-start!important}

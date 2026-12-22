@@ -186,6 +186,7 @@ await paso('Crear pedido: arma la versión 1, abre el pedido y ya no hay "Rearma
 });
 
 await paso('Itinerario: "Paquete desde este día" en el día 2 pregunta, borra lo de esos días y queda en la misma versión', async () => {
+  await p.click('#ct-dia-2 [data-dia-mas]');   // vive en el ⋯ del día
   await p.click('[data-paq-dia="2"]');
   await p.waitForSelector('#ct-dlg[open] select[name=servicio_id]');
   const id = await p.$eval('#ct-dlg select[name=servicio_id]', (s) => [...s.options].find((o) => /Cusco Tradicional/.test(o.textContent)).value);
