@@ -1661,6 +1661,7 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .oj-tabs{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-sunk);overflow-x:auto;max-width:100%}
 .oj-tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:600;color:var(--ink-2);text-decoration:none;white-space:nowrap;transition:background .15s ease,color .15s ease}
 .oj-tabs a:hover{color:var(--ink)}
+@media (max-width:480px){.oj-tabs{display:flex;width:100%}.oj-tabs a{flex:1 1 auto;justify-content:center;padding:0 8px}}
 .oj-tabs a[aria-current="page"]{background:var(--ink);color:var(--surface)}
 .oj-tabs a:focus-visible,.oj button:focus-visible,.oj input:focus-visible,.oj select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .oj-meta{font-size:12.5px;color:var(--ink-3)}
@@ -4969,7 +4970,7 @@ function irA(nuevaSeccion){
   if(window.crmRol === 'operativo' && nuevaSeccion !== 'equipo') nuevaSeccion = 'op';
   // App del celular: las secciones de marketing no se abren (app-4c1f6a.js).
   if(window.esApp && (window.APP_OCULTAS || []).includes(nuevaSeccion)) nuevaSeccion = window.crmRol === 'cotizador' ? 'cotizaciones' : 'leads';
-  // App instalada en la compu: solo Cotizaciones, Operación y chats (ver modoAppEscritorio).
+  // App instalada en la compu: solo Cotizaciones, Operación, chats y Objetivos (ver modoAppEscritorio).
   if(window.appEscritorioListo && !(window.APP_ESCRITORIO || []).includes(nuevaSeccion)) nuevaSeccion = 'cotizaciones';
   seccion = nuevaSeccion;
   arrastrando = false;   // por si se cambia de sección a mitad de un drag: sin esto render() queda congelado para siempre
@@ -23110,7 +23111,7 @@ function modoCotizador(){
   setterInit();   // muestra Inbox si el WhatsApp del CRM está activo
   if(window.wa) window.wa.arrancarFondo();   // sus chats derivados (WhatsApp por QR), aunque el Inbox de Kapso no esté
 }
-// App instalada en la compu (app-4c1f6a.js): solo Cotizaciones, Operación y los chats. No pide leads
+// App instalada en la compu (app-4c1f6a.js): solo Cotizaciones, Operación, los chats y Objetivos (admin). No pide leads
 // (ni el sondeo de 8 s) ni contenido, para que ande liviana. En la pestaña de Chrome sigue todo.
 function modoAppEscritorio(){
   window.appEscritorioListo = true;
