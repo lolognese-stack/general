@@ -242,7 +242,7 @@ export function renderPagina(d, opciones = {}) {
       // Fotos propias del hotel (habitación, recepción, desayuno, baño): la primera va arriba, el resto acá.
       const galeriaHotel = (h) => { const fs = (Array.isArray(h.galeria) ? h.galeria : []).filter((u) => /^https:\/\//.test(u)).slice(0, 3); return fs.length ? `<div class="hotel__gal">${fs.map((u) => `<img src="${esc(u)}" alt="${esc(h.nombre)}" loading="lazy">`).join('')}</div>` : ''; };
       const filas = (it.filas || []).filter((f) => f && f[1]);
-      return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3>${(Array.isArray(it.descripcion) ? it.descripcion : []).slice(0, 6).map((x) => `<p class="hotel__desc">${esc(x)}</p>`).join('')}<dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${galeriaHotel(it)}</div></article>`;
+      return `<article class="hotel rv"><div class="hotel__img" style="--photo:url('${esc(it.foto)}')"><span class="hotel__nights">${it.noches} ${it.noches === 1 ? 'noche' : 'noches'}</span></div><div class="hotel__body"><p class="hotel__city">Check-in · día ${pad2(it.dia)} · ${esc(it.ciudad)}</p><h3>${esc(it.nombre)}</h3>${(Array.isArray(it.descripcion) ? it.descripcion : []).slice(0, 6).map((x) => `<p class="hotel__desc">${esc(x)}</p>`).join('')}${Array.isArray(it.servicios) && it.servicios.length ? `<div class="hotel__srv">${checklist(it.servicios, 'si')}</div>` : ''}<dl>${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${galeriaHotel(it)}</div></article>`;
     }
     if (it.t === 'vuelo') {
       if (it.foto) return `<div class="flight flight--foto rv" style="--photo:url('${esc(it.foto)}')">${AVION}<p>${esc(it.texto)}${it.detalle ? `<small>${esc(it.detalle)}</small>` : ''}</p>${it.precio ? `<div class="px">${esc(it.precio)}${it.confirmado ? '' : '<small>Tarifa estimativa</small>'}</div>` : ''}</div>`;
@@ -427,7 +427,7 @@ export function renderPagina(d, opciones = {}) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261221c">
+  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261221d">
 <style>
 @media print{ .pbar,.bottom,.btn--pdf,.btn--wa{display:none!important} .rv{opacity:1!important;transform:none!important} }
 </style>
@@ -492,7 +492,7 @@ export function renderPagina(d, opciones = {}) {
   <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
   <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> ${ia ? `<a class="btn" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="barra-reserva-bloqueado">Por aprobar</a>` : `<a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a>`}</div></aside>
-  <script src="${crm}/p-assets/ll.js?v=20261221c"></script>
+  <script src="${crm}/p-assets/ll.js?v=20261221d"></script>
 ${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>
 `;
