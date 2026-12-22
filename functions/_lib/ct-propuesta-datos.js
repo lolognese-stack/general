@@ -568,11 +568,15 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
         ].filter(Boolean),
       });
     }
-    // El hotel que trae el paquete, la primera noche que se duerme ahí. Un bloque por hotel, con todas sus noches.
+    // El hotel que trae el paquete, la primera noche que se duerme ahí en cada estadía. Al volver a la misma ciudad (Cusco después de
+    // Aguas Calientes) va otra vez, con las noches de esa vuelta y otra foto adelante (Lorenzo, 22/12/2026).
     const inc = nochesPaq.get(d);
-    if (inc && inc.hotel && ![...nochesPaq].some(([k, x]) => k < d && x.hotel && x.hotel.id === inc.hotel.id)) {
-      const suyas = [...nochesPaq].filter(([, x]) => x.hotel && x.hotel.id === inc.hotel.id).map(([k]) => k).sort((a, b) => a - b);
-      const seguidas = suyas.every((k, i) => !i || k === suyas[i - 1] + 1), n = suyas.length, fotos = fotosHotel(inc.hotel.nombre);
+    const enHotel = inc && inc.hotel ? [...nochesPaq].filter(([, x]) => x.hotel && x.hotel.id === inc.hotel.id).map(([k]) => k).sort((a, b) => a - b) : [];
+    const suyas = enHotel.filter((k) => k >= e.primerDia && k < e.ultimoDia);
+    if (suyas[0] === d) {
+      const seguidas = suyas.every((k, i) => !i || k === suyas[i - 1] + 1), n = suyas.length, todas = fotosHotel(inc.hotel.nombre);
+      const vuelta = todas.length ? new Set(enHotel.filter((k) => k < d).map((k) => ciudadIdx(k))).size % todas.length : 0;
+      const fotos = [...todas.slice(vuelta), ...todas.slice(0, vuelta)];
       const habs = habitacionesPara(pax), tipos = [...new Set(habs)].map((h) => [habs.filter((x) => x === h).length, HAB[h]]);
       flujo.push({
         t: 'hotel', dia: d, ciudad: inc.hotel.ciudad || e.ciudad, nombre: inc.hotel.nombre, noches: n, incluido: true, foto: fotos[0] || FOTO_HOTEL, galeria: fotos.slice(1),

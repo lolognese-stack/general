@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { precioLinea, cambioHotelPaquete, estadiasPaquete } from '../functions/_lib/cotizar.js';
 import { nochesDePaquete } from '../functions/_lib/ct-noches.js';
-import { conHotelDelPaquete, conHotelElegidoEnTextos } from '../functions/_lib/ct-propuesta-datos.js';
+import { armarDatos, conHotelDelPaquete, conHotelElegidoEnTextos } from '../functions/_lib/ct-propuesta-datos.js';
 
 const tf = (hotel_id, hab, soles) => ({ id: hotel_id * 100 + hab.length, hotel_id, habitacion: hab, temporada: 'todas', neto_cent: soles * 100, moneda: 'PEN', vigente_desde: '2026-01-01', vigente_hasta: '2027-12-31' });
 const hoteles = [
@@ -62,4 +62,14 @@ assert.equal(nn.seguro, true);
 const sf = nochesDePaquete(completo, { catalogo: cat2, dias: 6 });
 assert.deepEqual(sf.noches.map((x) => x.hotel && x.hotel.id), [32, 32, 32, 34, null]);
 assert.equal(sf.seguro, false);
+
+// En la propuesta, un bloque por estadía: Cusco, Aguas Calientes y Cusco otra vez al volver.
+const servC = { ...completo, nombre: 'Cusco Completo', duracion: '6D/5N', web_id: 'cc', precio_es_venta: 1, tarifas: [] };
+const linea = { id: 1, tipo: 'paquete', servicio_id: 226, dia: 1, orden: 0, descripcion: 'Cusco Completo', cantidad: 1, pasajeros: 2, venta_cent: 100000 };
+const v6 = { cotizacion: { version: 1, estado: 'borrador', config: {} }, lineas: [linea], totales: { venta_cent: 100000, modo: 'componentes' }, pendientes: {},
+  pedido: { id: 9, nombre: 'Ana', pasajeros: 2, adultos: 2, menores: [], fecha_inicio: '2027-04-01', dias: 6, destinos: [{ ciudad: 'Cusco', noches: 4 }, { ciudad: 'Aguas Calientes', noches: 1 }] } };
+const web6 = [{ id: 'cc', titulo: 'Cusco Completo', activo: 1, fotos: [], ...ficha }];
+const bloques = armarDatos({ vista: v6, catalogo: { hoteles: cat2.hoteles, servicios: [servC] }, web: web6, hoy: '2026-12-22' }).flujo.filter((x) => x.t === 'hotel');
+assert.deepEqual(bloques.map((x) => [x.dia, x.nombre, x.noches]), [[1, 'Hotel Boutique Auri', 1], [2, 'Hotel Vista Machupicchu', 1], [3, 'Hotel Boutique Auri', 2]]);
+assert.notEqual(bloques[0].foto, bloques[2].foto);
 console.log('hotel del paquete: ok');

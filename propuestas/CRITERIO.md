@@ -54,7 +54,8 @@ propuesta, la propuesta falló en eso. Ese caso se anota y el criterio se ajusta
 10. **El relato cuenta los pasos en orden** y nombra los lugares; nada de frases que sirven para cualquier día ("hoy
     cierras esta etapa"). Si esa noche duerme en otra ciudad, el día termina ahí.
 11. **Cada hotel tiene su bloque con fotos, también el que viene dentro de un paquete** (Aguas Calientes, Cusco, donde sea).
-    Sale solo al armar la propuesta, con "Incluido en el total". *Por qué:* el cliente quiere ver dónde duerme, y si el
+    Sale solo al armar la propuesta, con "Incluido en el total". Al volver a la misma ciudad (Cusco después de Aguas
+    Calientes) va otra vez. *Por qué:* el cliente quiere ver dónde duerme, y si el
     hotel solo se nombra en un paso no lo encuentra (Lorenzo, 22/12/2026). *Límite:* si el paquete no dice en qué hotel se
     duerme (Santa Teresa), no hay bloque: avisar en el hilo.
 12. **El precio se ve desglosado, y lo que se paga allá ocupa poco.** El desglose no se esconde; "Se paga allá" va debajo
