@@ -133,7 +133,7 @@ async function diario(env, forzar) {
     const total = vencidos.reduce((a, v) => a + v.plata.vencido, 0);
     await publicar(env, adm, null, { clase: 'cobro_vencido', etiqueta: vencidos.length === 1 ? 'Cobro vencido' : 'Cobros vencidos', titulo: `${vencidos.length} ${vencidos.length === 1 ? 'cobro vencido' : 'cobros vencidos'} · ${formatoMonto(total)}`,
       lineas: vencidos.slice(0, 15).map((v) => ({ t: `${v.nombre} · ${formatoMonto(v.plata.vencido, v.moneda)}${v.fecha_inicio ? ' · viaja el ' + v.fecha_inicio.slice(8, 10) + '/' + v.fecha_inicio.slice(5, 7) : ''}`, url: `#/op/venta/${encodeURIComponent(v.id)}/cobros` })),
-      mas: Math.max(0, vencidos.length - 15), url: '#/op/hoy', url_txt: 'Abrir Operación' });
+      mas: Math.max(0, vencidos.length - 15), url: '#/op/ventas', url_txt: 'Abrir Operación' });
     n++;
   }
   // Servicios del día en #operación: se sacó el 16/12/2026 junto con lo de operar en destino.

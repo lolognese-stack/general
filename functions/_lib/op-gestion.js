@@ -302,15 +302,34 @@ export async function hojaDelDia(env, fecha) {
 }
 
 // ---------- clientes ----------
+// Solo quien reservó: tiene al menos una venta sin cancelar. `viaje` es el próximo (o el último, si ya viajó) con su propuesta.
+// Las ventas que no están unidas a un lead salen igual, con id null.
 export async function clientes(env, q = '') {
-  const binds = []; let w = 'l.unido_a IS NULL';
-  if (q) { w += ' AND (l.nombre LIKE ? OR l.whatsapp LIKE ? OR l.email LIKE ?)'; binds.push(`%${q}%`, `%${q}%`, `%${q}%`); }
-  const { results } = await env.DB.prepare(`SELECT l.id, l.nombre, l.whatsapp, l.email, l.pais, l.etapa, l.fuente, l.cumple, l.creado_en, l.contacto_de, l.contacto_relacion,
-      COUNT(v.id) AS ventas, COALESCE(SUM(CASE WHEN v.estado <> 'cancelada' THEN v.total_centavos ELSE 0 END), 0) AS comprado,
-      MAX(v.fecha_inicio) AS ultimo_viaje, MAX(v.resena_estrellas) AS estrellas
-    FROM leads l LEFT JOIN ventas v ON v.lead_id = l.id WHERE ${w} GROUP BY l.id
-    ORDER BY (COUNT(v.id) > 0) DESC, MAX(v.fecha_inicio) DESC, l.actualizado_en DESC LIMIT 400`).bind(...binds).all();
-  return json(results);
+  const [ls, vs] = await env.DB.batch([
+    env.DB.prepare(`SELECT id, nombre, whatsapp, email, pais, etapa, fuente, cumple, creado_en, contacto_de, contacto_relacion FROM leads l
+      WHERE l.unido_a IS NULL AND EXISTS (SELECT 1 FROM ventas v WHERE v.lead_id = l.id AND v.estado <> 'cancelada')`),
+    env.DB.prepare(`SELECT v.id, v.lead_id, v.nombre, v.whatsapp, v.email, v.creado_en, v.producto_nombre, v.fecha_inicio, v.fecha_fin, v.estado, v.total_centavos, v.resena_estrellas,
+        COALESCE(v.propuesta_slug, (SELECT p.slug FROM ct_propuestas p WHERE p.pedido_id = v.ct_pedido_id AND p.estado = 'publicada' ORDER BY p.id DESC LIMIT 1)) AS propuesta
+      FROM ventas v WHERE v.estado <> 'cancelada' ORDER BY v.fecha_inicio`),
+  ]);
+  const hoy = hoyLima();
+  const con = (c, ventas) => {
+    const x = ventas.find((v) => (v.fecha_fin || v.fecha_inicio || '') >= hoy) || ventas[ventas.length - 1];
+    return { ...c, ventas: ventas.length, comprado: ventas.reduce((a, v) => a + (v.total_centavos || 0), 0), ultimo_viaje: ventas[ventas.length - 1].fecha_inicio,
+      estrellas: Math.max(0, ...ventas.map((v) => v.resena_estrellas || 0)) || null,
+      viaje: { id: x.id, producto_nombre: x.producto_nombre, fecha_inicio: x.fecha_inicio, fecha_fin: x.fecha_fin, estado: x.estado, propuesta: x.propuesta || null } };
+  };
+  const ids = new Set(ls.results.map((l) => l.id)); const por = new Map(); const sueltas = [];
+  for (const v of vs.results) { if (!ids.has(v.lead_id)) sueltas.push(v); else por.set(v.lead_id, [...(por.get(v.lead_id) || []), v]); }
+  const todos = ls.results.map((l) => con(l, por.get(l.id)))
+    .concat(sueltas.map((v) => con({ id: null, nombre: v.nombre, whatsapp: v.whatsapp, email: v.email, creado_en: v.creado_en }, [v])));
+  const k = q.trim().toLowerCase();
+  const fin = (c) => c.viaje.fecha_fin || c.viaje.fecha_inicio || '';
+  // Primero los que están por viajar (el más cercano arriba); después los que ya viajaron, del más reciente al más viejo.
+  return json(todos.filter((c) => !k || [c.nombre, c.whatsapp, c.email].some((t) => String(t || '').toLowerCase().includes(k))).sort((a, b) => {
+    const fa = fin(a) >= hoy, fb = fin(b) >= hoy;
+    return fa !== fb ? (fa ? -1 : 1) : (fa ? 1 : -1) * String(a.viaje.fecha_inicio || '').localeCompare(String(b.viaje.fecha_inicio || ''));
+  }));
 }
 const normTel = (t) => String(t || '').replace(/\D/g, '').slice(-9);
 const normNom = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
@@ -359,7 +378,8 @@ export async function unirLeads(env, de, a, por) {
 export async function cumpleanos(env, dias = 30) {
   const h = hoyLima();
   const md = []; for (let i = 0; i <= dias; i++) md.push(sumarDias(h, i).slice(5));
-  const { results } = await env.DB.prepare(`SELECT id, nombre, whatsapp, cumple, cumple_saludado FROM leads WHERE cumple IN (${md.map(() => '?').join(',')}) AND unido_a IS NULL`).bind(...md).all();
+  const { results } = await env.DB.prepare(`SELECT id, nombre, whatsapp, cumple, cumple_saludado FROM leads WHERE cumple IN (${md.map(() => '?').join(',')}) AND unido_a IS NULL
+    AND EXISTS (SELECT 1 FROM ventas v WHERE v.lead_id = leads.id AND v.estado <> 'cancelada')`).bind(...md).all();
   return results.map((l) => ({ ...l, en_dias: md.indexOf(l.cumple), saludado: l.cumple_saludado === h.slice(0, 4) }))
     .sort((a, b) => a.en_dias - b.en_dias);
 }
@@ -436,7 +456,7 @@ export async function exportar(env, tipo) {
   } else if (tipo === 'gastos') {
     filas = (await env.DB.prepare(`SELECT fecha, proveedor_nombre, doc_tipo, serie, numero, moneda, base_cent, igv_cent, total_cent, total_usd_cent, pagado_cent, clasificacion, venta_id, vence, nota FROM op_gastos ORDER BY fecha`).all()).results.map(plano);
   } else if (tipo === 'clientes') {
-    filas = (await (await clientes(env)).json()).map((c) => plano({ ...c, comprado_cent: c.comprado, comprado: undefined }));
+    filas = (await (await clientes(env)).json()).map((c) => plano({ ...c, viaje: c.viaje.producto_nombre, propuesta: c.viaje.propuesta, comprado_cent: c.comprado, comprado: undefined }));
   } else if (tipo === 'proveedores') {
     filas = (await env.DB.prepare('SELECT nombre, razon_social, ruc, tipo, contacto, telefono, email, modo, comision_pct, datos_pago FROM op_proveedores ORDER BY nombre').all()).results;
   } else if (tipo === 'servicios') {
