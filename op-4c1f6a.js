@@ -35,7 +35,8 @@
   const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const fc = (f) => { if (!f) return '—'; const [y, m, d] = String(f).slice(0, 10).split('-').map(Number); return `${d} ${MESES[m - 1]}${y !== new Date().getFullYear() ? ' ' + y : ''}`; };
   const money = (c, mon = 'USD') => { const n = Math.round(Number(c) || 0); const neg = n < 0 ? '-' : ''; const a = Math.abs(n); return `${mon === 'PEN' ? 'S/' : mon === 'USD' ? 'US$' : mon} ${neg}${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${a % 100 ? ',' + String(a % 100).padStart(2, '0') : ''}`; };
-  const aCent = (v) => { const s = String(v ?? '').trim().replace(/\s/g, ''); if (!s) return null; const n = Number(s.includes(',') && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, '')); return Number.isFinite(n) ? Math.round(n * 100) : null; };
+  // Acepta 1500 · 1500,50 · 1,500.50 · 1.500,50 · 1.500 (el último separador es decimal, salvo que lo sigan 3 cifras).
+  const aCent = (v) => { const s = String(v ?? '').trim().replace(/\s/g, ''); if (!s) return null; const i = Math.max(s.lastIndexOf(','), s.lastIndexOf('.')); const miles = /^-?[1-9]\d{0,2}([.,]\d{3})+$/.test(s); const n = Number(i < 0 || miles ? s.replace(/[.,]/g, '') : s.slice(0, i).replace(/[.,]/g, '') + '.' + s.slice(i + 1)); return Number.isFinite(n) ? Math.round(n * 100) : null; };
   const deCent = (c) => (c == null ? '' : (c / 100).toFixed(2));
   const telWa = (t) => String(t || '').replace(/\D/g, '');
   const waUrl = (tel, texto) => `https://wa.me/${telWa(tel)}?text=${encodeURIComponent(texto)}`;
@@ -97,6 +98,56 @@
       }
       fr.readAsDataURL(file);
     });
+  }
+
+  // ---------- adjuntar varios archivos a una venta (alta de venta y ficha) ----------
+  // Cada "Qué es" va a su categoría; solo "viaje" la ve el cliente, en su Travel Book.
+  const TIPOS_ARCHIVO = [['Captura de pago', 'pagos'], ['Voucher de pago', 'pagos'], ['Entrada Machu Picchu', 'viaje'], ['Ticket de tren', 'viaje'], ['Boleto turístico', 'viaje'],
+    ['Voucher de hotel', 'viaje'], ['Voucher de tour', 'viaje'], ['E-ticket / boarding pass', 'viaje'], ['Seguro de viaje', 'viaje'], ['Pasaporte', 'identidad'], ['Visa', 'identidad'], ['Otro', 'otros']];
+  const categoriaDe = (tipo) => (TIPOS_ARCHIVO.find(([t]) => t === tipo) || [, 'otros'])[1];
+  const ES_CATEGORIA = { pagos: 'Solo lo ve el equipo', viaje: 'El cliente lo ve en su Travel Book', identidad: 'Solo lo ve el equipo', otros: 'Solo lo ve el equipo' };
+  function tipoProbable(file) {
+    const n = file.name.toLowerCase();
+    if (/machu|entrada|\bmapi\b/.test(n)) return 'Entrada Machu Picchu';
+    if (/tren|train|perurail|incarail|rail/.test(n)) return 'Ticket de tren';
+    if (/pasaporte|passport/.test(n)) return 'Pasaporte';
+    if (/pago|voucher|yape|plin|transfer|comprobante/.test(n) || /^image\//.test(file.type)) return 'Captura de pago';
+    return 'Otro';
+  }
+  // Guarda la lista aunque la pantalla se repinte: montar() la dibuja de nuevo en el contenedor que haya.
+  // Con estilo propio: también se usa en el panel de Ventas, sin haber abierto Operación.
+  const CSS_ADJ = `.op-adj{display:grid;gap:8px}.op-adj-mas{display:grid;gap:2px;padding:12px;border:1px dashed var(--line);border-radius:10px;cursor:pointer;font-size:14px}.op-adj-mas:focus-within{outline:2px solid var(--accent);outline-offset:2px}.op-adj-mas input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.op-adj small{color:var(--ink-3);font-size:12px;font-weight:400}.op-adj-f{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:2px 8px;align-items:center}.op-adj-f small{grid-column:2/-1}.op-adj-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.op-adj-f select{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}`;
+  function adjuntador() {
+    if (!document.getElementById('op-adj-css')) { const st = document.createElement('style'); st.id = 'op-adj-css'; st.textContent = CSS_ADJ; document.head.appendChild(st); }
+    const lista = []; let caja = null;
+    const pintar = () => {
+      if (!caja || !caja.isConnected) return;
+      caja.innerHTML = `<label class="op-adj-mas"><input type="file" multiple accept="image/*,application/pdf"><b>+ Adjuntar archivos</b><small>Capturas de pago, vouchers, PDF de Machu Picchu, trenes… Fotos o PDF de hasta 1,4 MB.</small></label>
+        ${lista.map((x, i) => `<div class="op-adj-f"><span class="op-adj-n" title="${esc(x.nombre)}">${esc(x.nombre)}</span><select data-adj-t="${i}" aria-label="Qué es ${esc(x.nombre)}">${TIPOS_ARCHIVO.map(([t]) => `<option${t === x.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select><button type="button" class="btn btn-sm btn-ghost" data-adj-q="${i}" aria-label="Quitar ${esc(x.nombre)}">Quitar</button><small>${ES_CATEGORIA[categoriaDe(x.tipo)]}</small></div>`).join('')}`;
+      caja.querySelector('input[type="file"]').onchange = async (e) => {
+        for (const file of [...e.target.files]) {
+          try { const a = await leerArchivo(file); lista.push({ ...a, tipo: tipoProbable(file) }); } catch (err) { aviso(`${file.name}: ${err.message}`, true); }
+        }
+        pintar();
+      };
+      caja.querySelectorAll('[data-adj-t]').forEach((s) => { s.onchange = () => { lista[Number(s.dataset.adjT)].tipo = s.value; pintar(); }; });
+      caja.querySelectorAll('[data-adj-q]').forEach((q) => { q.onclick = () => { lista.splice(Number(q.dataset.adjQ), 1); pintar(); }; });
+    };
+    return {
+      montar(el) { caja = el; if (caja) { caja.classList.add('op-adj'); pintar(); } },
+      get cuantos() { return lista.length; },
+      // Sube de a uno; lo que falla queda en la lista y se avisa cuál fue. Devuelve cuántos subió.
+      async subir(ventaId) {
+        const fallas = []; let subidos = 0;
+        for (const x of lista.splice(0)) {
+          try { await api(`ventas/${ventaId}/archivos`, { body: { nombre: x.nombre, mime: x.mime, b64: x.b64, tipo: x.tipo, categoria: categoriaDe(x.tipo) } }); subidos++; }
+          catch (e) { lista.push(x); fallas.push(`${x.nombre} (${e.message})`); }
+        }
+        pintar();
+        if (fallas.length) aviso(`No se pudo subir: ${fallas.join(', ')}. Súbelo desde Documentos.`, true);
+        return subidos;
+      },
+    };
   }
 
   // Ventana modal simple: devuelve los valores del formulario o null.
@@ -261,20 +312,49 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     try { lista = await api('cotizaciones'); } catch (e) { return falla(e); }
     if (!lista.length && !cotizacionId) return aviso('No hay cotizaciones aprobadas sin vender. Apruébala primero en Cotizaciones.', true);
     const pre = cotizacionId ? lista.find((c) => c.id === Number(cotizacionId)) : null;
+    const adj = adjuntador();
+    const crear = async (body) => { const f = await api('ventas/desde-cotizacion', { body }); aviso('Venta creada'); if (adj.cuantos) await adj.subir(f.venta.id); ir('venta/' + f.venta.id + '/guia'); };
     const o = await modal('Confirmar venta', `
       ${campo('Cotización aprobada', sel('cotizacion_id', lista.map((c) => [c.id, `${c.nombre} · ${c.variante ? 'Opción ' + c.variante + ' · ' : ''}${fc(c.fecha_inicio)} · ${money(c.total_venta_cent)}${c.estado !== 'aprobada' ? ' (sin aprobar)' : ''}`]), pre ? pre.id : ''))}
       ${campo('Nombre del viaje (lo ve el cliente)', inp('producto_nombre', '', 'placeholder="Ej: Cusco y Machu Picchu 6D/5N"'))}
+      ${campo('Precio del viaje (USD)', inp('total', '', 'inputmode="decimal" autocomplete="off" required'), '<span id="op-nv-cot"></span>')}
+      <label class="op-check"><input type="checkbox" name="con_tarjeta"> Paga con tarjeta: sumar ${cfg.recargo_tarjeta_pct}% de recargo</label>
+      <div class="op-aviso" id="op-nv-paga" aria-live="polite"></div>
       <div class="op-2">${campo('Cómo paga', sel('modalidad', [['sena_saldo', 'Seña + saldo'], ['total', 'Pago total'], ['cuotas', 'En cuotas']], 'sena_saldo'))}${campo('Seña %', inp('sena_pct', cfg.sena_pct ?? 50, 'type="number" min="0" max="100"'))}</div>
       <div class="op-2">${campo('Saldo hasta', inp('saldo_limite', '', 'type="date"'), 'Vacío = 20 días antes de viajar')}${campo('Menores en el grupo', inp('menores', 0, 'type="number" min="0"'))}</div>
       <div class="op-2">${campo('Cuotas (si es en cuotas)', inp('cuotas_n', 3, 'type="number" min="1" max="24"'))}${campo('Primera cuota', inp('primera_cuota', sumarDias(hoyISO(), 30), 'type="date"'))}</div>
       <div class="op-3">${campo('Asesor', sel('asesor', [''].concat(cfg.equipo || []), usuario()))}${campo('Lo trajo (intermediario)', inp('intermediario', '', 'placeholder="Hotel, promotor, amigo…"'))}${campo('Comisión %', inp('comision_pct', '', 'type="number" min="0" max="50" step="0.5"'))}</div>
       <label class="op-check"><input type="checkbox" name="usar_eleccion" checked> Sumar lo que el cliente eligió en la propuesta (hotel y opcionales), si eligió algo</label>
-      <p class="op-mut">Cada línea de la cotización pasa a ser un servicio con estado Pendiente. El lead queda como ganado y la venta recibe su número (LL-año-0001).</p>`, { ok: 'Crear venta' });
+      <div class="op-f"><span>Archivos</span><div id="op-nv-adj"></div></div>
+      <p class="op-mut">Cada línea de la cotización pasa a ser un servicio con estado Pendiente. El lead queda como ganado y la venta recibe su número (LL-año-0001).</p>`, {
+      ok: 'Crear venta',
+      alAbrir: (d) => {
+        adj.montar(d.querySelector('#op-nv-adj'));
+        const q = (n) => d.querySelector(`[name="${n}"]`);
+        let tocado = false;
+        const deLaCot = () => { const c = lista.find((x) => String(x.id) === q('cotizacion_id').value); return c ? c.total_venta_cent + (q('usar_eleccion').checked ? c.eleccion_extra_cent || 0 : 0) : 0; };
+        const pintar = () => {
+          const base = deLaCot();
+          if (!tocado) q('total').value = base ? deCent(base) : '';
+          const t = aCent(q('total').value) || 0; const pct = q('con_tarjeta').checked ? cfg.recargo_tarjeta_pct : 0; const rec = Math.round(t * pct / 100);
+          const sena = Math.round(t * (q('modalidad').value === 'total' ? 100 : Number(q('sena_pct').value) || 0) / 100);
+          q('total').setCustomValidity(t > 0 ? '' : 'Pon un precio mayor a 0');
+          d.querySelector('#op-nv-cot').textContent = t !== base ? `La cotización da ${money(base)}. Cambiarlo acá no toca la cotización.` : 'Es el de la cotización. Puedes cambiarlo.';
+          d.querySelector('#op-nv-paga').innerHTML = `El cliente paga <b>${money(t + rec)}</b>${rec ? ` (${money(t)} + ${money(rec)} de recargo)` : ', sin recargo'}.${q('modalidad').value === 'total' ? '' : ` Seña: <b>${money(sena + Math.round(sena * pct / 100))}</b>.`}`;
+        };
+        q('total').oninput = () => { tocado = true; pintar(); };
+        q('cotizacion_id').onchange = () => { tocado = false; pintar(); };
+        ['usar_eleccion', 'con_tarjeta', 'modalidad'].forEach((n) => { q(n).onchange = pintar; });
+        q('sena_pct').oninput = pintar;
+        pintar();
+      },
+    });
     if (!o) return;
-    try { const f = await api('ventas/desde-cotizacion', { body: o }); aviso('Venta creada'); ir('venta/' + f.venta.id + '/guia'); }
+    o.total_centavos = aCent(o.total); delete o.total;
+    try { await crear(o); }
     catch (e) {
       if (e.datos && e.datos.venta_id) return ir('venta/' + e.datos.venta_id);
-      if (e.datos && e.datos.no_aprobada && await preguntar('La cotización no está aprobada. ¿Crear la venta igual?')) { try { const f = await api('ventas/desde-cotizacion', { body: { ...o, forzar: true } }); ir('venta/' + f.venta.id + '/guia'); } catch (e2) { falla(e2); } return; }
+      if (e.datos && e.datos.no_aprobada && await preguntar('La cotización no está aprobada. ¿Crear la venta igual?')) { try { await crear({ ...o, forzar: true }); } catch (e2) { falla(e2); } return; }
       falla(e);
     }
   }
@@ -478,10 +558,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const pct = p.total ? Math.min(100, Math.round(p.pagado / p.total * 100)) : 0;
     s.innerHTML = `<div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>Cómo cobras</b></div>
         <div class="op-3">${campo('Modalidad', sel('modalidad', [['sena_saldo', 'Seña + saldo'], ['total', 'Pago total'], ['cuotas', 'En cuotas']], v.modalidad))}${campo('Seña %', inp('sena_pct', v.sena_pct, 'type="number" min="0" max="100"'))}${campo('Saldo hasta', inp('saldo_limite', v.saldo_limite || '', 'type="date"'))}</div>
+        ${campo('Recargo por tarjeta', sel('con_tarjeta', [['', 'Según el medio de cada pago'], ['si', `Sí, ${v.recargo_tarjeta_pct || cfg.recargo_tarjeta_pct}%`], ['no', 'No lleva']], v.recargo_tarjeta_pct == null ? '' : v.recargo_tarjeta_pct > 0 ? 'si' : 'no'))}
         ${v.modalidad === 'cuotas' ? `<table class="op-tabla"><thead><tr><th>#</th><th>Fecha</th><th class="n">Monto</th></tr></thead><tbody>${f.cuotas.map((c) => `<tr class="${c.fecha < hoyISO() ? 'pasada' : ''}"><td>${c.n === 0 ? 'Inicial' : c.n}</td><td>${fc(c.fecha)}</td><td class="n">${money(c.monto_centavos)}</td></tr>`).join('')}</tbody></table><button class="btn btn-sm btn-ghost" id="op-cuotas">Editar cuotas</button>` : ''}
         <button class="btn btn-sm btn-ghost" id="op-guardar-mod">Guardar modalidad</button></div>
       <div class="op-card"><div class="op-card-h"><b>Cuánto falta</b><span>${pct}%</span></div><div class="op-bar"><i style="width:${pct}%"></i></div>
-        <table class="op-kv"><tr><td>Total${p.cargos ? ' (con cargos)' : ''}</td><td>${money(p.total)}</td></tr><tr><td>Seña (${v.sena_pct}%)</td><td>${money(v.sena_centavos)}</td></tr><tr><td>Pagado</td><td>${money(p.pagado)}</td></tr><tr class="fuerte"><td>Saldo</td><td>${money(p.saldo)}</td></tr>
+        <table class="op-kv"><tr><td>Total${p.cargos ? ' (con cargos)' : ''}</td><td>${money(p.total)}</td></tr><tr><td>Seña (${v.sena_pct}%)</td><td>${money(v.sena_centavos)}</td></tr><tr><td>Pagado</td><td>${money(p.pagado)}</td></tr><tr class="fuerte"><td>Saldo</td><td>${money(p.saldo)}</td></tr>${v.recargo_tarjeta_pct > 0 && p.saldo > 0 ? `<tr><td>Saldo con tarjeta (+${v.recargo_tarjeta_pct}%)</td><td>${money(p.saldo + Math.round(p.saldo * v.recargo_tarjeta_pct / 100))}</td></tr>` : ''}
         ${p.vencido ? `<tr class="rojo"><td>Vencido a hoy</td><td>${money(p.vencido)}</td></tr>` : ''}${p.proxima ? `<tr><td>Próximo vencimiento</td><td>${fc(p.proxima.fecha)} · ${money(p.proxima.monto)}</td></tr>` : ''}</table>
         <div class="op-acc">${v.estado !== 'cancelada' ? '<button class="btn btn-sm btn-primary" id="op-pago">Registrar pago</button><button class="btn btn-sm btn-ghost" id="op-link-pago">Link de pago</button><button class="btn btn-sm btn-ghost" id="op-recordar">Recordar por WhatsApp</button>' : ''}<button class="btn btn-sm btn-ghost" id="op-estado-p">${p.saldo <= 0 && p.pagado > 0 ? 'Constancia de pago total' : 'Estado de pagos'}</button></div></div></div>
       <div class="op-card"><div class="op-card-h"><b>Pagos recibidos</b></div>
@@ -494,7 +575,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       <div class="op-card"><div class="op-card-h"><b>Cancelación</b></div>${v.estado === 'cancelada' ? `<p>Cancelada${v.motivo_cancelacion ? ': ' + esc(v.motivo_cancelacion) : ''}. Retenido ${money(v.retenido_centavos)}. A devolver ${money(Math.max(0, p.pagado - v.retenido_centavos))} (regístralo como pago tipo reembolso o déjalo a favor del cliente).</p><button class="btn btn-sm btn-ghost" id="op-reemb">Registrar reembolso</button><button class="btn btn-sm btn-ghost" id="op-afavor">Dejar a favor del cliente</button>` : '<p class="op-mut">Si el viaje no se hace: queda por escrito cuánto se retiene y cuánto se devuelve.</p><button class="btn btn-sm btn-ghost rojo" id="op-cancelar">Cancelar la venta</button>'}</div></div>`;
     const val = (n) => s.querySelector(`[name="${n}"]`).value;
     s.querySelector('#op-guardar-mod').onclick = async () => {
-      const body = { modalidad: val('modalidad'), sena_pct: val('sena_pct'), saldo_limite: val('saldo_limite') };
+      const body = { modalidad: val('modalidad'), sena_pct: val('sena_pct'), saldo_limite: val('saldo_limite'), con_tarjeta: val('con_tarjeta') };
       if (body.modalidad === 'cuotas' && !f.cuotas.length) { const n = prompt('¿En cuántas cuotas (además de la seña)?', '3'); if (!n) return; body.cuotas_n = Number(n); body.primera_cuota = prompt('Fecha de la primera cuota (AAAA-MM-DD)', sumarDias(hoyISO(), 30)) || sumarDias(hoyISO(), 30); }
       try { recargar(await api('ventas/' + v.id, { method: 'PATCH', body })); aviso('Guardado'); } catch (e) { falla(e); }
     };
@@ -528,25 +609,28 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   async function registrarPago(f, tipo) {
     const v = f.venta; const p = f.plata;
     const sug = tipo === 'reembolso' ? Math.max(0, p.pagado - (v.retenido_centavos || 0)) : p.vencido || (p.pagado < v.sena_centavos ? v.sena_centavos - p.pagado : (p.proxima && p.proxima.monto) || p.saldo);
+    const pctRec = v.recargo_tarjeta_pct || cfg.recargo_tarjeta_pct || 0;
+    const esTarjeta = (m) => pctRec > 0 && tipo !== 'reembolso' && /tarjeta|link|izipay|mercado|paypal|stripe|pos/i.test(m);
     const cuentas = (cfg.cuentas || []).map((c) => `${c.banco || c.nombre || ''} ${c.moneda || ''} ${c.numero || ''}`.trim());
     const cuerpo = `<div class="op-2">${campo('Tipo', sel('tipo', tipo === 'reembolso' ? [['reembolso', 'Reembolso']] : [['sena', 'Seña'], ['saldo', 'Saldo'], ['cuota', 'Cuota'], ['ajuste', 'Ajuste']], tipo || (p.pagado < v.sena_centavos ? 'sena' : 'saldo')))}${campo('Fecha del pago', inp('fecha_pago', hoyISO(), 'type="date"'))}</div>
       <div class="op-2">${campo('Monto (USD)', inp('monto', deCent(Math.max(0, sug)), 'required'))}${campo('Medio', sel('medio', (cfg.pasarelas || ['Transferencia']).concat(f.saldo_cliente > 0 && tipo !== 'reembolso' ? ['Saldo a favor'] : []), (cfg.pasarelas || [])[0]))}</div>
       <div class="op-2">${campo('N° de operación', inp('referencia', '', 'placeholder="Para cruzar con el banco"'))}${campo('Entró a la cuenta', sel('cuenta', [''].concat(cuentas), ''))}</div>
       ${f.viajeros.length > 1 ? campo('Lo paga (opcional)', sel('viajero_orden', [['', 'Todo el grupo']].concat(f.viajeros.map((w) => [w.orden, `${w.orden}. ${w.nombre_completo || 'Viajero ' + w.orden}`])), '')) : ''}
       ${f.saldo_cliente > 0 ? `<div class="op-aviso ok">Tiene ${money(f.saldo_cliente)} a favor: elige el medio "Saldo a favor" para usarlo.</div>` : ''}
-      <div id="op-recargo"></div>
+      <div id="op-recargo" hidden><label class="op-check"><input type="checkbox" name="con_recargo" ${pctRec > 0 && v.recargo_tarjeta_pct !== 0 ? 'checked' : ''}> Sumar ${pctRec}% de recargo por tarjeta</label><div class="op-aviso"></div></div>
       ${campo('Voucher (foto o PDF)', '<input type="file" name="voucher" accept="image/*,application/pdf">', 'Si la misma foto o el mismo N° de operación ya se usó, te aviso.')}
       ${campo('Nota', inp('nota', ''))}`;
     const o = await modal(tipo === 'reembolso' ? 'Registrar reembolso' : 'Registrar pago', cuerpo, {
       alAbrir: (d) => {
         const med = d.querySelector('[name="medio"]'); const mon = d.querySelector('[name="monto"]'); const rc = d.querySelector('#op-recargo');
-        const calc = () => { const tarjeta = /tarjeta|link|izipay|mercado|paypal|stripe|pos/i.test(med.value); const m = aCent(mon.value) || 0; rc.innerHTML = tarjeta && cfg.recargo_tarjeta_pct ? `<div class="op-aviso">Con ${esc(med.value)} se cobra ${cfg.recargo_tarjeta_pct}% de recargo: el cliente paga ${money(Math.round(m * (1 + cfg.recargo_tarjeta_pct / 100)))} y a la venta se abonan ${money(m)}.</div>` : ''; };
-        med.onchange = calc; mon.oninput = calc; calc();
+        const chk = d.querySelector('[name="con_recargo"]');
+        const calc = () => { const m = aCent(mon.value) || 0; rc.hidden = !esTarjeta(med.value); rc.querySelector('.op-aviso').innerHTML = chk.checked ? `El cliente paga ${money(m + Math.round(m * pctRec / 100))} y a la venta se abonan ${money(m)}.` : `Sin recargo: el cliente paga ${money(m)}.`; };
+        med.onchange = calc; mon.oninput = calc; chk.onchange = calc; calc();
       },
     });
     if (!o) return;
     const body = { tipo: o.tipo, fecha_pago: o.fecha_pago, monto_centavos: aCent(o.monto), medio: o.medio, referencia: o.referencia, cuenta: o.cuenta, nota: o.nota, viajero_orden: o.viajero_orden || null };
-    if (/tarjeta|link|izipay|mercado|paypal|stripe|pos/i.test(o.medio) && cfg.recargo_tarjeta_pct) body.recargo_centavos = Math.round(body.monto_centavos * cfg.recargo_tarjeta_pct / 100);
+    if (esTarjeta(o.medio) && o.con_recargo) body.recargo_centavos = Math.round(body.monto_centavos * pctRec / 100);
     try {
       if (o.voucher) body.voucher = await leerArchivo(o.voucher);
       recargar(await api(`ventas/${v.id}/pagos`, { body }));
@@ -565,7 +649,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const v = f.venta; const p = f.plata;
     const sug = p.vencido || (p.proxima && p.proxima.monto) || p.saldo;
     const o = await modal('Link de pago con tarjeta', `<p class="op-mut">Calculo cuánto cobrar con el recargo, generas el link en tu pasarela (Izipay, Mercado Pago…) por ese monto, lo pegas y lo mandas. Cuando pague, registras el pago.</p>
-      <div class="op-2">${campo('Se abona a la venta (USD)', inp('monto', deCent(sug)))}${campo('Recargo %', inp('recargo', cfg.recargo_tarjeta_pct ?? 6, 'type="number" min="0"'))}</div>
+      <div class="op-2">${campo('Se abona a la venta (USD)', inp('monto', deCent(sug)))}${campo('Recargo %', inp('recargo', v.recargo_tarjeta_pct ?? cfg.recargo_tarjeta_pct ?? 6, 'type="number" min="0"'))}</div>
       <div id="op-lp-calc" class="op-aviso"></div>${campo('Link generado en la pasarela', inp('link', '', 'placeholder="https://…"'))}`, {
       ok: 'Mandar por WhatsApp',
       alAbrir: (d) => { const c = () => { const m = aCent(d.querySelector('[name="monto"]').value) || 0; const r = Number(d.querySelector('[name="recargo"]').value) || 0; d.querySelector('#op-lp-calc').innerHTML = `Cobrar en el link: <b>${money(Math.round(m * (1 + r / 100)))}</b>`; }; d.querySelectorAll('input').forEach((x) => { x.oninput = c; }); c(); },
@@ -573,7 +657,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     if (!o) return;
     const total = Math.round((aCent(o.monto) || 0) * (1 + (Number(o.recargo) || 0) / 100));
     if (!o.link) return aviso('Pega el link de la pasarela', true);
-    enviarWa(v, msg('link_pago', { nombre: v.nombre.split(' ')[0], monto: `${money(total)} (incluye ${o.recargo}% de recargo)`, viaje: v.producto_nombre, link: o.link }), 'link_pago');
+    enviarWa(v, msg('link_pago', { nombre: v.nombre.split(' ')[0], monto: `${money(total)}${Number(o.recargo) > 0 ? ` (incluye ${o.recargo}% de recargo)` : ''}`, viaje: v.producto_nombre, link: o.link }), 'link_pago');
   }
 
   // ----- documentos imprimibles -----
@@ -652,9 +736,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     on('#op-fact-q', async () => { try { recargar(await api('ventas/' + v.id, { method: 'PATCH', body: { factura: null } })); } catch (e) { falla(e); } });
     on('#op-subir', async () => {
       const pax = v.adultos + v.menores;
-      const o = await modal('Subir archivo', `<div class="op-2">${campo('Categoría', sel('categoria', esOp() ? [['viaje', 'Del viaje'], ['identidad', 'Identidad']] : [['viaje', 'Del viaje (lo ve el cliente)'], ['identidad', 'Identidad'], ['pagos', 'Pagos'], ['otros', 'Otros']], 'viaje'))}${campo('Qué es', sel('tipo', ['Ticket de tren', 'Entrada Machu Picchu', 'Boleto turístico', 'Voucher de hotel', 'Voucher de tour', 'E-ticket / boarding pass', 'Seguro de viaje', 'Pasaporte', 'Visa', 'Otro'], 'Ticket de tren'))}</div>
+      const o = await modal('Subir archivo', `<div class="op-2">${campo('Categoría', sel('categoria', esOp() ? [['viaje', 'Del viaje'], ['identidad', 'Identidad']] : [['viaje', 'Del viaje (lo ve el cliente)'], ['identidad', 'Identidad'], ['pagos', 'Pagos'], ['otros', 'Otros']], 'viaje'))}${campo('Qué es', sel('tipo', TIPOS_ARCHIVO.map(([t]) => t).filter((t) => !esOp() || ['viaje', 'identidad'].includes(categoriaDe(t))), 'Ticket de tren'))}</div>
         <div class="op-2">${campo('De quién', sel('viajero_orden', [['', 'Todo el grupo']].concat(Array.from({ length: pax }, (_, i) => [i + 1, `Viajero ${i + 1}${f.viajeros[i] && f.viajeros[i].nombre_completo ? ' · ' + f.viajeros[i].nombre_completo : ''}`])), ''))}${campo('Vence (pasaporte, visa, seguro)', inp('vence', '', 'type="date"'))}</div>
-        ${campo('Archivo (foto o PDF, hasta 1,4 MB)', '<input type="file" name="archivo" accept="image/*,application/pdf" required>')}`);
+        ${campo('Archivo (foto o PDF, hasta 1,4 MB)', '<input type="file" name="archivo" accept="image/*,application/pdf" required>')}`, {
+        alAbrir: (d) => { const t = d.querySelector('[name="tipo"]'); t.onchange = () => { d.querySelector('[name="categoria"]').value = categoriaDe(t.value); }; },
+      });
       if (!o || !o.archivo) return;
       try { const a = await leerArchivo(o.archivo); recargar(await api(`ventas/${v.id}/archivos`, { body: { ...a, categoria: o.categoria, tipo: o.tipo, viajero_orden: o.viajero_orden, vence: o.vence } })); aviso('Subido'); } catch (e) { falla(e); }
     });
@@ -1146,5 +1232,5 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
 .op-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink,#161616);color:var(--surface,#fff);padding:10px 16px;border-radius:8px;z-index:9999;font-size:14px;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25)}.op-toast.malo{background:var(--danger,#C0392B);color:#fff}
 @media (max-width:640px){#view-op .op-2,#view-op .op-3,.op-dlg .op-2,.op-dlg .op-3{grid-template-columns:1fr}#view-op .op-q{min-width:0;width:100%}#view-op .op-cal-c{min-height:54px}#view-op .op-cal-c i{font-size:9px}}`;
 
-  window.op = { mostrar, ruta: rutaTxt, setRuta };
+  window.op = { mostrar, ruta: rutaTxt, setRuta, adjuntador, abrirArchivo };
 })();

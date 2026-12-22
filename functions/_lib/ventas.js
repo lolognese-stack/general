@@ -47,6 +47,12 @@ export function formatoMonto(centavos, moneda = 'USD') {
   return `${moneda} ${neg}${enteros}${cent ? ',' + String(cent).padStart(2, '0') : ''}`;
 }
 
+// Recargo por tarjeta de la venta: con_tarjeta true = el % vigente, false = 0; sin marcar = null (decide cada pago).
+export function recargoMarcado(conTarjeta, pct) {
+  if (conTarjeta === undefined || conTarjeta === null || conTarjeta === '') return null;
+  return conTarjeta === true || conTarjeta === 1 || conTarjeta === 'si' ? Number(pct) || 0 : 0;
+}
+
 export function tokenNuevo() {
   const b = new Uint8Array(32);
   crypto.getRandomValues(b);

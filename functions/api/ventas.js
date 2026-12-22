@@ -1,6 +1,7 @@
 import { rolDe, json } from '../_lib/auth.js';
 import { purgarPasaportes } from '../_lib/cifrado.js';
-import { listar, calcular, cargar, evento, leadGanado, autorDe, tokenNuevo, venceDe, slug, ESTADOS } from '../_lib/ventas.js';
+import { listar, calcular, cargar, evento, leadGanado, autorDe, tokenNuevo, venceDe, slug, recargoMarcado, ESTADOS } from '../_lib/ventas.js';
+import { config } from '../_lib/op.js';
 
 // GET /api/ventas?estado=&desde=&hasta=&q=&lead_id=
 // Cada venta trae lo calculado (pagado, saldo, viajeros, abandonada,
@@ -72,6 +73,7 @@ export async function onRequestPost({ request, env }) {
     adultos, menores,
     moneda: (b.moneda || 'USD').toUpperCase(),
     total_centavos: total, sena_pct: pct, sena_centavos: Math.round(total * pct / 100),
+    recargo_tarjeta_pct: 'con_tarjeta' in b ? recargoMarcado(b.con_tarjeta, (await config(env)).recargo_tarjeta_pct) : null,
     estado: 'pendiente_pago',
     nombre, email: (b.email || '').trim(), whatsapp: (b.whatsapp || '').trim() || null,
     pais: (b.pais || '').trim() || null,

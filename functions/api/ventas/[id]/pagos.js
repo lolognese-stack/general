@@ -31,14 +31,17 @@ export async function onRequestPost({ request, env, params }) {
     if (repetido) return json({ error: `Ese pago ya está registrado (${NOMBRE_PROV[proveedor]}, referencia ${referencia}).` }, 409);
   }
 
+  // Venta marcada con recargo por tarjeta: lo que se cobra de más queda anotado aparte, sin abonarse a la venta.
+  const conRecargo = tipo !== 'reembolso' && v.recargo_tarjeta_pct > 0 && ['stripe', 'paypal'].includes(proveedor);
+  const recargo = conRecargo ? Math.round(monto * v.recargo_tarjeta_pct / 100) : 0;
   const ahora = new Date().toISOString();
   const autor = autorDe(rol);
   const st = [
     env.DB.prepare(
-      `INSERT INTO venta_pagos (venta_id, tipo, monto_centavos, moneda, proveedor, referencia, estado, registrado_por, nota, creado_en)
-       VALUES (?, ?, ?, ?, ?, ?, 'aprobado', 'panel', ?, ?)`
-    ).bind(v.id, tipo, monto, v.moneda, proveedor, referencia, (b.nota || '').trim() || null, ahora),
-    evento(env, v.id, 'pago', `${NOMBRE_TIPO[tipo]} ${formatoMonto(monto, v.moneda)} por ${NOMBRE_PROV[proveedor]}${referencia ? ` (ref. ${referencia})` : ''}`, autor, ahora),
+      `INSERT INTO venta_pagos (venta_id, tipo, monto_centavos, moneda, proveedor, referencia, estado, registrado_por, nota, creado_en, recargo_centavos)
+       VALUES (?, ?, ?, ?, ?, ?, 'aprobado', 'panel', ?, ?, ?)`
+    ).bind(v.id, tipo, monto, v.moneda, proveedor, referencia, (b.nota || '').trim() || null, ahora, recargo),
+    evento(env, v.id, 'pago', `${NOMBRE_TIPO[tipo]} ${formatoMonto(monto, v.moneda)} por ${NOMBRE_PROV[proveedor]}${referencia ? ` (ref. ${referencia})` : ''}${recargo ? ` · recargo por tarjeta ${formatoMonto(recargo, v.moneda)}` : ''}`, autor, ahora),
     env.DB.prepare('UPDATE ventas SET actualizado_en = ? WHERE id = ?').bind(ahora, v.id),
   ];
 
