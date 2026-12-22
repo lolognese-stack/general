@@ -169,7 +169,8 @@ export async function editarPropuesta(env, id, body) {
   return json({ ok: true });
 }
 
-export async function publicarPropuesta(env, id, body, por) {
+// automatico: la publica un Claude (Rearmar con Claude), no una persona: no cuenta como aprobación de la que armó la IA de noche.
+export async function publicarPropuesta(env, id, body, por, { automatico = false } = {}) {
   const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE id = ?`).bind(id).first();
   if (!r) return json({ error: 'No existe' }, 404);
   const { vista, bloqueos } = await bloqueosDeFila(env, r);
@@ -209,7 +210,7 @@ export async function publicarPropuesta(env, id, body, por) {
   ];
   // Propuesta armada por la IA que todavía no se le mandó: si la publica una persona, ya la revisó (cuenta como aprobada).
   // La que la IA mandó sola de madrugada se aprueba con su botón, que además le avisa al cliente.
-  if (r.ia_pendiente && !r.ia_enviada_en && por !== 'IA') sentencias.push(env.DB.prepare(`UPDATE ct_propuestas SET ia_pendiente = 0, aprobada_por = ?, aprobada_en = ? WHERE id = ?`).bind(por, ahora, id));
+  if (r.ia_pendiente && !r.ia_enviada_en && por !== 'IA' && !automatico) sentencias.push(env.DB.prepare(`UPDATE ct_propuestas SET ia_pendiente = 0, aprobada_por = ?, aprobada_en = ? WHERE id = ?`).bind(por, ahora, id));
   let etapa = null;
   const leadId = p.lead_id || r.lead_id;
   if (leadId) {

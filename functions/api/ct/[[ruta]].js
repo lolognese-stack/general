@@ -465,8 +465,9 @@ export async function onRequest({ request, env, params }) {
       if (id && sub === 'chat' && m === 'GET') return chatDePedido(env, id);
       // "Exportar #N": lo mismo que recibe Opus por /api/ia (para mirarlo o pegarlo en otro chat).
       if (id && sub === 'contexto' && m === 'GET') { const c = await contextoPedido(env, id); return c ? json(c) : json({ error: 'No existe' }, 404); }
-      // Plan B del Proyecto de propuestas: el equipo pega el JSON que devolvió Opus (mismas validaciones que la llave).
-      if (id && sub === 'propuesta-ia' && m === 'PUT') return soloEquipo(rol) || guardarTextosIA(env, id, body, { por, origen: new URL(request.url).origin });
+      // Plan B del Proyecto de propuestas: el equipo pega el JSON que devolvió Opus (mismas validaciones que la llave). Se publica
+      // solo; en el historial queda Opus, o "Claude Code" si lo manda Claude Code desde la PC (body.publicar_como).
+      if (id && sub === 'propuesta-ia' && m === 'PUT') return soloEquipo(rol) || guardarTextosIA(env, id, body, { por, origen: new URL(request.url).origin, publicador: body && body.publicar_como === 'Claude Code' ? 'Claude Code' : 'Opus (Proyecto Propuestas)' });
       // Propuesta para el cliente: la generan, revisan, publican y mandan el equipo o Álvaro (cotizador).
       if (id && sub === 'propuesta' && m === 'GET') return propuestaDePedido(env, id);
       if (id && sub === 'propuesta' && m === 'POST') return generarPropuesta(env, id, por, { conIA: body.con_ia !== false, conservar: body.conservar_textos === true });
