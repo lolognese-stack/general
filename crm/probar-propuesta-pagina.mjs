@@ -31,8 +31,20 @@ await test('con los datos de Ulises da el mismo esqueleto que la página publica
     .replace(/<div class="flow__linea"[^>]*><i><\/i><\/div>/, '')
     .replace(/<section class="sec" id="con-nosotros">[\s\S]*?<\/section>/, '')
     .replace(/<div class="pasap rv">[\s\S]*?data-cta="pasaportes">[^<]*<\/a>\s*<\/div>/, '');
-  const nuevo = esqueleto(sinNuevo);
+  // 21/12/2026 (lote de propuestas): el recorrido pasó de mapa a lista abierta, cada día tiene una franja "DÍA 01",
+  // las listas de "No incluye" / "Para tener en cuenta" son checklists con ícono y #confianza suma "Agencia registrada".
+  // Se sacan de los dos lados (en la publicada, el bloque del mapa entero) antes de comparar.
+  const sinLote = sinNuevo
+    .replace(/<div class="mapa mapa--lista">[\s\S]*?<\/ol><\/div>/, '')
+    .replace(/<div class="dband"[^>]*><div class="dband__in">[\s\S]*?<\/div><\/div>/g, '')
+    .replace(/<div class="docs rv">[\s\S]*?<\/ul><\/div>/, '')
+    .replace(/<ul class="ck ck--\w+">[\s\S]*?<\/ul>/g, '<ck>');
+  const nuevo = esqueleto(sinLote).filter((x) => x !== 'ck');
   const esqPublicada = esqUlises.filter((x) => !/^div#pbar-(track|fill)\b/.test(x));
+  const mapaVie = esqPublicada.findIndex((x) => /^div\.mapa\b/.test(x));
+  let finMapa = mapaVie + 1;
+  while (finMapa < esqPublicada.length && !/^section\b/.test(esqPublicada[finMapa])) finMapa++;
+  esqPublicada.splice(mapaVie, finMapa - mapaVie);
   // "Cómo reservar" quedó en 5 pasos: "Nos envías los datos de cada pasajero" salió (los pasaportes ya no son un paso previo).
   const cancela = esqPublicada.indexOf('p.rv.venta-cancela');
   assert.deepEqual(esqPublicada.slice(cancela - 5, cancela), ['li', 'span.venta-pasos__n', 'div', 'h3', 'p']);

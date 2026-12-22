@@ -90,7 +90,7 @@ await test('la propuesta generada por el equipo los trae y la página los muestr
   const datos = JSON.parse(b.s.prepare(`SELECT borrador_json FROM ct_propuestas WHERE id = ?`).get(g.j.id).borrador_json);
   assert.ok(datos.pagosDestino.items.length >= 2);
   const html = renderPagina(datos, { slug: 'ana-x', vista: true });
-  assert.match(html, /<p class="tl__t">Se paga allá<\/p><ul><li>Ingreso a la Montaña de Colores \(Vinicunca\): ~USD 8.60<\/li>/);
+  assert.match(html, /<p class="tl__t">Se paga allá<\/p><ul class="ck ck--punto"><li><i aria-hidden="true"><\/i><span>Ingreso a la Montaña de Colores \(Vinicunca\): ~USD 8.60<\/span><\/li>/);
   assert.match(html, /<h4>Lo que pagas allá<\/h4>/);
   assert.match(html, /Total aproximado por persona<\/span><b>~USD 28.70<\/b>/);
 });

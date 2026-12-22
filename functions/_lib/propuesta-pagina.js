@@ -39,6 +39,15 @@ export const hoyLima = () => new Date(Date.now() - 5 * 3600e3).toISOString().sli
 export const SLUG_OK = /^[a-z0-9][a-z0-9-]{2,60}$/;
 
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l4.2 4L19 6.8"/></svg>';
+const CRUZ = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
+// Checklist con ícono: 'si' = ✓, 'no' = ✗, 'punto' = •.
+const checklist = (xs, tipo = 'punto') => `<ul class="ck ck--${tipo}">${xs.map((x) => `<li>${tipo === 'si' ? CHECK : tipo === 'no' ? CRUZ : '<i aria-hidden="true"></i>'}<span>${esc(x)}</span></li>`).join('')}</ul>`;
+// Documentos de la agencia que se muestran en "Agencia registrada" (fotos en p-assets/agencia, recortadas; sin DNI ni RUC personal).
+const DOCUMENTOS = [
+  { foto: 'constancia-gercetur', titulo: 'Constancia Gercetur N° 204-2026', detalle: 'Inscrita en el Directorio Nacional de Prestadores de Servicios Turísticos' },
+  { foto: 'licencia-funcionamiento', titulo: 'Licencia de funcionamiento', detalle: 'Municipalidad Provincial del Cusco' },
+  { foto: 'carne-guia-4807', titulo: 'Carné de guía de turismo N° 4807', detalle: 'Álvaro Oblitas Mora, guía oficial' },
+];
 const AVION = '<svg viewBox="0 0 24 24"><path d="M3 13l18-5-7 7-5 1-2 4-2-1 1-4-3-2Z"/></svg>';
 const ICONOS = {
   persona: '<svg viewBox="0 0 16 20" width="13" height="16" fill="currentColor"><circle cx="8" cy="5" r="4"/><path d="M0 20c0-5 3.6-8.5 8-8.5s8 3.5 8 8.5z"/></svg>',
@@ -218,13 +227,16 @@ export function renderPagina(d, opciones = {}) {
       const relato = it.sinRelato ? '' : txt(it.relato, 700);
       // Lo que no incluye y qué llevar ese día (sale de la ficha de la web de cada tour).
       const noInc = lista(it.no_incluye, 6, 110), llevar = lista(it.llevar, 8, 90);
-      const bloqueDx = (t, xs) => (xs.length ? `<div class="dx__b"><p class="tl__t">${t}</p><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+      const bloqueDx = (t, xs, tipo) => (xs.length ? `<div class="dx__b"><p class="tl__t">${t}</p>${checklist(xs, tipo)}</div>` : '');
       const confirmar = lista(it.confirmar, 6, 110).map((x) => `${x}: tarifa a confirmar, no está sumada al total`);
       // Lo que se paga allá (tasas de ingreso: ct_pagos_destino) y las aclaraciones del día (recojo, altura, comidas…).
       const pagos = (Array.isArray(it.pagos) ? it.pagos : []).slice(0, 6).map((p) => `${txt(p && p.concepto, 100)}: ${txt(p && p.monto, 40)}${p && p.nota ? ` (${txt(p.nota, 80)})` : ''}`).filter((x) => !/^: /.test(x));
       const acl = (Array.isArray(it.aclaraciones) ? it.aclaraciones : []).slice(0, 8).map((a) => (a && a.texto ? `${TITULO_ACL[a.tipo] && a.tipo !== 'otro' ? `${TITULO_ACL[a.tipo]}: ` : ''}${txt(a.texto, 260)}` : '')).filter(Boolean);
-      const extra = noInc.length || llevar.length || confirmar.length || pagos.length || acl.length ? `<div class="dx">${bloqueDx('Precio', confirmar)}${bloqueDx('Se paga allá', pagos)}${bloqueDx('Para tener en cuenta', acl)}${bloqueDx('No incluye', noInc)}${bloqueDx('Qué llevar', llevar)}</div>` : '';
-      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
+      const extra = noInc.length || llevar.length || confirmar.length || pagos.length || acl.length ? `<div class="dx">${bloqueDx('Precio', confirmar, 'punto')}${bloqueDx('Se paga allá', pagos, 'punto')}${bloqueDx('Para tener en cuenta', acl, 'punto')}${bloqueDx('No incluye', noInc, 'no')}${bloqueDx('Qué llevar', llevar, 'si')}</div>` : '';
+      // Franja ancha negra antes del día: "DÍA 03" grande, la fecha y el lugar.
+      const [diaTxt, ...fechaTxt] = String(it.label || `DÍA ${pad2(it.dia)}`).split(' · ');
+      const franja = `<div class="dband" role="presentation"><div class="dband__in"><b>${esc(diaTxt)}</b>${fechaTxt.length ? `<span>${esc(fechaTxt.join(' · '))}</span>` : ''}${it.lugar || it.ciudad ? `<span class="dband__l">${esc(it.lugar || it.ciudad)}</span>` : ''}</div></div>`;
+      return franja + `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo"><img src="${esc(it.foto)}" alt="${esc(it.titulo)}" loading="lazy"><span class="day__no">${esc(it.label)}</span></div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
       // Fotos propias del hotel (habitación, recepción, desayuno, baño): la primera va arriba, el resto acá.
@@ -252,6 +264,8 @@ export function renderPagina(d, opciones = {}) {
   const inc = d.incluye || {};
   const items = (Array.isArray(inc.items) ? inc.items : []).map((it) => ({ title: txt(it && it.title, 90), detail: [txt(it && it.detail, 160), it && it.confirmar ? 'Tarifa a confirmar' : ''].filter(Boolean).join(' · ') })).filter((it) => it.title).slice(0, 16);
   const noIncluye = txt(inc.no_incluye, 300) || 'Vuelos internacionales, propinas y gastos personales.';
+  // Como checklist ✗: un ítem por coma o punto y coma.
+  const noIncluyeLista = noIncluye.split(/\s*[;,·]\s*/).map((x) => x.replace(/\.$/, '').trim()).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1));
 
   // ----- inversión -----
   // Ítems: texto suelto (propuestas viejas o paquete) o { t, pp, nota, total? } con el precio de cada cosa, que se despliega.
@@ -340,6 +354,8 @@ export function renderPagina(d, opciones = {}) {
       ${resenas}<div class="equipo rv"><h3>Quiénes te van a atender</h3><p class="equipo__sub">Nuestros guías oficiales de turismo también responden tu WhatsApp: sabes con quién hablas desde el primer mensaje.</p>
         <div class="lider"><img src="${WEB}/cotizar/equipo/1.webp" alt="Álvaro Oblitas Mora" loading="lazy"><div><b>Álvaro Oblitas Mora</b><span>Dueño y guía principal</span></div></div>
         <ul class="guias">${guias}</ul></div>
+      <div class="docs rv"><h3>Agencia registrada</h3><p class="docs__sub">Los documentos de Luna Llena Travel, tal como están colgados en nuestra oficina de Cusco. Toca uno para verlo grande.</p>
+        <ul>${DOCUMENTOS.map((x) => `<li><a href="${crm}/p-assets/agencia/${x.foto}.webp" data-lb target="_blank" rel="noopener"><img src="${crm}/p-assets/agencia/${x.foto}.webp" alt="${esc(x.titulo)}" loading="lazy"></a><b>${esc(x.titulo)}</b><span>${esc(x.detalle)}</span></li>`).join('')}</ul></div>
     </div></section>`;
 
   // ----- preguntas frecuentes -----
@@ -411,7 +427,7 @@ export function renderPagina(d, opciones = {}) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261221">
+  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261221c">
 <style>
 @media print{ .pbar,.bottom,.btn--pdf,.btn--wa{display:none!important} .rv{opacity:1!important;transform:none!important} }
 </style>
@@ -447,7 +463,7 @@ export function renderPagina(d, opciones = {}) {
 
     <section class="sec sec--paper" id="incluye"><div class="shell inc">
       <div><span class="eyebrow rv">Lo importante ya está resuelto</span><h2 class="h2 rv">Viajar sin<br>hacer planillas.</h2>${txt(inc.copy, 300) ? `<p class="lead rv">${esc(txt(inc.copy, 300))}</p>` : ''}</div>
-      <div class="rv"><ul class="checks">${items.map((it) => `<li>${CHECK}<span>${esc(it.title)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</span></li>`).join('')}</ul><div class="no"><b>No incluye</b>${esc(noIncluye)}</div></div>
+      <div class="rv"><ul class="checks">${items.map((it) => `<li>${CHECK}<span>${esc(it.title)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</span></li>`).join('')}</ul><div class="no"><b>No incluye</b>${checklist(noIncluyeLista, 'no')}</div></div>
     </div></section>
 
     ${bandaAutoridad()}
@@ -476,7 +492,7 @@ export function renderPagina(d, opciones = {}) {
   <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
   <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> ${ia ? `<a class="btn" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="barra-reserva-bloqueado">Por aprobar</a>` : `<a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a>`}</div></aside>
-  <script src="${crm}/p-assets/ll.js?v=20261221"></script>
+  <script src="${crm}/p-assets/ll.js?v=20261221c"></script>
 ${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>
 `;
