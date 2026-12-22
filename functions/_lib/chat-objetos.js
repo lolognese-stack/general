@@ -35,9 +35,9 @@ async function datosObjeto(env, tipo, id) {
     return { tipo, id: String(l.id), titulo: l.nombre, estado: String(l.etapa || '').replace(/_/g, ' '), url: null, pasajeros: l.personas, fecha_inicio: l.fecha_viaje, destinos: l.destinos ? [l.destinos] : [] };
   }
   if (tipo === 'venta') {
-    const v = await env.DB.prepare('SELECT id, nombre, estado, producto_nombre, fecha_inicio, fecha_fin, lead_id, ct_cotizacion_id FROM ventas WHERE id = ?').bind(String(id)).first();
+    const v = await env.DB.prepare('SELECT id, nro, nombre, estado, producto_nombre, fecha_inicio, fecha_fin, lead_id, ct_cotizacion_id FROM ventas WHERE id = ?').bind(String(id)).first();
     if (!v) return null;
-    return { tipo, id: v.id, titulo: v.nombre, estado: String(v.estado || '').replace(/_/g, ' '), url: `#/op/venta/${encodeURIComponent(v.id)}`, fecha_inicio: v.fecha_inicio, fecha_fin: v.fecha_fin, destinos: v.producto_nombre ? [v.producto_nombre] : [], lead_id: v.lead_id, ct_cotizacion_id: v.ct_cotizacion_id };
+    return { tipo, id: v.id, titulo: v.nro ? `#${v.nro} ${v.nombre}` : v.nombre, estado: String(v.estado || '').replace(/_/g, ' '), url: `#/op/venta/${encodeURIComponent(v.id)}`, fecha_inicio: v.fecha_inicio, fecha_fin: v.fecha_fin, destinos: v.producto_nombre ? [v.producto_nombre] : [], lead_id: v.lead_id, ct_cotizacion_id: v.ct_cotizacion_id };
   }
   return null;
 }

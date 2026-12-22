@@ -24,7 +24,7 @@ import {
 } from '../../_lib/op-gestion.js';
 import {
   listarPropuestasExtras, guardarExtras, saldoAFavor, fichaCliente, importarClientes, mandarWhatsApp, avisosBiblioteca, exportarTarifario,
-  listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe, serviciosDeEleccion,
+  listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe, serviciosDeEleccion, chatDeVenta,
 } from '../../_lib/op-mas.js';
 import { borrarVenta } from '../../_lib/ventas.js';
 import { tareaCerradaEnOperacion } from '../../_lib/chat-extras.js';
@@ -101,6 +101,7 @@ export async function onRequest({ request, env, params }) {
         return { ...c, eleccion_extra_cent: extra };
       }));
     }
+    if (a === 'ventas' && id && sub === 'chat' && metodo === 'GET') return chatDeVenta(env, id);
     if (a === 'ventas' && id && !sub) {
       if (metodo === 'GET') { const f = await ficha(env, id); if (!f) return json({ error: 'No existe esa venta' }, 404); return json(rol === 'operativo' ? sinMontos(f) : f); }
       if (metodo === 'PATCH') return editarVenta(env, id, b, por);

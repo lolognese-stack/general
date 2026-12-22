@@ -131,9 +131,13 @@ export const SQL_VIAJERO_COMPLETO = `COALESCE(TRIM(nombre_completo),'') <> '' AN
 export const SQL_PAGADO = `COALESCE((SELECT SUM(CASE WHEN p.tipo = 'reembolso' THEN -p.monto_centavos ELSE p.monto_centavos END)
   FROM venta_pagos p WHERE p.venta_id = v.id AND p.estado = 'aprobado'), 0)`;
 
+// El "#" que se muestra: el propio o, si es un agregado, el de su venta principal (migración 100).
+export const SQL_NRO = 'COALESCE(v.nro, (SELECT x.nro FROM ventas x WHERE x.id = v.venta_padre_id)) AS nro_ver';
+
 const SQL_SELECT = `SELECT v.*, ${SQL_PAGADO} AS pagado_centavos,
   (SELECT COUNT(*) FROM venta_viajeros w WHERE w.venta_id = v.id AND ${SQL_VIAJERO_COMPLETO}) AS viajeros_completos,
   (SELECT GROUP_CONCAT(DISTINCT p.proveedor) FROM venta_pagos p WHERE p.venta_id = v.id AND p.estado = 'aprobado') AS proveedores,
+  ${SQL_NRO},
   l.nombre AS lead_nombre, l.etapa AS lead_etapa
   FROM ventas v LEFT JOIN leads l ON l.id = v.lead_id`;
 

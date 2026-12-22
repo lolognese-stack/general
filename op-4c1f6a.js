@@ -247,7 +247,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   // ---------- VENTAS (lista) ----------
   async function vistaVentas(b) {
     b.innerHTML = `<div class="op-hdr"><h2>Ventas</h2><div class="op-acc">
-      <input id="op-vq" class="op-q" placeholder="Buscar cliente o viaje" value="${esc(estado.ventasQ)}">
+      <input id="op-vq" class="op-q" placeholder="Buscar cliente, viaje o #número" value="${esc(estado.ventasQ)}">
       ${sel('f', [['proximas', 'Próximas y en curso'], ['pasadas', 'Ya viajaron'], ['todas', 'Todas'], ['canceladas', 'Canceladas']], estado.ventasFiltro).replace('<select', '<select id="op-vf"')}
       ${esEquipo() || rol() === 'cotizador' ? '<button class="btn btn-sm btn-primary" id="op-nueva">+ Venta desde cotización</button>' : ''}</div></div><div id="op-vl"><div class="ag-empty">Cargando…</div></div>`;
     const cargarLista = async () => {
@@ -255,11 +255,12 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       const el = document.getElementById('op-vl'); if (!el) return;
       if (!l.length) { el.innerHTML = '<div class="ag-empty">No hay ventas con ese filtro.</div>'; return; }
       const porAtender = l.filter((v) => v.que_sigue.faltan.some((f) => f.urgente)).length;
-      el.innerHTML = `${porAtender ? `<div class="op-aviso">${porAtender} venta${porAtender === 1 ? '' : 's'} con algo urgente.</div>` : ''}<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Cliente</th><th>Viaje</th><th>Fechas</th><th>Pax</th>${esOp() ? '' : '<th class="n">Total</th><th class="n">Saldo</th>'}<th>Reservas</th><th>Qué sigue</th><th>Operativo</th></tr></thead><tbody>
-        ${l.map((v) => { const q = v.que_sigue.principal; const urg = v.que_sigue.faltan.find((f) => f.tipo === q.tipo); return `<tr data-id="${v.id}"><td><b>${esc(v.nombre)}</b>${v.venta_padre_id ? ' <span class="op-chip">agregado</span>' : ''}</td><td>${esc(v.producto_nombre)}</td><td>${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''}</td><td>${v.adultos + v.menores}</td>
+      el.innerHTML = `${porAtender ? `<div class="op-aviso">${porAtender} venta${porAtender === 1 ? '' : 's'} con algo urgente.</div>` : ''}<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>#</th><th>Cliente</th>${esOp() ? '' : '<th></th>'}<th>Viaje</th><th>Fechas</th><th>Pax</th>${esOp() ? '' : '<th class="n">Total</th><th class="n">Saldo</th>'}<th>Reservas</th><th>Qué sigue</th><th>Operativo</th></tr></thead><tbody>
+        ${l.map((v) => { const q = v.que_sigue.principal; const urg = v.que_sigue.faltan.find((f) => f.tipo === q.tipo); return `<tr data-id="${v.id}"><td><b>${v.nro_ver ? '#' + v.nro_ver : '—'}</b></td><td><b>${esc(v.nombre)}</b>${v.venta_padre_id ? ' <span class="op-chip">agregado</span>' : ''}</td>${esOp() ? '' : `<td><button class="btn btn-sm btn-ghost" data-chat="${esc(v.id)}" title="Abrir el chat de WhatsApp de ${esc(v.nombre)}">Chat</button></td>`}<td>${esc(v.producto_nombre)}</td><td>${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''}</td><td>${v.adultos + v.menores}</td>
           ${esOp() ? '' : `<td class="n">${money(v.plata.total)}</td><td class="n">${v.plata.saldo > 0 ? money(v.plata.saldo) : '✓'}</td>`}<td>${v.servicios_n ? `${v.servicios_conf}/${v.servicios_n}` : '—'}</td>
           <td><span class="op-qs ${q.tipo} ${urg && urg.urgente ? 'urg' : ''}">${esc(q.texto)}</span>${v.que_sigue.faltan.length > 1 ? ` <small class="op-mut">+${v.que_sigue.faltan.length - 1}</small>` : ''}</td><td>${esc(v.operativo || '')}</td></tr>`; }).join('')}</tbody></table></div>`;
       el.querySelectorAll('tr[data-id]').forEach((tr) => { tr.onclick = () => ir('venta/' + tr.dataset.id); });
+      el.querySelectorAll('[data-chat]').forEach((x) => { x.onclick = (e) => { e.stopPropagation(); window.irAlChatDeVenta(x.dataset.chat, x); }; });
     };
     let t; b.querySelector('#op-vq').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { estado.ventasQ = e.target.value; cargarLista().catch(falla); }, 250); };
     b.querySelector('#op-vf').onchange = (e) => { estado.ventasFiltro = e.target.value; cargarLista().catch(falla); };
@@ -286,7 +287,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       <div class="op-2">${campo('Saldo hasta', inp('saldo_limite', '', 'type="date"'), 'Vacío = 20 días antes de viajar')}${campo('Menores en el grupo', inp('menores', 0, 'type="number" min="0"'))}</div>
       <div class="op-2">${campo('Cuotas (si es en cuotas)', inp('cuotas_n', 3, 'type="number" min="1" max="24"'))}${campo('Primera cuota', inp('primera_cuota', sumarDias(hoyISO(), 30), 'type="date"'))}</div>
       <div class="op-3">${campo('Asesor', sel('asesor', [''].concat(cfg.equipo || []), usuario()))}${campo('Lo trajo (intermediario)', inp('intermediario', '', 'placeholder="Hotel, promotor, amigo…"'))}${campo('Comisión %', inp('comision_pct', '', 'type="number" min="0" max="50" step="0.5"'))}</div></details>
-      <p class="op-mut">Cada línea de la cotización pasa a ser un servicio con estado Pendiente. El lead queda como ganado y la venta recibe su número (LL-año-0001).</p>`, {
+      <p class="op-mut">Cada línea de la cotización pasa a ser un servicio con estado Pendiente. El lead queda como ganado y la venta recibe su número (#3, #4…).</p>`, {
       ok: 'Crear venta',
       alAbrir: (d) => {
         adj.montar(d.querySelector('#op-nv-adj'));
@@ -334,21 +335,22 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const diasViaje = v.fecha_inicio ? dias(hoyISO(), v.fecha_inicio) : null;
     b.innerHTML = `<div class="op-venta">
       <div class="op-vh"><a href="#/op/ventas" class="op-mut">← Ventas</a>
-        <div class="op-vh-t"><div><h2>${esc(v.nombre)} <span class="op-chip ${v.estado}">${EST_VENTA[v.estado] || v.estado}</span></h2>
-          <div class="op-mut">${v.numero ? `<b>${esc(v.numero)}</b> · ` : ''}${esc(v.producto_nombre)} · ${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''} · ${pax} pax${v.whatsapp ? ` · <a href="${waUrl(v.whatsapp, '')}" target="_blank" rel="noopener">${esc(v.whatsapp)}</a>` : ''}${diasViaje !== null && diasViaje >= 0 ? ` · <b>viaja en ${diasViaje} día${diasViaje === 1 ? '' : 's'}</b>` : ''}</div>
+        <div class="op-vh-t"><div><h2>${v.nro_ver ? `#${v.nro_ver} ` : ''}${esc(v.nombre)} <span class="op-chip ${v.estado}">${EST_VENTA[v.estado] || v.estado}</span></h2>
+          <div class="op-mut">${esc(v.producto_nombre)} · ${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''} · ${pax} pax${v.whatsapp ? ` · <a href="${waUrl(v.whatsapp, '')}" target="_blank" rel="noopener">${esc(v.whatsapp)}</a>` : ''}${diasViaje !== null && diasViaje >= 0 ? ` · <b>viaja en ${diasViaje} día${diasViaje === 1 ? '' : 's'}</b>` : ''}</div>
           ${(() => { const et = (() => { try { return JSON.parse(v.etiquetas || '[]'); } catch (e) { return []; } })(); const bits = [v.grupo_nombre && `Grupo <b>${esc(v.grupo_nombre)}</b>${v.grupo_encargado ? ' (encargado ' + esc(v.grupo_encargado) + ')' : ''}`, v.asesor && 'Asesor ' + esc(v.asesor), !esOp() && v.intermediario && `Lo trajo ${esc(v.intermediario)}${v.comision_pct ? ' · ' + v.comision_pct + '%' : ''}`].filter(Boolean); return bits.length || et.length ? `<div class="op-mut">${bits.join(' · ')} ${et.map((t) => `<span class="op-chip">${esc(t)}</span>`).join(' ')}</div>` : ''; })()}
           ${f.saldo_cliente > 0 ? `<div class="op-aviso ok">El cliente tiene ${money(f.saldo_cliente)} a favor: úsalo en Cobros con el medio "Saldo a favor".</div>` : ''}
           ${f.padre ? `<div class="op-mut">Complementaria de <a href="#/op/venta/${f.padre.id}">${esc(f.padre.producto_nombre)}</a></div>` : ''}
           ${f.complementarias.length ? `<div class="op-mut">Agregados: ${f.complementarias.map((c) => `<a href="#/op/venta/${c.id}">${esc(c.producto_nombre)}</a>`).join(', ')}</div>` : ''}
           ${v.reprogramada_json ? `<div class="op-aviso">Reprogramada: ${JSON.parse(v.reprogramada_json).map((r) => `${fc(r.antes_inicio)} → ${fc(r.ahora_inicio)}`).join(' · ')}</div>` : ''}
           ${v.cliente_corregir && !v.cliente_confirmo_en ? `<div class="op-aviso rojo">El cliente pidió corregir: ${esc(v.cliente_corregir)}</div>` : ''}</div>
-        <div class="op-acc">${esOp() ? '' : `<button class="btn btn-sm btn-ghost" id="op-editar">Editar datos</button><button class="btn btn-sm btn-ghost" id="op-tarea-v">+ Tarea</button>${v.estado !== 'cancelada' ? '<button class="btn btn-sm btn-ghost" id="op-compl">+ Agregar servicios (venta aparte)</button>' : ''}${rol() === 'admin' || rol() === 'cliente' ? '<button class="btn btn-sm btn-ghost rojo" id="op-borrar-v">Borrar venta</button>' : ''}`}</div></div>
+        <div class="op-acc">${esOp() ? '' : `<button class="btn btn-sm btn-primary" id="op-ir-chat" title="Abre el chat del cliente en la pestaña WhatsApp">Ir al chat</button><button class="btn btn-sm btn-ghost" id="op-editar">Editar datos</button><button class="btn btn-sm btn-ghost" id="op-tarea-v">+ Tarea</button>${v.estado !== 'cancelada' ? '<button class="btn btn-sm btn-ghost" id="op-compl">+ Agregar servicios (venta aparte)</button>' : ''}${rol() === 'admin' || rol() === 'cliente' ? '<button class="btn btn-sm btn-ghost rojo" id="op-borrar-v">Borrar venta</button>' : ''}`}</div></div>
         ${f.que_sigue.faltan.length ? `<div class="op-faltan"><b>Faltan ${f.que_sigue.faltan.length} cosa${f.que_sigue.faltan.length === 1 ? '' : 's'}:</b> ${f.que_sigue.faltan.map((x) => `<button class="op-qs ${x.tipo} ${x.urgente ? 'urg' : ''}" data-ir="${{ cobrar: 'cobros', reservas: 'servicios', viajeros: 'viajeros', confirmacion: 'documentos', documentos: 'documentos', resena: 'documentos' }[x.tipo] || 'guia'}">${esc(x.texto)}</button>`).join(' ')}</div>` : (v.estado !== 'cancelada' ? '<div class="op-faltan ok">Todo al día ✓</div>' : '')}
       </div>
       <div class="op-subtabs">${subs.map(([k, n]) => `<a href="#/op/venta/${v.id}/${k}" aria-current="${k === ruta.sub}">${n}</a>`).join('')}</div>
       <div id="op-sub"></div></div>`;
     b.querySelectorAll('[data-ir]').forEach((x) => { x.onclick = () => ir(`venta/${v.id}/${x.dataset.ir}`); });
     const be = b.querySelector('#op-editar'); if (be) be.onclick = () => editarDatos(v);
+    const bch = b.querySelector('#op-ir-chat'); if (bch) bch.onclick = () => window.irAlChatDeVenta(v.id, bch);
     const bt = b.querySelector('#op-tarea-v'); if (bt) bt.onclick = () => nuevaTarea(v.id);
     const bc = b.querySelector('#op-compl'); if (bc) bc.onclick = () => complementaria(v);
     const bb = b.querySelector('#op-borrar-v'); if (bb) bb.onclick = () => borrarVenta(v, f);
@@ -717,7 +719,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       if (!l.length) { el.innerHTML = `<div class="ag-empty">${estado.cliQ ? 'Ningún cliente con reserva coincide con la búsqueda.' : 'Todavía no hay clientes con una reserva. Aparecen solos al crear la venta.'}</div>`; return; }
       el.innerHTML = `<div class="op-tabla-w"><table class="op-tabla op-cli"><thead><tr><th>Cliente</th><th>Viaje</th><th>Fechas</th><th>Propuesta</th><th>WhatsApp</th><th class="n">Comprado</th><th>Cumple</th><th></th></tr></thead><tbody>
         ${l.map((c) => `<tr><td>${c.id ? `<a href="#" data-ficha="${c.id}"><b>${esc(c.nombre)}</b></a>` : `<b>${esc(c.nombre)}</b>`}${c.estrellas ? ` <small>${'★'.repeat(c.estrellas)}</small>` : ''}${c.contacto_relacion ? `<br><small class="op-mut">${esc(c.contacto_relacion)} de #${c.contacto_de}</small>` : ''}</td>
-          <td><a href="#/op/venta/${encodeURIComponent(c.viaje.id)}">${esc(c.viaje.producto_nombre)}</a><br><small class="op-mut">${esc(EST_VENTA[c.viaje.estado] || c.viaje.estado)}${c.ventas > 1 ? ` · ${c.ventas} viajes en total` : ''}</small></td>
+          <td><a href="#/op/venta/${encodeURIComponent(c.viaje.id)}">${c.viaje.nro_ver ? `#${c.viaje.nro_ver} · ` : ''}${esc(c.viaje.producto_nombre)}</a><br><small class="op-mut">${esc(EST_VENTA[c.viaje.estado] || c.viaje.estado)}${c.ventas > 1 ? ` · ${c.ventas} viajes en total` : ''}</small></td>
           <td>${fc(c.viaje.fecha_inicio)}${c.viaje.fecha_fin && c.viaje.fecha_fin !== c.viaje.fecha_inicio ? ' – ' + fc(c.viaje.fecha_fin) : ''}</td>
           <td>${c.viaje.propuesta ? `<a target="_blank" rel="noopener" href="${URL_PROP(c.viaje.propuesta)}">Ver propuesta</a>` : '<span class="op-mut">Sin propuesta</span>'}</td>
           <td>${c.whatsapp ? `<a href="${waUrl(c.whatsapp, '')}" target="_blank" rel="noopener">${esc(c.whatsapp)}</a>` : ''}</td><td class="n">${money(c.comprado)}</td><td>${c.cumple ? c.cumple.split('-').reverse().join('/') : ''}</td><td>${c.id ? `<button class="btn btn-sm btn-ghost" data-ed="${c.id}">Editar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;

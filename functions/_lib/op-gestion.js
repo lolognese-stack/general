@@ -1,7 +1,7 @@
 // Operación, segunda parte: proveedores, gastos, pagos a proveedores, tareas, "Hoy",
 // calendario (+ feed ICS), clientes, duplicados, cumpleaños, números del mes y exportar.
 import { json } from './auth.js';
-import { formatoMonto } from './ventas.js';
+import { formatoMonto, SQL_NRO } from './ventas.js';
 import { config, listaVentas, txt, esFecha, hoyLima, sumarDias, diasEntre, guardarArchivo } from './op.js';
 import { tokenNuevo } from './ventas.js';
 
@@ -308,7 +308,7 @@ export async function clientes(env, q = '') {
   const [ls, vs] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nombre, whatsapp, email, pais, etapa, fuente, cumple, creado_en, contacto_de, contacto_relacion FROM leads l
       WHERE l.unido_a IS NULL AND EXISTS (SELECT 1 FROM ventas v WHERE v.lead_id = l.id AND v.estado <> 'cancelada')`),
-    env.DB.prepare(`SELECT v.id, v.lead_id, v.nombre, v.whatsapp, v.email, v.creado_en, v.producto_nombre, v.fecha_inicio, v.fecha_fin, v.estado, v.total_centavos, v.resena_estrellas,
+    env.DB.prepare(`SELECT v.id, ${SQL_NRO}, v.lead_id, v.nombre, v.whatsapp, v.email, v.creado_en, v.producto_nombre, v.fecha_inicio, v.fecha_fin, v.estado, v.total_centavos, v.resena_estrellas,
         COALESCE(v.propuesta_slug, (SELECT p.slug FROM ct_propuestas p WHERE p.pedido_id = v.ct_pedido_id AND p.estado = 'publicada' ORDER BY p.id DESC LIMIT 1)) AS propuesta
       FROM ventas v WHERE v.estado <> 'cancelada' ORDER BY v.fecha_inicio`),
   ]);
@@ -317,7 +317,7 @@ export async function clientes(env, q = '') {
     const x = ventas.find((v) => (v.fecha_fin || v.fecha_inicio || '') >= hoy) || ventas[ventas.length - 1];
     return { ...c, ventas: ventas.length, comprado: ventas.reduce((a, v) => a + (v.total_centavos || 0), 0), ultimo_viaje: ventas[ventas.length - 1].fecha_inicio,
       estrellas: Math.max(0, ...ventas.map((v) => v.resena_estrellas || 0)) || null,
-      viaje: { id: x.id, producto_nombre: x.producto_nombre, fecha_inicio: x.fecha_inicio, fecha_fin: x.fecha_fin, estado: x.estado, propuesta: x.propuesta || null } };
+      viaje: { id: x.id, nro_ver: x.nro_ver, producto_nombre: x.producto_nombre, fecha_inicio: x.fecha_inicio, fecha_fin: x.fecha_fin, estado: x.estado, propuesta: x.propuesta || null } };
   };
   const ids = new Set(ls.results.map((l) => l.id)); const por = new Map(); const sueltas = [];
   for (const v of vs.results) { if (!ids.has(v.lead_id)) sueltas.push(v); else por.set(v.lead_id, [...(por.get(v.lead_id) || []), v]); }

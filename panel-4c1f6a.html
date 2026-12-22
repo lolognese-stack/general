@@ -4975,6 +4975,12 @@ function pintarMenuGrupos(){
   if(el('nav-op-tally')) el('nav-op-tally').textContent = madreDe('equipo') === 'op' ? n : '';
 }
 
+// Entrar al Inbox desde cualquier lado abre primero la pestaña WhatsApp. El Inbox de Kapso se abre con su pestaña,
+// con "Ir al Inbox" de WhatsApp o con el link a un chat puntual (#/inbox?c=…).
+let ibElegido = false;   // se tocó la pestaña "Inbox": no sacarlo de ahí
+function entradaInbox(s){ return s === 'inbox' && window.wa && window.wa.activa ? 'whatsapp' : s; }
+function irSiInboxEsWhatsapp(){ if(seccion === 'inbox' && !ibElegido && !ibSel && !ibNumeroPend) irA(entradaInbox('inbox')); }
+
 function irA(nuevaSeccion){
   // Estadísticas es solo el botón del menú: abre Formulario (Performance pasó a Contenido).
   if(nuevaSeccion === 'estadisticas') nuevaSeccion = 'formulario';
@@ -4988,6 +4994,7 @@ function irA(nuevaSeccion){
   // App instalada en la compu: solo Cotizaciones, Operación, chats y Objetivos (ver modoAppEscritorio).
   if(window.appEscritorioListo && !(window.APP_ESCRITORIO || []).includes(nuevaSeccion)) nuevaSeccion = 'cotizaciones';
   seccion = nuevaSeccion;
+  if(seccion !== 'inbox') ibElegido = false;
   arrastrando = false;   // por si se cambia de sección a mitad de un drag: sin esto render() queda congelado para siempre
   pzEditando = false;    // idem, si se navega con el foco todavía en una celda de la tabla
   agEditando = false;
@@ -8638,6 +8645,19 @@ function vtWaUrl(tel, texto){
   const d = (tel || '').replace(/\D/g, '');
   return d ? `https://wa.me/${d}?text=${encodeURIComponent(texto)}` : null;
 }
+// "#1 ", "#2 "… delante del nombre (los agregados llevan el de su venta principal; una reserva web sin pagar no tiene).
+function vtNro(v){ return v.nro_ver ? `#${v.nro_ver} ` : ''; }
+// "Ir al chat" de una venta (acá y en Operación): la pestaña WhatsApp del CRM; el Inbox de Kapso queda de respaldo.
+window.irAlChatDeVenta = async function(id, boton){
+  if(boton) boton.disabled = true;
+  try{
+    const j = await api('/api/op/ventas/' + encodeURIComponent(id) + '/chat');
+    const ruta = j.jid ? '#/whatsapp?c=' + encodeURIComponent(j.jid) : j.numero ? '#/whatsapp?numero=' + j.numero : j.conversacion_id ? '#/inbox?c=' + j.conversacion_id : '';
+    if(!ruta) toast('Esta venta no tiene WhatsApp ni un chat unido. Cargale el número en sus datos.');
+    else{ if(vtDrawerAbierto) vtCerrar(); location.hash = ruta; }
+  }catch(e){ if(e.message !== 'unauthorized') toast('No se pudo abrir el chat: ' + e.message, { tipo:'error' }); }
+  if(boton) boton.disabled = false;
+};
 function vtPrimerNombre(v){ return (v.nombre || '').trim().split(/\s+/)[0] || ''; }
 function vtLinkPasaportes(v){
   return v.web_url && v.token_viajeros
@@ -8662,7 +8682,7 @@ async function cargarVentas(){
 function vtVisibles(){
   if(!busqueda) return ventas;
   const q = busqueda.toLowerCase();
-  return ventas.filter(v => [v.nombre, v.email, v.whatsapp, v.producto_nombre, v.opcion, v.pais, v.id, v.lead_nombre]
+  return ventas.filter(v => [vtNro(v) + v.nombre, v.email, v.whatsapp, v.producto_nombre, v.opcion, v.pais, v.id, v.lead_nombre]
     .some(x => (x || '').toString().toLowerCase().includes(q)));
 }
 
@@ -9071,7 +9091,7 @@ function vtCardHtml(v){
   return `
     <article class="card vt-card" draggable="true" data-vt-id="${esc(v.id)}" style="--vt-c:${vtEstado(v.estado).color}"${v.confirmacion_vencida ? ' data-alerta' : ''} tabindex="0" role="button">
       <div class="card-top">
-        <span class="card-name">${esc((v.nombre || '').trim())}</span>
+        <span class="card-name">${esc(vtNro(v) + (v.nombre || '').trim())}</span>
         <span class="card-pax">${vtPax(v)} pax</span>
       </div>
       <p class="card-dest">${esc(v.producto_nombre)}${v.opcion ? ' · ' + esc(v.opcion) : ''}</p>
@@ -9193,6 +9213,7 @@ function vtRenderTabla(lista){
   const celda = (v, k) => {
     if(k === 'estado') return `<span class="vt-estado" style="--vt-c:${vtEstado(v.estado).color}">${vtEstado(v.estado).label}</span>${v.confirmacion_vencida ? ' · vencida' : v.abandonada ? ' · abandonada' : ''}`;
     if(k === 'fecha_inicio' || k === 'creado_en') return esc(fechaCorta(v[k]));
+    if(k === 'nombre') return esc(vtNro(v) + (v.nombre || ''));
     if(k === 'pax') return vtPax(v);
     if(k.endsWith('_centavos')) return esc(vtMonto(v[k], v.moneda));
     if(k === 'pasaportes') return `${v.viajeros_completos}/${v.viajeros_total}`;
@@ -9224,7 +9245,7 @@ function vtExportarCsv(){
   const filas = vtFilasTabla(vtVisibles());
   const dec = c => (Math.round(c || 0) / 100).toFixed(2);
   const cols = [
-    ['id', v => v.id], ['estado', v => vtEstado(v.estado).label], ['nombre', v => v.nombre], ['email', v => v.email],
+    ['numero', v => v.nro_ver ?? ''], ['id', v => v.id], ['estado', v => vtEstado(v.estado).label], ['nombre', v => v.nombre], ['email', v => v.email],
     ['whatsapp', v => v.whatsapp], ['pais', v => v.pais], ['paquete', v => v.producto_nombre], ['slug', v => v.producto_slug],
     ['categoria', v => v.producto_categoria], ['opcion', v => v.opcion], ['salida', v => v.fecha_inicio], ['regreso', v => v.fecha_fin],
     ['adultos', v => v.adultos], ['menores', v => v.menores], ['moneda', v => v.moneda], ['total', v => dec(v.total_centavos)],
@@ -9277,7 +9298,7 @@ function vtRenderSalidas(lista){
       <div class="vt-lista">${items.map(v => `
         <div class="vt-fila">
           <button type="button" class="vt-fila-main" data-vt-id="${esc(v.id)}">
-            <b>${esc(v.nombre)} · ${vtPax(v)} pax</b>
+            <b>${esc(vtNro(v) + v.nombre)} · ${vtPax(v)} pax</b>
             <span>${esc(v.producto_nombre)}${v.opcion ? ' · ' + esc(v.opcion) : ''}${v.fecha_fin && v.fecha_fin !== v.fecha_inicio ? ' · vuelve ' + esc(fechaCorta(v.fecha_fin)) : ''}</span>
           </button>
           <span class="vt-estado" style="--vt-c:${vtEstado(v.estado).color}">${vtEstado(v.estado).label}</span>
@@ -9649,7 +9670,7 @@ function vtPintar(){
   const v = vtDetalle;
   if(!v) return;
   const e = vtEstado(v.estado);
-  el('vt-drawer-title').textContent = (v.nombre || 'Venta').trim();
+  el('vt-drawer-title').textContent = vtNro(v) + (v.nombre || 'Venta').trim();
 
   const alertas = [];
   if(v.confirmacion_vencida) alertas.push(['danger', `Confirmación vencida: la seña se cobró ${vtHace(v.sena_pagada_en)} y el plazo es de 24 h.`]);
@@ -9664,7 +9685,6 @@ function vtPintar(){
       ${p.nota ? `<small>${esc(p.nota)}</small>` : ''}
     </li>`).join('');
 
-  const wa = vtWaUrl(v.whatsapp, `Hola ${vtPrimerNombre(v)}, `);
   body.innerHTML = `
     <section class="vt-cab" id="vt-cab">
       <div class="vt-cab-top">
@@ -9681,7 +9701,7 @@ function vtPintar(){
 
     <fieldset class="fieldset"><legend>Quien reserva</legend>
       ${vtCamposContacto()}
-      <div class="vt-link">${wa ? `<a class="btn btn-ghost" href="${esc(wa)}" target="_blank" rel="noopener">${VT_IC_WA}WhatsApp</a>` : ''}</div>
+      <div class="vt-link"><button type="button" class="btn btn-ghost" id="vt-ir-chat" title="Abre el chat del cliente en la pestaña WhatsApp">${VT_IC_WA}Ir al chat</button></div>
       ${vtLeadBox(v)}
       ${v.notas_cliente ? `<div class="field" style="margin-top:var(--s3)"><label>Lo que escribió al reservar</label><p class="vt-motivo" style="margin:0;color:var(--ink-2)">${esc(v.notas_cliente)}</p></div>` : ''}
     </fieldset>
@@ -9762,6 +9782,7 @@ function vtWireDrawer(){
   }
   cont.querySelectorAll('[data-vt-arch]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); window.op.abrirArchivo(a.dataset.vtArch); }));
   cont.querySelectorAll('[data-vt-accion]').forEach(b => b.addEventListener('click', () => vtAccion(b.dataset.vtAccion)));
+  if(el('vt-ir-chat')) el('vt-ir-chat').addEventListener('click', e => irAlChatDeVenta(vtDetalle.id, e.currentTarget));
   ['vt-f-total', 'vt-f-sena_pct', 'vt-f-moneda'].forEach(id => { const n = el(id); if(n) n.addEventListener('input', vtActualizarSena); });
   vtActualizarSena();
   // "Ya recibido" acompaña al total hasta que se escribe otro monto.
@@ -14924,7 +14945,7 @@ function ojEquipo(c){
 el('gate-btn').addEventListener('click', entrar);
 el('token-input').addEventListener('keydown', e => { if(e.key === 'Enter') entrar(); });
 
-el('ib-tabs').querySelectorAll('button[data-ib]').forEach(b => b.addEventListener('click', () => irA(b.dataset.ib)));
+el('ib-tabs').querySelectorAll('button[data-ib]').forEach(b => b.addEventListener('click', () => { ibElegido = b.dataset.ib === 'inbox'; irA(b.dataset.ib); }));
 document.querySelectorAll('[data-grupo]').forEach(b => b.addEventListener('click', () => irA(b.dataset.grupo)));
 // Menú agrupado: cuando un rol o un módulo prende o apaga un botón del menú, o llega un mensaje del equipo.
 new MutationObserver(pintarMenuGrupos).observe(document.querySelector('.nav'), { attributes:true, subtree:true, attributeFilter:['hidden'] });
@@ -14932,7 +14953,7 @@ new MutationObserver(pintarMenuGrupos).observe(el('nav-equipo-tally'), { childLi
 pintarMenuGrupos();
 document.querySelectorAll('[data-es]').forEach(b => b.addEventListener('click', () => irA(b.dataset.es)));
 document.querySelectorAll('[data-seccion]').forEach(b => {
-  b.addEventListener('click', () => irA(b.dataset.seccion));
+  b.addEventListener('click', () => irA(entradaInbox(b.dataset.seccion)));
 });
 
 document.querySelectorAll('[data-view]').forEach(b => {
@@ -23310,7 +23331,15 @@ async function arrancarSesion(){
 
 parseHash();
 irA(seccion);
-window.addEventListener('hashchange', () => { parseHash(); irA(seccion); });
+window.addEventListener('hashchange', () => {
+  const antes = seccion;
+  parseHash();
+  if(seccion === 'inbox'){
+    if(antes === 'whatsapp') ibElegido = true;   // "Ir al Inbox", desde la pestaña WhatsApp
+    else if(antes !== 'inbox' && !ibSel && !ibNumeroPend) seccion = entradaInbox('inbox');
+  }
+  irA(seccion);
+});
 
 if(getToken()){
   el('gate').style.display = 'none';
