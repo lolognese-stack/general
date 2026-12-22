@@ -98,7 +98,7 @@ export async function avisosPropuestas(env) {
   if (results.length) await guardar(env, 'ultima_alerta', results[results.length - 1].id);
   return results.map((a) => ({
     tipo: 'propuesta', titulo: TITULO_ALERTA[a.tipo] || 'Propuestas', texto: corto(a.texto, 180),
-    url: a.tipo === 'aceptada' ? `${APP}#/op/propuestas` : `${APP}#/propuestas`, tag: `prop-${a.slug}-${a.tipo}`,
+    url: `${APP}#/propuestas`, tag: `prop-${a.slug}-${a.tipo}`,
   }));
 }
 
@@ -112,7 +112,7 @@ export async function avisosDiario(env, { forzar = false } = {}) {
   const vencidos = ventas.filter((v) => v.plata && v.plata.vencido > 0);
   if (vencidos.length) {
     const total = vencidos.reduce((a, v) => a + v.plata.vencido, 0);
-    avisos.push({ tipo: 'cobros', titulo: `${vencidos.length} cobro${vencidos.length === 1 ? '' : 's'} vencido${vencidos.length === 1 ? '' : 's'} · ${formatoMonto(total)}`, texto: vencidos.slice(0, 4).map((v) => `${v.nombre} ${formatoMonto(v.plata.vencido)}`).join(' · '), url: `${APP}#/op/hoy`, tag: 'cobros-' + hoy });
+    avisos.push({ tipo: 'cobros', titulo: `${vencidos.length} cobro${vencidos.length === 1 ? '' : 's'} vencido${vencidos.length === 1 ? '' : 's'} · ${formatoMonto(total)}`, texto: vencidos.slice(0, 4).map((v) => `${v.nombre} ${formatoMonto(v.plata.vencido)}`).join(' · '), url: `${APP}#/op/ventas`, tag: 'cobros-' + hoy });
   }
   // Servicios del día: se sacó el 16/12/2026 junto con lo de operar en destino.
   return avisos;

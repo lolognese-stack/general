@@ -892,7 +892,7 @@
       }).join('')}`;
       if (mt.tareas.length) cuerpo += `<h3 class="eq-mt-sec">Tus tareas · ${mt.tareas.length}</h3>${mt.tareas.map((t) => `<div class="eq-mt-fila">
           <div class="eq-mt-t"><b>${esc(t.titulo)}</b> <small>${t.vence ? 'vence el ' + diaMes(t.vence) : 'sin fecha'}${t.por ? ' · la pidió ' + esc(t.por) : ''}${t.prioridad === 'urgente' ? ' · urgente' : ''}</small>${t.nota ? `<p>${esc(t.nota)}</p>` : ''}</div>
-          <div class="eq-mt-acc"><a class="eq-btn" href="${t.venta_id ? '#/op/venta/' + encodeURIComponent(t.venta_id) : '#/op/hoy'}">Abrir en Operación</a><button type="button" class="eq-btn" data-a="tarea-hecha" data-id="${t.id}">Hecha</button></div></div>`).join('')}`;
+          <div class="eq-mt-acc">${t.venta_id ? `<a class="eq-btn" href="#/op/venta/${encodeURIComponent(t.venta_id)}">Abrir la venta</a>` : ''}<button type="button" class="eq-btn" data-a="tarea-hecha" data-id="${t.id}">Hecha</button></div></div>`).join('')}`;
     }
     const foco = focoActual(el);
     el.innerHTML = `${cab}<div class="eq-msjs eq-mt" id="eq-msjs">${cuerpo}</div>`;
@@ -1304,7 +1304,7 @@
     }
     // Sin chat (no respondió al arrancar): se sale de Equipo DESPUÉS de que irA() termine. Hecho en el
     // momento, irA() volvía a poner #/equipo al final y los dos se pasaban la dirección sin fin (CPU al 100%).
-    if (!activo) { setTimeout(() => { if (location.hash.startsWith('#/equipo')) location.hash = window.crmRol === 'operativo' ? '#/op/hoy' : window.crmRol === 'cotizador' ? '#/cotizaciones/pedidos' : '#/leads/pipeline'; }, 0); return; }
+    if (!activo) { setTimeout(() => { if (location.hash.startsWith('#/equipo')) location.hash = window.crmRol === 'operativo' ? '#/op/ventas' : window.crmRol === 'cotizador' ? '#/cotizaciones/pedidos' : '#/leads/pipeline'; }, 0); return; }
     huboMovimiento();
     pintarTodo();
     seguirRuta();

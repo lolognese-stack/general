@@ -5092,7 +5092,7 @@ function rutaBase(){
   if(seccion === 'agendas') return '#/leads/agendas';
   if(seccion === 'anuncios') return '#/anuncios/' + anTipo;
   if(seccion === 'cotizaciones') return '#/cotizaciones/' + (window.ct ? window.ct.tab() : 'pedidos');
-  if(seccion === 'op') return '#/op/' + (window.op ? window.op.ruta() : 'hoy');
+  if(seccion === 'op') return '#/op/' + (window.op ? window.op.ruta() : 'ventas');
   if(seccion === 'equipo') return '#/equipo' + (window.equipo ? window.equipo.ruta() : '');
   return '#/' + seccion + (seccion === 'leads' ? '/' + vista
     : seccion === 'ventas' ? '/' + vtVista
@@ -5150,7 +5150,7 @@ function parseHash(){
     return;
   }
   // Propuestas (pestaña de Cotizaciones): #/propuestas. Antes no se leía y al recargar se perdía.
-  if(/^#\/propuestas(?:[/?]|$)/.test(location.hash)){ seccion = 'propuestas'; return; }
+  if(/^#\/(?:op\/)?propuestas(?:[/?]|$)/.test(location.hash)){ seccion = 'propuestas'; return; }
   // Operación: #/op/<pestaña> o #/op/venta/<id>[/<pestaña>].
   const mo = location.hash.match(/^#\/op(?:\/([^?]*))?/);
   if(mo){
@@ -23102,9 +23102,9 @@ async function cargar() {
   pintarAvisos(j); pintarDiscord(j); pintarMetricasIA(); pintarIaPorAprobar();
   if (!propuestas.length) { $('#pp-raiz').innerHTML = '<div class="pp-vacio">Todavía no hay propuestas registradas.</div>'; return; }
   const hoy = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
-  $('#pp-raiz').onclick = (e) => { const b = e.target.closest('button[data-mp]'); if (b) verPasajeros(b.dataset.mp, b.dataset.cliente); };
+  $('#pp-raiz').onclick = (e) => { const b = e.target.closest('button[data-mp]'); if (b) verPasajeros(b.dataset.mp, b.dataset.cliente); const x = e.target.closest('button[data-extras]'); if (x && window.op) window.op.extras(x.dataset.extras); };
   $('#pp-raiz').innerHTML = `<div class="pp-tabla"><table><thead><tr>
-      <th>Propuesta</th><th>Última apertura</th><th class="num">Visitas</th><th>Vio la tarifa</th><th>Vio cómo reservar</th><th>Clic en reservar</th><th>Envió la reserva</th><th>Pasajeros Machu Picchu</th><th class="num">Clics en botones</th><th class="num">PDF</th><th class="num">Tiempo total</th><th>Dispositivo</th><th>Vence</th>
+      <th>Propuesta</th><th>Última apertura</th><th class="num">Visitas</th><th>Vio la tarifa</th><th>Vio cómo reservar</th><th>Clic en reservar</th><th>Envió la reserva</th><th>Pasajeros Machu Picchu</th><th class="num">Clics en botones</th><th class="num">PDF</th><th class="num">Tiempo total</th><th>Dispositivo</th><th>Vence</th><th></th>
     </tr></thead><tbody>${propuestas.map((p) => {
       const vencida = p.valid_until && p.valid_until < hoy;
       return `<tr>
@@ -23121,6 +23121,7 @@ async function cargar() {
         <td data-t="Tiempo total" class="num">${dur(p.segundos)}</td>
         <td data-t="Dispositivo">${esc((p.dispositivos || '').split(',').filter(Boolean).map((d) => DISP[d] || d).join(', ') || '—')}</td>
         <td data-t="Vence">${p.valid_until ? `<span class="${vencida ? 'pp-alerta' : ''}">${p.valid_until.slice(8, 10)}/${p.valid_until.slice(5, 7)}${vencida ? ' (vencida)' : ''}</span>` : '—'}</td>
+        <td><button type="button" class="btn btn-ghost btn-sm" data-extras="${esc(p.slug)}">Opcionales y hoteles</button></td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }

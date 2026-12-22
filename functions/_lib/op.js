@@ -106,7 +106,7 @@ export function plata(v, t, hoy = hoyLima()) {
   };
 }
 
-// "Qué sigue": lo siguiente que toca, en el orden de Hub (cobrar → reservas → documentos → liquidar).
+// "Qué sigue": lo siguiente que toca, en el orden de Hub (cobrar → corregir → reservas → documentos → reseña).
 export function queSigue(v, t, p, hoy = hoyLima()) {
   if (v.estado === 'cancelada') return { principal: { tipo: 'cancelada', texto: 'Cancelada' }, faltan: [] };
   const faltan = [];
@@ -117,12 +117,12 @@ export function queSigue(v, t, p, hoy = hoyLima()) {
   const total = (v.adultos || 0) + (v.menores || 0);
   const completos = (t.viajeros || []).filter((w) => w.nombre_completo && w.doc_numero && w.fecha_nacimiento && w.nacionalidad).length;
   if (completos < total) faltan.push({ tipo: 'viajeros', texto: `Faltan datos de ${total - completos} viajero${total - completos === 1 ? '' : 's'}`, urgente: dias !== null && dias <= 15 });
-  if (!v.cliente_confirmo_en && v.link_etapa === 'confirmacion') faltan.push({ tipo: 'confirmacion', texto: 'El cliente no confirmó sus datos', urgente: false });
+  if (v.cliente_corregir && !v.cliente_confirmo_en) faltan.push({ tipo: 'confirmacion', texto: 'El cliente pidió corregir algo', urgente: true });
+  else if (!v.cliente_confirmo_en && v.link_etapa === 'confirmacion') faltan.push({ tipo: 'confirmacion', texto: 'El cliente no confirmó sus datos', urgente: false });
   if (dias !== null && dias <= 10 && dias >= 0 && !v.travel_enviado_en) faltan.push({ tipo: 'documentos', texto: 'Enviar el Travel Book', urgente: true });
   const fin = v.fecha_fin || v.fecha_inicio;
-  if (fin && fin < hoy && !v.liquidada_en) faltan.push({ tipo: 'liquidar', texto: 'Liquidar la venta', urgente: false });
   if (fin && fin < hoy && !v.resena_en && !v.resena_pedida_en) faltan.push({ tipo: 'resena', texto: 'Pedir la reseña', urgente: false });
-  const orden = ['cobrar', 'reservas', 'viajeros', 'confirmacion', 'documentos', 'liquidar', 'resena'];
+  const orden = ['cobrar', 'reservas', 'viajeros', 'confirmacion', 'documentos', 'resena'];
   faltan.sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo));
   return { principal: faltan[0] || { tipo: 'ok', texto: 'Todo al día' }, faltan };
 }
