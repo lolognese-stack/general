@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Circuitos de Machu Picchu · CRM Luna Llena",
+  "version": "1.0.0",
+  "description": "Desde el cotizador del CRM, lee en la web oficial Tu Boleto qué circuitos de Machu Picchu tienen lugar en una fecha.",
+  "minimum_chrome_version": "116",
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://crm-plantilla.pages.dev/*"], "js": ["panel.js"], "run_at": "document_start" },
+    { "matches": ["https://tuboleto.cultura.pe/llaqta_machupicchu*"], "js": ["tuboleto.js"], "run_at": "document_idle" }
+  ]
+}

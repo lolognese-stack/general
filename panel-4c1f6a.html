@@ -3213,6 +3213,18 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd .it-circ{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:11.5px;font-weight:600;color:var(--muted)}
 #view-cotizaciones .pd .it-circ small{font-weight:400}
 #view-cotizaciones .pd .it-circ select{min-height:32px;max-width:380px;padding:4px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+#view-cotizaciones .pd .it-circ-disp{align-self:flex-start;margin-top:6px}
+/* Circuitos de Machu Picchu con lugar (Tu Boleto) */
+#view-cotizaciones dialog .mp-res{display:flex;flex-direction:column;gap:8px;min-height:120px}
+#view-cotizaciones dialog .mp-res p{margin:0}
+#view-cotizaciones dialog .mp-res h4{margin:6px 0 0;font-size:12.5px;color:var(--ink-2)}
+#view-cotizaciones dialog .mp-lista{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface)}
+#view-cotizaciones dialog .mp-ruta{padding:10px 12px;border-bottom:1px solid var(--line-soft);font-size:13px}
+#view-cotizaciones dialog .mp-ruta:last-child{border-bottom:0}
+#view-cotizaciones dialog .mp-ruta.sin{color:var(--ink-3)}
+#view-cotizaciones dialog .mp-cab{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#view-cotizaciones dialog .mp-horas{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:4px 12px;margin-top:6px;font-variant-numeric:tabular-nums}
+#view-cotizaciones dialog .mp-err{color:var(--danger)}
 #view-cotizaciones .pd .it-tras-ed{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 2px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2)}
 #view-cotizaciones .pd .it-tras-ed .ct-tras-hoy{grid-column:1/-1;margin:0;font-size:12.5px;color:var(--ink-2)}
 #view-cotizaciones .pd .it-tras-ed label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-3)}
@@ -20954,6 +20966,97 @@ const conMontana = (ruta) => ruta === '1-A' || ruta === '3-A';
 const recargoTxt = (l) => (l.recargo_mp_cent > 0 ? `Incluye ${usd(l.recargo_mp_cent)} por la montaña (10 USD por persona)` : '');
 const circuitoTxt = (l) => { const c = CIRCUITOS_MP.find(([k]) => k === l.circuito_mp); return c ? c[1] : ''; };
 const opcionesCircuito = (val) => [['', 'Sin aclarar'], ...CIRCUITOS_MP].map(([k, n]) => `<option value="${k}" ${k === (val || '') ? 'selected' : ''}>${esc(n)}${conMontana(k) ? ' · +10 USD p/p' : ''}</option>`).join('');
+// Día de la línea en que se entra a Machu Picchu (1 = el primero) o 0 si no entra. Un paquete lo dice en su ficha;
+// un tour de varios días sin ficha entra el último (Camino Inka, Valle Sagrado + Machu Picchu 2D/1N).
+const RE_MACHU = /machu\s*picchu(?!\s*pueblo)|huayna|wayna|huchuy\s*picchu/i;
+function diaMachu(l) {
+  if (!l || l.tipo === 'hotel') return 0;
+  const f = l.dias_ficha || [];
+  const k = f.findIndex((d) => d && RE_MACHU.test(d.titulo || '')) + 1 || f.findIndex((d) => d && (d.actividades || []).some((a) => RE_MACHU.test(a))) + 1;
+  if (k) return k;
+  return esMachuLin(l) ? diasDeLineaCot(l, l.servicio_id ? (datos && datos.servicios || []).find((x) => x.id === l.servicio_id) : null) : 0;
+}
+function circuitoHtml(l, ed) {
+  const sel = !esMachuLin(l) ? '' : ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select>${recargoTxt(l) ? `<span class="it-sub">${esc(recargoTxt(l))}</span>` : ''}</label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '';
+  return sel + (diaMachu(l) ? `<button type="button" class="chico it-circ-disp" data-circ-disp="${l.id}">Ver circuitos disponibles</button>` : '');
+}
+
+// ---------- circuitos con lugar en Tu Boleto ----------
+// Los lee la extensión de Chrome (crm/extension-machupicchu) en la web oficial, sin comprar nada. Lo consultado se
+// guarda 10 minutos para no volver a pedir la misma fecha.
+const MP_CANAL = 'll-machupicchu', MP_RUTAS = 10, MP_WEB = 'https://tuboleto.cultura.pe/llaqta_machupicchu';
+const mpGuardado = new Map();
+let mpBusqueda = 0;
+const mpExtension = () => !!document.documentElement.dataset.llMachupicchu;
+const mpPedir = (m) => window.postMessage({ canal: MP_CANAL, para: 'extension', ...m }, location.origin);
+const mpNombre = (r) => { const c = CIRCUITOS_MP.find(([k]) => k === r.clave); return c ? c[1] : `${r.circuito} · ${r.ruta}`; };
+function mpFila(r, pax, fecha, elegible) {
+  const libres = r.horarios.filter((h) => h.cupos >= pax);
+  const mes = fecha.slice(5, 7), dia = Number(fecha.slice(8, 10));
+  const cerca = libres.length ? [] : r.dias.filter((d) => d !== dia).sort((a, b) => Math.abs(a - dia) - Math.abs(b - dia)).slice(0, 4).sort((a, b) => a - b);
+  const pocos = !libres.length && r.horarios.some((h) => h.cupos > 0);
+  return `<li class="mp-ruta ${libres.length ? '' : 'sin'}"><div class="mp-cab"><b>${esc(mpNombre(r))}${elegible && conMontana(r.clave) ? ' <small>+10 USD p/p</small>' : ''}</b>${libres.length && elegible && CIRCUITOS_MP.some(([k]) => k === r.clave) ? `<button type="button" class="chico" data-mp-elegir="${esc(r.clave)}">Elegir</button>` : ''}</div>
+    ${libres.length ? `<div class="mp-horas">${libres.map((h) => `<span><b>${esc(h.hora)}</b> ${h.cupos} ${h.cupos === 1 ? 'lugar' : 'lugares'}</span>`).join('')}</div>`
+      : `<small>${pocos ? `No alcanza para ${pax}: quedan ${esc(r.horarios.filter((h) => h.cupos > 0).map((h) => `${h.cupos} a las ${h.hora}`).join(', '))}.` : 'Sin lugar ese día.'}${cerca.length ? ` Días cercanos a la venta: ${cerca.map((d) => `${String(d).padStart(2, '0')}/${mes}`).join(', ')}.` : ''}</small>`}</li>`;
+}
+function circuitosDlg(c, l, ed) {
+  const p = cot.pedido;
+  const dia = (l.dia || 1) + diaMachu(l) - 1;
+  const fechaIni = p.fecha_inicio ? new Date(Date.parse(p.fecha_inicio + 'T12:00:00Z') + (dia - 1) * 86400e3).toISOString().slice(0, 10) : '';
+  const elegible = ed && esMachuLin(l);
+  abrirDialogo(`<h3>Circuitos de Machu Picchu con lugar</h3>
+    <div class="fila"><label>Fecha de la visita<input name="mp_fecha" type="date" required value="${esc(fechaIni)}"></label>
+    <label>Personas<input name="mp_pax" type="number" min="1" max="60" required value="${esc(l.pasajeros || p.pasajeros || 1)}"></label></div>
+    ${p.fecha_tentativa ? '<p class="nota" style="margin:0">La fecha del pedido es tentativa.</p>' : ''}
+    <div class="mp-res" id="ct-mp-res" aria-live="polite"></div>
+    <div class="pie"><button value="cancel" formnovalidate>Cerrar</button><button class="prim" value="ok">Buscar</button></div>`,
+    () => { buscar(true); return ' '; });
+  const dlg = $('#ct-dlg'), f = $('#ct-dlg-f'), res = $('#ct-mp-res');
+  let vista = null; // { fecha, rutas, estado: 'buscando'|'listo'|'error', hora, mensaje }
+  const pintar = () => {
+    if (!vista) { res.innerHTML = '<p class="nota">Elegí la fecha y tocá Buscar.</p>'; return; }
+    const pax = Math.max(1, Number(f.mp_pax.value) || 1);
+    const con = vista.rutas.filter((x) => x.horarios.some((h) => h.cupos >= pax)), sin = vista.rutas.filter((x) => !con.includes(x));
+    const lista = (t, rs) => rs.length ? `<h4>${t}</h4><ul class="mp-lista">${rs.map((x) => mpFila(x, pax, vista.fecha, elegible)).join('')}</ul>` : '';
+    const estado = vista.estado === 'buscando' ? `<p class="nota">Consultando Tu Boleto… ${vista.rutas.length} de ${MP_RUTAS} rutas. Tarda alrededor de medio minuto.</p>`
+      : vista.estado === 'error' ? `<p class="mp-err">${esc(vista.mensaje)}${vista.rutas.length ? ' Lo de abajo está incompleto.' : ''}</p>`
+        : `<p class="nota">${esc(diaTxt(vista.fecha))} · consultado a las ${esc(vista.hora)}. Los lugares cambian hasta que se compra.</p>`;
+    res.innerHTML = estado + (vista.estado === 'listo' && !con.length ? `<p><b>No hay lugar para ${pax} ese día en ningún circuito.</b></p>` : '') + lista(`Con lugar para ${pax}`, con) + lista('Sin lugar', sin);
+    res.querySelectorAll('[data-mp-elegir]').forEach((b) => b.addEventListener('click', async () => {
+      if (!usuario()) { elegirSoy(); return; }
+      b.disabled = true;
+      try { cot = await api(`cotizaciones/${c.id}/lineas/${l.id}`, { method: 'PUT', body: { circuito_mp: b.dataset.mpElegir } }); dlg.close(); toast('Circuito guardado'); dibujarCotizacion(); }
+      catch (x) { b.disabled = false; $('#ct-dlg-msg').textContent = x.message; }
+    }));
+  };
+  const alRecibir = (e) => {
+    const m = e.data;
+    if (e.source !== window || e.origin !== location.origin || !m || m.canal !== MP_CANAL || m.para !== 'panel' || m.id !== mpBusqueda || !vista || vista.estado !== 'buscando') return;
+    if (m.tipo === 'ruta') vista.rutas.push({ clave: m.clave, circuito: String(m.circuito || ''), ruta: String(m.ruta || ''), horarios: m.horarios || [], dias: m.dias || [] });
+    else if (m.tipo === 'fin') { vista.estado = 'listo'; vista.hora = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false }); vista.en = Date.now(); mpGuardado.set(vista.fecha, vista); }
+    else { vista.estado = 'error'; vista.mensaje = String(m.mensaje || 'No se pudo consultar Tu Boleto.'); }
+    pintar();
+  };
+  function buscar(denuevo) {
+    const fecha = f.mp_fecha.value;
+    if (!fecha) { vista = null; pintar(); return; }
+    const g = mpGuardado.get(fecha);
+    if (g && !denuevo && Date.now() - g.en < 10 * 60e3) { vista = g; pintar(); return; }
+    if (!mpExtension()) {
+      res.innerHTML = `<p>Para buscar desde acá hace falta la extensión “Circuitos de Machu Picchu” en este Chrome, en la compu.</p><p><a href="${MP_WEB}" target="_blank" rel="noopener">Abrir Tu Boleto</a></p>`;
+      return;
+    }
+    vista = { fecha, rutas: [], estado: 'buscando' };
+    mpPedir({ tipo: 'buscar', id: ++mpBusqueda, fecha });
+    pintar();
+  }
+  window.addEventListener('message', alRecibir);
+  f.mp_pax.addEventListener('input', () => { if (vista) pintar(); });
+  // Otra fecha: lo que se ve deja de valer hasta buscar de nuevo.
+  f.mp_fecha.addEventListener('change', () => { if (vista && vista.estado === 'buscando') mpPedir({ tipo: 'cancelar' }); mpBusqueda++; vista = null; pintar(); });
+  dlg.addEventListener('close', () => { window.removeEventListener('message', alRecibir); if (vista && vista.estado === 'buscando') mpPedir({ tipo: 'cancelar' }); mpBusqueda++; }, { once: true });
+  buscar(false);
+}
 const vueloTxt = (l) => [l.aerolinea, l.numero_vuelo].filter(Boolean).join(' ');
 const esAeropuertoLin = (l) => !!l && esTrasladoLin(l) && /aeropuerto/i.test(String(l.descripcion || ''));
 const horasVueloTxt = (l) => { const h = horasVuelo(l); return h.sal && h.lleg ? `${h.sal} → ${h.lleg}` : h.sal ? `Sale ${h.sal}` : h.lleg ? `Llega ${h.lleg}` : (l.horario || ''); };
@@ -21002,7 +21105,7 @@ function itinerarioHtml(nDias, porDia, ed) {
       const pl = ppLinea(l);
       const precio = hotel || !l.venta_cent ? '' : pl ? `${usd(pl.venta)}<small>${pl.et}</small>` : usd(l.venta_cent);
       const horaTxt = esVueloLin(l) && horasVueloTxt(l) ? horasVueloTxt(l) : (l.horario || '');
-      const circ = esMachuLin(l) ? (ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select>${recargoTxt(l) ? `<span class="it-sub">${esc(recargoTxt(l))}</span>` : ''}</label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '') : '';
+      const circ = circuitoHtml(l, ed);
       const extra = `${fichaHtml}${aer}${circ}${l.nota && !(aMano && l.nota === 'Traslado cambiado a mano.') ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}`;
       const dentro = `${fotoLinea(l)}<span class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${[horaTxt ? esc(horaTxt) : '', sub].filter(Boolean).join(' · ')}</span>${hotP}</span>${precio ? `<span class="it-precio">${precio}</span>` : ''}`;
       return `<div class="it-item it-limpia ${l.problema ? 'err' : ''} ${mov ? 'mov' : ''}" id="ct-it-${l.id}" data-lin="${l.id}">
@@ -21015,7 +21118,7 @@ function itinerarioHtml(nDias, porDia, ed) {
       ${mov ? `<button type="button" class="it-asa" aria-label="Mover en el día (flechas arriba y abajo)" title="Arrastrá para cambiar el orden en el día"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>` : ''}
       <div class="it-hora ${l.horario || (esVueloLin(l) && horasVueloTxt(l)) ? '' : 'vacia'}">${esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : (hotel ? 'Noche' : 'Sin horario')}</div>
       ${fotoLinea(l)}
-      <div class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${sub}</span>${fichaHtml}${hotP}${inc}${aer}${esMachuLin(l) ? (ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select>${recargoTxt(l) ? `<span class="it-sub">${esc(recargoTxt(l))}</span>` : ''}</label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '') : ''}
+      <div class="it-que"><b>${esc(l.descripcion)}</b>${marcas}<span class="it-sub">${sub}</span>${fichaHtml}${hotP}${inc}${aer}${circuitoHtml(l, ed)}
         ${l.nota && !(aMano && l.nota === 'Traslado cambiado a mano.') ? `<span class="it-sub">Nota: ${esc(l.nota)}</span>` : ''}${l.problema ? `<span class="it-sub err">${esc(l.problema)}</span>` : ''}</div>
       <div class="it-acc">${ed ? `<span class="it-mov" role="group" aria-label="Cambiar de día"><button type="button" class="chico" data-mover="${l.id}" data-a="${d - 1}" ${d <= 1 ? 'disabled' : ''} title="Pasar al día anterior" aria-label="Pasar al día ${Math.max(1, d - 1)}">${ICO.subir}Día ${Math.max(1, d - 1)}</button><button type="button" class="chico" data-mover="${l.id}" data-a="${d + 1}" ${d >= nDias ? 'disabled' : ''} title="Pasar al día siguiente" aria-label="Pasar al día ${Math.min(nDias, d + 1)}">${ICO.bajar}Día ${Math.min(nDias, d + 1)}</button></span>
         ${tras ? `<button type="button" class="chico it-cambiar-tras" data-tras="${l.id}" title="Mantené apretado: elegís otro servicio, otro lugar o lo sacás" aria-label="Cambiar traslado (mantener apretado)"><span>Cambiar traslado</span></button>` : ''}
@@ -21833,6 +21936,7 @@ function dibujarCotizacion() {
       toast(lin && lin.recargo_mp_cent > 0 ? `Circuito guardado: +${usd(lin.recargo_mp_cent)} por la montaña` : s.value ? 'Circuito guardado' : 'Circuito sin aclarar'); }
     catch (x) { alert(x.message); }
   }));
+  RAIZ().querySelectorAll('[data-circ-disp]').forEach((b) => b.addEventListener('click', () => circuitosDlg(c, cot.lineas.find((l) => l.id == b.dataset.circDisp), ed)));
   // Vuelo sin aerolínea o sin número: se guarda al salir de cada campo (mismo PUT que Editar línea).
   RAIZ().querySelectorAll('[data-aer]').forEach((caja) => caja.querySelectorAll('input').forEach((inp) => inp.addEventListener('change', async () => {
     if (!usuario()) { elegirSoy(); return; }
