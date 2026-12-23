@@ -14,6 +14,7 @@
 //   GET    /api/ct/pedidos/:id/chat            chat del cliente (sin notas internas), solo lectura
 //   GET|PUT /api/ct/cotizaciones/:id          ver (recalcula) / { notas_alvaro, usar_config_actual }
 //   POST   /api/ct/cotizaciones/:id/lineas     agregar línea   PUT|DELETE /api/ct/cotizaciones/:id/lineas/:lid
+//   GET    /api/ct/cotizaciones/:id/vuelos/:lid?fecha=     vuelos de Google Flights para esa línea (SerpApi, ver _lib/vuelos.js)
 //   POST   /api/ct/cotizaciones/:id/orden      orden de las actividades de un día { dia, ids }
 //   POST   /api/ct/cotizaciones/:id/nueva-version          GET /api/ct/cotizaciones/:id/cambios
 //   POST   /api/ct/cotizaciones/:id/revision   "Pasar a Álvaro": { revisor, nota, urgente } -> { link, mensaje para WhatsApp }
@@ -52,6 +53,7 @@ import { leerTexto } from '../../_lib/ct-importar.js';
 import { comoTarifa, comoHotelTarifa, registro, precioTxt, guardarTarifa } from '../../_lib/ct-tarifas.js';
 import { contextoPedido, metricasPropuestas } from '../../_lib/ia-contexto.js';
 import { aprobarPropuestaIa } from '../../_lib/ia-armado.js';
+import { vuelosDeLinea } from '../../_lib/vuelos.js';
 import { listarPagos, guardarPago } from '../../_lib/pagos-destino.js';
 import { guardarTextosIA } from '../../_lib/propuesta-ia-guardar.js';
 import { propuestaDePedido, generarPropuesta, verPropuesta, listarPropuestas, vistaPropuesta, editarPropuesta, refotografiarPropuesta, publicarPropuesta, retirarPropuesta, enviarPropuesta } from '../../_lib/ct-propuestas.js';
@@ -523,6 +525,7 @@ export async function onRequest({ request, env, params }) {
       if (sub === 'lineas' && subId && m === 'DELETE') return borrarLinea(env, id, subId, por);
       // Itinerario › Cambiar traslado (otro servicio, lugar o sacarlo): queda en el plan para que Rearmar lo respete.
       if (sub === 'traslado' && subId && m === 'POST') return cambiarTraslado(env, id, subId, body, por);
+      if (sub === 'vuelos' && subId && m === 'GET') return vuelosDeLinea(env, id, subId, new URL(request.url).searchParams);
       if (sub === 'orden' && m === 'POST') return ordenarLineas(env, id, body);
       if (sub === 'dias' && m === 'POST') return cambiarDiasCotizacion(env, id, body, por);
       if (sub === 'nueva-version' && m === 'POST') return nuevaVersion(env, id, por);

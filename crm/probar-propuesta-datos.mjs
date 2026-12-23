@@ -278,13 +278,16 @@ await test('vuelo con número: precio normal, sin "Tarifa estimativa"; sin núme
   const d = armar(v);
   const vuelos = d.precio.filas.find((f) => /^Vuelos internos/.test(f.titulo));
   assert.deepEqual(vuelos.items.map((x) => x.nota), ['', 'Tarifa estimativa']);
-  assert.equal(vuelos.detalle, 'Por persona · los vuelos sin número son tarifa estimativa');
+  assert.equal(vuelos.detalle, 'Por persona · los vuelos sin reservar son tarifa estimativa');
   const bloques = d.flujo.filter((x) => x.t === 'vuelo');
   assert.deepEqual(bloques.map((x) => x.confirmado), [true, false]);
   const html = renderPagina(d);
   assert.equal((html.match(/Tarifa estimativa<\/small><\/div><\/div>/g) || []).length, 1, 'solo el vuelo sin número lleva la marca');
   v.lineas[v.lineas.length - 1].numero_vuelo = 'H21234';
   assert.equal(armar(v).precio.filas.find((f) => /^Vuelos internos/.test(f.titulo)).detalle, 'Por persona');
+  // Elegido en el buscador (con número y precio) pero sin reservar: sigue estimativo.
+  v.lineas[v.lineas.length - 1].vuelo_estimado = 1;
+  assert.deepEqual(armar(v).flujo.filter((x) => x.t === 'vuelo').map((x) => x.confirmado), [true, false]);
 });
 
 await test('slug: <nombre sin acentos>-<6 al azar>', () => {

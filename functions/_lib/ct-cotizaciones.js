@@ -300,7 +300,7 @@ async function crearCotizacion(env, pedido, por, { version = 1, lineas = null, c
 const COLS_LINEA = ['dia', 'orden', 'fecha', 'tipo', 'servicio_id', 'hotel_id', 'descripcion', 'pasajeros', 'cantidad', 'habitacion', 'unidades',
   'neto_cent', 'venta_cent', 'margen_fijo', 'pisado_neto', 'pisado_venta', 'nota',
   'precio_es_venta', 'es_ilustrativa', 'origen_precio', 'sin_confirmar', 'web_producto_id', 'web_dia', 'horario', 'modalidad',
-  'aerolinea', 'hora_salida', 'hora_llegada', 'numero_vuelo', 'circuito_mp', 'hoteles_paquete', 'recargo_mp_cent'];
+  'aerolinea', 'hora_salida', 'hora_llegada', 'numero_vuelo', 'circuito_mp', 'hoteles_paquete', 'recargo_mp_cent', 'vuelo_estimado'];
 // Noches de alojamiento que trae una actividad (2D/1N = 1), con su servicio del catálogo.
 async function nochesDeLinea(env, l) {
   if (!l || l.tipo === 'hotel' || !l.dia) return 0;
@@ -929,7 +929,14 @@ export async function editarLinea(env, cotId, lid, body, por) {
     }
   }
   // Número de vuelo (LA2047): en mayúsculas y sin espacios.
-  if (body.numero_vuelo !== undefined) set('numero_vuelo', texto(String(body.numero_vuelo || '').toUpperCase().replace(/\s+/g, ''), 12) || null);
+  if (body.numero_vuelo !== undefined) {
+    const nv = texto(String(body.numero_vuelo || '').toUpperCase().replace(/\s+/g, ''), 12) || null;
+    set('numero_vuelo', nv);
+    // Otro número escrito a mano: es el vuelo reservado, ya no el que se eligió en el buscador.
+    if (l.vuelo_estimado && nv !== l.numero_vuelo && body.vuelo_estimado === undefined) set('vuelo_estimado', 0);
+  }
+  // 1 = elegido en el buscador de vuelos, sin reservar (la propuesta lo muestra como tarifa estimativa).
+  if (body.vuelo_estimado !== undefined) set('vuelo_estimado', body.vuelo_estimado ? 1 : 0);
   if (body.hora_salida !== undefined || body.hora_llegada !== undefined) {
     const hora = (v) => (v === '' || v === null || v === undefined ? null : /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v)) ? String(v) : false);
     const sal = body.hora_salida !== undefined ? hora(body.hora_salida) : l.hora_salida || null;
@@ -1005,6 +1012,8 @@ export async function editarLinea(env, cotId, lid, body, por) {
     const c = aCentavos(body.venta); if (c === null) return json({ error: 'la venta tiene que ser un número (USD)' }, 400);
     if (c !== l.venta_cent || !l.pisado_venta) { set('venta_cent', c); set('pisado_venta', 1); log.push(['venta', usd(l.venta_cent), usd(c)]); }
   }
+  // Vuelo elegido en el buscador: la venta vuelve a salir del neto más el margen, aunque antes estuviera a mano.
+  if (body.venta_auto && body.venta === undefined && l.pisado_venta) { set('pisado_venta', 0); log.push(['venta a mano', usd(l.venta_cent), 'neto + margen']); }
   // Un precio escrito a mano es el final: ya incluye el recargo por montaña.
   if (cambiaPrecioA(body)) {
     const v = (k) => { const i = sets.findIndex((s) => s.startsWith(k + ' ')); return i === -1 ? l[k] : vals[i]; };
