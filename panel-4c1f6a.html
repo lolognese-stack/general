@@ -3226,6 +3226,10 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones dialog .mp-horas{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:4px 12px;margin-top:6px;font-variant-numeric:tabular-nums}
 #view-cotizaciones dialog .mp-err{color:var(--danger)}
 /* Buscador de vuelos (Google Flights) */
+#view-cotizaciones dialog .tr-datos{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;font-size:13px}
+#view-cotizaciones dialog .tr-datos dt{color:var(--ink-2)}
+#view-cotizaciones dialog .tr-datos dd{margin:0;font-weight:600}
+#view-cotizaciones dialog .tr-pasos{margin:0;padding-left:20px;font-size:13px;display:flex;flex-direction:column;gap:6px}
 #view-cotizaciones .pd .it-vue{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 #view-cotizaciones dialog .vu-fila{display:grid;grid-template-columns:118px minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;font-variant-numeric:tabular-nums}
 #view-cotizaciones dialog .vu-precio{text-align:right}
@@ -21129,6 +21133,102 @@ function vuelosDlg(c, l) {
   f.v_franja.addEventListener('change', pintar); f.v_aer.addEventListener('change', pintar); f.v_orden.addEventListener('change', pintar);
   if (l.fecha) buscar(); else pintar();
 }
+// ---------- buscador de trenes ----------
+// La búsqueda la hace la persona en la web de PeruRail, que no deja entrar a programas. Con la extensión de Chrome
+// (crm/extension-perurail) el formulario se completa solo y la lista vuelve sola; sin ella, se copia y se pega acá. El
+// servidor la lee (functions/_lib/trenes.js) y controla que sea la fecha y el tramo de la línea. El precio público es el
+// del cliente, sin margen, igual que los trenes del tarifario.
+const TREN_WEB = 'https://book.perurail.com/', TREN_CANAL = 'll-perurail', TREN_MAX = 11;
+let trenBusqueda = 0;
+const trenExtension = () => !!document.documentElement.dataset.llPerurail;
+const trenPedir = (m) => window.postMessage({ canal: TREN_CANAL, para: 'extension', ...m }, location.origin);
+const RE_NOTA_TREN = /^(Falta el precio|Sin precio en el tarifario|Esta ruta no está en la tabla|PeruRail,)/;
+const esTrenLin = (l) => !!l && (l.tipo === 'tren' || (l.tipo !== 'hotel' && l.tipo !== 'paquete' && /^tren\b/i.test(String(l.descripcion || '').trim())));
+const trenAccHtml = (l, ed) => (ed && esTrenLin(l) ? `<div class="it-vue"><button type="button" class="chico" data-trenes="${l.id}">Buscar trenes</button></div>` : '');
+// Cómo se llama cada punta en el buscador de PeruRail.
+const estacionPR = (t) => (/ollanta/i.test(t) ? 'Ollantaytambo' : /machu|aguas\s*calientes/i.test(t) ? 'MachuPicchu' : /urubamba/i.test(t) ? 'Urubamba' : /hidroel/i.test(t) ? 'Hidroelectrica' : /cus[ck]o|cuzco/i.test(t) ? 'Ciudad de Cusco' : '');
+function trenesDlg(c, l) {
+  if (!usuario()) { elegirSoy(); return; }
+  const p = cot.pedido, pax = Number(l.pasajeros) || 1;
+  const usd0 = (n) => `US$ ${Number(n).toLocaleString('es-PE', { maximumFractionDigits: 2 })}`;
+  const puntas = String(l.descripcion || '').replace(/\s*\([^)]*\)\s*$/, '').split(' · ').pop().split(/→|->|↔/).map(estacionPR);
+  const tramo = puntas.length === 2 && puntas[0] && puntas[1] ? puntas.join(' → ') : 'El de la línea';
+  // Edades del pedido: PeruRail pide aparte a los de 3 a 11 y a los menores de 3.
+  const eds = (p.menores || []).filter(Number.isInteger), con = eds.length && (Number(p.adultos) || 0) + eds.length === pax;
+  const n = con ? [pax - eds.filter((e) => e < 12).length, eds.filter((e) => e >= 3 && e < 12).length, eds.filter((e) => e < 3).length] : [pax, 0, 0];
+  const quienes = [`${n[0]} ${n[0] === 1 ? 'adulto' : 'adultos'}`, n[1] ? `${n[1]} ${n[1] === 1 ? 'niño' : 'niños'} (3 a 11)` : '', n[2] ? `${n[2]} ${n[2] === 1 ? 'infante' : 'infantes'} (menos de 3)` : ''].filter(Boolean).join(', ');
+  const ext = trenExtension();
+  const pegarHtml = `<ol class="tr-pasos"><li><a href="${TREN_WEB}" target="_blank" rel="noopener">Abrir PeruRail</a> y buscar con esos datos.</li><li>Cuando aparezcan los trenes, copiar toda la página: Ctrl+A y después Ctrl+C.</li><li>Volver acá y pegar en el recuadro: Ctrl+V.</li></ol>
+      <label>Lista de trenes<textarea name="t_texto" rows="3" placeholder="Pegar acá"></textarea></label>`;
+  abrirDialogo(`<h3>Buscar trenes en PeruRail</h3><p class="nota" style="margin:0">${esc(l.descripcion)} · ${pax} ${pax === 1 ? 'pasajero' : 'pasajeros'}</p>
+    <div id="ct-tr-guia" style="display:flex;flex-direction:column;gap:12px">
+      <dl class="tr-datos"><dt>Viaje</dt><dd>Solo ida</dd><dt>Tramo</dt><dd>${esc(tramo)}</dd><dt>Fecha</dt><dd>${l.fecha ? esc(l.fecha.split('-').reverse().join('/')) : 'Sin fecha en la línea'}${p.fecha_tentativa ? ' <small>(tentativa)</small>' : ''}</dd><dt>Pasajeros</dt><dd>${esc(quienes)}</dd></dl>
+      ${pax >= 12 ? `<p class="nota" style="margin:0">PeruRail vende los grupos de 12 o más por otro camino (“Grupo 12+”): para ver precios, ${ext ? `se busca para ${TREN_MAX}` : 'buscá con menos personas'}.</p>` : ''}
+      ${ext ? `<p class="nota" style="margin:0">Se abre PeruRail con estos datos puestos. Tocá Buscar allá y los trenes vuelven solos.</p><details><summary>Pegar la lista a mano</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${pegarHtml}</div></details>` : pegarHtml}</div>
+    <div class="fila" id="ct-tr-filtros" hidden><label>Tren<select name="t_clase"><option value="">Todos</option></select></label>
+      <label>Ordenar por<select name="t_orden"><option value="hora">Horario</option><option value="precio">Precio</option></select></label></div>
+    <div class="mp-res" id="ct-tr-res" aria-live="polite" style="min-height:0"></div>
+    <div class="pie"><button type="button" id="ct-tr-otra" hidden>${ext ? 'Buscar de nuevo' : 'Pegar otra lista'}</button><button value="cancel" formnovalidate>Cerrar</button>${ext ? '<button type="button" class="prim" id="ct-tr-abrir">Abrir PeruRail</button>' : ''}</div>`, () => ' ');
+  const dlg = $('#ct-dlg'), f = $('#ct-dlg-f'), res = $('#ct-tr-res'), otra = $('#ct-tr-otra'), abrirPR = $('#ct-tr-abrir');
+  let vista = null, turno = 0;   // vista: { trenes, no, avisos, fecha, leido_ms }
+  const ver = (lista) => { $('#ct-tr-guia').style.display = lista ? 'none' : 'flex'; $('#ct-tr-filtros').hidden = !lista || !vista.trenes.length; otra.hidden = !lista; if (abrirPR) abrirPR.hidden = lista; };
+  const pintar = () => {
+    const ts = vista.trenes.filter((t) => !f.t_clase.value || t.clase === f.t_clase.value)
+      .sort((a, b) => (f.t_orden.value === 'precio' ? a.precio_pp - b.precio_pp : 0) || a.sale.localeCompare(b.sale) || a.precio_pp - b.precio_pp);
+    const dm = `${String(vista.fecha.dia).padStart(2, '0')}/${String(vista.fecha.mes).padStart(2, '0')}`;
+    res.innerHTML = `${vista.no.length ? `<p class="mp-err">${esc(vista.no.join(' '))} Para elegir, buscá de nuevo con los datos de la línea.</p>` : ''}${vista.avisos.map((a) => `<p class="nota">${esc(a)}</p>`).join('')}
+      ${ts.length ? `<p class="nota">PeruRail, trenes del ${dm}. Los precios y lugares cambian hasta comprar.</p><ul class="mp-lista">${ts.map((t) => `<li class="mp-ruta vu-fila"><span class="vu-hora"><b>${esc(t.sale)} → ${esc(t.llega)}</b>${t.otro_dia ? ' <small>(+1)</small>' : ''}</span><span class="vu-aer">${esc(t.clase)} <small>${esc(t.numero)}${t.con_bus ? ' · bus y tren' : ''}</small></span>
+        <span class="vu-precio"><b>${usd0(t.precio_pp)}</b> <small>p/p</small>${pax > 1 ? `<small class="vu-tot">${usd0(t.total)} los ${pax}</small>` : ''}</span>${vista.no.length ? '' : `<button type="button" class="chico" data-tr="${vista.trenes.indexOf(t)}" aria-label="Elegir ${esc(t.clase)} ${esc(t.numero)} de las ${esc(t.sale)}">Elegir</button>`}</li>`).join('')}</ul>`
+        : `<p><b>PeruRail no mostró trenes para el ${dm}.</b></p>`}`;
+    res.querySelectorAll('[data-tr]').forEach((b) => b.addEventListener('click', () => elegir(vista.trenes[Number(b.dataset.tr)], b)));
+  };
+  async function leer(texto) {
+    if (!texto.trim()) return;
+    const k = ++turno;
+    res.innerHTML = '<p class="nota">Leyendo la lista…</p>';
+    try {
+      const r = await api(`cotizaciones/${c.id}/trenes/${l.id}`, { method: 'POST', body: { texto: texto.slice(0, 60000) } });
+      if (k !== turno || !res.isConnected) return;
+      vista = { ...r, leido_ms: Date.now() };
+      f.t_clase.innerHTML = `<option value="">Todos</option>${[...new Set(r.trenes.map((t) => t.clase))].sort().map((x) => `<option>${esc(x)}</option>`).join('')}`;
+      ver(true); pintar();
+    } catch (x) { if (k === turno && res.isConnected) res.innerHTML = `<p class="mp-err">${esc(x.message)}</p>`; }
+    if (k === turno && res.isConnected) f.t_texto.value = '';
+  }
+  // Con la extensión: manda los datos de la línea y espera la lista.
+  function buscarPR() {
+    turno++; trenBusqueda++;
+    res.innerHTML = '<p class="nota">Esperando la lista de PeruRail… Tocá Buscar en la pestaña que se abrió.</p>';
+    trenPedir({ tipo: 'buscar', id: trenBusqueda, datos: { desde: puntas.length === 2 ? puntas[0] : '', hasta: puntas.length === 2 ? puntas[1] : '', fecha: l.fecha || '',
+      adultos: pax > TREN_MAX ? TREN_MAX : n[0], ninos: pax > TREN_MAX ? 0 : n[1], infantes: pax > TREN_MAX ? 0 : n[2] } });
+  }
+  if (ext) {
+    const alRecibir = (e) => {
+      const m = e.data;
+      if (e.source !== window || e.origin !== location.origin || !m || m.canal !== TREN_CANAL || m.para !== 'panel' || m.id !== trenBusqueda) return;
+      if (m.tipo === 'lista') leer(String(m.texto || ''));
+      else { turno++; res.innerHTML = `<p class="mp-err">${esc(m.mensaje || 'No se pudo leer PeruRail.')}</p>`; }
+    };
+    window.addEventListener('message', alRecibir);
+    dlg.addEventListener('close', () => { window.removeEventListener('message', alRecibir); trenBusqueda++; trenPedir({ tipo: 'cancelar' }); }, { once: true });
+    abrirPR.addEventListener('click', buscarPR);
+  }
+  async function elegir(t, b) {
+    b.disabled = true;
+    const d = new Date(vista.leido_ms), total = Number(t.total).toFixed(2);
+    // En un tren del tarifario la venta sale del neto (precio final); en una línea a mano se escriben los dos, sin margen.
+    const body = { descripcion: t.descripcion, horario: `${t.sale} a ${t.llega}`, neto: total, ...(l.precio_es_venta ? { venta_auto: true } : { venta: total }), motivo: 'Buscador de trenes' };
+    if (!l.nota || RE_NOTA_TREN.test(l.nota)) body.nota = `PeruRail, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false })}: ${t.clase} ${t.numero}, ${usd0(t.precio_pp)} por adulto. Falta comprar.`;
+    try { cot = await api(`cotizaciones/${c.id}/lineas/${l.id}`, { method: 'PUT', body }); dlg.close(); dibujarCotizacion(); toast(`${t.clase} ${t.numero} cargado, falta comprarlo`); }
+    catch (x) { b.disabled = false; $('#ct-dlg-msg').textContent = x.message; }
+  }
+  // Al pegar se lee solo. "input" cubre el celular y lo que llegue sin pasar por "paste".
+  f.t_texto.addEventListener('paste', (e) => { const x = e.clipboardData && e.clipboardData.getData('text/plain'); if (x) { e.preventDefault(); leer(x); } });
+  f.t_texto.addEventListener('input', () => { const x = f.t_texto.value; if (x.length > 40) leer(x); });
+  f.t_clase.addEventListener('change', pintar); f.t_orden.addEventListener('change', pintar);
+  otra.addEventListener('click', () => { if (ext) { ver(false); buscarPR(); return; } turno++; ver(false); res.innerHTML = ''; f.t_texto.focus(); });
+  (abrirPR || f.t_texto).focus();
+}
 const esAeropuertoLin = (l) => !!l && esTrasladoLin(l) && /aeropuerto/i.test(String(l.descripcion || ''));
 const horasVueloTxt = (l) => { const h = horasVuelo(l); return h.sal && h.lleg ? `${h.sal} → ${h.lleg}` : h.sal ? `Sale ${h.sal}` : h.lleg ? `Llega ${h.lleg}` : (l.horario || ''); };
 
@@ -21171,7 +21271,7 @@ function itinerarioHtml(nDias, porDia, ed) {
     // Vuelo sin aerolínea: los campos quedan a la vista (antes estaban solo en Cambiar o en la vista Excel).
     // También queda a la vista mientras falte el número de vuelo.
     const aer = esVueloLin(l) && (sinAer || !l.numero_vuelo) && ed ? `<div class="it-aer" data-aer="${l.id}"><label>Aerolínea<input data-k="aerolinea" maxlength="60" placeholder="LATAM, Sky, JetSMART…" value="${esc(l.aerolinea || '')}"></label><label>Nº de vuelo<input data-k="numero_vuelo" maxlength="12" placeholder="LA2047" value="${esc(l.numero_vuelo || '')}"></label><label>Sale<input data-k="hora_salida" type="time" value="${esc(horasVuelo(l).sal)}"></label><label>Llega<input data-k="hora_llegada" type="time" value="${esc(horasVuelo(l).lleg)}"></label></div>` : '';
-    const vue = vueloAccHtml(l, ed);
+    const vue = vueloAccHtml(l, ed) + trenAccHtml(l, ed);
     const mov = ed && !hotel;
     if (limpio) {
       const pl = ppLinea(l);
@@ -22010,6 +22110,7 @@ function dibujarCotizacion() {
   }));
   RAIZ().querySelectorAll('[data-circ-disp]').forEach((b) => b.addEventListener('click', () => circuitosDlg(c, cot.lineas.find((l) => l.id == b.dataset.circDisp), ed)));
   RAIZ().querySelectorAll('[data-vuelos]').forEach((b) => b.addEventListener('click', () => vuelosDlg(c, cot.lineas.find((l) => l.id == b.dataset.vuelos))));
+  RAIZ().querySelectorAll('[data-trenes]').forEach((b) => b.addEventListener('click', () => trenesDlg(c, cot.lineas.find((l) => l.id == b.dataset.trenes))));
   RAIZ().querySelectorAll('[data-vuelo-res]').forEach((b) => b.addEventListener('click', async () => {
     if (!usuario()) { elegirSoy(); return; }
     b.disabled = true;
