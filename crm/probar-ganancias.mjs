@@ -43,6 +43,34 @@ const num = await conQ('admin', 'numeros?mes=2026-12'); assert.equal(num.gananci
 const [fila] = (await conQ('admin', rep)).filas; assert.equal(fila.ganancia, 25000); assert.equal(fila.con_ganancia, 1); assert.equal(fila.vendido_con_ganancia, 100000); assert.equal(fila.ventas, 3);
 for (const r of ['numeros?mes=2026-12', rep]) assert.doesNotMatch(JSON.stringify(await conQ('cliente', r)), /ganancia|utilidad/, 'el equipo no recibe ganancias en ' + r);
 for (const rol of ['cliente', 'cotizador', 'operativo']) assert.doesNotMatch(JSON.stringify([(await pedir('GET', 'ventas', null, rol)).d, (await pedir('GET', 'ventas/mireia', null, rol)).d]), /monto_cent"|ganancia_cent|25000/, `${rol} no recibe la ganancia escrita`);
+
+// El Excel de la venta: ganancia por servicio.
+venta('excel', { total: 104000 });
+const serv = (desc, tipo, costo, precio, extra = {}) => Number(DB.sqlite.prepare(`INSERT INTO venta_servicios (venta_id, dia, tipo, descripcion, costo_cent, venta_cent, estado, del_pasajero, creado_en, actualizado_en)
+  VALUES ('excel', 1, ?, ?, ?, ?, ?, ?, '', '')`).run(tipo, desc, costo, precio, extra.estado || 'pendiente', extra.pasajero || 0).lastInsertRowid);
+const hotel = serv('Hotel', 'hotel', 6000, 6000), tour = serv('Tour', 'tour', 20000, 30000), auto = serv('Auto', 'otro', 0, 62000);
+serv('Cancelado', 'tour', 1, 9, { estado: 'cancelado' }); serv('Vuelo suyo', 'vuelo', 0, 0, { pasajero: 1 });
+for (const rol of ['cliente', 'cotizador', 'operativo']) for (const m of ['GET', 'PUT']) assert.equal((await pedir(m, 'ganancias/excel/detalle', m === 'PUT' ? { lineas: [] } : null, rol)).s, 403);
+const det = async () => (await pedir('GET', 'ganancias/excel/detalle')).d;
+let x = await det();
+assert.deepEqual(x.lineas.map((l) => [l.id, l.ganancia_cent]), [[tour, 10000], [auto, null], [hotel, null], [0, null]], 'sugiere precio menos costo; sin costo o costo = precio queda en blanco; hoteles al final');
+assert.equal(x.lineas[3].precio_cent, 6000, 'la diferencia con el total de la venta');
+const guardar = (o) => pedir('PUT', 'ganancias/excel/detalle', { lineas: Object.entries(o).map(([id, monto_cent]) => ({ id: Number(id), monto_cent })) });
+const antes = DB.sqlite.prepare('SELECT costo_cent, venta_cent FROM venta_servicios ORDER BY id').all();
+({ d } = await guardar({ [tour]: 9000, [auto]: 12000, [hotel]: null, 0: null }));
+const fx = () => d.ventas.find((v) => v.id === 'excel');
+assert.equal(fx().ganancia_cent, 21000); assert.equal(fx().con_detalle, true);
+assert.deepEqual(DB.sqlite.prepare('SELECT costo_cent, venta_cent FROM venta_servicios ORDER BY id').all(), antes, 'no toca los servicios');
+x = await det(); assert.equal(x.guardado, true); assert.deepEqual(x.lineas.map((l) => l.ganancia_cent), [9000, 12000, null, null]);
+assert.equal((await gana('excel', 5)).s, 409, 'con Excel, el total no se escribe aparte');
+for (const [o, s] of [[{ [tour]: 30001 }, 400], [{ [tour]: 1.5 }, 400], [{ [tour]: -1 }, 400], [{}, 400], [{ [tour]: null }, 400], [{ 99999: 1 }, 409]]) assert.equal((await guardar(o)).s, s);
+({ d } = await pedir('GET', 'ganancias')); assert.equal(fx().ganancia_cent, 21000, 'lo rechazado no cambia nada');
+await pedir('PATCH', 'servicios/' + auto, { estado: 'cancelado' }); ({ d } = await pedir('GET', 'ganancias')); assert.equal(fx().ganancia_cent, 9000, 'un servicio cancelado deja de sumar');
+await pedir('DELETE', 'servicios/' + tour); ({ d } = await pedir('GET', 'ganancias')); assert.equal(fx().ganancia_cent, 0);
+await borrarVenta(env, 'excel', 'excel'); assert.equal(DB.sqlite.prepare('SELECT COUNT(*) n FROM venta_servicio_ganancias').get().n, 0);
+venta('descuento', { total: 25000 }); DB.sqlite.prepare("INSERT INTO venta_servicios (venta_id, tipo, descripcion, costo_cent, venta_cent, creado_en, actualizado_en) VALUES ('descuento', 'tour', 'T', 20000, 30000, '', '')").run();
+assert.deepEqual((await pedir('GET', 'ganancias/descuento/detalle')).d.lineas.map((l) => l.ganancia_cent), [10000, -5000], 'el descuento sale de la ganancia');
+
 await borrarVenta(env, 'mireia', 'mireia');
 ({ d } = await pedir('GET', 'ganancias')); assert.equal(d.resumen.ganado, 0); assert.equal(d.resumen.recogido, 10000, 'borrar la venta no borra el recojo');
 console.log('ok · mis ganancias y recojos');
