@@ -21458,6 +21458,8 @@ function excelJs() {
   }));
 }
 
+window.excelJs = excelJs;   // lo usa el Excel de ganancias (Operación › Mi parte)
+
 async function bajarExcelCot() {
   const b = $('#ct-xl-bajar'); if (b) b.disabled = true;
   try {
