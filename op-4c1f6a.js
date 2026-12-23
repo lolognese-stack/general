@@ -756,7 +756,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   // ---------- FINANZAS ----------
   async function vistaFinanzas(b) {
     const t = estado.finTab;
-    b.innerHTML = `<div class="op-hdr"><h2>Finanzas</h2><div class="op-acc op-pills">${[['revisar', 'Revisar pagos'], ['exportar', 'Exportar']].map(([k, n]) => `<button class="btn btn-sm ${k === t ? 'btn-primary' : 'btn-ghost'}" data-ft="${k}">${n}</button>`).join('')}</div></div><div id="op-fin"><div class="ag-empty">Cargando…</div></div>`;
+    b.innerHTML = `<div class="op-hdr"><h2>Finanzas</h2><div class="op-acc op-pills">${[['revisar', 'Revisar pagos'], ...(rol() === 'admin' ? [['ganancias', 'Mis ganancias']] : []), ['exportar', 'Exportar']].map(([k, n]) => `<button class="btn btn-sm ${k === t ? 'btn-primary' : 'btn-ghost'}" data-ft="${k}">${n}</button>`).join('')}</div></div><div id="op-fin"><div class="ag-empty">Cargando…</div></div>`;
     b.querySelectorAll('[data-ft]').forEach((x) => { x.onclick = () => { estado.finTab = x.dataset.ft; vistaFinanzas(b).catch(falla); }; });
     const el = b.querySelector('#op-fin');
     if (t === 'revisar') {
@@ -765,10 +765,40 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
         ${l.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Fecha</th><th>Cliente</th><th>Medio</th><th>Operación</th><th class="n">Monto</th><th></th></tr></thead><tbody>${l.map((p) => `<tr class="${p.sospechoso ? 'sosp' : ''}"><td>${fc(p.fecha_pago || p.creado_en)}</td><td><a href="#/op/venta/${p.venta_id}/cobros">${esc(p.nombre)}</a></td><td>${esc(p.proveedor)}${p.cuenta ? '<br><small>' + esc(p.cuenta) + '</small>' : ''}</td><td>${esc(p.referencia || '')}</td><td class="n">${money(p.monto_centavos, p.moneda)}</td><td>${p.voucher_archivo_id ? `<a href="#" data-arch="${p.voucher_archivo_id}">voucher</a> ` : ''}<button class="btn btn-sm btn-ghost" data-conf="${p.id}">Conforme</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="ag-empty">Nada por revisar ✓</div>'}`;
       el.querySelectorAll('[data-conf]').forEach((x) => { x.onclick = async () => { try { await api(`pagos/${x.dataset.conf}/conforme`, { body: {} }); x.closest('tr').remove(); } catch (e) { falla(e); } }; });
       el.querySelectorAll('[data-arch]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); abrirArchivo(x.dataset.arch); }; });
+    } else if (t === 'ganancias') {
+      pintarGanancias(el, await api('ganancias'));
     } else {
       el.innerHTML = `<p class="op-mut">Archivos CSV que abren en Excel o Google Sheets: para tu contador, un respaldo o lo que necesites.</p><div class="op-botonera">${['ventas', 'pagos', 'servicios', 'clientes'].map((k) => `<button class="btn btn-ghost" data-exp="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`;
       el.querySelectorAll('[data-exp]').forEach((x) => { x.onclick = () => exportar(x.dataset.exp); });
     }
+  }
+  // Mis ganancias (solo admin): la ganancia de cada venta se escribe acá; los recojos se restan del total ganado.
+  function pintarGanancias(el, d) {
+    const r = d.resumen; const k = (t, val, sub, tono = '') => `<div class="op-kpi ${tono}"><small>${t}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const guardar = async (ruta, opt) => { const n = await api(ruta, opt); if (el.isConnected) pintarGanancias(el, n); };
+    el.innerHTML = `<div class="op-grid op-grid3">
+        ${k(r.por_recoger < 0 ? 'Recogiste de más' : 'Te queda por recoger', money(Math.abs(r.por_recoger)), r.sin_ganancia ? `${r.sin_ganancia === 1 ? 'falta cargar la ganancia de 1 venta' : `falta cargar la ganancia de ${r.sin_ganancia} ventas`}` : '', r.por_recoger < 0 ? 'ambar' : '')}
+        ${k('Ganado', money(r.ganado), r.sin_cobrar ? `${money(r.sin_cobrar)} son de ventas que el cliente no terminó de pagar` : '')}
+        ${k('Ya recogido', money(r.recogido), `este mes ${money(r.recogido_mes)}`)}</div>
+      <div class="op-card"><div class="op-card-h"><b>Mis recojos</b><button class="btn btn-sm btn-primary" id="op-recojo">Registrar recojo</button></div>
+        ${d.recojos.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Fecha</th><th>Cómo</th><th>Nota</th><th class="n">Monto</th><th></th></tr></thead><tbody>${d.recojos.map((x) => `<tr><td>${fc(x.fecha)}</td><td>${esc(x.medio || '')}</td><td>${esc(x.nota || '')}</td><td class="n">${money(x.monto_cent)}</td><td class="n"><button class="btn btn-sm btn-ghost" data-brec="${x.id}" aria-label="Quitar el recojo del ${fc(x.fecha)}">Quitar</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="op-vacio">Todavía no registraste ningún recojo.</div>'}</div>
+      <div class="op-card"><div class="op-card-h"><b>Ganancia de cada venta</b></div><p class="op-mut">Escribe cuánto ganaste en cada una, en dólares. Se guarda al salir del casillero.</p>
+        ${d.ventas.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Venta</th><th class="n op-gan-t">Total</th><th class="n">Falta cobrar</th><th class="n">Mi ganancia (US$)</th></tr></thead><tbody>${d.ventas.map((v) => `<tr><td><a href="#/op/venta/${encodeURIComponent(v.id)}">${v.nro ? `#${v.nro} · ` : ''}${esc(v.nombre)}</a><br><small class="op-mut">${esc(v.producto)} · ${fc(v.fecha_inicio)}</small></td><td class="n op-gan-t">${money(v.total_cent, v.moneda)}</td><td class="n">${v.saldo_cent ? money(v.saldo_cent, v.moneda) : '<span class="op-mut">Cobrada</span>'}</td><td class="n"><input class="op-gan" inputmode="decimal" data-gan="${esc(v.id)}" value="${deCent(v.ganancia_cent)}" placeholder="Sin cargar" aria-label="Mi ganancia en la venta de ${esc(v.nombre)}"></td></tr>`).join('')}</tbody></table></div>` : '<div class="op-vacio">Todavía no hay ventas.</div>'}</div>`;
+    el.querySelectorAll('[data-gan]').forEach((x) => { const antes = x.value; x.onchange = async () => {
+      const cent = aCent(x.value);
+      if (x.value.trim() && cent === null) { x.value = antes; return aviso('Escribe la ganancia como un número', true); }
+      try { await guardar('ganancias/' + encodeURIComponent(x.dataset.gan), { method: 'PUT', body: { monto_cent: cent } }); aviso('Ganancia guardada'); } catch (e) { x.value = antes; falla(e); }
+    }; });
+    el.querySelectorAll('[data-brec]').forEach((x) => { x.onclick = async () => { if (!await preguntarBorrar('¿Quitar este recojo? Vuelve a sumar a lo que te queda por recoger.')) return; try { await guardar('recojos/' + x.dataset.brec, { method: 'DELETE' }); } catch (e) { falla(e); } }; });
+    el.querySelector('#op-recojo').onclick = async () => {
+      const o = await modal('Registrar recojo', `<div class="op-2">${campo('Cuánto recogiste (US$)', inp('monto', r.por_recoger > 0 ? deCent(r.por_recoger) : '', 'inputmode="decimal" required'), `Te queda por recoger ${money(Math.max(0, r.por_recoger))}.`)}${campo('Fecha', inp('fecha', hoyISO(), 'type="date" required'))}</div>
+        <div class="op-2">${campo('Cómo', sel('medio', ['Transferencia', 'Efectivo', 'Otro'], 'Transferencia'))}${campo('Nota (opcional)', inp('nota', '', 'maxlength="300"'))}</div>`, { ok: 'Registrar' });
+      if (!o) return;
+      const cent = aCent(o.monto);
+      if (!cent || cent < 0) return aviso('Escribe cuánto recogiste', true);
+      if (cent > r.por_recoger && !await preguntar(`Es más de lo que te queda por recoger (${money(Math.max(0, r.por_recoger))}). ¿Registrarlo igual?`)) return;
+      try { await guardar('recojos', { body: { monto_cent: cent, fecha: o.fecha, medio: o.medio, nota: o.nota } }); aviso('Recojo registrado'); } catch (e) { falla(e); }
+    };
   }
   async function exportar(tipo) {
     try {
@@ -780,25 +810,27 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   // ---------- CÓMO VOY ----------
   async function vistaNumeros(b) {
     const mes = estado.mesNum || hoyISO().slice(0, 7);
-    const d = await api('numeros?mes=' + mes);
+    const d = await api('numeros?mes=' + mes); const adm = rol() === 'admin';
     const k = (t, val, sub, tono = '') => `<div class="op-kpi ${tono}"><small>${t}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
     b.innerHTML = `<div class="op-hdr"><h2>Cómo voy</h2><input type="month" id="op-mesnum" value="${mes}"></div>
-      <div class="op-grid op-grid4">${k('Ventas del mes', d.ventas_n, money(d.vendido))}${k('Cobrado en el mes', money(d.cobrado))}${k('Por cobrar (todas)', money(d.por_cobrar), '', d.por_cobrar ? 'ambar' : '')}${k('Ganancia de las ventas', money(d.ganancia), 'ticket promedio ' + money(d.ticket))}${k('Canceladas', d.canceladas_n, 'retenido ' + money(d.retenido))}</div>
+      <div class="op-grid op-grid4">${k('Ventas del mes', d.ventas_n, money(d.vendido))}${k('Cobrado en el mes', money(d.cobrado))}${k('Por cobrar (todas)', money(d.por_cobrar), '', d.por_cobrar ? 'ambar' : '')}${adm ? k('Mi ganancia de esas ventas', money(d.ganancia), d.sin_ganancia ? `<a href="#/op/finanzas" data-ir-gan style="color:inherit">falta cargar ${d.sin_ganancia === 1 ? '1 venta' : d.sin_ganancia + ' ventas'}</a>` : '') : ''}${k('Ticket promedio', money(d.ticket))}${k('Canceladas', d.canceladas_n, 'retenido ' + money(d.retenido))}</div>
       <div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>De dónde vienen (leads del mes)</b></div><table class="op-tabla"><thead><tr><th>Fuente</th><th class="n">Leads</th><th class="n">Compraron</th><th class="n">Conversión</th></tr></thead><tbody>${d.canales.map((c) => `<tr><td>${esc(c.fuente)}</td><td class="n">${c.leads}</td><td class="n">${c.ventas}</td><td class="n">${c.leads ? Math.round(c.ventas / c.leads * 100) : 0}%</td></tr>`).join('') || '<tr><td colspan="4">Sin leads</td></tr>'}</tbody></table></div>
       <div class="op-card"><div class="op-card-h"><b>Qué se vendió</b></div><table class="op-tabla"><tbody>${d.por_destino.map((x) => `<tr><td>${esc(x.producto)}</td><td class="n">${x.n}</td><td class="n">${money(x.total)}</td></tr>`).join('') || '<tr><td>Sin ventas</td></tr>'}</tbody></table>
         <div class="op-card-h" style="margin-top:12px"><b>Cobros por medio</b></div><table class="op-tabla"><tbody>${d.metodos.map((x) => `<tr><td>${esc(x.medio)}</td><td class="n">${x.n}</td><td class="n">${money(x.total)}</td></tr>`).join('') || '<tr><td>Sin cobros</td></tr>'}</tbody></table></div></div>
       <div class="op-card"><div class="op-card-h"><b>Reportes</b><div class="op-acc">${sel('rp', [['mes', 'Por mes de venta'], ['salida', 'Por mes de salida'], ['producto', 'Por viaje'], ['canal', 'Por canal'], ['asesor', 'Por asesor'], ['intermediario', 'Por intermediario'], ['pais', 'Por país']], estado.repPor || 'mes').replace('<select', '<select id="op-rp"')}<input type="date" id="op-rd" value="${estado.repDesde || hoyISO().slice(0, 4) + '-01-01'}"><input type="date" id="op-rh" value="${estado.repHasta || hoyISO()}"><button class="btn btn-sm btn-ghost" id="op-rcsv">CSV</button></div></div><div id="op-rep"><div class="op-vacio">Cargando…</div></div></div>
       ${d.resenas.length ? `<div class="op-card"><div class="op-card-h"><b>Reseñas del mes</b></div>${d.resenas.map((r) => `<a class="op-fila" href="#/op/venta/${r.id}"><span>${'★'.repeat(r.estrellas)} ${esc(r.nombre)}</span><small>${esc(r.texto || '')}</small></a>`).join('')}</div>` : ''}`;
+    const irGan = b.querySelector('[data-ir-gan]'); if (irGan) irGan.onclick = () => { estado.finTab = 'ganancias'; };
     b.querySelector('#op-mesnum').onchange = (e) => { estado.mesNum = e.target.value; vistaNumeros(b).catch(falla); };
     let rep = null;
     const cargarRep = async () => {
       estado.repPor = b.querySelector('#op-rp').value; estado.repDesde = b.querySelector('#op-rd').value; estado.repHasta = b.querySelector('#op-rh').value;
       rep = await api(`reportes?por=${estado.repPor}&desde=${estado.repDesde}&hasta=${estado.repHasta}`);
-      const tot = rep.filas.reduce((a, r) => ({ ventas: a.ventas + r.ventas, pax: a.pax + (r.pax || 0), vendido: a.vendido + r.vendido, cobrado: a.cobrado + r.cobrado, ganancia: a.ganancia + r.ganancia }), { ventas: 0, pax: 0, vendido: 0, cobrado: 0, ganancia: 0 });
-      b.querySelector('#op-rep').innerHTML = rep.filas.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th></th><th class="n">Ventas</th><th class="n">Pax</th><th class="n">Vendido</th><th class="n">Cobrado</th><th class="n">Comisiones</th><th class="n">Ganancia</th><th class="n">Margen</th><th class="n">★</th></tr></thead><tbody>${rep.filas.map((r) => `<tr><td>${esc(r.clave)}</td><td class="n">${r.ventas}</td><td class="n">${r.pax || 0}</td><td class="n">${money(r.vendido)}</td><td class="n">${money(r.cobrado)}</td><td class="n">${r.comisiones ? money(r.comisiones) : ''}</td><td class="n">${money(r.ganancia)}</td><td class="n">${r.vendido ? Math.round(r.ganancia / r.vendido * 100) + '%' : ''}</td><td class="n">${r.estrellas ? Number(r.estrellas).toFixed(1) : ''}</td></tr>`).join('')}<tr class="fuerte"><td><b>Total</b></td><td class="n">${tot.ventas}</td><td class="n">${tot.pax}</td><td class="n">${money(tot.vendido)}</td><td class="n">${money(tot.cobrado)}</td><td></td><td class="n">${money(tot.ganancia)}</td><td class="n">${tot.vendido ? Math.round(tot.ganancia / tot.vendido * 100) + '%' : ''}</td><td></td></tr></tbody></table></div><p class="op-mut">Ganancia = vendido − costo de los servicios − comisiones.</p>` : '<div class="op-vacio">Sin ventas en ese período.</div>';
+      const tot = rep.filas.reduce((a, r) => ({ ventas: a.ventas + r.ventas, pax: a.pax + (r.pax || 0), vendido: a.vendido + r.vendido, cobrado: a.cobrado + r.cobrado, ganancia: a.ganancia + (r.ganancia || 0), con: a.con + (r.con_ganancia || 0), base: a.base + (r.vendido_con_ganancia || 0) }), { ventas: 0, pax: 0, vendido: 0, cobrado: 0, ganancia: 0, con: 0, base: 0 });
+      const gan = (g, con, base) => (adm ? `<td class="n">${con ? money(g) : '<span class="op-mut">Sin cargar</span>'}</td><td class="n">${base ? Math.round(g / base * 100) + '%' : ''}</td>` : '');
+      b.querySelector('#op-rep').innerHTML = rep.filas.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th></th><th class="n">Ventas</th><th class="n">Pax</th><th class="n">Vendido</th><th class="n">Cobrado</th><th class="n">Comisiones</th>${adm ? '<th class="n">Mi ganancia</th><th class="n">Margen</th>' : ''}<th class="n">★</th></tr></thead><tbody>${rep.filas.map((r) => `<tr><td>${esc(r.clave)}</td><td class="n">${r.ventas}</td><td class="n">${r.pax || 0}</td><td class="n">${money(r.vendido)}</td><td class="n">${money(r.cobrado)}</td><td class="n">${r.comisiones ? money(r.comisiones) : ''}</td>${gan(r.ganancia, r.con_ganancia, r.vendido_con_ganancia)}<td class="n">${r.estrellas ? Number(r.estrellas).toFixed(1) : ''}</td></tr>`).join('')}<tr class="fuerte"><td><b>Total</b></td><td class="n">${tot.ventas}</td><td class="n">${tot.pax}</td><td class="n">${money(tot.vendido)}</td><td class="n">${money(tot.cobrado)}</td><td></td>${gan(tot.ganancia, tot.con, tot.base)}<td></td></tr></tbody></table></div>${adm ? `<p class="op-mut">Mi ganancia es la que escribes en Finanzas › Mis ganancias${tot.con < tot.ventas ? `. Está cargada en ${tot.con} de ${tot.ventas} ventas y el margen se calcula sobre esas` : ''}.</p>` : ''}` : '<div class="op-vacio">Sin ventas en ese período.</div>';
     };
     ['#op-rp', '#op-rd', '#op-rh'].forEach((k) => { b.querySelector(k).onchange = () => cargarRep().catch(falla); });
-    b.querySelector('#op-rcsv').onclick = () => { if (!rep) return; const cols = ['clave', 'ventas', 'pax', 'vendido', 'cobrado', 'comisiones', 'ganancia']; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [cols.join(';')].concat(rep.filas.map((r) => cols.map((c) => ['vendido', 'cobrado', 'comisiones', 'ganancia'].includes(c) ? (r[c] / 100).toFixed(2) : String(r[c] ?? '').replace(/;/g, ',')).join(';'))).join('\r\n')], { type: 'text/csv' })); a.download = `reporte-${rep.por}-${rep.desde}-${rep.hasta}.csv`; a.click(); };
+    b.querySelector('#op-rcsv').onclick = () => { if (!rep) return; const cols = ['clave', 'ventas', 'pax', 'vendido', 'cobrado', 'comisiones', ...(adm ? ['ganancia'] : [])]; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [cols.join(';')].concat(rep.filas.map((r) => cols.map((c) => ['vendido', 'cobrado', 'comisiones', 'ganancia'].includes(c) ? (r[c] / 100).toFixed(2) : String(r[c] ?? '').replace(/;/g, ',')).join(';'))).join('\r\n')], { type: 'text/csv' })); a.download = `reporte-${rep.por}-${rep.desde}-${rep.hasta}.csv`; a.click(); };
     cargarRep().catch(falla);
   }
 
@@ -896,18 +928,19 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     ['Cobrar', 'Link de pago y recargo', 'Cobros › Link de pago: pones el monto final, con el recargo ya incluido si lleva. Generas el link en tu pasarela por ese monto, lo pegas y se manda por WhatsApp.'],
     ['Cobrar', 'Saldo a favor', 'Si cancela y no se le devuelve todo, en la cancelación pon cuánto queda a favor (o "Dejar a favor del cliente"). En su próxima venta se usa con el medio "Saldo a favor".'],
     ['Cobrar', 'Cancelar una venta', 'Cobros › Cancelar la venta: motivo, cuánto retienes y cuánto queda a favor. Lo que se devuelve se registra como reembolso.'],
+    ['Cobrar', 'Mis ganancias y recojos', 'Finanzas › Mis ganancias: escribe cuánto ganaste en cada venta y anota cada vez que retiras. Te dice cuánto te queda por recoger. Solo lo ve el administrador.'],
     ['Operar', 'Servicios y reservas', 'Cada servicio pasa de Pendiente (no se pidió) a Reservado (se pidió) a Confirmado (con código). Se guarda al cambiar.'],
     ['Operar', 'Viajeros y pasaportes', 'Viajeros › "Leer pasaporte con IA" llena los datos desde la foto; revisa antes de guardar. Para grupos usa "Importar lista" pegando desde Excel. "Datos para emitir" baja un CSV para trenes y entradas.'],
     ['Cliente', 'Un solo link', 'El link de la propuesta cambia de etapa: Confirmación (el cliente toca "Confirmo") y después Travel Book (itinerario con el estado de cada reserva, documentos, avance de pago y reseña). Se maneja en Documentos.'],
     ['Cliente', 'Mensajes de WhatsApp', 'Los botones de enviar mandan por el WhatsApp de Luna Llena si el chat está abierto (o por WhatsApp Web si está conectado). Si no se puede, se abre WhatsApp con el texto listo. Los textos se editan en Ajustes › Mensajes.'],
     ['Cliente', 'Clientes, duplicados y cumpleaños', 'Clientes muestra solo a los que ya reservaron, con su viaje y su propuesta. Toca el nombre para ver su ficha (viajes, propuestas, saldo). "Posibles duplicados" une repetidos.'],
     ['Plata', 'Comisión de un intermediario', 'En Editar datos pon quién trajo la venta y el %. En Documentos sale el recibo de comisión.'],
-    ['Plata', 'Cómo voy y reportes', 'Cómo voy muestra el mes: vendido, cobrado, por cobrar, ganancia y de dónde vienen los clientes. Abajo, reportes por mes, viaje, canal, asesor, intermediario o país, con CSV.'],
+    ['Plata', 'Cómo voy y reportes', 'Cómo voy muestra el mes: vendido, cobrado, por cobrar y de dónde vienen los clientes. Abajo, reportes por mes, viaje, canal, asesor, intermediario o país, con CSV.'],
   ];
   function vistaAyuda(b) {
     const pintar = (q) => {
       const n = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const xs = MANUAL.filter((m) => !q || n(m.join(' ')).includes(n(q)));
+      const xs = MANUAL.filter((m) => (m[1] !== 'Mis ganancias y recojos' || rol() === 'admin') && (!q || n(m.join(' ')).includes(n(q))));
       const grupos = [...new Set(xs.map((m) => m[0]))];
       b.querySelector('#op-man').innerHTML = grupos.map((g) => `<h4>${esc(g)}</h4>${xs.filter((m) => m[0] === g).map((m) => `<details class="op-card"><summary><b>${esc(m[1])}</b></summary><p>${esc(m[2])}</p></details>`).join('')}`).join('') || '<div class="op-vacio">No encontré nada con eso.</div>';
     };
@@ -953,6 +986,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
 #view-op .op-faltan{margin-top:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}#view-op .op-faltan.ok{color:var(--op-ok);font-weight:700}
 #view-op .op-guia{list-style:none;padding:0;margin:0}#view-op .op-guia li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--surface)}
 #view-op .op-guia li div{display:flex;flex-direction:column}#view-op .op-guia li .btn,#view-op .op-acc .btn{white-space:nowrap}#view-op .op-guia li small{color:var(--ink-3)}#view-op .op-guia li.ok{opacity:.65}#view-op .op-guia li.ok b::after{content:" ✓";color:var(--op-ok)}#view-op .op-guia li.act{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+#view-op .op-tabla .op-gan{width:104px;text-align:right;margin:0;font-size:14px;padding:6px 8px}@media(max-width:600px){#view-op .op-gan-t{display:none}#view-op .op-tabla .op-gan{width:84px}}
 #view-op .op-kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}#view-op .op-kpi b{font-size:22px;font-variant-numeric:tabular-nums}#view-op .op-kpi small{color:var(--ink-3)}#view-op .op-kpi.rojo b{color:var(--op-bad)}#view-op .op-kpi.ambar b{color:var(--op-warn)}#view-op .op-kpi.mut b{color:var(--ink-3)}
 #view-op .op-bar{height:8px;background:var(--surface-2);border-radius:8px;overflow:hidden;margin:6px 0 10px}#view-op .op-bar i{display:block;height:100%;background:var(--brand)}
 #view-op .op-kv{width:100%;font-size:14px}#view-op .op-kv td{padding:4px 0}#view-op .op-kv td:last-child{text-align:right;font-variant-numeric:tabular-nums}#view-op .op-kv .fuerte td{font-weight:700;border-top:1px solid var(--line)}#view-op .rojo{color:var(--op-bad)}

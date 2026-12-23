@@ -88,7 +88,7 @@ export async function borrarVenta(env, id, confirmar) {
     de('DELETE FROM op_saldos WHERE venta_uso_id = ?'),          // el saldo a favor que usó vuelve al cliente
     de('UPDATE op_saldos SET venta_origen_id = NULL WHERE venta_origen_id = ?'),
     de('UPDATE ventas SET venta_padre_id = NULL WHERE venta_padre_id = ?'),
-    ...['venta_pagos', 'venta_servicios', 'venta_cuotas', 'venta_cargos', 'venta_viajeros', 'venta_eventos', 'op_tareas'].map((t) => de(`DELETE FROM ${t} WHERE venta_id = ?`)),
+    ...['venta_pagos', 'venta_servicios', 'venta_cuotas', 'venta_cargos', 'venta_viajeros', 'venta_eventos', 'venta_ganancias', 'op_tareas'].map((t) => de(`DELETE FROM ${t} WHERE venta_id = ?`)),
     de('DELETE FROM ventas WHERE id = ?'),
     // El pedido que se había cerrado con esta venta se puede volver a vender.
     env.DB.prepare(`UPDATE ct_pedidos SET estado = 'aprobada', estado_desde = datetime('now'), actualizado_en = datetime('now')
