@@ -161,6 +161,7 @@
 .wa-av img{width:100%;height:100%;object-fit:cover}
 .wa-av.wa-av-s{width:36px;height:36px;font-size:13px}
 .wa-item .ib-prev .wa-tl{flex:none}
+.wa-borr{font-weight:650;color:var(--si)}
 .wa-tag{flex:none;font-size:10.5px;font-weight:650;color:var(--si);border:1px solid color-mix(in srgb,var(--si) 40%,transparent);border-radius:4px;padding:0 5px;line-height:16px}
 .wa-fij{flex:none;color:var(--ink-3)}
 .wa-tl{display:inline-flex;color:var(--ink-3);vertical-align:-1px}
@@ -450,9 +451,9 @@ html.wa-cel #ib-tabs{display:none!important}
       nApretado = n; n.classList.add('wa-tocado');
       tApretar = setTimeout(() => {
         const id = n.id.replace(/^wam-/, ''); soltarMsj();
-        cita = msjs.find((m) => m.id === id) || null; if (!cita) return;
+        const m = msjs.find((x) => x.id === id); if (!m) return;
         try { navigator.vibrate && navigator.vibrate(15); } catch {}
-        pintarPie(); const t = $('wa-txt'); if (t) t.focus();
+        citar(m); const t = $('wa-txt'); if (t) t.focus();
       }, 450);
     });
     ['pointerup', 'pointercancel', 'scroll'].forEach((ev) => $('wa-hilo').addEventListener(ev, soltarMsj, true));
@@ -658,7 +659,9 @@ html.wa-cel #ib-tabs{display:none!important}
       host.innerHTML = `<div class="ib-vacio">${chats.size ? 'No hay chats con ese filtro.' : est && est.conectado ? 'Trayendo los chats del WhatsApp… (la primera vez tarda unos minutos)' : 'Todavía no hay chats. Escaneá el QR para traerlos.'}</div>`;
       return;
     }
+    const bor = borradores();
     host.innerHTML = pc + l.slice(0, 400).map((c) => {
+      const b = c.jid !== sel && bor[c.jid];   // en el chat abierto ya se ve en la caja
       const col = cel() ? null : estadoDe(c);
       // El estado va también en texto, no solo en el color (igual que en el Inbox).
       const rotulo = !col ? '' : col.espera
@@ -671,7 +674,7 @@ html.wa-cel #ib-tabs{display:none!important}
         ${avatar(c)}
         <span>
           <span class="ib-item-top"><b>${esc(nombreChat(c))}</b><time>${esc(cuandoLista(c.ultimo_ts))}</time></span>
-          <span class="ib-prev">${c.ultimo_de_mi ? tildes(c.ultimo_estado || 2) : ''}<span>${esc(c.ultimo_texto || '')}</span>${c.asignado_a && !cel() ? `<i class="wa-deriv" title="Derivado: lo atiende ${esc(DERIVADO[c.asignado_a] || c.asignado_a)} desde su celular">${esc(DERIVADO[c.asignado_a] || c.asignado_a)}</i>` : ''}${c.lead_id > 0 && !col && !cel() ? '<i class="wa-tag">Lead</i>' : ''}${c.fijado ? '<svg class="wa-fij" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="Fijado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-5-5 5-1-1 5-5-5-4 1-2 5 1 4-4z"/></svg>' : ''}${c.no_leidos > 0 ? `<i class="ib-nl">${c.no_leidos}</i>` : ''}</span>
+          <span class="ib-prev">${b ? `<span><b class="wa-borr">Borrador:</b> ${esc(b.t.slice(0, 200))}</span>` : `${c.ultimo_de_mi ? tildes(c.ultimo_estado || 2) : ''}<span>${esc(c.ultimo_texto || '')}</span>`}${c.asignado_a && !cel() ? `<i class="wa-deriv" title="Derivado: lo atiende ${esc(DERIVADO[c.asignado_a] || c.asignado_a)} desde su celular">${esc(DERIVADO[c.asignado_a] || c.asignado_a)}</i>` : ''}${c.lead_id > 0 && !col && !cel() ? '<i class="wa-tag">Lead</i>' : ''}${c.fijado ? '<svg class="wa-fij" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="Fijado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-5-5 5-1-1 5-5-5-4 1-2 5 1 4-4z"/></svg>' : ''}${c.no_leidos > 0 ? `<i class="ib-nl">${c.no_leidos}</i>` : ''}</span>
           ${rotulo ? `<span class="ib-meta wa-meta">${rotulo}</span>` : ''}${pendTag(c.jid)}
         </span>
       </button>`; }).join('');
@@ -700,13 +703,13 @@ html.wa-cel #ib-tabs{display:none!important}
 
   // ---------- chat ----------
   async function abrir(jid, empujar) {
-    if (sel !== jid) { msjs = []; hayMas = true; cita = null; archivo = null; const pf = $('wa-pend-form'); if (pf) pf.hidden = true; }
+    if (sel !== jid) { msjs = []; hayMas = true; cita = (borradorDe(jid) || {}).cita || null; archivo = null; const pf = $('wa-pend-form'); if (pf) pf.hidden = true; }
     sel = jid;
     $('wa-root').dataset.abierto = '1';
     marcarHtml();
     const nuevo = '#/whatsapp?c=' + encodeURIComponent(jid);
     if (location.hash !== nuevo) { if (empujar) history.pushState({ waChat: 1 }, '', nuevo); else history.replaceState(history.state, '', nuevo); }
-    $('wa-lista').querySelectorAll('[data-jid]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.jid === jid)));
+    pintarLista();   // marca el chat abierto y deja "Borrador" en el que se acaba de dejar a medio escribir
     pintarCabeza();
     $('wa-hilo').innerHTML = '<div class="ib-vacio">Cargando…</div>';
     pintarPie();
@@ -1062,7 +1065,7 @@ html.wa-cel #ib-tabs{display:none!important}
     }
     if (e.target.closest('[data-mas]')) { masViejos(); return; }
     const ci = e.target.closest('[data-citar]');
-    if (ci) { cita = msjs.find((m) => m.id === ci.dataset.citar) || null; pintarPie(); const t = $('wa-txt'); if (t) t.focus(); return; }
+    if (ci) { citar(msjs.find((m) => m.id === ci.dataset.citar) || null); const t = $('wa-txt'); if (t) t.focus(); return; }
     const md = e.target.closest('[data-media]');
     if (md) {
       const url = medios.get(md.dataset.media);
@@ -1372,6 +1375,48 @@ html.wa-cel #ib-tabs{display:none!important}
     });
   }
 
+  // ---------- borradores ----------
+  // Lo que quedó escrito sin mandar en cada chat, como en WhatsApp: se guarda en este dispositivo (localStorage)
+  // y no se le manda a nadie. jid → { t: texto, ts, cita, auto, previo }. "auto" = lo precargó el CRM (propuesta o
+  // primer contacto) y nadie lo tocó; "previo" = lo que la persona tenía escrito antes de esa precarga, que vuelve
+  // a la caja cuando se manda. Se relee antes de cada cambio para no pisar lo guardado desde otra pestaña.
+  const BORRADORES = 'wa_borradores';
+  let borMem = {};   // respaldo si el navegador no deja guardar
+  function borradores() {
+    try { borMem = JSON.parse(localStorage.getItem(BORRADORES)) || {}; } catch {}
+    return borMem;
+  }
+  const borradorDe = (jid) => borradores()[jid] || null;
+  function guardarBorradores(b) {
+    // Tope: los 200 más nuevos.
+    borMem = Object.fromEntries(Object.entries(b).sort((x, y) => y[1].ts - x[1].ts).slice(0, 200));
+    try { localStorage.setItem(BORRADORES, JSON.stringify(borMem)); } catch {}
+  }
+  function guardarBorrador(jid, texto, extra = {}) {
+    const b = borradores(), previo = b[jid] && b[jid].previo;
+    if (texto.trim()) {
+      const c = extra.cita;
+      b[jid] = { t: texto, ts: Date.now(), ...(previo ? { previo } : {}), ...extra, cita: c ? { id: c.id, de_mi: c.de_mi, autor_nombre: c.autor_nombre, texto: c.texto, tipo: c.tipo } : null };
+    } else if (previo) b[jid] = { t: previo, ts: Date.now(), cita: null };
+    else if (b[jid]) delete b[jid];
+    else return;
+    guardarBorradores(b);
+  }
+  // Mensaje que deja listo el CRM. El sugerido de "Por contactar" no pisa lo que la persona ya había escrito.
+  function precargarBorrador(jid, texto, sugerido) {
+    const v = borradorDe(jid);
+    if (sugerido && v && !v.auto) return;
+    const previo = !v ? null : v.auto ? v.previo : v.t !== texto ? v.t : null;
+    guardarBorrador(jid, texto, { auto: true, previo: previo || undefined });
+  }
+  // Responder a un mensaje (o dejar de hacerlo): la cita se guarda junto con lo escrito.
+  function citar(m) {
+    cita = m;
+    const t = $('wa-txt');
+    if (t && t.dataset.jid === sel && t.value.trim()) guardarBorrador(sel, t.value, { cita });
+    pintarPie();
+  }
+
   // ---------- escribir ----------
   let archivo = null;   // { nombre, mime, base64, tam }
   let pieEscribible = null;   // lo que mostraba el pie la última vez: así el chequeo de estado (cada 15 s) no lo repinta si no cambió
@@ -1385,9 +1430,11 @@ html.wa-cel #ib-tabs{display:none!important}
       return;
     }
     const viejo = $('wa-txt');
-    const borrador = viejo ? viejo.value : '';
+    // La caja es de un solo chat: al pasar a otro se muestra el borrador de ese otro, nunca el texto del anterior.
+    const mismo = !!(viejo && viejo.dataset.jid === sel);
+    const borrador = mismo ? viejo.value : (borradorDe(sel) || { t: '' }).t;
     // Si estaba escribiendo, el foco y el cursor vuelven a la caja nueva (antes se perdían cada vez que se repintaba).
-    const foco = !!(viejo && document.activeElement === viejo);
+    const foco = !!(mismo && document.activeElement === viejo);
     const ini = viejo ? viejo.selectionStart : 0, fin = viejo ? viejo.selectionEnd : 0;
     if (cel()) return pieCel(p, borrador, foco, ini, fin);
     p.innerHTML = `
@@ -1401,6 +1448,8 @@ html.wa-cel #ib-tabs{display:none!important}
       </form>`;
     const t = $('wa-txt');
     t.value = borrador;
+    t.dataset.jid = sel;
+    t.addEventListener('input', () => guardarBorrador(t.dataset.jid, t.value, { cita }));
     if (foco) { t.focus(); try { t.setSelectionRange(ini, fin); } catch {} }
     const crecer = () => { t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; };
     crecer();
@@ -1409,7 +1458,7 @@ html.wa-cel #ib-tabs{display:none!important}
     $('wa-form').addEventListener('submit', (e) => { e.preventDefault(); enviar(); });
     $('wa-adj').onclick = () => $('wa-file').click();
     $('wa-file').onchange = (e) => { const f = e.target.files[0]; if (f) elegirArchivo(f); };
-    const sc = $('wa-sin-cita'); if (sc) sc.onclick = () => { cita = null; pintarPie(); };
+    const sc = $('wa-sin-cita'); if (sc) sc.onclick = () => citar(null);
     const sa = $('wa-sin-archivo'); if (sa) sa.onclick = () => { archivo = null; pintarPie(); };
     // Pegar una captura o arrastrar un archivo al chat también adjunta.
     t.addEventListener('paste', (e) => { const f = [...(e.clipboardData && e.clipboardData.files || [])][0]; if (f) { e.preventDefault(); elegirArchivo(f); } });
@@ -1437,6 +1486,8 @@ html.wa-cel #ib-tabs{display:none!important}
       </form>`;
     const t = $('wa-txt'), b = $('wa-send');
     t.value = borrador;
+    t.dataset.jid = sel;
+    t.addEventListener('input', () => guardarBorrador(t.dataset.jid, t.value, { cita }));
     if (foco) { t.focus(); try { t.setSelectionRange(ini, fin); } catch {} }
     // Sin texto ni archivo, el botón redondo es el micrófono: se mantiene apretado para grabar.
     const modo = () => {
@@ -1455,7 +1506,7 @@ html.wa-cel #ib-tabs{display:none!important}
     $('wa-adj').onclick = menuAdjuntar;
     $('wa-file-foto').onchange = (e) => { const f = e.target.files[0]; if (f) elegirArchivo(f); };
     $('wa-file-doc').onchange = (e) => { const f = e.target.files[0]; if (f) elegirArchivo(f); };
-    const sc = $('wa-sin-cita'); if (sc) sc.onclick = () => { cita = null; pintarPie(); };
+    const sc = $('wa-sin-cita'); if (sc) sc.onclick = () => citar(null);
     const sa = $('wa-sin-archivo'); if (sa) sa.onclick = () => { archivo = null; pintarPie(); };
     b.addEventListener('pointerdown', (e) => { if (b.dataset.mic === 'true') grabar(e, b); });
     b.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1538,7 +1589,10 @@ html.wa-cel #ib-tabs{display:none!important}
     // Se ve al toque, con el relojito; cuando el puente responde pasa a una tilde.
     const tmp = { jid, id: 'tmp-' + Date.now(), de_mi: 1, ts: Math.floor(Date.now() / 1000), tipo: arch ? (arch.nota_voz ? 'audio' : /^image\//.test(arch.mime) ? 'imagen' : 'documento') : 'texto', media_seg: arch && arch.seg ? arch.seg : null, texto: texto || null, media_nombre: arch ? arch.nombre : null, estado: 1, enviado_por: usuario() || null, cita_id: citaId, cita_texto: cita ? cita.texto : null, cita_autor: cita ? (cita.de_mi ? 'Tú' : cita.autor_nombre) : null };
     juntar([tmp]); pintarHilo();
-    t.value = ''; cita = null; archivo = null; pintarPie();
+    const citada = cita;
+    if (texto) guardarBorrador(jid, '');
+    const quedo = (borradorDe(jid) || { t: '' }).t;
+    t.value = quedo; cita = null; archivo = null; pintarPie();
     { const t2 = $('wa-txt'); if (t2) t2.focus(); }
     try {
       const r = await api('enviar', { body: { jid, texto, cita_id: citaId, archivo: arch ? { nombre: arch.nombre, mime: arch.mime, base64: arch.base64, ...(arch.nota_voz ? { nota_voz: true } : {}) } : null } });
@@ -1550,7 +1604,18 @@ html.wa-cel #ib-tabs{display:none!important}
       if (sel === jid) pintarHilo();
     } catch (e) {
       msjs = msjs.filter((m) => m.id !== tmp.id);
-      if (sel === jid) { pintarHilo(); const t2 = $('wa-txt'); if (t2 && !t2.value) t2.value = texto; }
+      // Lo que no salió vuelve a la caja (o queda como borrador si ya se está mirando otro chat). Si mientras tanto
+      // se escribió otra cosa, no se la pisa: lo que falló vuelve cuando se mande eso.
+      if (texto) {
+        const v = borradorDe(jid), ahora = v ? v.t : '';
+        if (ahora === quedo) {
+          guardarBorrador(jid, texto, { cita: citada, previo: quedo || undefined });
+          const t2 = $('wa-txt');
+          if (sel === jid && t2) { t2.value = texto; cita = citada; pintarPie(); }
+        } else guardarBorrador(jid, ahora, { cita: v ? v.cita : null, previo: texto });
+        pintarLista();
+      }
+      if (sel === jid) pintarHilo();
       aviso('No se mandó: ' + e.message, true);
     } finally {
       mandando = false;
@@ -1582,15 +1647,20 @@ html.wa-cel #ib-tabs{display:none!important}
     await pContactar;
     const pend = texto ? { mensaje: texto } : contactarDe(num);
     // El mensaje sugerido queda en la caja, sin mandar: se puede cambiar antes de tocar Enviar.
-    const precargar = () => { const t = $('wa-txt'); if (pend && t) { t.value = pend.mensaje; t.dispatchEvent(new Event('input')); t.focus(); t.setSelectionRange(t.value.length, t.value.length); } };
+    const precargar = (jid) => {
+      if (!pend) return;
+      precargarBorrador(jid, pend.mensaje, !texto);
+      const t = $('wa-txt'), b = borradorDe(jid);
+      if (t && b) { t.value = b.t; cita = b.cita || null; pintarPie(); const n = $('wa-txt'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    };
     const ya = [...chats.values()].find((c) => !c.es_grupo && c.numero && sufijo(c.numero) === sufijo(num));
-    if (ya) { const p = abrir(ya.jid, true); precargar(); return p; }
+    if (ya) { const p = abrir(ya.jid, true); precargar(ya.jid); return p; }
     if (sel) cerrar();
     $('wa-hilo').innerHTML = `<div class="ib-vacio">Buscando el chat de +${esc(num)}…</div>`;
     try {
       const r = await api('chat', { body: { numero: num } });
       chats.set(r.chat.jid, r.chat);
-      const p = abrir(r.chat.jid, true); precargar();
+      const p = abrir(r.chat.jid, true); precargar(r.chat.jid);
       await p;
     } catch (e) {
       const motivo = e.status === 404 ? `+${num} no tiene WhatsApp.` : `No se pudo abrir el chat de +${num}: ${e.message}.`;
