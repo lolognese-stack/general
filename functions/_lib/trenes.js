@@ -1,5 +1,6 @@
 // Buscador de trenes del cotizador: lee lo que una persona copió de la lista de trenes de https://book.perurail.com/.
-//   POST /api/ct/cotizaciones/:id/trenes/:lid { texto }
+//   POST /api/ct/cotizaciones/:id/trenes/:lid { texto, tramo?, fecha? }
+// tramo y fecha vienen cuando la línea es un paquete con tren adentro: ahí la línea no dice cuál de los dos viajes es.
 // Solo lee y muestra: elegir un tren guarda la línea con el PUT de siempre. No reserva ni compra.
 //
 // A propósito no consulta PeruRail: su sitio rechaza los navegadores automáticos y no hay que disfrazarse para entrar.
@@ -99,15 +100,17 @@ export async function trenesDeLinea(env, cotId, lid, body) {
 
   // Otra fecha u otro tramo que los de la línea: se muestra, pero no se puede elegir.
   const no = [], avisos = [];
-  if (l.fecha) {
-    const [a, m, d] = l.fecha.split('-').map(Number), semana = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
-    if (r.fecha.dia !== d || r.fecha.mes !== m) no.push(`Buscaste el ${dmTxt(r.fecha.dia, r.fecha.mes)} y la línea es del ${dmTxt(d, m)}.`);
-    else if (r.fecha.semana >= 0 && r.fecha.semana !== semana) no.push(`Buscaste el ${dmTxt(d, m)} de otro año: la línea es de ${a}.`);
+  const pedido = tramoDeTexto(body.tramo), fecha = /^\d{4}-\d{2}-\d{2}$/.test(body.fecha || '') ? body.fecha : l.fecha;
+  const es = pedido ? 'acá pusiste' : 'la línea es';
+  if (fecha) {
+    const [a, m, d] = fecha.split('-').map(Number), semana = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+    if (r.fecha.dia !== d || r.fecha.mes !== m) no.push(`Buscaste el ${dmTxt(r.fecha.dia, r.fecha.mes)} y ${es} ${pedido ? 'el' : 'del'} ${dmTxt(d, m)}.`);
+    else if (r.fecha.semana >= 0 && r.fecha.semana !== semana) no.push(`Buscaste el ${dmTxt(d, m)} de otro año: ${es} ${pedido ? 'el' : 'de'} ${a}.`);
   } else avisos.push('La línea no tiene fecha: revisá que sea la del viaje.');
-  const tramo = tramoDeTexto(l.descripcion), x = r.trenes[0];
+  const tramo = pedido || tramoDeTexto(l.descripcion), x = r.trenes[0];
   if (tramo && x) {
     const igual = (a, b) => x.desde.clave === a.clave && x.hasta.clave === b.clave;
-    if (!igual(tramo.desde, tramo.hasta) && !(tramo.ambos && igual(tramo.hasta, tramo.desde))) no.push(`Buscaste ${x.desde.nombre} → ${x.hasta.nombre} y la línea es ${tramo.desde.nombre} → ${tramo.hasta.nombre}.`);
+    if (!igual(tramo.desde, tramo.hasta) && !(tramo.ambos && igual(tramo.hasta, tramo.desde))) no.push(`Buscaste ${x.desde.nombre} → ${x.hasta.nombre} y ${es} ${tramo.desde.nombre} → ${tramo.hasta.nombre}.`);
   }
   if (r.personas && r.personas < asientos) avisos.push(`Buscaste para ${r.personas} y viajan ${asientos}: puede no haber lugar para todos.`);
   if (r.sin_leer > 0) avisos.push(`Hay ${r.sin_leer === 1 ? 'un precio' : r.sin_leer + ' precios'} que no pude leer: mirá también la lista de PeruRail.`);

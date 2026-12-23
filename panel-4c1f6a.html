@@ -21144,15 +21144,45 @@ const trenExtension = () => !!document.documentElement.dataset.llPerurail;
 const trenPedir = (m) => window.postMessage({ canal: TREN_CANAL, para: 'extension', ...m }, location.origin);
 const RE_NOTA_TREN = /^(Falta el precio|Sin precio en el tarifario|Esta ruta no está en la tabla|PeruRail,)/;
 const esTrenLin = (l) => !!l && (l.tipo === 'tren' || (l.tipo !== 'hotel' && l.tipo !== 'paquete' && /^tren\b/i.test(String(l.descripcion || '').trim())));
-const trenAccHtml = (l, ed) => (ed && esTrenLin(l) ? `<div class="it-vue"><button type="button" class="chico" data-trenes="${l.id}">Buscar trenes</button></div>` : '');
+// Paquete o tour que entra a Machu Picchu en tren: qué día de la línea va el tren de ida y cuál el de vuelta (0 = no lo trae),
+// según los pasos de su ficha; sin ficha, según el nombre y lo que incluye. null = no lleva tren (o es el tren local, que
+// PeruRail no vende en esta web).
+function trenesPaquete(l) {
+  if (!l || esTrenLin(l) || esTrasladoLin(l) || !['paquete', 'tour', 'manual'].includes(l.tipo) || /tren local/i.test(l.descripcion || '') || /^(ticket|entrada|suplemento)\b/i.test(l.descripcion || '')) return null;
+  const mp = diaMachu(l); if (!mp) return null;
+  const s = l.servicio_id ? (datos && datos.servicios || []).find((x) => x.id === l.servicio_id) : null;
+  const nDias = l.web_dia ? 1 : diasDeLineaCot(l, s), todo = `${l.descripcion || ''} ${s && s.incluye || ''}`;
+  if (/desde aguas calientes/i.test(l.descripcion || '')) return /\btren\b/i.test(todo) ? { ida: 0, vuelta: Math.min(mp, nDias) } : null;
+  const ficha = (l.dias_ficha || []).slice(0, nDias), dias = ficha.map((d) => (d && d.actividades || []).filter((a) => /\btren\b/i.test(a) && !/v[ií]as? del? tren|km\s*104/i.test(a)));
+  const RE_VUELTA = /regreso|retorno|vuelta/i;
+  const ida = dias.findIndex((as) => as.some((a) => !RE_VUELTA.test(a))) + 1;
+  let vuelta = 0; dias.forEach((as, i) => { if (as.some((a) => RE_VUELTA.test(a))) vuelta = i + 1; });
+  // Sin tren de regreso en la ficha se vuelve el último día de Machu Picchu.
+  if (ida || vuelta) return { ida, vuelta: vuelta || (l.web_dia ? 0 : Math.max(Math.min(mp, nDias), ...ficha.map((d, i) => (d && RE_MACHU.test(d.titulo || '') ? i + 1 : 0)))) };
+  if (!/\btren\b/i.test(todo)) return null;
+  // A pie se llega caminando: solo el tren de vuelta.
+  return { ida: /in[ck]a trail|camino in[ck]a|salkantay|trek/i.test(todo) ? 0 : Math.max(1, mp - (/\d\s*D\s*\/\s*\d+\s*N/i.test(`${l.descripcion} ${s && s.duracion || ''}`) ? 1 : 0)), vuelta: mp };
+}
+// Los trenes elegidos para un paquete quedan en su nota interna, uno por viaje: el precio del paquete ya los trae.
+const RE_TREN_PAQ = (v) => new RegExp(`Tren ${v} \\d\\d/\\d\\d \\(PeruRail,(?:(?!Tren (?:ida|vuelta) )[^\\n])*?Falta comprar\\.`);
+const trenAnotado = (l, v) => (String(l.nota || '').match(RE_TREN_PAQ(v)) || [''])[0];
+const trenAccHtml = (l, ed) => (ed && (esTrenLin(l) || trenesPaquete(l)) ? `<div class="it-vue"><button type="button" class="chico" data-trenes="${l.id}">Buscar trenes</button></div>` : '');
 // Cómo se llama cada punta en el buscador de PeruRail.
 const estacionPR = (t) => (/ollanta/i.test(t) ? 'Ollantaytambo' : /machu|aguas\s*calientes/i.test(t) ? 'MachuPicchu' : /urubamba/i.test(t) ? 'Urubamba' : /hidroel/i.test(t) ? 'Hidroelectrica' : /cus[ck]o|cuzco/i.test(t) ? 'Ciudad de Cusco' : '');
-function trenesDlg(c, l) {
+function trenesDlg(c, l, viaje) {
   if (!usuario()) { elegirSoy(); return; }
   const p = cot.pedido, pax = Number(l.pasajeros) || 1;
   const usd0 = (n) => `US$ ${Number(n).toLocaleString('es-PE', { maximumFractionDigits: 2 })}`;
   const puntas = String(l.descripcion || '').replace(/\s*\([^)]*\)\s*$/, '').split(' · ').pop().split(/→|->|↔/).map(estacionPR);
   const tramo = puntas.length === 2 && puntas[0] && puntas[1] ? puntas.join(' → ') : 'El de la línea';
+  // Paquete: se elige ida o vuelta, y la fecha sale del día de la ficha en que va ese tren.
+  const paq = trenesPaquete(l), viajes = paq ? ['ida', 'vuelta'].filter((v) => paq[v]) : [];
+  const v0 = viajes.includes(viaje) ? viaje : viajes.find((v) => !trenAnotado(l, v)) || viajes[0];
+  const fechaPaq = (v) => (l.fecha ? new Date(Date.parse(l.fecha + 'T12:00:00Z') + (paq[v] - 1) * 86400e3).toISOString().slice(0, 10) : '');
+  const paqHtml = !paq ? '' : `<div class="fila"><label>Viaje<select name="t_viaje">${viajes.map((v) => `<option value="${v}" ${v === v0 ? 'selected' : ''}>${v === 'ida' ? 'Ida a Machu Picchu' : 'Vuelta de Machu Picchu'}</option>`).join('')}</select></label>
+      <label>Fecha<input name="t_fecha" type="date" value="${esc(fechaPaq(v0))}"></label>
+      <label>Estación<select name="t_est"><option>Ollantaytambo</option><option value="Ciudad de Cusco">Cusco</option><option>Urubamba</option></select></label></div>
+      <p class="nota" style="margin:0">El tren ya está en el precio del paquete: al elegir se anota el horario y el precio no cambia.</p>`;
   // Edades del pedido: PeruRail pide aparte a los de 3 a 11 y a los menores de 3.
   const eds = (p.menores || []).filter(Number.isInteger), con = eds.length && (Number(p.adultos) || 0) + eds.length === pax;
   const n = con ? [pax - eds.filter((e) => e < 12).length, eds.filter((e) => e >= 3 && e < 12).length, eds.filter((e) => e < 3).length] : [pax, 0, 0];
@@ -21162,7 +21192,7 @@ function trenesDlg(c, l) {
       <label>Lista de trenes<textarea name="t_texto" rows="3" placeholder="Pegar acá"></textarea></label>`;
   abrirDialogo(`<h3>Buscar trenes en PeruRail</h3><p class="nota" style="margin:0">${esc(l.descripcion)} · ${pax} ${pax === 1 ? 'pasajero' : 'pasajeros'}</p>
     <div id="ct-tr-guia" style="display:flex;flex-direction:column;gap:12px">
-      <dl class="tr-datos"><dt>Viaje</dt><dd>Solo ida</dd><dt>Tramo</dt><dd>${esc(tramo)}</dd><dt>Fecha</dt><dd>${l.fecha ? esc(l.fecha.split('-').reverse().join('/')) : 'Sin fecha en la línea'}${p.fecha_tentativa ? ' <small>(tentativa)</small>' : ''}</dd><dt>Pasajeros</dt><dd>${esc(quienes)}</dd></dl>
+      ${paqHtml}<dl class="tr-datos">${paq ? '' : `<dt>Viaje</dt><dd>Solo ida</dd><dt>Tramo</dt><dd>${esc(tramo)}</dd><dt>Fecha</dt><dd>${l.fecha ? esc(l.fecha.split('-').reverse().join('/')) : 'Sin fecha en la línea'}${p.fecha_tentativa ? ' <small>(tentativa)</small>' : ''}</dd>`}<dt>Pasajeros</dt><dd>${esc(quienes)}</dd></dl>
       ${pax >= 12 ? `<p class="nota" style="margin:0">PeruRail vende los grupos de 12 o más por otro camino (“Grupo 12+”): para ver precios, ${ext ? `se busca para ${TREN_MAX}` : 'buscá con menos personas'}.</p>` : ''}
       ${ext ? `<p class="nota" style="margin:0">Se abre PeruRail con estos datos puestos. Tocá Buscar allá y los trenes vuelven solos.</p><details><summary>Pegar la lista a mano</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${pegarHtml}</div></details>` : pegarHtml}</div>
     <div class="fila" id="ct-tr-filtros" hidden><label>Tren<select name="t_clase"><option value="">Todos</option></select></label>
@@ -21170,13 +21200,19 @@ function trenesDlg(c, l) {
     <div class="mp-res" id="ct-tr-res" aria-live="polite" style="min-height:0"></div>
     <div class="pie"><button type="button" id="ct-tr-otra" hidden>${ext ? 'Buscar de nuevo' : 'Pegar otra lista'}</button><button value="cancel" formnovalidate>Cerrar</button>${ext ? '<button type="button" class="prim" id="ct-tr-abrir">Abrir PeruRail</button>' : ''}</div>`, () => ' ');
   const dlg = $('#ct-dlg'), f = $('#ct-dlg-f'), res = $('#ct-tr-res'), otra = $('#ct-tr-otra'), abrirPR = $('#ct-tr-abrir');
+  // Lo que hay que buscar: en un paquete lo dicen los campos; en una línea de tren, la línea.
+  const busco = () => {
+    if (!paq) return { desde: puntas.length === 2 ? puntas[0] : '', hasta: puntas.length === 2 ? puntas[1] : '', fecha: l.fecha || '' };
+    const x = [f.t_est.value, 'MachuPicchu']; if (f.t_viaje.value === 'vuelta') x.reverse();
+    return { desde: x[0], hasta: x[1], fecha: f.t_fecha.value };
+  };
   let vista = null, turno = 0;   // vista: { trenes, no, avisos, fecha, leido_ms }
   const ver = (lista) => { $('#ct-tr-guia').style.display = lista ? 'none' : 'flex'; $('#ct-tr-filtros').hidden = !lista || !vista.trenes.length; otra.hidden = !lista; if (abrirPR) abrirPR.hidden = lista; };
   const pintar = () => {
     const ts = vista.trenes.filter((t) => !f.t_clase.value || t.clase === f.t_clase.value)
       .sort((a, b) => (f.t_orden.value === 'precio' ? a.precio_pp - b.precio_pp : 0) || a.sale.localeCompare(b.sale) || a.precio_pp - b.precio_pp);
     const dm = `${String(vista.fecha.dia).padStart(2, '0')}/${String(vista.fecha.mes).padStart(2, '0')}`;
-    res.innerHTML = `${vista.no.length ? `<p class="mp-err">${esc(vista.no.join(' '))} Para elegir, buscá de nuevo con los datos de la línea.</p>` : ''}${vista.avisos.map((a) => `<p class="nota">${esc(a)}</p>`).join('')}
+    res.innerHTML = `${vista.no.length ? `<p class="mp-err">${esc(vista.no.join(' '))} Para elegir, buscá de nuevo con los datos de acá.</p>` : ''}${vista.avisos.map((a) => `<p class="nota">${esc(a)}</p>`).join('')}
       ${ts.length ? `<p class="nota">PeruRail, trenes del ${dm}. Los precios y lugares cambian hasta comprar.</p><ul class="mp-lista">${ts.map((t) => `<li class="mp-ruta vu-fila"><span class="vu-hora"><b>${esc(t.sale)} → ${esc(t.llega)}</b>${t.otro_dia ? ' <small>(+1)</small>' : ''}</span><span class="vu-aer">${esc(t.clase)} <small>${esc(t.numero)}${t.con_bus ? ' · bus y tren' : ''}</small></span>
         <span class="vu-precio"><b>${usd0(t.precio_pp)}</b> <small>p/p</small>${pax > 1 ? `<small class="vu-tot">${usd0(t.total)} los ${pax}</small>` : ''}</span>${vista.no.length ? '' : `<button type="button" class="chico" data-tr="${vista.trenes.indexOf(t)}" aria-label="Elegir ${esc(t.clase)} ${esc(t.numero)} de las ${esc(t.sale)}">Elegir</button>`}</li>`).join('')}</ul>`
         : `<p><b>PeruRail no mostró trenes para el ${dm}.</b></p>`}`;
@@ -21187,7 +21223,7 @@ function trenesDlg(c, l) {
     const k = ++turno;
     res.innerHTML = '<p class="nota">Leyendo la lista…</p>';
     try {
-      const r = await api(`cotizaciones/${c.id}/trenes/${l.id}`, { method: 'POST', body: { texto: texto.slice(0, 60000) } });
+      const r = await api(`cotizaciones/${c.id}/trenes/${l.id}`, { method: 'POST', body: { texto: texto.slice(0, 60000), ...(paq ? { tramo: `${busco().desde} → ${busco().hasta}`, fecha: busco().fecha } : {}) } });
       if (k !== turno || !res.isConnected) return;
       vista = { ...r, leido_ms: Date.now() };
       f.t_clase.innerHTML = `<option value="">Todos</option>${[...new Set(r.trenes.map((t) => t.clase))].sort().map((x) => `<option>${esc(x)}</option>`).join('')}`;
@@ -21199,8 +21235,14 @@ function trenesDlg(c, l) {
   function buscarPR() {
     turno++; trenBusqueda++;
     res.innerHTML = '<p class="nota">Esperando la lista de PeruRail… Tocá Buscar en la pestaña que se abrió.</p>';
-    trenPedir({ tipo: 'buscar', id: trenBusqueda, datos: { desde: puntas.length === 2 ? puntas[0] : '', hasta: puntas.length === 2 ? puntas[1] : '', fecha: l.fecha || '',
+    trenPedir({ tipo: 'buscar', id: trenBusqueda, datos: { ...busco(),
       adultos: pax > TREN_MAX ? TREN_MAX : n[0], ninos: pax > TREN_MAX ? 0 : n[1], infantes: pax > TREN_MAX ? 0 : n[2] } });
+  }
+  if (paq) {
+    // Otro viaje u otra fecha: lo que se estaba esperando deja de valer.
+    const soltar = () => { turno++; trenBusqueda++; if (ext) trenPedir({ tipo: 'cancelar' }); res.innerHTML = ''; };
+    f.t_viaje.addEventListener('change', () => { f.t_fecha.value = fechaPaq(f.t_viaje.value); soltar(); });
+    f.t_fecha.addEventListener('change', soltar); f.t_est.addEventListener('change', soltar);
   }
   if (ext) {
     const alRecibir = (e) => {
@@ -21213,7 +21255,24 @@ function trenesDlg(c, l) {
     dlg.addEventListener('close', () => { window.removeEventListener('message', alRecibir); trenBusqueda++; trenPedir({ tipo: 'cancelar' }); }, { once: true });
     abrirPR.addEventListener('click', buscarPR);
   }
+  async function elegirPaq(t, b) {
+    b.disabled = true;
+    const d = new Date(vista.leido_ms), dos = (x) => String(x).padStart(2, '0'), v = f.t_viaje.value;
+    const nuevo = `Tren ${v} ${dos(vista.fecha.dia)}/${dos(vista.fecha.mes)} (PeruRail, ${dos(d.getDate())}/${dos(d.getMonth() + 1)} ${dos(d.getHours())}:${dos(d.getMinutes())}): ${t.clase} ${t.numero}, ${t.desde} ${t.sale} a ${t.hasta} ${t.llega}${t.con_bus ? ', bus y tren' : ''}, ${usd0(t.precio_pp)} por adulto. Falta comprar.`;
+    const resto = ['ida', 'vuelta'].reduce((n, x) => n.replace(RE_TREN_PAQ(x), ''), String(l.nota || '')).replace(/ {2,}/g, ' ').trim();
+    const nota = [resto, ...['ida', 'vuelta'].map((x) => (x === v ? nuevo : trenAnotado(l, x)))].filter(Boolean).join(' ');
+    try {
+      if (nota.length > 500) throw new Error('No entra en la nota de la línea: acortala con Cambiar y elegí de nuevo.');
+      cot = await api(`cotizaciones/${c.id}/lineas/${l.id}`, { method: 'PUT', body: { nota } });
+      const l2 = cot.lineas.find((x) => x.id === l.id), falta = viajes.find((x) => !trenAnotado(l2, x));
+      // El otro viaje se abre recién cuando esta ventana terminó de cerrarse: comparten el mismo cuadro.
+      if (falta) dlg.addEventListener('close', () => trenesDlg(c, l2, falta), { once: true });
+      dlg.close(); dibujarCotizacion();
+      toast(`Tren de ${v} anotado${falta ? `, falta el de ${falta}` : ''}`);
+    } catch (x) { b.disabled = false; $('#ct-dlg-msg').textContent = x.message; }
+  }
   async function elegir(t, b) {
+    if (paq) return elegirPaq(t, b);
     b.disabled = true;
     const d = new Date(vista.leido_ms), total = Number(t.total).toFixed(2);
     // En un tren del tarifario la venta sale del neto (precio final); en una línea a mano se escriben los dos, sin margen.
