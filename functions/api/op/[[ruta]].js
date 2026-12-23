@@ -171,7 +171,7 @@ export async function onRequest({ request, env, params }) {
     if (ruta === 'biblioteca/tarifario.csv' && metodo === 'GET') return exportarTarifario(env);
     if (a === 'fotos' && !id) { if (metodo === 'GET') return listarFotos(env); if (metodo === 'POST') return guardarFoto(env, b, por); }
     if (a === 'fotos' && id && metodo === 'DELETE') return borrarFoto(env, Number(id));
-    if (ruta === 'reportes' && metodo === 'GET') return reportes(env, { desde: q('desde'), hasta: q('hasta'), por: q('por') });
+    if (ruta === 'reportes' && metodo === 'GET') return reportes(env, { desde: q('desde'), hasta: q('hasta'), por: q('por') }, rol);
 
     // ----- clientes -----
     if (ruta === 'clientes/importar' && metodo === 'POST') return importarClientes(env, b, por);
@@ -194,7 +194,7 @@ export async function onRequest({ request, env, params }) {
     }
 
     // ----- números -----
-    if (ruta === 'numeros' && metodo === 'GET') return numeros(env, /^\d{4}-\d{2}$/.test(q('mes')) ? q('mes') : hoyLima().slice(0, 7));
+    if (ruta === 'numeros' && metodo === 'GET') return numeros(env, /^\d{4}-\d{2}$/.test(q('mes')) ? q('mes') : hoyLima().slice(0, 7), rol);
     if (ruta === 'revisar-pagos' && metodo === 'GET') return pagosPorRevisar(env);
     if (a === 'export' && id && metodo === 'GET') return exportar(env, id);
 

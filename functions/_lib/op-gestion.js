@@ -398,7 +398,8 @@ export async function guardarCliente(env, id, b) {
 }
 
 // ---------- Cómo voy: los números del mes ----------
-export async function numeros(env, mes) {
+// La ganancia es la que escribe el dueño en Finanzas › Mis ganancias; solo se manda si pregunta el admin.
+export async function numeros(env, mes, rol) {
   const cfg = await config(env);
   const ventas = await listaVentas(env, { filtro: 'todas' });
   const delMes = ventas.filter((v) => (v.creado_en || '').slice(0, 7) === mes);
@@ -411,7 +412,9 @@ export async function numeros(env, mes) {
   const costoVentas = gastos.filter((g) => g.venta_id).reduce((a, g) => a + g.total_usd_cent, 0);
   const igvCompras = gastos.reduce((a, g) => a + (g.moneda === 'USD' ? g.igv_cent : Math.round(g.igv_cent / (g.tc || cfg.tc))), 0);
   const vendido = vivas.reduce((a, v) => a + v.plata.total, 0);
-  const ganancia = vivas.reduce((a, v) => a + (v.plata.ganancia_real ?? v.plata.ganancia_cotizada), 0);
+  const esAdmin = rol === 'admin';
+  const escritas = new Map(esAdmin ? (await env.DB.prepare('SELECT venta_id, monto_cent FROM venta_ganancias').all()).results.map((x) => [x.venta_id, x.monto_cent]) : []);
+  const ganancia = esAdmin ? vivas.reduce((a, v) => a + (escritas.get(v.id) || 0), 0) : undefined;
   const igvVentas = vivas.filter((v) => v.factura_json).reduce((a, v) => a + Math.round(v.plata.total - v.plata.total / (1 + cfg.igv_pct / 100)), 0);
   const porCobrar = ventas.filter((v) => v.estado !== 'cancelada').reduce((a, v) => a + Math.max(0, v.plata.saldo), 0);
   // Conversión por canal: leads creados en el mes contra ventas de esos leads.
@@ -424,9 +427,9 @@ export async function numeros(env, mes) {
   vivas.forEach((v) => { const k = v.producto_nombre; porDestino[k] = porDestino[k] || { producto: k, n: 0, total: 0 }; porDestino[k].n++; porDestino[k].total += v.plata.total; });
   const resenas = ventas.filter((v) => v.resena_en && v.resena_en.slice(0, 7) === mes).map((v) => ({ id: v.id, nombre: v.nombre, estrellas: v.resena_estrellas, texto: v.resena_texto }));
   return json({
-    mes, ventas_n: vivas.length, vendido, cobrado, por_cobrar: porCobrar, ganancia, ticket: vivas.length ? Math.round(vendido / vivas.length) : 0,
+    mes, ventas_n: vivas.length, vendido, cobrado, por_cobrar: porCobrar, ganancia, sin_ganancia: esAdmin ? vivas.filter((v) => !escritas.has(v.id)).length : undefined, ticket: vivas.length ? Math.round(vendido / vivas.length) : 0,
     canceladas_n: canceladas.length, retenido: canceladas.reduce((a, v) => a + (v.retenido_centavos || 0), 0),
-    gastos_agencia: gastosAg, costo_ventas_facturado: costoVentas, utilidad_estimada: ganancia - gastosAg,
+    gastos_agencia: gastosAg, costo_ventas_facturado: costoVentas, utilidad_estimada: esAdmin ? ganancia - gastosAg : undefined,
     igv_ventas: igvVentas, igv_compras: igvCompras, igv_diferencia: igvVentas - igvCompras,
     canales: Object.values(canales).sort((a, b) => b.leads - a.leads), por_destino: Object.values(porDestino).sort((a, b) => b.total - a.total),
     resenas, metodos: Object.values(pagos.reduce((m, p) => { const k = p.proveedor; m[k] = m[k] || { medio: k, total: 0, n: 0 }; m[k].total += p.tipo === 'reembolso' ? -p.monto_centavos : p.monto_centavos; m[k].n++; return m; }, {})),

@@ -384,7 +384,8 @@ export async function fotoDeViaje(env, v, crm) {
 // ======================================================================
 // REPORTES
 // ======================================================================
-export async function reportes(env, { desde, hasta, por = 'mes' }) {
+// Ganancia: la escrita en Finanzas › Mis ganancias, solo para el admin. El margen sale de las ventas que ya la tienen.
+export async function reportes(env, { desde, hasta, por = 'mes' }, rol) {
   const d = esFecha(desde) ? desde : `${hoyLima().slice(0, 4)}-01-01`;
   const h = esFecha(hasta) ? hasta : hoyLima();
   const clave = {
@@ -394,13 +395,14 @@ export async function reportes(env, { desde, hasta, por = 'mes' }) {
   const { results } = await env.DB.prepare(`SELECT ${clave} AS clave, COUNT(*) AS ventas, SUM(v.adultos + v.menores) AS pax,
       SUM(v.total_centavos + COALESCE((SELECT SUM(monto_centavos) FROM venta_cargos c WHERE c.venta_id = v.id), 0)) AS vendido,
       SUM(COALESCE((SELECT SUM(CASE WHEN p.tipo = 'reembolso' THEN -p.monto_centavos ELSE p.monto_centavos END) FROM venta_pagos p WHERE p.venta_id = v.id AND p.estado = 'aprobado'), 0)) AS cobrado,
-      SUM(COALESCE((SELECT SUM(s.costo_cent) FROM venta_servicios s WHERE s.venta_id = v.id AND s.estado <> 'cancelado' AND s.del_pasajero = 0), 0)) AS costo,
+      SUM(COALESCE(g.monto_cent, 0)) AS ganancia, COUNT(g.venta_id) AS con_ganancia,
+      SUM(CASE WHEN g.venta_id IS NOT NULL THEN v.total_centavos + COALESCE((SELECT SUM(monto_centavos) FROM venta_cargos c WHERE c.venta_id = v.id), 0) ELSE 0 END) AS vendido_con_ganancia,
       SUM(CASE WHEN v.comision_pct > 0 THEN v.total_centavos * v.comision_pct / 100 ELSE 0 END) AS comisiones,
       AVG(v.resena_estrellas) AS estrellas
-    FROM ventas v LEFT JOIN leads l ON l.id = v.lead_id
+    FROM ventas v LEFT JOIN leads l ON l.id = v.lead_id LEFT JOIN venta_ganancias g ON g.venta_id = v.id
     WHERE v.estado <> 'cancelada' AND substr(v.creado_en, 1, 10) BETWEEN ? AND ?
     GROUP BY 1 ORDER BY ${por === 'mes' || por === 'salida' ? '1' : 'vendido DESC'}`).bind(d, h).all();
-  return json({ desde: d, hasta: h, por, filas: results.map((r) => ({ ...r, ganancia: r.vendido - r.costo - Math.round(r.comisiones || 0), comisiones: Math.round(r.comisiones || 0) })) });
+  return json({ desde: d, hasta: h, por, filas: results.map(({ ganancia, con_ganancia, vendido_con_ganancia, ...r }) => ({ ...r, comisiones: Math.round(r.comisiones || 0), ...(rol === 'admin' ? { ganancia, con_ganancia, vendido_con_ganancia } : {}) })) });
 }
 
 // ======================================================================

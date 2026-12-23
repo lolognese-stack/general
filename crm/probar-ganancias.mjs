@@ -36,6 +36,12 @@ assert.equal(d.resumen.por_recoger, -5000, 'se puede recoger de más'); assert.d
 for (const b of [{ monto_cent: 0, fecha: '2026-12-20' }, { monto_cent: 1.5, fecha: '2026-12-20' }, { monto_cent: 100, fecha: '2026-02-31' }, { monto_cent: 100 }]) assert.equal((await pedir('POST', 'recojos', b)).s, 400);
 ({ d } = await pedir('DELETE', 'recojos/' + d.recojos[1].id)); assert.equal(d.resumen.por_recoger, 15000);
 
+// Cómo voy usa la ganancia escrita; el equipo no la recibe.
+const rep = 'reportes?por=mes&desde=2026-01-01&hasta=2026-12-31';
+const conQ = async (rol, ruta) => { const [r, qs] = ruta.split('?'); return (await onRequest({ env, params: { ruta: r.split('/') }, request: new Request(`http://x/api/op/${r}?${qs}`, { headers: { 'x-crm-token': TOKENS[rol] } }) })).json(); };
+const num = await conQ('admin', 'numeros?mes=2026-12'); assert.equal(num.ganancia, 25000); assert.equal(num.sin_ganancia, 2, 'faltan Danilo y la reserva web');
+const [fila] = (await conQ('admin', rep)).filas; assert.equal(fila.ganancia, 25000); assert.equal(fila.con_ganancia, 1); assert.equal(fila.vendido_con_ganancia, 100000); assert.equal(fila.ventas, 3);
+for (const r of ['numeros?mes=2026-12', rep]) assert.doesNotMatch(JSON.stringify(await conQ('cliente', r)), /ganancia|utilidad/, 'el equipo no recibe ganancias en ' + r);
 for (const rol of ['cliente', 'cotizador', 'operativo']) assert.doesNotMatch(JSON.stringify([(await pedir('GET', 'ventas', null, rol)).d, (await pedir('GET', 'ventas/mireia', null, rol)).d]), /monto_cent"|ganancia_cent|25000/, `${rol} no recibe la ganancia escrita`);
 await borrarVenta(env, 'mireia', 'mireia');
 ({ d } = await pedir('GET', 'ganancias')); assert.equal(d.resumen.ganado, 0); assert.equal(d.resumen.recogido, 10000, 'borrar la venta no borra el recojo');
