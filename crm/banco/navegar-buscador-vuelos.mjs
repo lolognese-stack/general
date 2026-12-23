@@ -51,6 +51,13 @@ await paso('el diálogo busca solo y muestra los vuelos con su precio', async ()
   assert.match(await p.$eval('#ct-vu-res', (x) => x.innerText), /JetSMART[\s\S]*US\$ 49[\s\S]*US\$ 196 los 4/);
   await foto('bv-1-lista.png');
 });
+await paso('orden: por horario al abrir, o por precio', async () => {
+  const horas = () => p.$$eval('dialog[open] .vu-hora b', (x) => x.map((b) => b.textContent.slice(0, 5)));
+  assert.deepEqual(await horas(), ['05:10', '14:45', '19:25', '23:40']);
+  await p.select('dialog[open] [name=v_orden]', 'precio');
+  assert.deepEqual(await horas(), ['19:25', '05:10', '14:45', '23:40']);
+  await p.select('dialog[open] [name=v_orden]', 'hora');
+});
 await paso('filtros por horario y aerolínea', async () => {
   await p.select('dialog[open] [name=v_franja]', 'm');
   assert.equal((await p.$$('dialog[open] [data-vu]')).length, 1);
