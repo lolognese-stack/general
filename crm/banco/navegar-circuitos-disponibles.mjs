@@ -111,6 +111,17 @@ if (real) {
     assert.equal((await cot()).lineas.find((l) => /Machu/.test(l.descripcion)).circuito_mp, '2-A');
     assert.equal(await p.$eval('[data-circ]', (s) => s.value), '2-A');
   });
+  await paso('las rutas con montaña avisan el recargo antes de elegir, y al elegir se suma', async () => {
+    const linea = async () => (await cot()).lineas.find((l) => /Machu/.test(l.descripcion));
+    const antes = await linea();
+    await abrir(); await p.click('#ct-dlg-f button[value=ok]'); await pausa(150);
+    await contestar(await p.evaluate(() => window.pedidosMp.at(-1).id), ruta('2-A', [['15:00', 50]], []), ruta('3-A', [['06:00', 90]], []), { tipo: 'fin' });
+    assert.match(await texto(), /2-A Clásico Elegir.*3-A Huayna Picchu \+10 USD p\/p Elegir/);
+    await p.click('[data-mp-elegir="3-A"]'); await pausa(900);
+    const d = await linea();
+    assert.equal(d.circuito_mp, '3-A');
+    assert.equal(d.venta_cent - antes.venta_cent, 1000 * d.pasajeros);
+  });
   await paso('la misma fecha no se vuelve a pedir; Buscar sí pide de nuevo', async () => {
     const n = await p.evaluate(() => window.pedidosMp.length);
     await abrir();

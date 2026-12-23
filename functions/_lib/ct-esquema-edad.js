@@ -10,6 +10,7 @@ const COLUMNAS = [
   ['ct_hoteles', 'descripcion', 'TEXT'],   // migración 085: lo que el cliente lee del hotel en la propuesta
   ['ct_lineas', 'ajuste_hab', 'TEXT'],   // migración 091: "Habitación triple: USD x menos por persona"
   ['ct_hoteles', 'servicios', 'TEXT'],   // migración 097: servicios del hotel, uno por renglón (checklist en la propuesta)
+  ['ct_lineas', 'recargo_mp_cent', 'INTEGER'],   // migración 104: recargo por montaña (rutas 1-A y 3-A)
 ];
 let listo = null;
 export function asegurarEsquemaEdad(env) {

@@ -25,6 +25,8 @@ Aprueba o pide cambios desde el mismo editor (`POST /api/ct/cotizaciones/:id/apr
 
 - Precio de una línea = tarifa vigente para la fecha, la temporada y el tamaño del grupo; PEN se pasa a USD con el tipo
   de cambio; venta = neto × (1 + margen). Las tarifas marcadas "precio de venta" (lo que opera Luna Llena) no llevan margen.
+- Machu Picchu con montaña: elegir la ruta 1-A o 3-A en la línea suma USD 10 por persona, igual al costo y a la venta (sin
+  margen). También sobre el precio de un paquete web. Un precio escrito a mano es el final y ya lo incluye.
 - Lo que se cambia a mano (neto, venta o margen de una línea, tarifas, configuración) queda en `ct_cambios_precio`
   con quién, cuándo y motivo. "Quién" lo elige cada dispositivo ("Soy Lorenzo / Soy Álvaro"); el link de revisión firma
   como "<revisor> (link)".

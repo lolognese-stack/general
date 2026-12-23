@@ -3212,7 +3212,7 @@ body.it-moviendo{user-select:none;cursor:grabbing}
 #view-cotizaciones .pd .it-aer input[data-k=numero_vuelo]{width:96px;text-transform:uppercase}
 #view-cotizaciones .pd .it-circ{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:11.5px;font-weight:600;color:var(--muted)}
 #view-cotizaciones .pd .it-circ small{font-weight:400}
-#view-cotizaciones .pd .it-circ select{min-height:32px;max-width:320px;padding:4px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+#view-cotizaciones .pd .it-circ select{min-height:32px;max-width:380px;padding:4px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
 #view-cotizaciones .pd .it-circ-disp{align-self:flex-start;margin-top:6px}
 /* Circuitos de Machu Picchu con lugar (Tu Boleto) */
 #view-cotizaciones dialog .mp-res{display:flex;flex-direction:column;gap:8px;min-height:120px}
@@ -20215,7 +20215,9 @@ const ppLinea = (l) => {
   if (conMenores) {
     const ad = d.find((g) => g.c !== 'menor' && g.c !== 'gratis');
     if (!ad || !(l.neto_cent > 0)) return null;
-    return { neto: ad.unit_cent, venta: Math.round(l.venta_cent * ad.unit_cent / l.neto_cent), et: 'por adulto' };
+    const rec = l.recargo_mp_cent || 0, base = l.neto_cent - rec;   // el recargo por montaña es igual para todos
+    if (!(base > 0)) return null;
+    return { neto: ad.unit_cent + Math.round(rec / pax), venta: Math.round((l.venta_cent - rec) * ad.unit_cent / base + rec / pax), et: 'por adulto' };
   }
   return { neto: Math.round(l.neto_cent / pax), venta: Math.round(l.venta_cent / pax), et: 'p/p' };
 };
@@ -20959,8 +20961,11 @@ const CIRCUITOS_MP = [['1-A', 'Circuito 1 · Ruta 1-A Montaña Machu Picchu'], [
   ['2-A', 'Circuito 2 · Ruta 2-A Clásico'], ['2-B', 'Circuito 2 · Ruta 2-B Terraza inferior'],
   ['3-A', 'Circuito 3 · Ruta 3-A Huayna Picchu'], ['3-B', 'Circuito 3 · Ruta 3-B Realeza'], ['3-C', 'Circuito 3 · Ruta 3-C Gran Caverna'], ['3-D', 'Circuito 3 · Ruta 3-D Huchuy Picchu']];
 const esMachuLin = (l) => !!l && l.tipo !== 'hotel' && /machu\s*picchu|huayna|wayna|huchuy/i.test(String(l.descripcion || ''));
+// Rutas con montaña: suman USD 10 por persona a la línea (lo calcula functions/_lib/cotizar.js, recargoMontana).
+const conMontana = (ruta) => ruta === '1-A' || ruta === '3-A';
+const recargoTxt = (l) => (l.recargo_mp_cent > 0 ? `Incluye ${usd(l.recargo_mp_cent)} por la montaña (10 USD por persona)` : '');
 const circuitoTxt = (l) => { const c = CIRCUITOS_MP.find(([k]) => k === l.circuito_mp); return c ? c[1] : ''; };
-const opcionesCircuito = (val) => [['', 'Sin aclarar'], ...CIRCUITOS_MP].map(([k, n]) => `<option value="${k}" ${k === (val || '') ? 'selected' : ''}>${esc(n)}</option>`).join('');
+const opcionesCircuito = (val) => [['', 'Sin aclarar'], ...CIRCUITOS_MP].map(([k, n]) => `<option value="${k}" ${k === (val || '') ? 'selected' : ''}>${esc(n)}${conMontana(k) ? ' · +10 USD p/p' : ''}</option>`).join('');
 // Día de la línea en que se entra a Machu Picchu (1 = el primero) o 0 si no entra. Un paquete lo dice en su ficha;
 // un tour de varios días sin ficha entra el último (Camino Inka, Valle Sagrado + Machu Picchu 2D/1N).
 const RE_MACHU = /machu\s*picchu(?!\s*pueblo)|huayna|wayna|huchuy\s*picchu/i;
@@ -20972,7 +20977,7 @@ function diaMachu(l) {
   return esMachuLin(l) ? diasDeLineaCot(l, l.servicio_id ? (datos && datos.servicios || []).find((x) => x.id === l.servicio_id) : null) : 0;
 }
 function circuitoHtml(l, ed) {
-  const sel = !esMachuLin(l) ? '' : ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select></label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '';
+  const sel = !esMachuLin(l) ? '' : ed ? `<label class="it-circ"><span>Circuito reservado <small>(opcional)</small></span><select data-circ="${l.id}">${opcionesCircuito(l.circuito_mp)}</select>${recargoTxt(l) ? `<span class="it-sub">${esc(recargoTxt(l))}</span>` : ''}</label>` : circuitoTxt(l) ? `<span class="it-sub">${esc(circuitoTxt(l))}</span>` : '';
   return sel + (diaMachu(l) ? `<button type="button" class="chico it-circ-disp" data-circ-disp="${l.id}">Ver circuitos disponibles</button>` : '');
 }
 
@@ -20990,7 +20995,7 @@ function mpFila(r, pax, fecha, elegible) {
   const mes = fecha.slice(5, 7), dia = Number(fecha.slice(8, 10));
   const cerca = libres.length ? [] : r.dias.filter((d) => d !== dia).sort((a, b) => Math.abs(a - dia) - Math.abs(b - dia)).slice(0, 4).sort((a, b) => a - b);
   const pocos = !libres.length && r.horarios.some((h) => h.cupos > 0);
-  return `<li class="mp-ruta ${libres.length ? '' : 'sin'}"><div class="mp-cab"><b>${esc(mpNombre(r))}</b>${libres.length && elegible && CIRCUITOS_MP.some(([k]) => k === r.clave) ? `<button type="button" class="chico" data-mp-elegir="${esc(r.clave)}">Elegir</button>` : ''}</div>
+  return `<li class="mp-ruta ${libres.length ? '' : 'sin'}"><div class="mp-cab"><b>${esc(mpNombre(r))}${elegible && conMontana(r.clave) ? ' <small>+10 USD p/p</small>' : ''}</b>${libres.length && elegible && CIRCUITOS_MP.some(([k]) => k === r.clave) ? `<button type="button" class="chico" data-mp-elegir="${esc(r.clave)}">Elegir</button>` : ''}</div>
     ${libres.length ? `<div class="mp-horas">${libres.map((h) => `<span><b>${esc(h.hora)}</b> ${h.cupos} ${h.cupos === 1 ? 'lugar' : 'lugares'}</span>`).join('')}</div>`
       : `<small>${pocos ? `No alcanza para ${pax}: quedan ${esc(r.horarios.filter((h) => h.cupos > 0).map((h) => `${h.cupos} a las ${h.hora}`).join(', '))}.` : 'Sin lugar ese día.'}${cerca.length ? ` Días cercanos a la venta: ${cerca.map((d) => `${String(d).padStart(2, '0')}/${mes}`).join(', ')}.` : ''}</small>`}</li>`;
 }
@@ -21730,7 +21735,7 @@ function dibujarCotizacion() {
   const fila = (l) => `<tr id="ct-lin-${l.id}" class="${l.problema ? 'fila-err' : ''}">
       <td class="full">${fotoLinea(l)}<b>${esc(l.descripcion)}</b> <span class="chip">${esc(l.tipo === 'hotel' ? 'hotel' : TIPOS[l.tipo] || l.tipo)}</span>
         ${l.origen_precio === 'ilustrativa' ? '<span class="prueba" title="La web no publica este destino: hay que armarlo y ponerle precio">ILUSTRACIÓN</span>' : ''}${l.sin_confirmar ? (l.origen_precio === 'pedido' ? ' <span class="chip pisado" title="Lo pidió el cliente y no está en el tarifario: poné el precio con Editar">falta el precio</span>' : ' <span class="chip pisado" title="Precio publicado en la web, sin tarifa propia: confirmalo o corregilo antes de aprobar">precio web sin confirmar</span>') : l.origen_precio === 'web' && l.web_dia ? ' <span class="chip">de la web</span>' : ''}${l.pisado_neto || l.pisado_venta ? ' <span class="chip pisado" title="Precio cambiado a mano">a mano</span>' : ''}${l.precio_es_venta ? ' <span class="chip" title="Tarifa ya es precio de venta">propio</span>' : ''}
-        ${l.horario || l.modalidad || (esVueloLin(l) && vueloTxt(l)) || (esAeropuertoLin(l) && l.numero_vuelo) ? `<div class="lin-sub">${[esVueloLin(l) && vueloTxt(l) ? esc(vueloTxt(l)) : esAeropuertoLin(l) && l.numero_vuelo ? esc(`Vuelo ${l.numero_vuelo}`) : '', esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : '', l.modalidad ? (l.modalidad === 'PRI' ? 'Privado' : 'Grupal') : ''].filter(Boolean).join(' · ')}</div>` : ''}${circuitoTxt(l) ? `<div class="lin-sub">${esc(circuitoTxt(l))}</div>` : ''}
+        ${l.horario || l.modalidad || (esVueloLin(l) && vueloTxt(l)) || (esAeropuertoLin(l) && l.numero_vuelo) ? `<div class="lin-sub">${[esVueloLin(l) && vueloTxt(l) ? esc(vueloTxt(l)) : esAeropuertoLin(l) && l.numero_vuelo ? esc(`Vuelo ${l.numero_vuelo}`) : '', esVueloLin(l) && horasVueloTxt(l) ? esc(horasVueloTxt(l)) : l.horario ? esc(l.horario) : '', l.modalidad ? (l.modalidad === 'PRI' ? 'Privado' : 'Grupal') : ''].filter(Boolean).join(' · ')}</div>` : ''}${circuitoTxt(l) ? `<div class="lin-sub">${esc([circuitoTxt(l), recargoTxt(l)].filter(Boolean).join(' · '))}</div>` : ''}
         ${l.problema ? `<div class="err">${esc(l.problema)}</div>` : ''}${l.aviso_edad ? `<div class="nota" style="margin:0;color:#b45309">⚠ ${esc(l.aviso_edad)}</div>` : ''}${l.ajuste_hab ? `<div class="nota" style="margin:0">${esc(l.ajuste_hab)}</div>` : ''}${l.nota ? `<div class="nota" style="margin:0">${esc(l.nota)}</div>` : ''}</td>
       <td data-t="Pax">${l.tipo === 'hotel' ? `${l.unidades} ${l.habitacion} × ${l.cantidad} n` : l.pasajeros}${desgloseTxt(l) ? `<small class="nota" style="display:block;margin:0">${esc(desgloseTxt(l))}</small>` : ''}</td>
       <td data-t="Neto" class="num">${usd(l.neto_cent)}${l.tipo === 'hotel' && l.cantidad && l.unidades ? `<small class="nota" style="display:block;margin:0">${usd(Math.round(l.neto_cent / (l.cantidad * l.unidades)))} / hab. noche</small>` : ''}${ppLinea(l) ? `<small class="nota" style="display:block;margin:0">${usd(ppLinea(l).neto)} ${ppLinea(l).et}</small>` : ''}</td>
@@ -21823,7 +21828,7 @@ function dibujarCotizacion() {
       <div><span>Con tarjeta (+${c.config.recargo_tarjeta_pct}%)</span><b>${usd(t.con_tarjeta_cent)}</b></div>
     </div>
     ${modoPaq ? `<div class="wb-panel ct-paq"><b>Paquete publicado en la web</b>
-      <div class="totales"><div><span>Por componentes</span><b>${usd(t.componentes_venta_cent)}</b></div><div><span>Precio web del paquete</span><b>${usd(t.paquete_web_cent)}</b></div></div>
+      <div class="totales"><div><span>Por componentes</span><b>${usd(t.componentes_venta_cent)}</b></div><div><span>Precio web del paquete${t.recargo_montana_cent ? ` (con ${usd(t.recargo_montana_cent)} por la montaña)` : ''}</span><b>${usd(t.paquete_web_cent)}</b></div></div>
       <p class="nota" style="margin:6px 0">Por componentes solo suma lo que tiene tarifa cargada (hoteles y tours con tarifario): casi siempre queda por debajo del paquete. El precio de la web es el publicado: sugerido, no confirmado.</p>
       ${ed ? `<div class="barra"><label class="check"><input type="radio" name="ct-pmodo" value="paquete_web" ${t.modo === 'paquete_web' ? 'checked' : ''}> Vale el precio del paquete</label>
         <label class="check"><input type="radio" name="ct-pmodo" value="componentes" ${t.modo !== 'paquete_web' ? 'checked' : ''}> Vale la suma por componentes</label>
@@ -21926,7 +21931,9 @@ function dibujarCotizacion() {
   // Circuito de Machu Picchu: se guarda al elegirlo (mismo PUT que Editar línea).
   RAIZ().querySelectorAll('[data-circ]').forEach((s) => s.addEventListener('change', async () => {
     if (!usuario()) { elegirSoy(); return; }
-    try { cot = await api(`cotizaciones/${c.id}/lineas/${s.dataset.circ}`, { method: 'PUT', body: { circuito_mp: s.value } }); toast(s.value ? 'Circuito guardado' : 'Circuito sin aclarar'); }
+    try { cot = await api(`cotizaciones/${c.id}/lineas/${s.dataset.circ}`, { method: 'PUT', body: { circuito_mp: s.value } }); dibujarCotizacion();
+      const lin = cot.lineas.find((l) => l.id === Number(s.dataset.circ));
+      toast(lin && lin.recargo_mp_cent > 0 ? `Circuito guardado: +${usd(lin.recargo_mp_cent)} por la montaña` : s.value ? 'Circuito guardado' : 'Circuito sin aclarar'); }
     catch (x) { alert(x.message); }
   }));
   RAIZ().querySelectorAll('[data-circ-disp]').forEach((b) => b.addEventListener('click', () => circuitosDlg(c, cot.lineas.find((l) => l.id == b.dataset.circDisp), ed)));
@@ -22410,7 +22417,7 @@ function editarLineaDlg(l) {
     <div class="fila"><label>Hora de salida<input name="hora_salida" type="time" value="${esc(hv.sal)}"></label>
       <label>Hora de llegada<input name="hora_llegada" type="time" value="${esc(hv.lleg)}"></label></div>
     ${!l.hora_salida && !l.hora_llegada && l.horario && !hv.sal && !hv.lleg ? `<p class="nota" style="margin:0">Horario escrito antes: "${esc(l.horario)}". Al poner las horas, se reemplaza.</p>` : ''}` : ''}
-    ${esMachuLin(l) ? `<label>Circuito reservado (opcional)<select name="circuito_mp">${opcionesCircuito(l.circuito_mp)}</select></label>` : ''}
+    ${esMachuLin(l) ? `<label>Circuito reservado (opcional)<select name="circuito_mp">${opcionesCircuito(l.circuito_mp)}</select></label><p class="nota" style="margin:0">Las rutas 1-A y 3-A incluyen montaña: suman 10 USD por persona. Si en este mismo cambio escribís la venta o el neto, vale lo que escribas.</p>` : ''}
     ${aerop ? `<label>Nº de vuelo (para el recojo)<input name="numero_vuelo" maxlength="12" value="${esc(l.numero_vuelo || '')}" placeholder="LA2047" style="text-transform:uppercase"></label>` : ''}
     <div class="fila">${vuelo ? '' : `<label>Horario<input name="horario" maxlength="60" value="${esc(l.horario || '')}" placeholder="08:00 a 13:00, según vuelo…"></label>`}
       <label>Modalidad<select name="modalidad">${[['', '—'], ['PRI', 'PRI · privado'], ['GRU', 'GRU · grupal']].map(([k, n]) => `<option value="${k}" ${k === (l.modalidad || '') ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
