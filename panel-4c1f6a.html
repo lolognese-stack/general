@@ -9739,7 +9739,7 @@ function vtPintar(){
   const puedeBorrar = obRol === 'admin' || obRol === 'cliente';
   el('vt-drawer-foot').innerHTML = `
     ${puedeBorrar ? `<button type="button" class="btn btn-danger" data-vt-accion="borrar">Borrar</button>` : ''}
-    <a class="btn btn-ghost" href="#/op/venta/${encodeURIComponent(v.id)}/guia" onclick="vtCerrar()">Operación →</a>
+    <a class="btn btn-ghost" href="#/op/venta/${encodeURIComponent(v.id)}" onclick="vtCerrar()">Operación →</a>
     <div class="spacer"></div>
     <button type="button" class="btn btn-ghost" data-vt-accion="cerrar">Cerrar</button>
     <button type="button" class="btn btn-primary" data-vt-accion="guardar">Guardar cambios</button>`;

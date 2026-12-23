@@ -9,7 +9,7 @@
   const rol = () => window.crmRol || 'cliente';
   const esOp = () => rol() === 'operativo';
   const esEquipo = () => rol() === 'admin' || rol() === 'cliente';
-  let ruta = { tab: '', venta: null, sub: 'guia' };
+  let ruta = { tab: '', venta: null, sub: '' };
   let cfg = null;
   let fichaActual = null;
   const estado = { ventasFiltro: 'proximas', ventasQ: '', mesNum: '', finTab: 'revisar', cliQ: '' };
@@ -202,12 +202,36 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   const tabsVisibles = () => (conAjustes() ? tabsBase().filter(([k]) => k !== 'ayuda') : tabsBase());
   const selectorAjustes = (k) => (conAjustes() ? `<div class="cv-vswitch op-ajsw">${[['ajustes', 'Ajustes'], ['ayuda', 'Ayuda']].map(([v, t]) => `<button type="button" data-op-ir="${v}" aria-current="${v === k}">${t}</button>`).join('')}</div>` : '');
   const conectarSelector = (b) => b.querySelectorAll('[data-op-ir]').forEach((x) => { x.onclick = () => ir(x.dataset.opIr); });
+  // El dueño ve tres pestañas y el resto en "Más"; los demás roles las ven todas.
+  const PRINCIPALES = ['mi-parte', 'ventas', 'numeros'];
+  const esAdmin = () => rol() === 'admin';
+  const irPagos = (k) => { estado.finTab = k; if (ruta.tab === 'finanzas' && !ruta.venta) mostrar(); else ir('finanzas'); };
+  // Menú que cuelga de un botón: [[texto, acción, clase]]. Se cierra al elegir, al tocar afuera o con Escape.
+  function menu(boton, items) {
+    const viejo = document.querySelector('.op-menu'); if (viejo) { const mismo = viejo.boton === boton; viejo.cerrar(); if (mismo) return; }
+    const m = document.createElement('div'); m.className = 'op-menu'; m.setAttribute('role', 'menu'); m.boton = boton;
+    m.innerHTML = items.map(([t, , c], i) => `<button type="button" role="menuitem" class="${c || ''}" data-i="${i}">${t}</button>`).join('');
+    document.body.appendChild(m);
+    const q = boton.getBoundingClientRect(); m.style.top = q.bottom + 6 + 'px'; m.style.left = Math.max(8, Math.min(q.left, innerWidth - m.offsetWidth - 8)) + 'px';
+    const afuera = (e) => { if (!m.contains(e.target) && !boton.contains(e.target)) m.cerrar(); };
+    const tecla = (e) => {
+      const xs = [...m.children]; const paso = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (e.key === 'Escape') { m.cerrar(); boton.focus(); } else if (paso) { e.preventDefault(); xs[(xs.indexOf(document.activeElement) + paso + xs.length) % xs.length].focus(); }
+    };
+    m.cerrar = () => { m.remove(); boton.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', afuera, true); document.removeEventListener('keydown', tecla); window.removeEventListener('hashchange', m.cerrar); window.removeEventListener('scroll', m.cerrar, true); };
+    document.addEventListener('pointerdown', afuera, true); document.addEventListener('keydown', tecla); window.addEventListener('hashchange', m.cerrar); window.addEventListener('scroll', m.cerrar, true);
+    m.querySelectorAll('button').forEach((x) => { x.onclick = () => { m.cerrar(); items[x.dataset.i][1](); }; });
+    boton.setAttribute('aria-expanded', 'true'); m.children[0].focus();
+  }
   function esqueleto() {
     R().innerHTML = `<style>${CSS}</style><div class="op-tabs" id="op-tabs"></div><div id="op-quien"></div><div id="op-body"><div class="ag-empty">Cargando…</div></div>`;
   }
   function pintarTabs() {
     const t = ruta.venta ? 'ventas' : ruta.tab === 'ayuda' && conAjustes() ? 'ajustes' : ruta.tab;
-    document.getElementById('op-tabs').innerHTML = tabsVisibles().map(([k, n]) => `<a href="#/op/${k}" aria-current="${k === t}">${n}</a>`).join('');
+    const el = document.getElementById('op-tabs'); const vis = tabsVisibles(); const fijas = esAdmin() ? vis.filter(([k]) => PRINCIPALES.includes(k)) : vis;
+    el.innerHTML = fijas.map(([k, n]) => `<a href="#/op/${k}" aria-current="${k === t}">${n}</a>`).join('') + (esAdmin() ? `<button type="button" id="op-mas" aria-haspopup="menu" aria-current="${!PRINCIPALES.includes(t)}">Más ▾</button>` : '');
+    const mas = document.getElementById('op-mas');
+    if (mas) mas.onclick = () => menu(mas, [['Clientes', () => ir('clientes')], ['Revisar pagos', () => irPagos('revisar')], ['Exportar', () => irPagos('exportar')], ['Ajustes', () => ir('ajustes')], ['Ayuda', () => ir('ayuda')]]);
     const q = document.getElementById('op-quien');
     q.innerHTML = usuario() ? '' : `<div class="op-aviso">¿Quién eres en este dispositivo? <select id="op-soy"><option value="">Elegir…</option>${((cfg && cfg.equipo) || []).concat((cfg && cfg.guias) || [], (cfg && cfg.choferes) || []).map((n) => `<option>${esc(n)}</option>`).join('')}<option value="__otro">Otro…</option></select> <small>Queda en el historial de cada cambio.</small></div>`;
     const s = document.getElementById('op-soy');
@@ -228,8 +252,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   }
   function setRuta(s) {
     const p = String(s || '').split('/').filter(Boolean);
-    if (p[0] === 'venta' && p[1]) ruta = { tab: 'ventas', venta: p[1], sub: p[2] || ruta.sub || 'guia' };
-    else ruta = { tab: p[0] || '', venta: null, sub: 'guia', excel: p[0] === 'mi-parte' && p[1] ? decodeURIComponent(p[1]) : null };
+    if (p[0] === 'venta' && p[1]) ruta = { tab: 'ventas', venta: p[1], sub: p[2] || (esAdmin() && ruta.venta !== p[1] ? '' : ruta.sub) || '' };   // al dueño cada venta le abre en Resumen
+    else ruta = { tab: p[0] || '', venta: null, sub: '', excel: p[0] === 'mi-parte' && p[1] ? decodeURIComponent(p[1]) : null };
   }
   const rutaTxt = () => (ruta.venta ? `venta/${ruta.venta}/${ruta.sub}` : ruta.excel ? `mi-parte/${encodeURIComponent(ruta.excel)}` : ruta.tab);
   const ir = (r) => { location.hash = '#/op/' + r; };
@@ -250,11 +274,12 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     b.innerHTML = `<div class="op-hdr"><h2>Ventas</h2><div class="op-acc">
       <input id="op-vq" class="op-q" placeholder="Buscar cliente, viaje o #número" value="${esc(estado.ventasQ)}">
       ${sel('f', [['proximas', 'Próximas y en curso'], ['pasadas', 'Ya viajaron'], ['todas', 'Todas'], ['canceladas', 'Canceladas']], estado.ventasFiltro).replace('<select', '<select id="op-vf"')}
-      ${esEquipo() || rol() === 'cotizador' ? '<button class="btn btn-sm btn-primary" id="op-nueva">+ Venta desde cotización</button>' : ''}</div></div><div id="op-vl"><div class="ag-empty">Cargando…</div></div>`;
+      ${esEquipo() || rol() === 'cotizador' ? '<button class="btn btn-sm btn-primary" id="op-nueva">+ Nueva venta</button>' : ''}</div></div><div id="op-vl"><div class="ag-empty">Cargando…</div></div>`;
     const cargarLista = async () => {
       const l = await api(`ventas?filtro=${estado.ventasFiltro}&q=${encodeURIComponent(estado.ventasQ)}`);
       const el = document.getElementById('op-vl'); if (!el) return;
       if (!l.length) { el.innerHTML = '<div class="ag-empty">No hay ventas con ese filtro.</div>'; return; }
+      if (esAdmin()) return listaDelDueno(el, l);
       const porAtender = l.filter((v) => v.que_sigue.faltan.some((f) => f.urgente)).length;
       el.innerHTML = `${porAtender ? `<div class="op-aviso">${porAtender} venta${porAtender === 1 ? '' : 's'} con algo urgente.</div>` : ''}<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>#</th><th>Cliente</th>${esOp() ? '' : '<th></th>'}<th>Viaje</th><th>Fechas</th><th>Pax</th>${esOp() ? '' : '<th class="n">Total</th><th class="n">Saldo</th>'}<th>Reservas</th><th>Qué sigue</th><th>Operativo</th></tr></thead><tbody>
         ${l.map((v) => { const q = v.que_sigue.principal; const urg = v.que_sigue.faltan.find((f) => f.tipo === q.tipo); return `<tr data-id="${v.id}"><td><b>${v.nro_ver ? '#' + v.nro_ver : '—'}</b></td><td><b>${esc(v.nombre)}</b>${v.venta_padre_id ? ' <span class="op-chip">agregado</span>' : ''}</td>${esOp() ? '' : `<td><button class="btn btn-sm btn-ghost" data-chat="${esc(v.id)}" title="Abrir el chat de WhatsApp de ${esc(v.nombre)}">Chat</button></td>`}<td>${esc(v.producto_nombre)}</td><td>${fc(v.fecha_inicio)}${v.fecha_fin ? ' – ' + fc(v.fecha_fin) : ''}</td><td>${v.adultos + v.menores}</td>
@@ -268,13 +293,20 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const bn = b.querySelector('#op-nueva'); if (bn) bn.onclick = () => ventaDesdeCotizacion();
     await cargarLista();
   }
+  // La lista del dueño: plata y su ganancia. Lo de las reservas está en cada venta, en "Lo de Álvaro".
+  async function listaDelDueno(el, l) {
+    const gan = new Map((await api('ganancias')).ventas.map((x) => [x.id, x]));
+    el.innerHTML = `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Cliente y viaje</th><th class="op-gan-t">Fecha</th><th class="n">Total</th><th class="n op-gan-t">Falta cobrar</th><th class="n">Mi ganancia</th><th class="op-gan-t"></th></tr></thead><tbody>${l.map((v) => { const g = gan.get(v.id); return `<tr data-id="${esc(v.id)}"><td><a href="#/op/venta/${encodeURIComponent(v.id)}"><b>${v.nro_ver ? `#${v.nro_ver} · ` : ''}${esc(v.nombre)}</b></a>${v.venta_padre_id ? ' <span class="op-chip">agregado</span>' : ''}${v.estado === 'cancelada' ? ' <span class="op-chip cancelada">Cancelada</span>' : ''}<br><small class="op-mut">${esc(v.producto_nombre)}</small></td><td class="op-gan-t">${fc(v.fecha_inicio)}</td><td class="n">${money(v.plata.total, v.moneda)}</td><td class="n op-gan-t">${v.plata.saldo > 0 ? money(v.plata.saldo, v.moneda) : '<span class="op-mut">Cobrada</span>'}</td><td class="n">${!g ? '—' : g.ganancia_cent === null ? '<span class="op-mut">Sin cargar</span>' : `<b>${money(g.ganancia_cent)}</b>`}</td><td class="n op-gan-t"><button class="btn btn-sm btn-ghost" data-chat="${esc(v.id)}">Chat</button></td></tr>`; }).join('')}</tbody></table></div>`;
+    el.querySelectorAll('tr[data-id]').forEach((tr) => { tr.onclick = () => ir('venta/' + tr.dataset.id); });
+    el.querySelectorAll('[data-chat]').forEach((x) => { x.onclick = (e) => { e.stopPropagation(); window.irAlChatDeVenta(x.dataset.chat, x); }; });
+  }
   async function ventaDesdeCotizacion(cotizacionId) {
     let lista = [];
     try { lista = await api('cotizaciones'); } catch (e) { return falla(e); }
     if (!lista.length && !cotizacionId) return aviso('No hay cotizaciones aprobadas sin vender. Apruébala primero en Cotizaciones.', true);
     const pre = cotizacionId ? lista.find((c) => c.id === Number(cotizacionId)) : null;
     const adj = adjuntador();
-    const crear = async (body) => { const f = await api('ventas/desde-cotizacion', { body }); aviso('Venta creada'); if (adj.cuantos) await adj.subir(f.venta.id); ir('venta/' + f.venta.id + '/guia'); };
+    const crear = async (body) => { const f = await api('ventas/desde-cotizacion', { body }); aviso('Venta creada'); if (adj.cuantos) await adj.subir(f.venta.id); ir('venta/' + f.venta.id); };
     const o = await modal('Confirmar venta', `
       ${campo('Cotización aprobada', sel('cotizacion_id', lista.map((c) => [c.id, `${c.nombre} · ${c.variante ? 'Opción ' + c.variante + ' · ' : ''}${fc(c.fecha_inicio)} · ${money(c.total_venta_cent)}${c.estado !== 'aprobada' ? ' (sin aprobar)' : ''}`]), pre ? pre.id : ''))}
       ${campo('Nombre del viaje (lo ve el cliente)', inp('producto_nombre', '', 'placeholder="Ej: Cusco y Machu Picchu 6D/5N"'))}
@@ -331,7 +363,12 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     }
     const f = fichaActual; const v = f.venta;
     const subs = SUBS.filter(([k]) => !(esOp() && k === 'cobros')).concat(window.equipo && window.equipo.activo ? [['equipo', 'Conversación']] : []);
-    if (!subs.some(([k]) => k === ruta.sub)) ruta.sub = 'guia';
+    // El dueño ve Resumen, Cobros y Documentos; el trabajo de la operación va junto en "Lo de Álvaro".
+    const adm = esAdmin(); const DUENO = [['resumen', 'Resumen'], ['cobros', 'Cobros'], ['documentos', 'Documentos']];
+    const operar = adm ? subs.filter(([k]) => !DUENO.some(([z]) => z === k)) : [];
+    if (![...(adm ? DUENO : []), ...subs].some(([k]) => k === ruta.sub)) ruta.sub = adm ? 'resumen' : 'guia';
+    const enOperar = operar.some(([k]) => k === ruta.sub);
+    const pestanas = adm ? [...DUENO.map(([k, n]) => [k, n, k === ruta.sub]), ['guia', 'Lo de Álvaro', enOperar]] : subs.map(([k, n]) => [k, n, k === ruta.sub]);
     const pax = v.adultos + v.menores;
     const diasViaje = v.fecha_inicio ? dias(hoyISO(), v.fecha_inicio) : null;
     b.innerHTML = `<div class="op-venta">
@@ -344,10 +381,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
           ${f.complementarias.length ? `<div class="op-mut">Agregados: ${f.complementarias.map((c) => `<a href="#/op/venta/${c.id}">${esc(c.producto_nombre)}</a>`).join(', ')}</div>` : ''}
           ${v.reprogramada_json ? `<div class="op-aviso">Reprogramada: ${JSON.parse(v.reprogramada_json).map((r) => `${fc(r.antes_inicio)} → ${fc(r.ahora_inicio)}`).join(' · ')}</div>` : ''}
           ${v.cliente_corregir && !v.cliente_confirmo_en ? `<div class="op-aviso rojo">El cliente pidió corregir: ${esc(v.cliente_corregir)}</div>` : ''}</div>
-        <div class="op-acc">${esOp() ? '' : `<button class="btn btn-sm btn-primary" id="op-ir-chat" title="Abre el chat del cliente en la pestaña WhatsApp">Ir al chat</button><button class="btn btn-sm btn-ghost" id="op-editar">Editar datos</button><button class="btn btn-sm btn-ghost" id="op-tarea-v">+ Tarea</button>${v.estado !== 'cancelada' ? '<button class="btn btn-sm btn-ghost" id="op-compl">+ Agregar servicios (venta aparte)</button>' : ''}${rol() === 'admin' || rol() === 'cliente' ? '<button class="btn btn-sm btn-ghost rojo" id="op-borrar-v">Borrar venta</button>' : ''}`}</div></div>
-        ${f.que_sigue.faltan.length ? `<div class="op-faltan"><b>Faltan ${f.que_sigue.faltan.length} cosa${f.que_sigue.faltan.length === 1 ? '' : 's'}:</b> ${f.que_sigue.faltan.map((x) => `<button class="op-qs ${x.tipo} ${x.urgente ? 'urg' : ''}" data-ir="${{ cobrar: 'cobros', reservas: 'servicios', viajeros: 'viajeros', confirmacion: 'documentos', documentos: 'documentos', resena: 'documentos' }[x.tipo] || 'guia'}">${esc(x.texto)}</button>`).join(' ')}</div>` : (v.estado !== 'cancelada' ? '<div class="op-faltan ok">Todo al día ✓</div>' : '')}
+        <div class="op-acc">${esOp() ? '' : adm ? '<button class="btn btn-sm btn-primary" id="op-ir-chat">Ir al chat</button><button class="btn btn-sm btn-ghost" id="op-vmas" aria-haspopup="menu">Más ▾</button>' : `<button class="btn btn-sm btn-primary" id="op-ir-chat" title="Abre el chat del cliente en la pestaña WhatsApp">Ir al chat</button><button class="btn btn-sm btn-ghost" id="op-editar">Editar datos</button><button class="btn btn-sm btn-ghost" id="op-tarea-v">+ Tarea</button>${v.estado !== 'cancelada' ? '<button class="btn btn-sm btn-ghost" id="op-compl">+ Agregar servicios (venta aparte)</button>' : ''}${rol() === 'admin' || rol() === 'cliente' ? '<button class="btn btn-sm btn-ghost rojo" id="op-borrar-v">Borrar venta</button>' : ''}`}</div></div>
+        ${adm && !enOperar ? '' : f.que_sigue.faltan.length ? `<div class="op-faltan"><b>Faltan ${f.que_sigue.faltan.length} cosa${f.que_sigue.faltan.length === 1 ? '' : 's'}:</b> ${f.que_sigue.faltan.map((x) => `<button class="op-qs ${x.tipo} ${x.urgente ? 'urg' : ''}" data-ir="${{ cobrar: 'cobros', reservas: 'servicios', viajeros: 'viajeros', confirmacion: 'documentos', documentos: 'documentos', resena: 'documentos' }[x.tipo] || 'guia'}">${esc(x.texto)}</button>`).join(' ')}</div>` : (v.estado !== 'cancelada' ? '<div class="op-faltan ok">Todo al día ✓</div>' : '')}
       </div>
-      <div class="op-subtabs">${subs.map(([k, n]) => `<a href="#/op/venta/${v.id}/${k}" aria-current="${k === ruta.sub}">${n}</a>`).join('')}</div>
+      <div class="op-subtabs">${pestanas.map(([k, n, ya]) => `<a href="#/op/venta/${v.id}/${k}" aria-current="${ya}">${n}</a>`).join('')}</div>
+      ${enOperar ? `<div class="cv-vswitch op-ajsw" id="op-operar">${operar.map(([k, n]) => `<button type="button" data-ir="${k}" aria-current="${k === ruta.sub}">${n}</button>`).join('')}</div>` : ''}
       <div id="op-sub"></div></div>`;
     b.querySelectorAll('[data-ir]').forEach((x) => { x.onclick = () => ir(`venta/${v.id}/${x.dataset.ir}`); });
     const be = b.querySelector('#op-editar'); if (be) be.onclick = () => editarDatos(v);
@@ -355,11 +393,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const bt = b.querySelector('#op-tarea-v'); if (bt) bt.onclick = () => nuevaTarea(v.id);
     const bc = b.querySelector('#op-compl'); if (bc) bc.onclick = () => complementaria(v);
     const bb = b.querySelector('#op-borrar-v'); if (bb) bb.onclick = () => borrarVenta(v, f);
+    const bm = b.querySelector('#op-vmas');
+    if (bm) bm.onclick = () => menu(bm, [['Editar datos', () => editarDatos(v)], ['Crear tarea', () => nuevaTarea(v.id)], ...(v.estado !== 'cancelada' ? [['Agregar servicios (venta aparte)', () => complementaria(v)]] : []), ['Borrar venta', () => borrarVenta(v, f), 'rojo']]);
     const s = b.querySelector('#op-sub');
     // Conversación: el hilo de este viaje en el chat del equipo (lo ven también guías y choferes; nunca lleva montos).
     if (ruta.sub === 'equipo' && window.equipo) { s.style.maxWidth = '760px'; window.equipo.montar(s, 'venta', v.id); return; }
     s.style.maxWidth = '';
-    ({ guia: subGuia, servicios: subServicios, viajeros: subViajeros, cobros: subCobros, documentos: subDocumentos, historial: subHistorial }[ruta.sub] || subGuia)(s, f);
+    ({ resumen: subResumen, guia: subGuia, servicios: subServicios, viajeros: subViajeros, cobros: subCobros, documentos: subDocumentos, historial: subHistorial }[ruta.sub] || subGuia)(s, f);
   }
   const recargar = (f) => { fichaActual = f; vistaVenta(document.getElementById('op-body'), false); };
   async function borrarVenta(v, f) {
@@ -401,6 +441,20 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       ${campo('Qué se agrega', inp('producto_nombre', '', 'placeholder="Ej: Montaña de Colores + Humantay" required'))}${campo('Total (USD)', inp('total', '', 'required'))}`, { ok: 'Crear' });
     if (!o) return;
     try { const f = await api(`ventas/${v.id}/complementaria`, { body: { producto_nombre: o.producto_nombre, total_centavos: aCent(o.total) } }); ir('venta/' + f.venta.id + '/servicios'); } catch (e) { falla(e); }
+  }
+
+  // ----- Resumen (solo el dueño): plata, su ganancia y qué compró -----
+  async function subResumen(s, f) {
+    const v = f.venta; const p = f.plata; const pax = v.adultos + v.menores;
+    const g = (await api('ganancias')).ventas.find((x) => x.id === v.id);
+    if (!s.isConnected) return;
+    const k = (t, val, sub, boton) => `<div class="op-kpi"><small>${t}</small><b>${val}</b><small>${sub}</small>${boton || ''}</div>`;
+    const xs = f.servicios.filter((x) => x.estado !== 'cancelado' && !x.del_pasajero);
+    s.innerHTML = `<div class="op-grid op-grid3">
+        ${k('Total', money(p.total, v.moneda), `${pax} ${pax === 1 ? 'pasajero' : 'pasajeros'}`)}
+        ${k('Cobrado', money(p.pagado, v.moneda), p.saldo > 0 ? `falta cobrar ${money(p.saldo, v.moneda)}` : 'no falta nada', `<a class="btn btn-sm btn-ghost" href="#/op/venta/${encodeURIComponent(v.id)}/cobros">${p.saldo > 0 ? 'Registrar pago' : 'Ver pagos'}</a>`)}
+        ${g ? k('Mi ganancia', g.ganancia_cent === null ? 'Sin cargar' : money(g.ganancia_cent), g.general_cent === null ? 'el 50 % de la ganancia general' : `ganancia general ${money(g.general_cent)}`, `<a class="btn btn-sm btn-ghost" href="#/op/mi-parte${g.servicios_n ? '/' + encodeURIComponent(v.id) : ''}">${g.servicios_n ? 'Ver Excel' : 'Cargarla'}</a>`) : k('Mi ganancia', '—', v.estado === 'cancelada' ? 'la venta está cancelada' : 'todavía no tiene pagos')}</div>
+      <div class="op-card"><div class="op-card-h"><b>Qué compró</b></div>${xs.length ? `<table class="op-tabla"><thead><tr><th>Fecha</th><th>Servicio</th><th class="n">Precio</th></tr></thead><tbody>${xs.map((x) => `<tr><td>${fc(x.fecha)}</td><td>${esc(x.descripcion)}</td><td class="n">${x.venta_cent ? money(x.venta_cent) : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="op-vacio">No hay servicios cargados.</div>'}</div>`;
   }
 
   // ----- Guía: 8 pasos -----
@@ -1022,7 +1076,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     ['Empezar', 'Quién soy en este dispositivo', 'La primera vez elige tu nombre arriba: queda en el historial de cada cambio.'],
     ['Vender', 'Opcionales y hoteles en la propuesta', 'En la sección Propuestas toca "Opcionales y hoteles". Carga hasta 4 hoteles (el primero va incluido, los otros con lo que suman por persona) y opcionales con precio de adulto, niño e infante. El cliente los ve en su link, elige y toca "Acepto la propuesta". Te llega el aviso en Propuestas.'],
     ['Vender', 'Tarifas para peruanos, CAN y extranjeros', 'En el tarifario cada tarifa puede ser para todos o solo para peruanos, Comunidad Andina o extranjeros. La cotización elige sola según el país del pedido; si no hay una específica usa la de "Todos".'],
-    ['Vender', 'Confirmar la venta', 'En Ventas › "+ Venta desde cotización". Elige modalidad (seña + saldo, total o cuotas), la seña (50 % por defecto) y el asesor. Cada línea pasa a ser un servicio Pendiente y lo que eligió el cliente entra aparte.'],
+    ['Vender', 'Confirmar la venta', 'En Ventas › "+ Nueva venta". Elige modalidad (seña + saldo, total o cuotas), la seña (50 % por defecto) y el asesor. Cada línea pasa a ser un servicio Pendiente y lo que eligió el cliente entra aparte.'],
     ['Cobrar', 'Registrar un pago', 'Cobros › Registrar pago. Pon el N° de operación y sube el voucher: si la foto o el número ya se usaron te aviso. Si paga un pasajero solo, elígelo en "Lo paga". Cada pago tiene su recibo.'],
     ['Cobrar', 'Link de pago y recargo', 'Cobros › Link de pago: pones el monto final, con el recargo ya incluido si lleva. Generas el link en tu pasarela por ese monto, lo pegas y se manda por WhatsApp.'],
     ['Cobrar', 'Saldo a favor', 'Si cancela y no se le devuelve todo, en la cancelación pon cuánto queda a favor (o "Dejar a favor del cliente"). En su próxima venta se usa con el medio "Saldo a favor".'],
@@ -1053,9 +1107,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   const CSS = `
 #view-op{--op-ok:var(--si,#1E7B4F);--op-warn:var(--masomenos,#B26B00);--op-bad:var(--danger,#C0392B)}
 #view-op .op-tabs,#view-op .op-subtabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:14px}
-@media(max-width:600px){#view-op .op-tabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}#view-op .op-tabs a{white-space:nowrap;flex:none}}
-#view-op .op-tabs a,#view-op .op-subtabs a{padding:8px 12px;color:var(--ink-2);text-decoration:none;border-bottom:2px solid transparent;font-weight:600;font-size:14px}
-#view-op .op-tabs a[aria-current="true"],#view-op .op-subtabs a[aria-current="true"]{color:var(--ink);border-color:var(--brand)}
+@media(max-width:600px){#view-op :is(.op-tabs,.op-subtabs){flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}#view-op :is(.op-tabs,.op-subtabs)>:is(a,button){white-space:nowrap;flex:none}}
+#view-op .op-tabs>button{background:none;border:0;font-family:inherit;cursor:pointer}#view-op .op-kpi .btn{align-self:flex-start;margin-top:8px}
+.op-menu{position:fixed;z-index:60;min-width:190px;display:flex;flex-direction:column;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lift,0 10px 40px rgba(0,0,0,.18))}.op-menu button{background:none;border:0;border-radius:8px;padding:10px 12px;font:inherit;font-size:14px;color:var(--ink);text-align:left;cursor:pointer}.op-menu button:is(:hover,:focus-visible){background:var(--surface-2);outline:none}.op-menu .rojo{color:var(--danger)}
+#view-op :is(.op-tabs>button,.op-tabs a,.op-subtabs a){padding:8px 12px;color:var(--ink-2);text-decoration:none;border-bottom:2px solid transparent;font-weight:600;font-size:14px}
+#view-op .op-tabs>button[aria-current="true"],#view-op .op-tabs a[aria-current="true"],#view-op .op-subtabs a[aria-current="true"]{color:var(--ink);border-color:var(--brand)}
 #view-op .op-tabla a:not(.btn){color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}#view-op .op-tabla a:not(.btn):hover{text-decoration-color:currentColor}
 #view-op .op-ajsw{margin:0 0 12px}
 #view-op .op-hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 12px}#view-op .op-hdr h2,#view-op .op-hdr h3{margin:0}
