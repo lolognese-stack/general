@@ -58,6 +58,17 @@ await paso('diálogo de la línea: cambiar y dejar sin aclarar', async () => {
   await pausa(900);
   assert.equal((await cot()).lineas.find((l) => l.id === id).circuito_mp, null);
 });
+await paso('ruta con montaña: suma 10 USD por persona a la vista y se saca al cambiarla', async () => {
+  const antes = await cot(), lin = antes.lineas.find((l) => /Machu/.test(l.descripcion));
+  await p.select('[data-circ]', '3-A');
+  await p.waitForFunction(() => /por la montaña/.test((document.querySelector('.it-circ') || {}).textContent || ''), { timeout: 5000 });
+  const con = await cot();
+  assert.equal(con.totales.venta_cent - antes.totales.venta_cent, 1000 * lin.pasajeros);
+  await p.screenshot({ path: path.join(salida, 'cm-3-montana.png') });
+  await p.select('[data-circ]', '2-A');
+  await pausa(900);
+  assert.equal((await cot()).totales.venta_cent, antes.totales.venta_cent);
+});
 await paso('la API rechaza un circuito inventado', async () => {
   const id = await mpId();
   const x = await fetch(`${base}/api/ct/cotizaciones/1/lineas/${id}`, { method: 'PUT', headers: H, body: JSON.stringify({ circuito_mp: '4-Z' }) });

@@ -1,7 +1,7 @@
 // Pedidos y cotizaciones del cotizador interno (la parte con base). El cálculo está en cotizar.js.
 import { json } from './auth.js';
 import { aCentavos, aFecha, CATEGORIAS, HABITACIONES, habPax, habTxt } from './tarifario.js';
-import { armarBorrador, precioLinea, totales, usaPrueba, sumarDias, tipoPaxDe, nochesIncluidasDe, quitarNochesHotel, devolverNochesHotel, cambioHotelPaquete, cambiosHotelDe, estadiasPaquete } from './cotizar.js';
+import { armarBorrador, precioLinea, recargoMontana, totales, usaPrueba, sumarDias, tipoPaxDe, nochesIncluidasDe, quitarNochesHotel, devolverNochesHotel, cambioHotelPaquete, cambiosHotelDe, estadiasPaquete } from './cotizar.js';
 import { armarItinerario, indexarReglas, lineasTraslados, trasladosDeVuelos, vueloDeTexto, incluyePorDia } from './ct-armado.js';
 import { elegirConIA } from './ct-armado-ia.js';
 import { guardarTarifa } from './ct-tarifas.js';
@@ -163,7 +163,7 @@ export function cambioChico(lineas, pendientes, aprobadas) {
 }
 
 // ---------- cotización: recalcular y ver ----------
-const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent', 'venta_cent', 'margen_pct', 'precio_es_venta', 'es_ilustrativa', 'problema', 'desglose', 'aviso_edad', 'ajuste_hab'];
+const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent', 'venta_cent', 'margen_pct', 'precio_es_venta', 'es_ilustrativa', 'problema', 'desglose', 'aviso_edad', 'ajuste_hab', 'recargo_mp_cent'];
 
 // Recalcula todas las líneas (menos lo pisado), guarda lo que cambió y devuelve la vista completa.
 export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
@@ -282,6 +282,7 @@ async function conFotos(env, lineas) {
 
 async function crearCotizacion(env, pedido, por, { version = 1, lineas = null, catalogo = null, extra = {} } = {}) {
   catalogo = catalogo || await cargarCatalogo(env);
+  await asegurarEsquemaEdad(env);
   const config = await configActual(env);
   let avisos = extra.avisos || [];
   if (!lineas) {
@@ -299,7 +300,7 @@ async function crearCotizacion(env, pedido, por, { version = 1, lineas = null, c
 const COLS_LINEA = ['dia', 'orden', 'fecha', 'tipo', 'servicio_id', 'hotel_id', 'descripcion', 'pasajeros', 'cantidad', 'habitacion', 'unidades',
   'neto_cent', 'venta_cent', 'margen_fijo', 'pisado_neto', 'pisado_venta', 'nota',
   'precio_es_venta', 'es_ilustrativa', 'origen_precio', 'sin_confirmar', 'web_producto_id', 'web_dia', 'horario', 'modalidad',
-  'aerolinea', 'hora_salida', 'hora_llegada', 'numero_vuelo', 'circuito_mp', 'hoteles_paquete'];
+  'aerolinea', 'hora_salida', 'hora_llegada', 'numero_vuelo', 'circuito_mp', 'hoteles_paquete', 'recargo_mp_cent'];
 // Noches de alojamiento que trae una actividad (2D/1N = 1), con su servicio del catálogo.
 async function nochesDeLinea(env, l) {
   if (!l || l.tipo === 'hotel' || !l.dia) return 0;
@@ -697,6 +698,7 @@ export async function nuevaVersion(env, cotId, por) {
   return json({ ok: true, cotizacion_id: nuevoId });
 }
 
+const cambiaPrecioA = (b) => ['neto', 'venta'].some((k) => b[k] !== undefined && b[k] !== '');
 async function cotEditable(env, cotId) {
   const cot = await env.DB.prepare(`SELECT c.*, p.fecha_inicio, p.pasajeros FROM ct_cotizaciones c JOIN ct_pedidos p ON p.id = c.pedido_id WHERE c.id = ?`).bind(cotId).first();
   if (!cot) return { err: json({ error: 'No existe' }, 404) };
@@ -744,7 +746,7 @@ async function dejarPaquete(env, cot, por, motivo) {
   if (cot.precio_modo !== 'paquete_web') return;
   await env.DB.batch([
     env.DB.prepare(`UPDATE ct_cotizaciones SET precio_modo = 'componentes', paquete_web_confirmado = 0 WHERE id = ?`).bind(cot.id),
-    env.DB.prepare(`UPDATE ct_lineas SET sin_confirmar = 1, nota = 'Día del paquete sin precio propio: reemplazalo por un servicio del tarifario o ponele precio.' WHERE cotizacion_id = ? AND origen_precio = 'web' AND venta_cent = 0 AND neto_cent = 0`).bind(cot.id),
+    env.DB.prepare(`UPDATE ct_lineas SET sin_confirmar = 1, nota = 'Día del paquete sin precio propio: reemplazalo por un servicio del tarifario o ponele precio.' WHERE cotizacion_id = ? AND origen_precio = 'web' AND venta_cent = COALESCE(recargo_mp_cent, 0) AND neto_cent = COALESCE(recargo_mp_cent, 0)`).bind(cot.id),
     env.DB.prepare(`INSERT INTO ct_cambios_precio (entidad, entidad_id, campo, antes, despues, por) VALUES ('cotizacion', ?, ?, 'precio del paquete', 'por componentes', ?)`).bind(String(cot.id), `modo de precio · ${motivo}`.slice(0, 200), por),
   ]);
 }
@@ -862,7 +864,9 @@ async function tarifaDesdeLinea(env, l, { neto, venta }, por, motivo) {
     esVenta = true;
     await env.DB.prepare(`UPDATE ${hotel ? 'ct_hoteles' : 'ct_servicios'} SET precio_es_venta = 1, actualizado_en = ${ahora} WHERE id = ?`).bind(padre.id).run();
   }
-  const total = esVenta ? (venta ?? neto) : neto;
+  const bruto = esVenta ? (venta ?? neto) : neto;
+  // La tarifa se guarda sin el recargo por montaña: si no, se sumaría dos veces.
+  const total = bruto === null || bruto === undefined ? bruto : Math.max(0, bruto - recargoMontana(l));
   if (total === null || total === undefined) return { error: 'Cambiá el precio para guardarlo en el tarifario' };
   const divisor = hotel ? Math.max(1, (l.cantidad || 1) * (l.unidades || 1)) : Math.max(1, l.pasajeros || 1);
   const unit = Math.round(total / divisor);
@@ -896,6 +900,7 @@ export async function ordenarLineas(env, cotId, body) {
 }
 
 export async function editarLinea(env, cotId, lid, body, por) {
+  await asegurarEsquemaEdad(env);
   const { cot, err } = await cotEditable(env, cotId);
   if (err) return err;
   const l = await env.DB.prepare(`SELECT * FROM ct_lineas WHERE id = ? AND cotizacion_id = ?`).bind(lid, cotId).first();
@@ -916,6 +921,12 @@ export async function editarLinea(env, cotId, lid, body, por) {
     const c = String(body.circuito_mp || '').trim().toUpperCase();
     if (c && !/^(1-[A-D]|2-[AB]|3-[A-D])$/.test(c)) return json({ error: 'circuito no válido: usá una ruta como 2-A' }, 400);
     set('circuito_mp', c || null);
+    // Rutas con montaña (1-A y 3-A): USD 10 por persona, los suma o los saca el recálculo (precioLinea).
+    if ((c || null) !== (l.circuito_mp || null)) {
+      if (l.recargo_mp_cent == null) set('recargo_mp_cent', 0);
+      const antes = recargoMontana(l), despues = recargoMontana({ ...l, circuito_mp: c });
+      if (antes !== despues) log.push(['recargo por montaña', usd(antes), usd(despues)]);
+    }
   }
   // Número de vuelo (LA2047): en mayúsculas y sin espacios.
   if (body.numero_vuelo !== undefined) set('numero_vuelo', texto(String(body.numero_vuelo || '').toUpperCase().replace(/\s+/g, ''), 12) || null);
@@ -993,6 +1004,16 @@ export async function editarLinea(env, cotId, lid, body, por) {
   if (body.venta !== undefined && body.venta !== '') {
     const c = aCentavos(body.venta); if (c === null) return json({ error: 'la venta tiene que ser un número (USD)' }, 400);
     if (c !== l.venta_cent || !l.pisado_venta) { set('venta_cent', c); set('pisado_venta', 1); log.push(['venta', usd(l.venta_cent), usd(c)]); }
+  }
+  // Un precio escrito a mano es el final: ya incluye el recargo por montaña.
+  if (cambiaPrecioA(body)) {
+    const v = (k) => { const i = sets.findIndex((s) => s.startsWith(k + ' ')); return i === -1 ? l[k] : vals[i]; };
+    const rec = recargoMontana({ ...l, circuito_mp: v('circuito_mp'), pasajeros: v('pasajeros') }), previo = v('recargo_mp_cent') || 0;
+    const i = sets.findIndex((s) => s.startsWith('recargo_mp_cent '));
+    if (i === -1) set('recargo_mp_cent', rec); else vals[i] = rec;
+    // El precio que no se escribió (neto o venta) sigue guardado con el recargo de antes: se lo pasa al de ahora.
+    for (const [k, escrito, fijo] of [['neto_cent', body.neto, l.pisado_neto || l.tipo === 'manual'], ['venta_cent', body.venta, l.pisado_venta]])
+      if (fijo && rec !== previo && (escrito === undefined || escrito === '')) set(k, Math.max(0, v(k) + rec - previo));
   }
   const cambiaPrecio = sets.some((s) => s.startsWith('neto_cent') || s.startsWith('venta_cent'));
   // "Guardar también en el tarifario": el precio nuevo pasa a ser la tarifa del servicio u hotel y la línea vuelve a seguirla.

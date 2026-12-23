@@ -202,6 +202,12 @@ export function cambioHotelPaquete({ s, catalogo, pasajeros, fecha, temps = [], 
   return { cent, nota, aviso };
 }
 
+// Machu Picchu con montaña (pedido del 23/12/2026): la ruta 1-A (Montaña Machu Picchu) y la 3-A (Huayna Picchu) suman
+// USD 10 por persona a la línea. Va igual al costo y a la venta, sin margen: el cliente paga 10 más y la ganancia no cambia.
+export const RECARGO_MONTANA_CENT = 1000;
+export const RUTAS_MONTANA = ['1-A', '3-A'];
+export const recargoMontana = (l) => (l.tipo !== 'hotel' && RUTAS_MONTANA.includes(l.circuito_mp) ? RECARGO_MONTANA_CENT * Math.max(1, Number(l.pasajeros) || 1) : 0);
+
 // Precio de una línea. Devuelve una copia con neto_cent, venta_cent, margen_pct, problema, etc. actualizados.
 // Lo que se pisó a mano (pisado_neto / pisado_venta) no se toca.
 export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
@@ -278,16 +284,29 @@ export function precioLinea(l, { catalogo, config, pax, viajeros = null }) {
 
   x.precio_es_venta = esVenta;
   x.es_ilustrativa = ilus;
+  // recargo_mp_cent = lo que la línea YA lleva sumado por la montaña. Un precio guardado (línea manual o puesto a mano) ya lo
+  // incluye: se le suma solo la diferencia. Si es null, el precio a mano es anterior a esta regla y no se toca
+  // (editarLinea lo pasa a 0 cuando alguien cambia el circuito).
+  const conPrecioFijo = x.tipo === 'manual' || x.pisado_neto || x.pisado_venta;
+  const recAntes = l.recargo_mp_cent ?? null;
+  const rec = conPrecioFijo && recAntes === null ? 0 : recargoMontana(x);
+  x.recargo_mp_cent = conPrecioFijo && recAntes === null ? null : rec;
+  const sinRecargo = (cent) => (cent || 0) - (recAntes || 0);
+  if (x.tipo === 'manual') netoCalc = sinRecargo(x.neto_cent);
   // Servicio de venta con ganancia conocida: la tarifa es el precio de venta y el costo (neto) es precio menos ganancia.
   const ventaTarifa = esVenta && gananciaCalc !== null && !x.pisado_neto ? (netoCalc ?? 0) : null;
-  if (!x.pisado_neto) x.neto_cent = ventaTarifa !== null ? Math.max(0, ventaTarifa - gananciaCalc) : (netoCalc ?? 0);
+  const netoBase = x.pisado_neto ? sinRecargo(x.neto_cent) : ventaTarifa !== null ? Math.max(0, ventaTarifa - gananciaCalc) : (netoCalc ?? 0);
+  x.neto_cent = Math.max(0, netoBase + rec);
   if ((x.pisado_neto || x.pisado_venta) && x.problema && x.tipo !== 'manual') x.problema = null;   // precio puesto a mano (costo o venta): ya no falta tarifa
   x.margen_pct = esVenta ? 0 : (x.margen_fijo ?? margenDefecto);
-  if (!x.pisado_venta) x.venta_cent = ventaTarifa !== null ? ventaTarifa : esVenta ? x.neto_cent : conMargen(x.neto_cent, x.margen_pct);
+  x.venta_cent = Math.max(0, rec + (x.pisado_venta ? sinRecargo(x.venta_cent) : ventaTarifa !== null ? ventaTarifa : esVenta ? netoBase : conMargen(Math.max(0, netoBase), x.margen_pct)));
   return x;
 }
 
 export function totales(lineas, { pax, config, modo = 'componentes', paquete_web_cent = null, viajeros = null }) {
+  // El precio publicado del paquete no suma las líneas: el recargo por montaña se le agrega acá.
+  const recargoMp = lineas.reduce((s, l) => s + (l.recargo_mp_cent || 0), 0);
+  if (paquete_web_cent != null) paquete_web_cent += recargoMp;
   const neto = lineas.reduce((s, l) => s + (l.neto_cent || 0), 0);
   const ventaComponentes = lineas.reduce((s, l) => s + (l.venta_cent || 0), 0);
   // Paquete publicado: el precio web es de venta y no trae neto, así que no hay ganancia que calcular.
@@ -301,12 +320,12 @@ export function totales(lineas, { pax, config, modo = 'componentes', paquete_web
     const total = Math.max(1, viajeros.adultos + viajeros.edades.length);
     ventaAdultos = 0; ventaMenores = 0;
     for (const l of lineas) {
-      const v = l.venta_cent || 0;
+      const rec = l.recargo_mp_cent || 0, v = (l.venta_cent || 0) - rec;   // el recargo por montaña es igual para todos: va por cabeza
       let d = null;
       try { d = l.desglose ? (typeof l.desglose === 'string' ? JSON.parse(l.desglose) : l.desglose) : null; } catch { d = null; }
       const netoDes = d ? d.reduce((a, g) => a + g.n * g.unit_cent, 0) : 0;
       const aAd = d && netoDes > 0 ? v * (d.filter((g) => !g.edades).reduce((a, g) => a + g.n * g.unit_cent, 0) / netoDes) : v * (viajeros.adultos / total);
-      ventaAdultos += aAd; ventaMenores += v - aAd;
+      ventaAdultos += aAd + rec * (viajeros.adultos / total); ventaMenores += v - aAd + rec * (viajeros.edades.length / total);
     }
     ventaAdultos = Math.round(ventaAdultos); ventaMenores = Math.round(ventaComponentes - ventaAdultos);
   }
@@ -316,6 +335,7 @@ export function totales(lineas, { pax, config, modo = 'componentes', paquete_web
     modo: porPaquete ? 'paquete_web' : 'componentes',
     componentes_venta_cent: ventaComponentes,
     paquete_web_cent,
+    recargo_montana_cent: recargoMp,
     neto_cent: neto,
     venta_cent: venta,
     ganancia_cent: porPaquete ? null : venta - neto,
