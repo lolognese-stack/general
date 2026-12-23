@@ -21067,7 +21067,7 @@ const vueloTxt = (l) => [l.aerolinea, l.numero_vuelo].filter(Boolean).join(' ');
 // ---------- buscador de vuelos ----------
 // Google Flights leído por SerpApi en el servidor (functions/_lib/vuelos.js). Elegir uno carga la línea como vuelo
 // "sin reservar": la propuesta lo sigue mostrando como tarifa estimativa hasta que alguien toca "Marcar reservado".
-const RE_NOTA_VUELO = /^(Falta el precio|Regla general|Google Flights)/;
+const RE_NOTA_VUELO = /^(Falta el precio|Sin precio en el tarifario|Regla general|Google Flights)/;
 const FRANJAS_VUELO = [['', 'Todo el día'], ['m', 'Mañana (hasta las 12)', 0, 12], ['t', 'Tarde (12 a 18)', 12, 18], ['n', 'Noche (desde las 18)', 18, 24]];
 const vueloSinReservar = (l) => esVueloLin(l) && !!l.vuelo_estimado;
 const vueloAccHtml = (l, ed) => !esVueloLin(l) ? '' : ed
