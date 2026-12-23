@@ -96,4 +96,12 @@ await test('línea que no existe y sin permiso', async () => {
   assert.equal((await pedir('POST', `cotizaciones/${id}/trenes/${tren.id}`, { texto: IDA_OLLANTA }, 'otro')).status, 401);
   assert.equal((await leer(tren, 'hola')).status, 400);
 });
+await test('paquete con tren adentro: el tramo y la fecha los dice la ventana, no la línea', async () => {
+  const l = await linea('Machu Picchu 2D/1N en tren', { neto: 100 });
+  const pide = (x) => pedir('POST', `cotizaciones/${id}/trenes/${l.id}`, { texto: IDA_OLLANTA, ...x });
+  assert.deepEqual((await pide({ tramo: 'Ollantaytambo → MachuPicchu', fecha: '2027-02-10' })).j.no, []);
+  assert.match((await pide({ tramo: 'Ollantaytambo → MachuPicchu', fecha: '2027-02-11' })).j.no.join(), /Buscaste el 10\/02 y acá pusiste el 11\/02/);
+  assert.match((await pide({ tramo: 'MachuPicchu → Ollantaytambo', fecha: '2027-02-10' })).j.no.join(), /acá pusiste Aguas Calientes → Ollantaytambo/);
+});
+
 console.log(`${n} tests ok`);
