@@ -384,7 +384,7 @@ export async function fotoDeViaje(env, v, crm) {
 // ======================================================================
 // REPORTES
 // ======================================================================
-// Ganancia: la escrita en Finanzas › Mis ganancias, solo para el admin. El margen sale de las ventas que ya la tienen.
+// Ganancia: la escrita en Operación › Mi parte, solo para el admin. El margen sale de las ventas que ya la tienen.
 export async function reportes(env, { desde, hasta, por = 'mes' }, rol) {
   const d = esFecha(desde) ? desde : `${hoyLima().slice(0, 4)}-01-01`;
   const h = esFecha(hasta) ? hasta : hoyLima();

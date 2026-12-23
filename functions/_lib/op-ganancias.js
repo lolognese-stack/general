@@ -1,4 +1,4 @@
-// Finanzas › Mis ganancias (solo admin): cuánto ganó el dueño en cada venta, qué recogió y cuánto le queda.
+// Operación › Mi parte (solo admin): cuánto ganó el dueño en cada venta, qué recogió y cuánto le queda.
 // La ganancia se escribe a mano por venta (no hay costos de donde sacarla). Montos en centavos de USD.
 import { json } from './auth.js';
 import { listaVentas, hoyLima } from './op.js';

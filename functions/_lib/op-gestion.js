@@ -398,7 +398,7 @@ export async function guardarCliente(env, id, b) {
 }
 
 // ---------- Cómo voy: los números del mes ----------
-// La ganancia es la que escribe el dueño en Finanzas › Mis ganancias; solo se manda si pregunta el admin.
+// La ganancia es la que escribe el dueño en Operación › Mi parte; solo se manda si pregunta el admin.
 export async function numeros(env, mes, rol) {
   const cfg = await config(env);
   const ventas = await listaVentas(env, { filtro: 'todas' });
