@@ -229,9 +229,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   function setRuta(s) {
     const p = String(s || '').split('/').filter(Boolean);
     if (p[0] === 'venta' && p[1]) ruta = { tab: 'ventas', venta: p[1], sub: p[2] || ruta.sub || 'guia' };
-    else ruta = { tab: p[0] || '', venta: null, sub: 'guia' };
+    else ruta = { tab: p[0] || '', venta: null, sub: 'guia', excel: p[0] === 'mi-parte' && p[1] ? decodeURIComponent(p[1]) : null };
   }
-  const rutaTxt = () => (ruta.venta ? `venta/${ruta.venta}/${ruta.sub}` : ruta.tab);
+  const rutaTxt = () => (ruta.venta ? `venta/${ruta.venta}/${ruta.sub}` : ruta.excel ? `mi-parte/${encodeURIComponent(ruta.excel)}` : ruta.tab);
   const ir = (r) => { location.hash = '#/op/' + r; };
 
   async function nuevaTarea(ventaId) {
@@ -773,6 +773,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   }
   // ---------- MI PARTE (solo admin): la ganancia de cada venta se escribe acá; los recojos se restan del total ganado ----------
   async function vistaMiParte(b) {
+    if (ruta.excel) return vistaExcel(b, ruta.excel);
     const d = await api('ganancias');
     b.innerHTML = '<div class="op-hdr"><h2>Mi parte</h2></div><div id="op-fin"></div>';
     pintarGanancias(b.querySelector('#op-fin'), d);
@@ -784,16 +785,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
         ${k(r.por_recoger < 0 ? 'Recogiste de más' : 'Te queda por recoger', money(Math.abs(r.por_recoger)), r.sin_ganancia ? `${r.sin_ganancia === 1 ? 'falta cargar la ganancia de 1 venta' : `falta cargar la ganancia de ${r.sin_ganancia} ventas`}` : '', r.por_recoger < 0 ? 'ambar' : '')}
         ${k('Ganado', money(r.ganado), r.sin_cobrar ? `${money(r.sin_cobrar)} son de ventas que el cliente no terminó de pagar` : '')}
         ${k('Ya recogido', money(r.recogido), `este mes ${money(r.recogido_mes)}`)}</div>
-      <div class="op-card"><div class="op-card-h"><b>Cuánto gano en cada venta</b></div><p class="op-mut">Toca "Ver Excel" para corregir tu ganancia en cada tour, hotel o traslado, o escribe directo el total.</p>
-        ${d.ventas.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Venta</th><th class="n op-gan-t">Total</th><th class="n op-gan-t">Falta cobrar</th><th class="n">Mi ganancia (US$)</th><th></th></tr></thead><tbody>${d.ventas.map((v) => `<tr><td><a href="#/op/venta/${encodeURIComponent(v.id)}">${v.nro ? `#${v.nro} · ` : ''}${esc(v.nombre)}</a><br><small class="op-mut">${esc(v.producto)} · ${fc(v.fecha_inicio)}</small></td><td class="n op-gan-t">${money(v.total_cent, v.moneda)}</td><td class="n op-gan-t">${v.saldo_cent ? money(v.saldo_cent, v.moneda) : '<span class="op-mut">Cobrada</span>'}</td><td class="n"><input class="op-gan" inputmode="decimal" data-gan="${esc(v.id)}" value="${deCent(v.ganancia_cent)}" placeholder="Sin cargar" ${v.con_detalle ? 'readonly title="Sale del Excel: corrígela ahí"' : ''} aria-label="Mi ganancia en la venta de ${esc(v.nombre)}"></td><td class="n">${v.servicios_n ? `<button class="btn btn-sm btn-primary" data-xls="${esc(v.id)}" aria-label="Abrir el Excel de ${esc(v.nombre)}">Ver Excel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="op-vacio">Todavía no hay ventas.</div>'}</div>
+      <div class="op-card"><div class="op-card-h"><b>Cuánto gano en cada venta</b></div><p class="op-mut">Toca "Ver Excel" para poner el costo de cada tour, hotel o traslado. O escribe directo la ganancia general: la tuya es el 50 %.</p>
+        ${d.ventas.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Venta</th><th class="n op-gan-t">Total</th><th class="n op-gan-t">Falta cobrar</th><th class="n op-gan-t">Ganancia general (US$)</th><th class="n">Mi ganancia (US$)</th><th></th></tr></thead><tbody>${d.ventas.map((v) => `<tr><td><a href="#/op/venta/${encodeURIComponent(v.id)}">${v.nro ? `#${v.nro} · ` : ''}${esc(v.nombre)}</a><br><small class="op-mut">${esc(v.producto)} · ${fc(v.fecha_inicio)}</small></td><td class="n op-gan-t">${money(v.total_cent, v.moneda)}</td><td class="n op-gan-t">${v.saldo_cent ? money(v.saldo_cent, v.moneda) : '<span class="op-mut">Cobrada</span>'}</td><td class="n op-gan-t"><input class="op-gan" inputmode="decimal" data-gen="${esc(v.id)}" value="${deCent(v.general_cent)}" placeholder="Sin cargar" ${v.con_detalle ? 'readonly title="Sale del Excel: corrígela ahí"' : ''} aria-label="Ganancia general de la venta de ${esc(v.nombre)}"></td><td class="n"><input class="op-gan" inputmode="decimal" data-gan="${esc(v.id)}" value="${deCent(v.ganancia_cent)}" placeholder="Sin cargar" ${v.con_detalle ? 'readonly title="Sale del Excel: corrígela ahí"' : ''} aria-label="Mi ganancia en la venta de ${esc(v.nombre)}"></td><td class="n">${v.servicios_n ? `<a class="btn btn-sm btn-primary" href="#/op/mi-parte/${encodeURIComponent(v.id)}" aria-label="Abrir el Excel de ${esc(v.nombre)}">Ver Excel</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="op-vacio">Todavía no hay ventas.</div>'}</div>
       <div class="op-card"><div class="op-card-h"><b>Lo que ya recogí</b><button class="btn btn-sm btn-primary" id="op-recojo">Registrar recojo</button></div>
         ${d.recojos.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Fecha</th><th>Cómo</th><th>Nota</th><th class="n">Monto</th><th></th></tr></thead><tbody>${d.recojos.map((x) => `<tr><td>${fc(x.fecha)}</td><td>${esc(x.medio || '')}</td><td>${esc(x.nota || '')}</td><td class="n">${money(x.monto_cent)}</td><td class="n"><button class="btn btn-sm btn-ghost" data-brec="${x.id}" aria-label="Quitar el recojo del ${fc(x.fecha)}">Quitar</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="op-vacio">Todavía no registraste ningún recojo.</div>'}</div>`;
-    el.querySelectorAll('[data-gan]').forEach((x) => { const antes = x.value; x.onchange = async () => {
-      const cent = aCent(x.value);
+    // Escribir la general pone la mía en la mitad; escribir la mía no toca la general.
+    el.querySelectorAll('[data-gan],[data-gen]').forEach((x) => { const antes = x.value; x.onchange = async () => {
+      const cent = aCent(x.value); const id = x.dataset.gan || x.dataset.gen; const v = d.ventas.find((z) => z.id === id);
       if (x.value.trim() && cent === null) { x.value = antes; return aviso('Escribe la ganancia como un número', true); }
-      try { await guardar('ganancias/' + encodeURIComponent(x.dataset.gan), { method: 'PUT', body: { monto_cent: cent } }); aviso('Ganancia guardada'); } catch (e) { x.value = antes; falla(e); }
+      const body = x.dataset.gen ? { general_cent: cent, monto_cent: null } : { general_cent: v.general_cent, monto_cent: cent };
+      try { await guardar('ganancias/' + encodeURIComponent(id), { method: 'PUT', body }); aviso('Ganancia guardada'); } catch (e) { x.value = antes; falla(e); }
     }; });
-    el.querySelectorAll('[data-xls]').forEach((x) => { x.onclick = async () => { try { const n = await excelGanancias(await api(`ganancias/${encodeURIComponent(x.dataset.xls)}/detalle`)); if (n && el.isConnected) pintarGanancias(el, n); } catch (e) { falla(e); } }; });
     el.querySelectorAll('[data-brec]').forEach((x) => { x.onclick = async () => { if (!await preguntarBorrar('¿Quitar este recojo? Vuelve a sumar a lo que te queda por recoger.')) return; try { await guardar('recojos/' + x.dataset.brec, { method: 'DELETE' }); } catch (e) { falla(e); } }; });
     el.querySelector('#op-recojo').onclick = async () => {
       const o = await modal('Registrar recojo', `<div class="op-2">${campo('Cuánto recogiste (US$)', inp('monto', r.por_recoger > 0 ? deCent(r.por_recoger) : '', 'inputmode="decimal" required'), `Te queda por recoger ${money(Math.max(0, r.por_recoger))}.`)}${campo('Fecha', inp('fecha', hoyISO(), 'type="date" required'))}</div>
@@ -805,43 +807,98 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       try { await guardar('recojos', { body: { monto_cent: cent, fecha: o.fecha, medio: o.medio, nota: o.nota } }); aviso('Recojo registrado'); } catch (e) { falla(e); }
     };
   }
-  // El Excel de una venta: sus servicios con precio, costo y ganancia. Se escribe la ganancia; el costo es lo que queda.
-  // Si el servidor rechaza algo, la planilla se vuelve a abrir con lo escrito.
-  async function excelGanancias(d, escrito) {
-    const v = d.venta; let seccion = '';
-    const total = d.lineas.reduce((a, l) => a + l.precio_cent, 0);
+  // El Excel de una venta, a pantalla completa. Costo y ganancia general son dos caras de lo mismo (precio = costo + general):
+  // al escribir uno sale el otro y "Mi ganancia" se pone en la mitad; después se puede corregir a mano.
+  // Lo escrito sin guardar queda en borradores mientras no se recargue la página.
+  const borradores = {};
+  const mitad = (c) => (c === null ? null : Math.round(c / 2));
+  window.addEventListener('beforeunload', (e) => { if (Object.keys(borradores).length) e.preventDefault(); });
+  async function vistaExcel(b, id) {
+    const d = await api(`ganancias/${encodeURIComponent(id)}/detalle`); const v = d.venta; let seccion = '';
+    const nombreDe = (l) => (l.id === 0 ? (l.precio_cent < 0 ? 'Descuento sobre la cotización' : 'Cobrado de más sobre la cotización') : l.descripcion);
+    const seccionDe = (l) => (l.tipo === 'hotel' ? 'Hoteles' : l.id === 0 ? 'Otros' : 'Itinerario');
+    const deServidor = (l) => ({ c: l.general_cent === null ? '' : deCent(l.precio_cent - l.general_cent), g: deCent(l.general_cent), m: deCent(l.ganancia_cent) });
+    const bo = borradores[id] || {};
+    const celda = (l, k, titulo) => `<td class="op-xl-g" data-l="${titulo}"><input class="op-gan" inputmode="decimal" autocomplete="off" data-id="${l.id}" data-k="${k}" value="${esc((bo[l.id] || deServidor(l))[k])}" placeholder="—" aria-label="${titulo} de ${esc(nombreDe(l))}"></td>`;
     const filas = d.lineas.map((l) => {
-      const sec = l.tipo === 'hotel' ? 'Hoteles' : l.id === 0 ? 'Otros' : 'Itinerario';
-      const cab = sec === seccion ? '' : `<tr class="op-xl-s"><td colspan="5">${sec}</td></tr>`; seccion = sec;
-      const nombre = l.id === 0 ? (l.precio_cent < 0 ? 'Descuento sobre la cotización' : 'Cobrado de más sobre la cotización') : l.descripcion;
-      const sub = l.id === 0 ? (l.precio_cent < 0 ? 'El total de la venta es menor que la suma de los servicios.' : 'Puede ser recargo de tarjeta o un extra. Si es ganancia tuya, escríbela.') : l.detalle && !String(l.descripcion).includes(l.detalle) ? l.detalle : '';
-      return `${cab}<tr><td class="op-xl-d">${l.dia || ''}</td><td>${esc(nombre)}${sub ? `<br><small class="op-mut">${esc(sub)}</small>` : ''}</td><td class="n">${money(l.precio_cent)}</td><td class="n op-mut op-xl-c" data-costo="${l.id}"></td><td class="op-xl-g"><input class="op-gan" inputmode="decimal" name="g${l.id}" data-precio="${l.precio_cent}" value="${esc(escrito ? escrito['g' + l.id] : deCent(l.ganancia_cent))}" placeholder="Sin definir" aria-label="Ganancia de ${esc(nombre)}"></td></tr>`;
+      const sec = seccionDe(l); const cab = sec === seccion ? '' : `<tr class="op-xl-s"><td colspan="6">${sec}</td></tr>`; seccion = sec;
+      const sub = l.id === 0 ? (l.precio_cent < 0 ? 'El total de la venta es menor que la suma de los servicios.' : 'Puede ser recargo de tarjeta o un extra. Si es ganancia, escríbela.') : l.detalle && !String(l.descripcion).includes(l.detalle) ? l.detalle : '';
+      return `${cab}<tr data-fila="${l.id}"><td class="op-xl-d">${l.dia || ''}</td><td class="op-xl-n">${esc(nombreDe(l))}${sub ? `<br><small class="op-mut">${esc(sub)}</small>` : ''}</td><td class="n op-xl-p">${money(l.precio_cent)}</td>${celda(l, 'c', 'Costo')}${celda(l, 'g', 'Ganancia general')}${celda(l, 'm', 'Mi ganancia')}</tr>`;
     }).join('');
-    const o = await modal(`Excel de ganancias · ${v.nro ? `#${v.nro} ` : ''}${v.nombre}`, `<p class="op-mut">${d.guardado ? '' : 'Las ganancias que ves salen de la cotización (precio menos costo): corrígelas y guarda. '}Montos de todo el grupo, en dólares. Los casilleros vacíos no suman. Solo lo ves tú y no cambia la cotización.</p>
-      <div class="op-xl-w"><table class="op-xl"><thead><tr><th class="op-xl-d">Día</th><th>Servicio</th><th class="n">Precio</th><th class="n op-xl-c">Costo</th><th class="n">Mi ganancia</th></tr></thead><tbody>${filas}</tbody>
-      <tfoot><tr><td class="op-xl-d"></td><td><b>Total</b><br><small class="op-mut" data-xl-falta></small></td><td class="n"><b>${money(total)}</b></td><td class="op-xl-c"></td><td class="n"><b data-xl-total></b></td></tr></tfoot></table></div>`, { ok: 'Guardar ganancias', ancho: 820, alAbrir: (dl) => {
-      const cuenta = () => {
-        let suma = 0, faltan = 0;
-        dl.querySelectorAll('.op-gan').forEach((x) => { const g = aCent(x.value); const p = Number(x.dataset.precio);
-          x.classList.toggle('falta', g === null); if (g === null) { if (x.name !== 'g0') faltan++; } else suma += g;
-          dl.querySelector(`[data-costo="${x.name.slice(1)}"]`).textContent = g === null || x.name === 'g0' ? '' : money(p - g); });
-        dl.querySelector('[data-xl-total]').textContent = money(suma);
-        dl.querySelector('[data-xl-falta]').textContent = faltan ? `${faltan === 1 ? 'Falta definir 1 servicio' : `Falta definir ${faltan} servicios`}` : '';
+    b.innerHTML = `<div class="op-hdr"><div><a href="#/op/mi-parte" class="op-mut">← Mi parte</a><h2>${v.nro ? `#${v.nro} ` : ''}${esc(v.nombre)}</h2><div class="op-mut">${esc(v.producto)}</div></div>
+      <div class="op-acc"><span class="op-mut" id="op-xl-est" role="status"></span><button class="btn btn-ghost" id="op-xl-baja">Exportar Excel</button><button class="btn btn-primary" id="op-xl-ok">Guardar</button></div></div>
+      <p class="op-mut">Escribe el costo y sale la ganancia. La tuya es el 50 % y puedes cambiarla. Montos de todo el grupo, en dólares. Solo lo ves tú y no cambia la cotización.</p>
+      <div class="op-xl-w op-xl-full"><table class="op-xl"><thead><tr><th class="op-xl-d">Día</th><th>Servicio</th><th class="n">Precio</th><th class="n">Costo</th><th class="n">Ganancia general</th><th class="n">Mi ganancia (50 %)</th></tr></thead><tbody>${filas}</tbody>
+      <tfoot><tr><td class="op-xl-d"></td><td class="op-xl-n"><b>Total</b><br><small class="op-mut" data-xl-falta></small></td><td class="n op-xl-p"><b>${money(d.lineas.reduce((a, l) => a + l.precio_cent, 0))}</b></td>${[['c', 'Costo'], ['g', 'Ganancia general'], ['m', 'Mi ganancia']].map(([k, t]) => `<td class="n" data-l="${t}"><b data-tot="${k}"></b></td>`).join('')}</tr></tfoot></table></div>`;
+    const en = (idl, k) => b.querySelector(`.op-gan[data-id="${idl}"][data-k="${k}"]`);
+    const est = b.querySelector('#op-xl-est');
+    const leer = () => d.lineas.map((l) => ({ l, c: aCent(en(l.id, 'c').value), g: aCent(en(l.id, 'g').value), m: aCent(en(l.id, 'm').value) }));
+    const pintar = () => {
+      const xs = leer();
+      for (const k of ['c', 'g', 'm']) b.querySelector(`[data-tot="${k}"]`).textContent = money(xs.reduce((a, x) => a + (x[k] || 0), 0));
+      xs.forEach((x) => ['c', 'g', 'm'].forEach((k) => { const i = en(x.l.id, k); i.classList.toggle('falta', x[k] === null && (x.l.id !== 0 || !!i.value.trim())); }));
+      const n = xs.filter((x) => x.g === null && x.l.id !== 0).length;
+      b.querySelector('[data-xl-falta]').textContent = n ? `Falta el costo de ${n === 1 ? '1 servicio' : `${n} servicios`}` : '';
+      est.textContent = borradores[id] ? 'Cambios sin guardar' : d.guardado ? 'Guardado' : 'Sin guardar: estos costos salen de la cotización';
+    };
+    b.querySelectorAll('.op-gan').forEach((x) => {
+      const l = d.lineas.find((z) => z.id === Number(x.dataset.id)); const k = x.dataset.k;
+      x.oninput = () => {
+        const n = aCent(x.value);
+        if (k !== 'm') {
+          const g = n === null ? null : k === 'c' ? l.precio_cent - n : n;
+          en(l.id, k === 'c' ? 'g' : 'c').value = n === null ? '' : deCent(l.precio_cent - n);
+          en(l.id, 'm').value = deCent(mitad(g));
+        }
+        borradores[id] = Object.fromEntries(d.lineas.map((z) => [z.id, { c: en(z.id, 'c').value, g: en(z.id, 'g').value, m: en(z.id, 'm').value }]));
+        pintar();
       };
-      dl.querySelectorAll('.op-gan').forEach((x) => { x.oninput = cuenta; });
-      dl.querySelector('.op-dlg-b').addEventListener('keydown', (e) => {   // Enter baja a la fila siguiente, como en una planilla
-        if (e.key !== 'Enter' || !e.target.classList.contains('op-gan')) return;
-        e.preventDefault(); const xs = [...dl.querySelectorAll('.op-gan')]; const s = xs[xs.indexOf(e.target) + 1]; if (s) { s.focus(); s.select(); }
-      });
-      cuenta();
-    } });
-    if (!o) return null;
-    const lineas = d.lineas.map((l) => ({ id: l.id, texto: o['g' + l.id].trim(), monto_cent: aCent(o['g' + l.id]) }));
-    try {
-      if (lineas.some((l) => l.texto && l.monto_cent === null)) throw new Error('Escribe las ganancias como números');
-      const n = await api(`ganancias/${encodeURIComponent(v.id)}/detalle`, { method: 'PUT', body: { lineas: lineas.map(({ id, monto_cent }) => ({ id, monto_cent })) } });
-      aviso('Ganancias guardadas'); return n;
-    } catch (e) { falla(e); return e.status === 409 ? null : excelGanancias(d, o); }
+      x.onchange = () => { const n = aCent(x.value); if (n !== null) { x.value = deCent(n); borradores[id][l.id][k] = x.value; } if (k === 'm' && !x.value.trim()) { x.value = deCent(mitad(aCent(en(l.id, 'g').value))); x.oninput(); } };
+      x.onfocus = () => x.select();
+      x.onkeydown = (e) => {   // Enter y las flechas mueven por la columna, como en una planilla
+        const paso = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!paso) return;
+        e.preventDefault(); const col = [...b.querySelectorAll(`.op-gan[data-k="${k}"]`)]; const s = col[col.indexOf(x) + paso]; if (s) s.focus();
+      };
+    });
+    const malos = () => { const m = [...b.querySelectorAll('.op-gan')].find((x) => x.value.trim() && aCent(x.value) === null) || leer().filter((x) => x.c !== null && x.c < 0).map((x) => en(x.l.id, 'c'))[0]; if (m) { m.focus(); aviso(aCent(m.value) === null ? 'Hay un monto que no es un número' : 'La ganancia no puede ser mayor que el precio', true); } return m; };
+    b.querySelector('#op-xl-ok').onclick = async (e) => {
+      if (malos()) return;
+      const bt = e.currentTarget; bt.disabled = true;
+      try {
+        await api(`ganancias/${encodeURIComponent(id)}/detalle`, { method: 'PUT', body: { lineas: leer().map((x) => ({ id: x.l.id, general_cent: x.g, monto_cent: x.m })) } });
+        delete borradores[id]; d.guardado = true; pintar(); aviso('Ganancias guardadas');
+      } catch (err) { falla(err); } finally { bt.disabled = false; }
+    };
+    b.querySelector('#op-xl-baja').onclick = async (e) => {
+      if (malos()) return;
+      const bt = e.currentTarget; bt.disabled = true;
+      try { await bajarExcelGanancias(v, leer().map((x) => ({ ...x, nombre: nombreDe(x.l), sec: seccionDe(x.l) }))); } catch (err) { falla(err); } finally { bt.disabled = false; }
+    };
+    pintar();
+  }
+  // El .xlsx sale con lo que está en pantalla y con fórmulas: al cambiar un costo en Excel se recalcula todo.
+  async function bajarExcelGanancias(v, xs) {
+    const X = await window.excelJs(); const wb = new X.Workbook(); wb.calcProperties.fullCalcOnLoad = true;
+    const ws = wb.addWorksheet('Ganancias', { views: [{ state: 'frozen', ySplit: 4 }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    ws.columns = [6, 58, 15, 15, 19, 19].map((width) => ({ width }));
+    const usd = '"US$" #,##0.00'; const gris = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } }; const raya = { bottom: { style: 'thin', color: { argb: 'FFDDDDDD' } } };
+    const n = (c) => (c === null ? null : c / 100);
+    ws.addRow([`${v.nro ? `#${v.nro} ` : ''}${v.nombre}`]).font = { bold: true, size: 14 }; ws.addRow([v.producto]); ws.addRow([]);
+    const cab = ws.addRow(['Día', 'Servicio', 'Precio', 'Costo', 'Ganancia general', 'Mi ganancia (50 %)']);
+    let sec = ''; const primera = 5;
+    for (const x of xs) {
+      if (x.sec !== sec) { sec = x.sec; const f = ws.addRow([sec]); f.font = { bold: true }; for (let c = 1; c <= 6; c++) f.getCell(c).fill = gris; }
+      const r = ws.rowCount + 1;
+      const f = ws.addRow([x.l.dia || null, x.nombre, n(x.l.precio_cent), n(x.c), { formula: `IF(D${r}="","",C${r}-D${r})`, result: x.g === null ? '' : n(x.g) },
+        x.m === mitad(x.g) ? { formula: `IF(E${r}="","",ROUND(E${r}*50%,2))`, result: x.m === null ? '' : n(x.m) } : n(x.m)]);
+      f.getCell(2).alignment = { wrapText: true, vertical: 'top' }; for (let c = 1; c <= 6; c++) f.getCell(c).border = raya;
+    }
+    const ult = ws.rowCount; const suma = (k) => xs.reduce((a, x) => a + (x[k] || 0), 0) / 100;
+    const t = ws.addRow([null, 'Total', ...[['C', xs.reduce((a, x) => a + x.l.precio_cent, 0) / 100], ['D', suma('c')], ['E', suma('g')], ['F', suma('m')]].map(([c, result]) => ({ formula: `SUM(${c}${primera}:${c}${ult})`, result }))]);
+    for (const f of [cab, t]) { f.font = { bold: true }; for (let c = 1; c <= 6; c++) f.getCell(c).fill = gris; }
+    for (let r = 4; r <= ws.rowCount; r++) for (let c = 3; c <= 6; c++) { const q = ws.getRow(r).getCell(c); q.numFmt = usd; q.alignment = { horizontal: 'right', vertical: 'top' }; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `Ganancias ${v.nro ? `#${v.nro} ` : ''}${v.nombre}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   async function exportar(tipo) {
     try {
@@ -970,7 +1027,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     ['Cobrar', 'Link de pago y recargo', 'Cobros › Link de pago: pones el monto final, con el recargo ya incluido si lleva. Generas el link en tu pasarela por ese monto, lo pegas y se manda por WhatsApp.'],
     ['Cobrar', 'Saldo a favor', 'Si cancela y no se le devuelve todo, en la cancelación pon cuánto queda a favor (o "Dejar a favor del cliente"). En su próxima venta se usa con el medio "Saldo a favor".'],
     ['Cobrar', 'Cancelar una venta', 'Cobros › Cancelar la venta: motivo, cuánto retienes y cuánto queda a favor. Lo que se devuelve se registra como reembolso.'],
-    ['Cobrar', 'Mi parte: ganancias y recojos', 'Pestaña Mi parte: abre el Excel de cada venta y corrige la ganancia de cada servicio, o escribe solo el total. Anota cada vez que retiras. Te dice cuánto te queda por recoger. Solo lo ve el administrador.'],
+    ['Cobrar', 'Mi parte: ganancias y recojos', 'Pestaña Mi parte: abre el Excel de cada venta y pon el costo de cada servicio: sale la ganancia general y la tuya, que es el 50 % y puedes cambiar. También puedes escribir solo el total. El Excel se puede exportar. Anota cada vez que retiras. Te dice cuánto te queda por recoger. Solo lo ve el administrador.'],
     ['Operar', 'Servicios y reservas', 'Cada servicio pasa de Pendiente (no se pidió) a Reservado (se pidió) a Confirmado (con código). Se guarda al cambiar.'],
     ['Operar', 'Viajeros y pasaportes', 'Viajeros › "Leer pasaporte con IA" llena los datos desde la foto; revisa antes de guardar. Para grupos usa "Importar lista" pegando desde Excel. "Datos para emitir" baja un CSV para trenes y entradas.'],
     ['Cliente', 'Un solo link', 'El link de la propuesta cambia de etapa: Confirmación (el cliente toca "Confirmo") y después Travel Book (itinerario con el estado de cada reserva, documentos, avance de pago y reseña). Se maneja en Documentos.'],
@@ -1042,10 +1099,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
 #view-op .op-prio{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--ink-3)}#view-op .op-prio.urgente{background:var(--op-bad)}#view-op .op-prio.alta{background:var(--op-warn)}
 #view-op h4{margin:12px 0 2px;font-size:13px;color:var(--ink-2)}
 #view-op details.op-card summary{cursor:pointer}#view-op details.op-card p{margin:8px 0 0;color:var(--ink-2)}
-.op-xl-w{overflow:auto;max-height:50vh;border:1px solid var(--line);border-radius:8px}.op-xl{width:100%;border-collapse:collapse;font-size:14px}.op-xl th,.op-xl td{padding:7px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:middle}.op-xl :is(th,td):last-child{border-right:0}.op-xl tfoot tr:last-child td{border-bottom:0;background:var(--surface-2)}.op-xl th{background:var(--surface-2);font-size:12px;font-weight:600;color:var(--ink-3)}.op-xl .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.op-xl .op-xl-d{white-space:nowrap;color:var(--ink-3)}.op-xl .op-xl-s td{background:var(--surface-2);font-weight:600;font-size:13px}
-.op-xl td.op-xl-g{padding:0;width:130px;height:1px}.op-xl .op-gan{box-sizing:border-box;width:100%;height:100%;min-height:42px;margin:0;border:0;border-radius:0;padding:0 10px;background:transparent;color:var(--ink);font:inherit;text-align:right;font-variant-numeric:tabular-nums}.op-xl .op-gan:hover{background:var(--surface-2)}.op-xl .op-gan:focus{outline:2px solid var(--accent);outline-offset:-2px;background:var(--surface)}.op-xl .op-gan::placeholder{color:var(--ink-3);opacity:1}.op-xl .op-gan.falta{background:color-mix(in srgb,var(--op-warn,#b7791f) 10%,transparent)}
-.op-xl thead th{position:sticky;top:0;z-index:1;box-shadow:0 1px 0 var(--line)}.op-xl tfoot td{position:sticky;bottom:0;z-index:1;box-shadow:0 -1px 0 var(--line)}
-@media(max-width:600px){.op-xl .op-xl-d,.op-xl .op-xl-c{display:none}.op-xl td.op-xl-g{width:96px}.op-xl th,.op-xl td{padding:7px 8px}.op-xl .op-gan{font-size:16px}}
+.op-xl-w{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.op-xl{width:100%;border-collapse:separate;border-spacing:0;font-size:15px}.op-xl th,.op-xl td{padding:9px 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:middle}.op-xl :is(th,td):last-child{border-right:0}.op-xl th{background:var(--surface-2);font-size:13px;font-weight:600;color:var(--ink-2);position:sticky;top:0;z-index:1}.op-xl .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.op-xl .op-xl-n{color:var(--ink)}#view-op a.btn{text-decoration:none}.op-xl .op-xl-d{width:44px;color:var(--ink-3)}.op-xl .op-xl-s td{background:var(--surface-2);font-weight:600;font-size:14px}
+.op-xl tfoot td{background:var(--surface-2);position:sticky;bottom:0;z-index:1;border-bottom:0;border-top:1px solid var(--line)}.op-xl-full{max-height:calc(100vh - 270px);min-height:320px}
+.op-xl td.op-xl-g{padding:0;width:150px;height:1px}#view-op .op-xl .op-gan{box-sizing:border-box;width:100%;height:100%;min-height:46px;margin:0;border:0;border-radius:0!important;padding:0 12px;background:transparent;color:var(--ink);font:inherit;text-align:right;font-variant-numeric:tabular-nums}#view-op .op-xl .op-gan[data-k="m"]{font-weight:600}#view-op .op-xl .op-gan:hover{background:var(--surface-2)}#view-op .op-xl .op-gan.falta{background:color-mix(in srgb,var(--op-warn) 10%,transparent)}#view-op .op-xl .op-gan:focus{outline:2px solid var(--accent);outline-offset:-2px;background:var(--surface)}.op-xl .op-gan::placeholder{color:var(--ink-3);opacity:1}
+@media(max-width:700px){.op-xl-full{max-height:none}.op-xl,.op-xl :is(tbody,tfoot){display:block}.op-xl :is(thead,.op-xl-d){display:none}.op-xl tr{display:grid;grid-template-columns:1fr 1fr 1fr;border-bottom:1px solid var(--line)}.op-xl .op-xl-s{display:block}.op-xl .op-xl-s td{display:block;max-width:none;width:auto}.op-xl td{border-bottom:0}#view-op .op-xl .op-xl-n{grid-column:1/3;border-right:0;white-space:normal;overflow:visible;max-width:none}.op-xl .op-xl-p{border-right:0}.op-xl td[data-l]{width:auto;height:auto;border-top:1px solid var(--line)}.op-xl td[data-l]::before{content:attr(data-l);display:block;font-size:12px;font-weight:400;color:var(--ink-3);text-align:right;white-space:nowrap}.op-xl td.op-xl-g::before{padding:6px 8px 0}#view-op .op-xl .op-gan{height:38px;min-height:0;padding:0 8px;font-size:16px}.op-xl tfoot{position:sticky;bottom:0;z-index:1}.op-xl tfoot td{position:static;padding:7px 8px}}
 .op-dlg details summary{cursor:pointer;margin:8px 0}.op-dlg h4{margin:12px 0 4px;font-size:13px}
 .op-dlg{border:1px solid var(--line);border-radius:12px;padding:0;width:calc(100% - 32px);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lift,0 10px 40px rgba(0,0,0,.25))}.op-dlg::backdrop{background:rgba(0,0,0,.4)}
 .op-dlg form{padding:18px 20px}.op-dlg h3{margin:0 0 12px}.op-dlg-b{max-height:65vh;overflow:auto}.op-dlg-a{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}.op-dlg .op-mut{color:var(--ink-3);font-size:13px}.op-dlg .op-card{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}.op-dlg .op-aviso{background:var(--surface-2);padding:8px 10px;border-radius:6px;margin:6px 0;font-size:14px}.op-dlg .rojo{color:var(--danger)}

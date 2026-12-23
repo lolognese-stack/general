@@ -1,4 +1,4 @@
-// Finanzas › Mis ganancias (migración 101): ganancia por venta, recojos y cuánto queda. Solo admin.
+// Operación › Mi parte (migraciones 101 a 103): ganancia por venta, recojos y cuánto queda. Solo admin.
 // Uso: node crm/probar-ganancias.mjs
 import assert from 'node:assert/strict';
 import { baseCompleta, TOKENS } from './banco/base.mjs';
@@ -29,6 +29,12 @@ assert.equal((await gana('mireia', 100001)).s, 400); assert.equal((await gana('m
 ({ d } = await gana('danilo', 0)); assert.equal(d.resumen.sin_ganancia, 0, 'cero es una ganancia cargada');
 ({ d } = await gana('danilo', null)); assert.equal(d.resumen.sin_ganancia, 1);
 
+// Ganancia general: la del dueño es la mitad, salvo que escriba otra.
+const par = async (general_cent, monto_cent) => { const q = await pedir('PUT', 'ganancias/danilo', { general_cent, monto_cent }); const v = q.d.ventas?.find((z) => z.id === 'danilo'); return v ? [v.general_cent, v.ganancia_cent] : q.s; };
+assert.deepEqual(await par(9001, null), [9001, 4501]); assert.deepEqual(await par(9000, 3000), [9000, 3000]);
+for (const [g, m] of [[9000, 9001], [50001, null], [-1, null], [1.5, null]]) assert.equal(await par(g, m), 400);
+assert.deepEqual(await par(null, null), [null, null]);
+
 ({ d } = await pedir('POST', 'recojos', { monto_cent: 10000, fecha: '2026-12-20', medio: 'Efectivo', nota: 'Diciembre' }));
 assert.equal(d.resumen.por_recoger, 15000); assert.equal(d.recojos[0].medio, 'Efectivo');
 ({ d } = await pedir('POST', 'recojos', { monto_cent: 20000, fecha: '2020-01-05' }));
@@ -53,7 +59,7 @@ serv('Cancelado', 'tour', 1, 9, { estado: 'cancelado' }); serv('Vuelo suyo', 'vu
 for (const rol of ['cliente', 'cotizador', 'operativo']) for (const m of ['GET', 'PUT']) assert.equal((await pedir(m, 'ganancias/excel/detalle', m === 'PUT' ? { lineas: [] } : null, rol)).s, 403);
 const det = async () => (await pedir('GET', 'ganancias/excel/detalle')).d;
 let x = await det();
-assert.deepEqual(x.lineas.map((l) => [l.id, l.ganancia_cent]), [[tour, 10000], [auto, null], [hotel, null], [0, null]], 'sugiere precio menos costo; sin costo o costo = precio queda en blanco; hoteles al final');
+assert.deepEqual(x.lineas.map((l) => [l.id, l.general_cent, l.ganancia_cent]), [[tour, 10000, 5000], [auto, null, null], [hotel, null, null], [0, null, null]], 'sugiere precio menos costo y la mitad; sin costo o costo = precio queda en blanco; hoteles al final');
 assert.equal(x.lineas[3].precio_cent, 6000, 'la diferencia con el total de la venta');
 const guardar = (o) => pedir('PUT', 'ganancias/excel/detalle', { lineas: Object.entries(o).map(([id, monto_cent]) => ({ id: Number(id), monto_cent })) });
 const antes = DB.sqlite.prepare('SELECT costo_cent, venta_cent FROM venta_servicios ORDER BY id').all();
@@ -62,6 +68,14 @@ const fx = () => d.ventas.find((v) => v.id === 'excel');
 assert.equal(fx().ganancia_cent, 21000); assert.equal(fx().con_detalle, true);
 assert.deepEqual(DB.sqlite.prepare('SELECT costo_cent, venta_cent FROM venta_servicios ORDER BY id').all(), antes, 'no toca los servicios');
 x = await det(); assert.equal(x.guardado, true); assert.deepEqual(x.lineas.map((l) => l.ganancia_cent), [9000, 12000, null, null]);
+assert.deepEqual(x.lineas.map((l) => l.general_cent), [10000, null, null, null], 'lo guardado sin general muestra la de la cotización'); assert.equal(fx().general_cent, null);
+const guardar2 = (o) => pedir('PUT', 'ganancias/excel/detalle', { lineas: Object.entries(o).map(([id, [general_cent, monto_cent]]) => ({ id: Number(id), general_cent, monto_cent })) });
+({ d } = await guardar2({ [tour]: [12000, null], [auto]: [20000, 7000], [hotel]: [null, null] }));
+assert.deepEqual([fx().general_cent, fx().ganancia_cent], [32000, 13000]); x = await det();
+assert.deepEqual(x.lineas.map((l) => [l.general_cent, l.ganancia_cent]), [[12000, 6000], [20000, 7000], [null, null], [null, null]]);
+for (const v of [[30001, null], [1000, 1001], [1.5, null]]) assert.equal((await guardar2({ [tour]: v })).s, 400);
+assert.equal((await guardar2({ [tour]: [-2000, null], [auto]: [20000, null] })).s, 200, 'un servicio puede ir a pérdida');
+({ d } = await guardar({ [tour]: 9000, [auto]: 12000 }));
 assert.equal((await gana('excel', 5)).s, 409, 'con Excel, el total no se escribe aparte');
 for (const [o, s] of [[{ [tour]: 30001 }, 400], [{ [tour]: 1.5 }, 400], [{ [tour]: -1 }, 400], [{}, 400], [{ [tour]: null }, 400], [{ 99999: 1 }, 409]]) assert.equal((await guardar(o)).s, s);
 ({ d } = await pedir('GET', 'ganancias')); assert.equal(fx().ganancia_cent, 21000, 'lo rechazado no cambia nada');
@@ -69,7 +83,7 @@ await pedir('PATCH', 'servicios/' + auto, { estado: 'cancelado' }); ({ d } = awa
 await pedir('DELETE', 'servicios/' + tour); ({ d } = await pedir('GET', 'ganancias')); assert.equal(fx().ganancia_cent, 0);
 await borrarVenta(env, 'excel', 'excel'); assert.equal(DB.sqlite.prepare('SELECT COUNT(*) n FROM venta_servicio_ganancias').get().n, 0);
 venta('descuento', { total: 25000 }); DB.sqlite.prepare("INSERT INTO venta_servicios (venta_id, tipo, descripcion, costo_cent, venta_cent, creado_en, actualizado_en) VALUES ('descuento', 'tour', 'T', 20000, 30000, '', '')").run();
-assert.deepEqual((await pedir('GET', 'ganancias/descuento/detalle')).d.lineas.map((l) => l.ganancia_cent), [10000, -5000], 'el descuento sale de la ganancia');
+assert.deepEqual((await pedir('GET', 'ganancias/descuento/detalle')).d.lineas.map((l) => l.ganancia_cent), [5000, -2500], 'el descuento sale de la ganancia');
 
 await borrarVenta(env, 'mireia', 'mireia');
 ({ d } = await pedir('GET', 'ganancias')); assert.equal(d.resumen.ganado, 0); assert.equal(d.resumen.recogido, 10000, 'borrar la venta no borra el recojo');

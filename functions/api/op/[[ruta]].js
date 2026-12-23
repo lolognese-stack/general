@@ -9,7 +9,7 @@
 //   GET archivos/:aid                 POST ia/pasaporte | ia/factura
 //   proveedores, gastos, fijos, tareas, clientes, duplicados, unir, cumples, numeros, revisar-pagos, export/:tipo
 //   GET ics?k=<token>  (público con llave: feed para Google Calendar)
-//   ganancias (solo admin) · PUT ganancias/:venta {monto_cent} · GET|PUT ganancias/:venta/detalle · POST recojos · DELETE recojos/:id
+//   ganancias (solo admin) · PUT ganancias/:venta {general_cent, monto_cent} · GET|PUT ganancias/:venta/detalle · POST recojos · DELETE recojos/:id
 //   propuestas (extras: opcionales y hoteles) · clientes/:id (ficha) · clientes/importar · ventas/:id/whatsapp | saldo-favor | comprobante
 //   biblioteca/avisos · biblioteca/tarifario.csv · fotos · reportes?por=&desde=&hasta=
 import { rolDeOperacion, json } from '../../_lib/auth.js';
