@@ -21,6 +21,9 @@ async function abrirBanco(clave) {
   for (let i = 0; i < 100; i++) { try { await fetch(base + '/api/yo'); break; } catch { await pausa(150); } }
   const r = await fetch(`${base}/api/ct/cotizaciones/1/lineas`, { method: 'POST', headers: H, body: JSON.stringify({ tipo: 'manual', dia: 1, descripcion: 'Vuelo Lima → Cusco' }) });
   if (!r.ok) throw new Error(await r.text());
+  // Nota automática del armado: al elegir un vuelo se reemplaza.
+  const nueva = (await r.json()).lineas.find((l) => /^Vuelo Lima/.test(l.descripcion));
+  await fetch(`${base}/api/ct/cotizaciones/1/lineas/${nueva.id}`, { method: 'PUT', headers: H, body: JSON.stringify({ nota: 'Sin precio en el tarifario: A confirmar. Ponelo con Editar.' }) });
   const lineas = async () => (await (await fetch(`${base}/api/ct/cotizaciones/1`, { headers: H })).json()).lineas;
   return { base, vuelo: async () => (await lineas()).find((l) => /^Vuelo Lima/.test(l.descripcion)) };
 }
