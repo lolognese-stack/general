@@ -49,6 +49,8 @@ const { DB, env } = baseCompleta();
 env.CHAT_ACTIVO = process.env.CHAT_ACTIVO ?? '1';
 // Claude: solo si se le pasa una key (o un lanzador que intercepta fetch a api.anthropic.com).
 if (process.env.ANTHROPIC_API_KEY) env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+// SerpApi (buscador de vuelos): igual que Claude, con una key o con un fetch interceptado.
+if (process.env.SERPAPI_KEY) env.SERPAPI_KEY = process.env.SERPAPI_KEY;
 // Clave de prueba para los datos cifrados de pasajeros (formulario de pasajeros, 17/12/2026).
 env.PASAPORTES_KEY = Buffer.alloc(32, 7).toString('base64');
 const interno = async (fn, zona, ruta, body, nombre = 'Lorenzo') => (await fn({ request: new Request(`http://x/api/${zona}/${ruta}`, { method: 'POST', headers: { 'x-crm-token': TOKENS.admin, 'x-crm-usuario': encodeURIComponent(nombre), 'content-type': 'application/json' }, body: JSON.stringify(body) }), env, params: { ruta: ruta.split('/') } })).json();

@@ -115,7 +115,8 @@ const horasVuelo = (l) => (l.hora_salida && l.hora_llegada ? `${l.hora_salida} �
 // Vuelo: "Avión Lima → Cusco", "Vuelo …". Traslado: tipo traslado, o una línea a mano con flecha que no es de la web.
 const esVuelo = (l) => /^(avi[oó]n|vuelo)\b/i.test(String(l.descripcion || '').trim()) || /\bavi[oó]n\s*$/i.test(String(l.descripcion || '').replace(/\s*\([^)]*\)\s*$/, ''));
 // Vuelo con número cargado = ya está reservado: el precio sale normal, sin "Tarifa estimativa".
-const vueloConfirmado = (l) => !!String(l.numero_vuelo || '').trim() && Number(l.venta_cent) > 0;
+// Salvo el elegido en el buscador (vuelo_estimado): tiene número y precio, pero falta reservarlo.
+const vueloConfirmado = (l) => !l.vuelo_estimado && !!String(l.numero_vuelo || '').trim() && Number(l.venta_cent) > 0;
 const esTraslado = (l) => !esVuelo(l) && (l.tipo === 'traslado' || (l.tipo === 'manual' && !l.web_producto_id && FLECHA.test(l.descripcion || '')));
 
 // Alojado por su cuenta (Airbnb, familia…): no hay hotel que confirmar.
@@ -622,7 +623,7 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
         // Cada habitación con su precio total (no por persona): en una doble y una triple nadie paga menos por dormir en la doble.
         items: detalle(hoteles, (h) => `${nombreHotel(h)} · ${hotelHab(h)} · ${h.cantidad} ${h.cantidad === 1 ? 'noche' : 'noches'}`, true)
           .map((x, i, xs) => (x.falta ? x : { ...x, total: Math.round(Number(ordenados(hoteles)[i].venta_cent) || 0) / 100 })) } : null,
-      vuelosL.length ? { titulo: `Vuelos internos · ${vuelosL.length}`, detalle: vuelosL.every(vueloConfirmado) ? 'Por persona' : vuelosL.some(vueloConfirmado) ? 'Por persona · los vuelos sin número son tarifa estimativa' : 'Tarifa estimativa por persona: se confirma al emitir', montoPP: vuelosPP,
+      vuelosL.length ? { titulo: `Vuelos internos · ${vuelosL.length}`, detalle: vuelosL.every(vueloConfirmado) ? 'Por persona' : vuelosL.some(vueloConfirmado) ? 'Por persona · los vuelos sin reservar son tarifa estimativa' : 'Tarifa estimativa por persona: se confirma al emitir', montoPP: vuelosPP,
         items: detalle(vuelosL, (l) => bloqueVuelo(l).texto, (l) => !vueloConfirmado(l)) } : null,
       { titulo: 'Tours, entradas y traslados', detalle: otros.some((l) => deEstimativo(l, c.config)) ? 'Recorrido terrestre con asistencia del equipo · incluye tarifas estimativas' : 'Recorrido terrestre con asistencia del equipo', montoPP: Math.round((totalPP - alojPP - vuelosPP) * 100) / 100,
         items: detalle(otros, (l) => limpiaDesc(l.descripcion), false) },
