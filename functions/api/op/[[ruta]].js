@@ -9,7 +9,7 @@
 //   GET archivos/:aid                 POST ia/pasaporte | ia/factura
 //   proveedores, gastos, fijos, tareas, clientes, duplicados, unir, cumples, numeros, revisar-pagos, export/:tipo
 //   GET ics?k=<token>  (público con llave: feed para Google Calendar)
-//   ganancias (solo admin) · PUT ganancias/:venta {monto_cent} · POST recojos · DELETE recojos/:id
+//   ganancias (solo admin) · PUT ganancias/:venta {monto_cent} · GET|PUT ganancias/:venta/detalle · POST recojos · DELETE recojos/:id
 //   propuestas (extras: opcionales y hoteles) · clientes/:id (ficha) · clientes/importar · ventas/:id/whatsapp | saldo-favor | comprobante
 //   biblioteca/avisos · biblioteca/tarifario.csv · fotos · reportes?por=&desde=&hasta=
 import { rolDeOperacion, json } from '../../_lib/auth.js';
@@ -27,7 +27,7 @@ import {
   listarPropuestasExtras, guardarExtras, saldoAFavor, fichaCliente, importarClientes, mandarWhatsApp, avisosBiblioteca, exportarTarifario,
   listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe, serviciosDeEleccion, chatDeVenta,
 } from '../../_lib/op-mas.js';
-import { misGanancias, guardarGanancia, registrarRecojo, borrarRecojo } from '../../_lib/op-ganancias.js';
+import { misGanancias, guardarGanancia, registrarRecojo, borrarRecojo, verDetalle, guardarDetalle, recalcularDetalles } from '../../_lib/op-ganancias.js';
 import { borrarVenta } from '../../_lib/ventas.js';
 import { tareaCerradaEnOperacion } from '../../_lib/chat-extras.js';
 
@@ -134,8 +134,8 @@ export async function onRequest({ request, env, params }) {
       if (sub === 'comprobante') return emitirComprobante(env, id, b, por);
     }
     if (a === 'servicios' && id) {
-      if (metodo === 'PATCH') { const r = await editarServicio(env, Number(id), b, por, rol); return rol === 'operativo' && r.status < 300 ? json(sinMontos(await r.json())) : r; }
-      if (metodo === 'DELETE') return borrarServicio(env, Number(id), por);
+      if (metodo === 'PATCH') { const r = await editarServicio(env, Number(id), b, por, rol); if (r.status < 300 && ('estado' in b || 'del_pasajero' in b)) await recalcularDetalles(env); return rol === 'operativo' && r.status < 300 ? json(sinMontos(await r.json())) : r; }
+      if (metodo === 'DELETE') { const r = await borrarServicio(env, Number(id), por); if (r.status < 300) await recalcularDetalles(env); return r; }
     }
     if (a === 'cargos' && id && metodo === 'DELETE') return borrarCargo(env, Number(id), por);
     if (a === 'pagos' && id && metodo === 'POST') {
@@ -188,7 +188,9 @@ export async function onRequest({ request, env, params }) {
     if (a === 'ganancias' || a === 'recojos') {
       if (rol !== 'admin') return json({ error: 'Esto lo ve solo el administrador' }, 403);
       if (a === 'ganancias' && !id && metodo === 'GET') return misGanancias(env);
-      if (a === 'ganancias' && id && metodo === 'PUT') return guardarGanancia(env, id, b);
+      if (a === 'ganancias' && id && sub === 'detalle' && metodo === 'GET') return verDetalle(env, id);
+      if (a === 'ganancias' && id && sub === 'detalle' && metodo === 'PUT') return guardarDetalle(env, id, b);
+      if (a === 'ganancias' && id && !sub && metodo === 'PUT') return guardarGanancia(env, id, b);
       if (a === 'recojos' && !id && metodo === 'POST') return registrarRecojo(env, b, por);
       if (a === 'recojos' && id && metodo === 'DELETE') return borrarRecojo(env, Number(id));
     }
