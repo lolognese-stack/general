@@ -1,7 +1,7 @@
 // Prueba en navegador de "Falta cotizar" (migración 096) en la pestaña WhatsApp, contra el banco local.
 // Uso: node crm/banco/navegar-wa-pendientes.mjs <carpeta-de-capturas> [carpeta-del-panel]
 // El equipo anota "hotel en Lima" en un chat; aparece en la franja del chat, en la lista y en el filtro
-// "Falta cotizar"; al vencer se pone en rojo; "Hecho" lo saca.
+// "Falta cotizar", con el chat en rojo desde que se anota; "Hecho" lo saca y le quita el rojo.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -40,6 +40,12 @@ p.on('pageerror', (e) => errores.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource|fonts\.g/.test(m.text())) errores.push('consola: ' + m.text()); });
 await p.evaluateOnNewDocument(() => { try { localStorage.setItem('crm_token', 'tok-admin'); localStorage.setItem('ct_usuario', 'Lorenzo'); } catch (e) {} });
 const foto = (nombre) => p.screenshot({ path: path.join(salida, 'pend-' + nombre + '.png') });
+// Cómo se ve el chat en la lista: marcado, color de la barra y si el fondo es distinto del de un chat común.
+const rojo = (jid) => p.$eval(`#wa-lista [data-jid="${jid}"]`, (x) => {
+  const b = getComputedStyle(x, '::after'), d = document.createElement('i');
+  d.style.color = 'var(--danger)'; x.append(d); const danger = getComputedStyle(d).color; d.remove();
+  return { falta: x.dataset.falta === '1', barra: b.content !== 'none' && b.borderLeftColor === danger, fondo: getComputedStyle(x).backgroundColor };
+});
 const paso = async (nombre, fn) => { try { await fn(); n++; console.log('ok  ', nombre); } catch (e) { console.error('FALLA', nombre, '\n', e); await foto('falla'); await navegador.close(); process.exit(1); } };
 
 await paso('anotar "hotel en Lima" para mañana 9:00', async () => {
@@ -57,6 +63,11 @@ await paso('anotar "hotel en Lima" para mañana 9:00', async () => {
   const tag = await p.$eval(`#wa-lista [data-jid="${DIANA}"] .wa-pend-tag`, (x) => x.textContent);
   assert.equal(tag, 'Falta cotizar: hotel en Lima · mañana 9:00');
   assert.equal(await p.$eval('#wa-n-fc', (x) => x.textContent), '1');
+  await p.mouse.move(900, 400);
+  const d = await rojo(DIANA), c = await rojo(CARLOS);
+  assert.ok(d.falta && d.barra, JSON.stringify(d));
+  assert.equal(c.falta, false);
+  assert.notEqual(d.fondo, c.fondo);
   await foto('2-anotado');
 });
 
@@ -80,6 +91,8 @@ await paso('Hecho lo saca', async () => {
   await p.waitForSelector('#wa-pend[data-vacio="1"]');
   assert.equal(await p.$(`#wa-lista [data-jid="${DIANA}"] .wa-pend-tag`), null);
   assert.equal(await p.$eval('#wa-n-fc', (x) => x.textContent), '');
+  await p.click('#wa-filtros [data-f="todos"]');
+  assert.equal((await rojo(DIANA)).falta, false);
 });
 
 await navegador.close();

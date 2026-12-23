@@ -209,8 +209,13 @@
 .wa-pend-fila button{flex:none;border:0;background:none;padding:2px 0;font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .wa-pend-fila.wa-pend-mas button{color:var(--ink-3);text-decoration:none;font-size:12px}
 .wa-pend-fila.wa-pend-mas button:hover{color:var(--ink);text-decoration:underline}
-.wa-pend-tag{font-weight:600;color:var(--ink-2)}
-.wa-pend-tag[data-vencido="1"]{color:var(--danger);font-weight:700}
+/* El chat entero en rojo mientras tenga algo anotado (mismo rojo que "Espera a una persona", sin latir) */
+.ib-lista .wa-item[data-falta]{background:color-mix(in srgb,var(--danger) 8%,var(--surface))}
+.ib-lista .wa-item[data-falta][aria-current="true"]{background:color-mix(in srgb,var(--danger) 15%,var(--surface))}
+.ib-lista .wa-item[data-falta] .ib-item-top b{color:color-mix(in srgb,var(--danger) 75%,var(--ink))}
+.ib-lista .wa-item[data-falta]::after{content:"";position:absolute;left:5px;top:7px;bottom:7px;width:9px;border-left:4px solid var(--danger);border-radius:8px 0 0 8px;pointer-events:none}
+.wa-pend-tag{font-weight:600;color:var(--danger)}
+.wa-pend-tag[data-vencido="1"]{font-weight:700}
 #wa-pend-form input[type=text],#wa-pend-form input[type=datetime-local]{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--ink)}
 .wa-pend-horas{display:flex;flex-wrap:wrap;gap:6px}
 .wa-pend-horas button{border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
@@ -670,7 +675,7 @@ html.wa-cel #ib-tabs{display:none!important}
         ? `<span class="ib-alerta-tag">Pedido hace ${col.horas} h sin cotizar</span>`
         : `<span class="ib-estado">${esc(col.lbl)}${col.color === 'pedido' && col.horas != null ? ` · hace ${col.horas < 1 ? 'menos de 1' : col.horas} h` : ''}</span>`;
       return `
-      <button type="button" class="ib-item wa-item" data-jid="${esc(c.jid)}" aria-current="${String(c.jid === sel)}" data-noleido="${c.no_leidos > 0 ? 1 : 0}"${col ? ` data-color="${col.color}"${col.alerta ? ` data-alerta="${col.alerta}"` : ''}${col.espera ? ` data-espera="${col.espera}"` : ''} title="${esc(col.lbl)}"` : ''}>
+      <button type="button" class="ib-item wa-item" data-jid="${esc(c.jid)}" aria-current="${String(c.jid === sel)}" data-noleido="${c.no_leidos > 0 ? 1 : 0}"${pendDe(c.jid).length ? ' data-falta="1"' : ''}${col ? ` data-color="${col.color}"${col.alerta ? ` data-alerta="${col.alerta}"` : ''}${col.espera ? ` data-espera="${col.espera}"` : ''} title="${esc(col.lbl)}"` : ''}>
         ${avatar(c)}
         <span>
           <span class="ib-item-top"><b>${esc(nombreChat(c))}</b><time>${esc(cuandoLista(c.ultimo_ts))}</time></span>
@@ -1276,7 +1281,7 @@ html.wa-cel #ib-tabs{display:none!important}
 
   // ---------- "Falta cotizar" (migración 096) ----------
   // Lo que quedó sin cotizar en cada chat cuando apareció otra prioridad ("hotel en Lima"), con hora opcional:
-  // a esa hora llega un aviso al celular (app-avisos.js) y en la lista se pone en rojo. No son los seguimientos.
+  // a esa hora llega un aviso al celular (app-avisos.js). Mientras haya algo anotado, el chat va en rojo en la lista. No son los seguimientos.
   const ZONA_PE = 'America/Lima';
   const partesPe = (ms) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_PE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   const DIA_CORTO = { Sun: 'dom', Mon: 'lun', Tue: 'mar', Wed: 'mié', Thu: 'jue', Fri: 'vie', Sat: 'sáb' };
