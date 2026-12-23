@@ -9,6 +9,7 @@
 //   GET archivos/:aid                 POST ia/pasaporte | ia/factura
 //   proveedores, gastos, fijos, tareas, clientes, duplicados, unir, cumples, numeros, revisar-pagos, export/:tipo
 //   GET ics?k=<token>  (público con llave: feed para Google Calendar)
+//   ganancias (solo admin) · PUT ganancias/:venta {monto_cent} · POST recojos · DELETE recojos/:id
 //   propuestas (extras: opcionales y hoteles) · clientes/:id (ficha) · clientes/importar · ventas/:id/whatsapp | saldo-favor | comprobante
 //   biblioteca/avisos · biblioteca/tarifario.csv · fotos · reportes?por=&desde=&hasta=
 import { rolDeOperacion, json } from '../../_lib/auth.js';
@@ -26,6 +27,7 @@ import {
   listarPropuestasExtras, guardarExtras, saldoAFavor, fichaCliente, importarClientes, mandarWhatsApp, avisosBiblioteca, exportarTarifario,
   listarFotos, guardarFoto, borrarFoto, reportes, extrasHoy, emitirComprobante, saldoDe, serviciosDeEleccion, chatDeVenta,
 } from '../../_lib/op-mas.js';
+import { misGanancias, guardarGanancia, registrarRecojo, borrarRecojo } from '../../_lib/op-ganancias.js';
 import { borrarVenta } from '../../_lib/ventas.js';
 import { tareaCerradaEnOperacion } from '../../_lib/chat-extras.js';
 
@@ -181,6 +183,15 @@ export async function onRequest({ request, env, params }) {
     if (ruta === 'duplicados' && metodo === 'GET') return duplicados(env);
     if (ruta === 'unir' && metodo === 'POST') return unirLeads(env, b.de, b.a, por);
     if (ruta === 'cumples' && metodo === 'GET') return json(await cumpleanos(env, Number(q('dias')) || 30));
+
+    // ----- mis ganancias: personales del dueño, ni el equipo las ve -----
+    if (a === 'ganancias' || a === 'recojos') {
+      if (rol !== 'admin') return json({ error: 'Esto lo ve solo el administrador' }, 403);
+      if (a === 'ganancias' && !id && metodo === 'GET') return misGanancias(env);
+      if (a === 'ganancias' && id && metodo === 'PUT') return guardarGanancia(env, id, b);
+      if (a === 'recojos' && !id && metodo === 'POST') return registrarRecojo(env, b, por);
+      if (a === 'recojos' && id && metodo === 'DELETE') return borrarRecojo(env, Number(id));
+    }
 
     // ----- números -----
     if (ruta === 'numeros' && metodo === 'GET') return numeros(env, /^\d{4}-\d{2}$/.test(q('mes')) ? q('mes') : hoyLima().slice(0, 7));
