@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Trenes de PeruRail · CRM Luna Llena",
+  "version": "1.0.0",
+  "description": "Desde el cotizador del CRM, completa el buscador de PeruRail y trae los horarios y precios de la lista.",
+  "minimum_chrome_version": "116",
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://crm-plantilla.pages.dev/*"], "js": ["panel.js"], "run_at": "document_start" },
+    { "matches": ["https://book.perurail.com/*"], "js": ["perurail.js"], "run_at": "document_idle" }
+  ]
+}

@@ -470,7 +470,8 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
       ...abren.map(pasoTraslado),
       ...items.filter((x) => !abren.includes(x)).flatMap((x) => {
         const p = partes.find((y) => y.x === x);
-        return p ? p.pasos.map((m) => ({ time: m.hora || '', title: m.titulo || '', text: recorta(m.texto, 300), image: urlFoto(m.foto) })) : [pasoTraslado(x)];
+        // Un tren con horario y sin ficha va como paso, igual que un traslado: si no, el cliente no ve a qué hora sale.
+        return p && !(x.l.tipo === 'tren' && x.l.horario && !p.pasos.length) ? p.pasos.map((m) => ({ time: m.hora || '', title: m.titulo || '', text: recorta(m.texto, 300), image: urlFoto(m.foto) })) : [pasoTraslado(x)];
       }),
     ].slice(0, 14);
     const conHora = momentos.filter((m) => m.time || m.text).length;
