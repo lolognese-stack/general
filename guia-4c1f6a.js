@@ -1,7 +1,7 @@
 /* Guía del setter: la franja de arriba que dice siempre un solo paso siguiente (27/12/2026).
    Qué sigue lo decide el servidor (/api/waweb/guia, functions/_lib/guia.js). Acá solo se muestra, se lleva a la
    pantalla que toca y se marca en naranja dónde hacer clic. No manda nada al cliente: eso lo hace siempre la persona.
-   - El setter (rol 'cliente') la ve prendida; Goat (admin) la prende con el botón "Guía". Se guarda por dispositivo.
+   - Arranca apagada: se prende con el botón "Guía" de arriba (equipo y admin) y queda así en ese dispositivo.
    - Goat y Álvaro ven, si hay, los OK que pidió el setter, para contestar sí o no.
    - Un mensaje nuevo no cambia el paso en el que se está: entra en la fila. */
 (function () {
@@ -394,8 +394,7 @@ button${sel}:not([disabled]){outline:4px solid #ff7a00!important;outline-offset:
       top.insertAdjacentHTML('beforebegin', '<button type="button" class="btn btn-ghost btn-sm" id="guia-btn" aria-pressed="false" title="Muestra u oculta la franja que dice qué sigue">Guía</button>');
       document.getElementById('guia-btn').onclick = () => prender(!prendida);
     }
-    const g = lee('guia_on');
-    if (!(g === '1' || (g === null && rol === 'cliente'))) return;
+    if (lee('guia_on') !== '1') return;
     // Si ya había empezado hoy, sigue donde estaba (al recargar la página, por ejemplo).
     if (lee('guia_dia') === diaLima()) {
       await pedir(true);

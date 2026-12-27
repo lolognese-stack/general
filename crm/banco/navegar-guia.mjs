@@ -61,6 +61,9 @@ const paso = async (nombre, fn) => { try { await fn(); n++; console.log('ok  ', 
 
 await paso('al abrir: cuántas cosas hay y Empezar', async () => {
   await p.goto(`${base}/panel-4c1f6a#/leads`, { waitUntil: 'domcontentloaded' });
+  await p.waitForSelector('#guia-btn', { timeout: 15000 });
+  assert.equal(await p.$eval('#guia', (x) => x.hidden), true, 'arranca apagada');
+  await p.click('#guia-btn');
   await titulo('Luis\\. Hay 6 cosas para hacer');
   await foto('1-empezar');
 });
@@ -151,6 +154,7 @@ await paso('el botón Guía la oculta y el chat recupera su alto', async () => {
 await paso('celular: la franja, el chat y la caja entran en la pantalla', async () => {
   const c = await abrir('tok-equipo', 'Luis', celu);
   await c.goto(`${base}/panel-4c1f6a#/leads`, { waitUntil: 'domcontentloaded' });
+  await c.waitForSelector('#guia-btn', { timeout: 15000 }); await c.click('#guia-btn');
   await titulo('Hay 1 cosa para hacer', c); await foto('c1-empezar', c);
   await boton('empezar', c); await titulo('Iván Roca', c); await marcado('#wa-form', c); await new Promise((r) => setTimeout(r, 500));
   const m = await c.evaluate(() => { const f = document.getElementById('wa-form').getBoundingClientRect(); return { abajo: f.bottom, alto: innerHeight, ancho: document.documentElement.scrollWidth, hilo: document.getElementById('wa-hilo').getBoundingClientRect().height }; });
