@@ -2700,6 +2700,31 @@ dialog.pp-mp.ff-dlg::backdrop{background:rgba(0,0,0,.45)}
 .an-ir-mes:hover{text-decoration-color:currentColor}
 .view .an-tbl [data-tono="ojo"]{color:var(--masomenos);font-weight:700}
 .view .an-tbl [data-tono="mal"]{color:var(--danger);font-weight:700}
+#an-creativos:empty{display:none}
+.an-obj{margin:var(--s3) 0 0;font-size:13px;color:var(--ink-3)}
+.an-obj strong{color:var(--ink)}
+.an-obj + .an-como{margin-top:var(--s2)}
+.an-doc-t{overflow-x:auto;margin:var(--s2) 0;max-width:640px}
+.an-doc-t .oj-tbl :is(th,td){text-align:left;white-space:normal}
+.an-cre{padding:var(--s4) 0;border-top:1px solid var(--line-soft)}
+.an-cre-cab{display:grid;grid-template-columns:minmax(200px,2.4fr) repeat(5,minmax(84px,1fr));gap:var(--s3);align-items:start}
+.an-cre-n b{font-size:14px;font-weight:650}
+.an-cre-n small,.an-cre-m small{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
+.an-cre-m span{display:block;font-size:12px;color:var(--ink-3)}
+.an-cre-m b{font-size:15px;font-weight:700}
+.an-cre-pie{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin-top:var(--s3)}
+.an-cre-pie p{margin:0;font-size:13px;line-height:1.5;color:var(--ink-2);flex:1 1 320px}
+.an-cre-pie .oj-est{margin-right:6px}
+.an-cre-ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--s3);margin-top:var(--s3);padding:var(--s4);border-radius:var(--radius-sm);background:var(--surface-2)}
+.an-cre-ed input{font-size:14px}
+.an-cre-add{display:flex;gap:var(--s2);flex-wrap:wrap;padding-top:var(--s4);border-top:1px solid var(--line-soft)}
+.an-cre-add select{flex:1 1 220px;max-width:460px;min-height:34px;padding:0 10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+.an-guia details{border-top:1px solid var(--line-soft);font-size:13px;color:var(--ink-2)}
+.an-guia summary{cursor:pointer;padding:12px 0;font-weight:600;color:var(--ink)}
+.an-guia details > div{padding-bottom:var(--s4);line-height:1.6}
+.an-guia :is(ul,ol){margin:0;padding-left:20px}
+.an-guia p{margin:var(--s2) 0 0;max-width:80ch}
+@media (max-width:760px){.an-cre-cab{grid-template-columns:repeat(3,1fr)}.an-cre-n{grid-column:1/-1}}
 @media (max-width:760px){.an-mes{margin-left:0}.an-paso{padding:0;border-left:0}}
 /* ---- Cotizaciones (sección nativa; antes página suelta cotizaciones-4c1f6a) ---- */
 #view-cotizaciones{
@@ -12271,6 +12296,8 @@ let anAnio = Number(anMes.slice(0, 4));
 let anDatos = {};          // fecha -> fila
 let anClave = null;        // tipo|vista|período de lo que hay en anDatos
 let anCargando = false;
+let anCre = null;          // { creativos, objetivo } de /api/anuncios-creativos; creativos null = este CRM no tiene la tabla
+let anCreAbierto = null;   // id del anuncio con el detalle abierto
 
 const AN_DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const AN_MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -12303,7 +12330,7 @@ const AN_TIPOS = {
     gruposDia: [['Ads Manager', 9], ['Embudo del día, desde el CRM', 6]],
     gruposAnual: [['Ads Manager', 9], ['Embudo, desde el CRM', 6]],
     principal: 'cps', resultado: ['seguidores', 'seguidores'],
-    vacio: 'Carga lo de Ads Manager en la planilla de abajo y acá aparece el costo por seguidor.',
+    vacio: 'Cargá lo de Ads Manager en la planilla de abajo y acá aparece el costo por seguidor.',
     nota: 'Las celdas con recuadro se cargan desde Ads Manager y se guardan solas al salir. El resto se calcula o viene del CRM.',
   },
   mensajes: {
@@ -12317,7 +12344,7 @@ const AN_TIPOS = {
     gruposDia: [['Ads Manager', 8], ['Resultado de la campaña', 7]],
     gruposAnual: [['Ads Manager', 8], ['Embudo', 7], ['Plata', 7]],
     principal: 'cpconv', resultado: ['conversaciones', 'conversaciones'],
-    vacio: 'Carga la inversión y las conversaciones en la planilla de abajo y acá aparece el costo por conversación.',
+    vacio: 'Cargá la inversión y las conversaciones en la planilla de abajo y acá aparece el costo por conversación.',
     nota: 'Las celdas con recuadro se cargan a mano y se guardan solas al salir: lo de Ads Manager y, de conversaciones en adelante, solo lo que trajo esta campaña.',
   },
 };
@@ -12413,7 +12440,7 @@ function anTexto(s, col){
   let tono = '';
   if(col === 'ctr') tono = v < 0.5 ? 'mal' : v > 5 ? 'ojo' : '';
   else if(col === 'frecuencia') tono = v >= 2 ? 'mal' : v >= 1.6 ? 'ojo' : '';
-  else if(col === 'cps') tono = v > 15 ? 'mal' : '';
+  else if(col === 'cps'){ const o = anCre && anCre.objetivo; tono = o ? (v > o.tope ? 'mal' : v > o.hasta || v < o.desde ? 'ojo' : '') : v > 15 ? 'mal' : ''; }
   else if(col === 'pl_fact' || col === 'pl_cash' || col === 'roi_fact' || col === 'roi_cash') tono = v < 0 ? 'mal' : '';
   return [txt, tono];
 }
@@ -12426,6 +12453,7 @@ async function cargarAnuncios(){
   const tipo = anTipo, clave = anClaveActual();
   const fechas = anVista === 'anual' ? [`${anAnio}-01-01`, `${anAnio}-12-31`] : anFechasDelMes(anMes);
   let datos = {};
+  if(tipo === 'follow') await anCargarCreativos();
   try{
     const r = await api(`/api/anuncios?tipo=${tipo}&desde=${fechas[0]}&hasta=${fechas[fechas.length - 1]}`);
     (r.dias || []).forEach(d => { datos[d.fecha] = d; });
@@ -12474,7 +12502,11 @@ function anSenal(s, col){
   const v = s[col];
   if(v === null || v === undefined || !isFinite(v)) return '';
   let e = null;
-  if(col === 'cps') e = v > 15 ? ['critico', 'Caro'] : null;
+  if(col === 'cps'){
+    const o = anCre && anCre.objetivo;
+    e = !o ? (v > 15 ? ['critico', 'Caro'] : null)
+      : v > o.tope ? ['critico', 'Pasa el tope'] : v > o.hasta ? ['ajustar', 'Arriba del objetivo'] : v < o.desde ? ['ajustar', 'Muy barato: revisá si son tu público'] : ['bien', 'En objetivo'];
+  }
   else if(col === 'ctr') e = v < 0.5 ? ['critico', 'Muy bajo: no engancha'] : v > 5 ? ['ajustar', 'Muy alto: le habla a todos'] : v >= 1 ? ['bien', 'En rango'] : null;
   else if(col === 'frecuencia') e = v >= 1.6 ? [v >= 2 ? 'critico' : 'ajustar', 'Se está repitiendo'] : v <= 1.2 ? ['bien', 'Ideal'] : null;
   return e ? `<span class="oj-est" data-e="${e[0]}">${e[1]}</span>` : '';
@@ -12503,10 +12535,100 @@ function anPasos(s){
   ];
 }
 
+const anTablaHtml = (cab, filas) => `<div class="an-doc-t"><table class="oj-tbl"><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+function anTablaCpsHtml(){
+  return anTablaHtml(['Ticket', 'Costo por seguidor objetivo', 'Máximo aceptable'], [
+    ['USD 1.000', 'USD 1 a 3', '≈ USD 5'], ['USD 3.000', 'USD 3 a 5', '≈ USD 7'], ['USD 5.000', 'USD 5 a 10', 'USD 10 a 12'], ['USD 10.000 o más', 'USD 10 a 15', 'Más, según conversión']]);
+}
+
+// Guía: resumen de la masterclass de FM Ads que usa Luna Llena. Cifras y criterios tal cual el documento.
+function anGuiaHtml(){
+  const li = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const b = (t, c) => `<details><summary>${t}</summary><div>${c}</div></details>`;
+  return `<section class="oj-card an-guia" aria-label="Guía">
+    <h3>Guía de Follow Me Ads</h3><p class="oj-sub">Los criterios de la masterclass, para decidir sin salir de acá.</p>
+    ${b('Los 7 mandamientos', `<ol>${['Corré anuncios a ángulos ganadores, no a contenidos virales.', 'No son la solución a todos los problemas: amplifican lo que ya hay.', 'No exijas resultados a corto plazo: llegan en 1, 3 o hasta 6 meses.', 'No busques trazabilidad perfecta: se mide en agregado.', 'No esperes escalar en línea recta: el doble de plata no trae el doble.', 'Revisá las campañas constantemente, casi a diario al principio.', 'No cortes el contenido orgánico mientras corren.'].map(x => `<li>${x}</li>`).join('')}</ol>`)}
+    ${b('Qué contenido se corre', anTablaHtml(['Etapa', 'Contenido', '¿Sirve?'], [['TOFU', 'Problema', 'Sí, la opción principal'], ['MOFU', 'Solución o educativo', 'A veces, con criterio'], ['BOFU', 'Producto o testimonios', 'No: no convierte tráfico frío']])
+      + '<p>Para elegir la pieza, mirá en este orden: ventas, agendas, leads calificados, seguidores y, como último recurso, vistas.</p>')}
+    ${b('Cuánto invertir y cómo testear', anTablaHtml(['Por mes', 'Por día', 'Creativos', 'Por creativo al día'], [['≈ USD 1.000', 'USD 33', '3', '≈ USD 10'], ['≈ USD 3.000', 'USD 100', '3 a 5', 'USD 20 a 30'], ['≈ USD 10.000', 'USD 330', '6 a 10', 'USD 30 a 50'], ['+ USD 30.000', 'USD 1.000 o más', '10 o más', 'USD 60 a 100 o más']])
+      + '<p>Un creativo está testeado entre USD 30 y 50. Con poco presupuesto, menos creativos pero bien testeados.</p>')}
+    ${b('Campaña y audiencia', li(['Objetivo de la campaña: tráfico al perfil.', 'Audiencia broad: sin intereses, solo limitando los países.', 'La segmentación la hace el creativo.', 'Creá en Ads Manager la métrica personalizada: importe gastado dividido por seguimientos de Instagram.']))}
+    ${b('Cómo leer CTR y frecuencia', anTablaHtml(['CTR', 'Lectura'], [['Menos de 0,5%', 'Muy bajo: aburre o no engancha'], ['1 a 2%', 'Normal en un nicho muy específico'], ['2 a 3%', 'Saludable en un nicho medio'], ['3 a 5%', 'Saludable en un nicho amplio'], ['Más de 5%', 'Muy alto: le habla a todo el mundo']])
+      + '<p>Frecuencia ideal: 1,0 a 1,2. Desde 1,6 es alerta, pero solo se cambia si las demás métricas también empeoran.</p>')}
+    ${b('Cuándo apagar o rotar', li(['El costo por seguidor se disparó.', 'Bajó la calidad de los leads, aunque sigan entrando seguidores.', 'Frecuencia de 1,6 o más con métricas en deterioro.', 'Costo por seguidor demasiado bajo: revisá si entra gente que no es tu público.'])
+      + '<p>Al rotar: mismo ángulo, otra presentación (gancho, B-roll, narrativa o formato). Subí el nuevo antes de apagar el viejo.</p>')}
+    ${b('Cuándo escalar', li(['Retorno agregado mayor a 5× sostenido por 30 a 60 días: duplicá el presupuesto.', 'Primer chequeo a los 30 a 45 días de subir la inversión; segundo a los 60 a 75.', 'Si después de eso no se mueve nada, complementá con retargeting, mejor orgánico o un embudo a DM.']))}
+  </section>`;
+}
+
+const AN_AVISO_E = { cola: 'sin', testeo: 'sin', seguir: 'bien', ganador: 'bien', mirar: 'ajustar', rotar: 'critico', apagar: 'critico' };
+const anHoy = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+function anCreativoHtml(c){
+  const m = c.metricas, activo = c.inicio && !c.fin, abierto = anCreAbierto === c.id;
+  const n = (v, dec, pre = '', suf = '') => v === null || v === undefined ? '—' : pre + anFmt(v, dec) + suf;
+  const cuando = !c.inicio ? 'Sin arrancar' : `${fechaCorta(c.inicio)} – ${c.fin ? fechaCorta(c.fin) : 'hoy'}`;
+  const campo = (k, lbl, tipo, val) => `<label class="oj-campo"><span>${lbl}</span><input type="${tipo}" data-c="${k}" value="${val ?? ''}" ${tipo === 'number' ? 'min="0" inputmode="numeric"' : ''}></label>`;
+  return `<article class="an-cre" data-id="${c.id}">
+    <div class="an-cre-cab">
+      <div class="an-cre-n"><b>${esc(c.tema || 'Pieza ' + c.pieza_id)}</b><small>${[c.angulo, c.formato, cuando].filter(Boolean).map(esc).join(' · ')}</small></div>
+      <div class="an-cre-m"><span>Gastado</span><b>${n(m.gasto, 0, 'USD ')}</b><small>de ${anFmt(c.presupuesto)}</small></div>
+      <div class="an-cre-m"><span>Seguidores</span><b>${m.dias ? anFmt(m.seguidores) : '—'}</b></div>
+      <div class="an-cre-m"><span>Por seguidor</span><b>${n(m.cps, 2, 'USD ')}</b></div>
+      <div class="an-cre-m"><span>CTR</span><b>${n(m.ctr, 1, '', '%')}</b></div>
+      <div class="an-cre-m"><span>Frecuencia</span><b>${n(m.frecuencia, 2)}</b></div>
+    </div>
+    <div class="an-cre-pie">
+      <p><span class="oj-est" data-e="${c.fin ? 'sin' : AN_AVISO_E[c.aviso.k]}">${c.fin ? 'Apagado · ' : ''}${esc(c.aviso.titulo)}</span> ${esc(c.aviso.txt)}${c.compartidos ? ` <small>${c.compartidos} ${c.compartidos === 1 ? 'día cuenta' : 'días cuentan'} también en otro anuncio que corría a la vez.</small>` : ''}</p>
+      <div class="oj-acc">
+        ${!c.inicio ? '<button type="button" class="oj-btn sm prim" data-a="arrancar">Arrancó hoy</button><button type="button" class="oj-btn sm" data-a="quitar">Quitar</button>' : activo ? '<button type="button" class="oj-btn sm" data-a="apagar">Lo apagué hoy</button>' : ''}
+        <button type="button" class="oj-btn sm" data-a="editar" aria-expanded="${abierto}">${abierto ? 'Cerrar' : 'Fechas y calidad'}</button>
+      </div>
+    </div>
+    ${abierto ? `<div class="an-cre-ed">${campo('inicio', 'Arrancó', 'date', c.inicio)}${campo('fin', 'Último día', 'date', c.fin)}${campo('presupuesto', 'Testeo, USD', 'number', c.presupuesto)}${campo('revisados', 'Perfiles revisados', 'number', c.revisados)}${campo('encajan', 'Son tu público', 'number', c.encajan)}</div>` : ''}
+  </article>`;
+}
+function anPintarCreativos(){
+  const host = el('an-creativos');
+  if(!host) return;
+  if(!anCre || !anCre.creativos){ host.innerHTML = ''; return; }
+  const l = anCre.creativos, usadas = new Set(l.filter(c => !c.fin).map(c => c.pieza_id));
+  const opciones = piezas.filter(p => p.estado === 'Subido' && !usadas.has(p.id)).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  host.innerHTML = `<section class="oj-card" aria-label="Anuncios">
+    <h3>Anuncios</h3><p class="oj-sub">Uno a la vez. El gasto sale de la planilla, según los días que corrió cada uno.</p>
+    ${l.length ? l.map(anCreativoHtml).join('') : '<p class="oj-meta">Todavía no hay ninguno. Agregá la primera pieza que vas a correr.</p>'}
+    <form class="an-cre-add"><select aria-label="Pieza para sumar como anuncio" required><option value="">Sumar una pieza…</option>${opciones.map(p =>
+      `<option value="${p.id}">${p.fecha ? fechaCorta(p.fecha) + ' · ' : ''}${esc((p.tema || 'Pieza ' + p.id).slice(0, 80))}</option>`).join('')}</select><button class="oj-btn sm" type="submit">Agregar</button></form>
+  </section>`;
+  const mandar = async (metodo, body, qs = '') => {
+    try{ anCre = await api('/api/anuncios-creativos' + qs, { method: metodo, ...(body ? { body: JSON.stringify(body) } : {}) }); }
+    catch(e){ if(e.message !== 'unauthorized') toast('No se guardó: ' + e.message, { tipo: 'error' }); }
+    anPintarCreativos();
+  };
+  host.querySelector('.an-cre-add').addEventListener('submit', e => { e.preventDefault(); mandar('POST', { pieza_id: Number(e.target.querySelector('select').value) }); });
+  host.querySelectorAll('.an-cre').forEach(a => {
+    const id = Number(a.dataset.id);
+    a.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => {
+      const x = b.dataset.a;
+      if(x === 'editar'){ anCreAbierto = anCreAbierto === id ? null : id; anPintarCreativos(); }
+      else if(x === 'quitar') mandar('DELETE', null, '?id=' + id);
+      else mandar('PATCH', { id, [x === 'arrancar' ? 'inicio' : 'fin']: anHoy() });
+    }));
+    a.querySelectorAll('input[data-c]').forEach(i => i.addEventListener('change', () => mandar('PATCH', { id, [i.dataset.c]: i.value })));
+  });
+}
+async function anCargarCreativos(){
+  try{ anCre = await api('/api/anuncios-creativos'); }
+  catch(e){ if(!anCre) anCre = { creativos: null, objetivo: null }; }
+}
+
 function anResumenHtml(s){
   const t = AN_TIPOS[anTipo], [resCol, resTxt] = t.resultado;
   const hay = s.hay.inversion && s[t.principal] !== null;
   const dato = c => `<div class="oj-dato"><span class="oj-k">${AN_TITULO[c]}</span><b>${anSuelto(s, c)}</b><small>${anSenal(s, c)}</small></div>`;
+  const obj = anTipo === 'follow' && anCre ? anCre.objetivo : null;
+  // Retorno agregado: ganancia de todas las ventas del período contra lo invertido en anuncios.
+  const roi = obj && s.inversion > 0 ? (s.ventas || 0) * obj.ganancia / s.inversion : null;
+  const datoRoi = `<div class="oj-dato"><span class="oj-k">Retorno del período</span><b>${roi === null ? '—' : anFmt(roi, 1) + '×'}</b><small>${roi !== null && roi >= 5 ? 'Con 5× sostenido 30 a 60 días, duplicá el presupuesto' : 'Se escala desde 5× sostenido'}</small></div>`;
   return `
     <section class="oj-card oj-hero" aria-label="${AN_TITULO[t.principal]}">
       <div>
@@ -12514,9 +12636,13 @@ function anResumenHtml(s){
         <div class="oj-big"><b>${hay ? anSuelto(s, t.principal) : '—'}</b>${hay ? anSenal(s, t.principal) : ''}</div>
         <p class="an-hero-txt">${hay
           ? `<strong>${anSuelto(s, 'inversion')}</strong> invertidos trajeron <strong>${anSuelto(s, resCol)}</strong> ${resTxt}.`
-          : s.hay.inversion ? `Llevas <strong>${anSuelto(s, 'inversion')}</strong> invertidos. Falta cargar ${resTxt}.` : t.vacio}</p>
+          : s.hay.inversion ? `Llevás <strong>${anSuelto(s, 'inversion')}</strong> invertidos. Falta cargar ${resTxt}.` : t.vacio}</p>
+        ${obj ? `<p class="an-obj">Objetivo <strong>USD ${anFmt(obj.desde, 2)} a ${anFmt(obj.hasta, 2)}</strong> · tope USD ${anFmt(obj.tope, 2)}</p>
+        <details class="an-como"><summary>De dónde sale y qué dice el documento</summary>
+          <p>Ganás USD ${anFmt(obj.ganancia)} por reserva (el número de Objetivos). Si compra ${anFmt(obj.conversion * 100)}% de los seguidores, cada uno deja USD ${anFmt(obj.valor, 2)}. El objetivo guarda la proporción del documento, que paga 1 a 3 por un seguidor que deja 10.</p>
+          ${anTablaCpsHtml()}</details>` : ''}
       </div>
-      <div class="oj-lados an-lados">${(anTipo === 'follow' ? ['ctr', 'frecuencia', 'cpm', 'cpc'] : ['ctr', 'cpm', 'cpc', 'cpa']).map(dato).join('')}</div>
+      <div class="oj-lados an-lados">${(anTipo === 'follow' ? ['ctr', 'frecuencia', 'cpm'] : ['ctr', 'cpm', 'cpc', 'cpa']).map(dato).join('')}${anTipo === 'follow' ? datoRoi : ''}</div>
     </section>
     <section class="oj-card" aria-label="Embudo">
       <h3>${anTipo === 'follow' ? 'Qué pasó en la cuenta' : 'Qué trajo la campaña'}</h3>
@@ -12552,21 +12678,24 @@ function anDiaHtml(){
   };
   return `
     <div id="an-resumen"></div>
+    ${anTipo === 'follow' ? '<div id="an-creativos"></div>' : ''}
     <section class="oj-card" aria-label="Planilla diaria">
     <h3>Día a día</h3><p class="oj-sub">${t.nota}</p>
     <div class="an-wrap"><table class="an-tbl" id="an-tabla">
       ${anCabezaTablaHtml(cols, t.gruposDia, 'Día')}
       <tbody>${fechas.map(f => filaDia(f) + (fin[f] ? filaSemana(fin[f]) : '')).join('')}</tbody>
       <tfoot><tr class="an-tot"><th scope="row">Total ${AN_MESES[m - 1]}</th>${anCeldasHtml('tot', cols)}</tr></tfoot>
-    </table></div></section>`;
+    </table></div></section>
+    ${anTipo === 'follow' ? anGuiaHtml() : ''}`;
 }
 
 function anAnualHtml(){
   const t = AN_TIPOS[anTipo], cols = t.anual;
   return `
     <div id="an-resumen"></div>
+    ${anTipo === 'follow' ? '<div id="an-creativos"></div>' : ''}
     <section class="oj-card" aria-label="Resumen por mes">
-    <h3>Mes a mes</h3><p class="oj-sub">Suma lo cargado en Día a día. Toca un mes para abrirlo.</p>
+    <h3>Mes a mes</h3><p class="oj-sub">Suma lo cargado en Día a día. Tocá un mes para abrirlo.</p>
     <div class="an-wrap"><table class="an-tbl" id="an-tabla">
       ${anCabezaTablaHtml(cols, t.gruposAnual, 'Mes')}
       <tbody>${anMesesDelAnio(anAnio).map((mes, i) =>
@@ -12606,7 +12735,9 @@ function anPintar(){
     anSemanas(fechas).forEach(w => pintar(w.clave, w.fechas, false));
     total = pintar('tot', fechas, false);
   }
+  const abierto = document.querySelector('#an-resumen details[open]') && [...document.querySelectorAll('#an-resumen details')].map(d => d.open);
   el('an-resumen').innerHTML = anResumenHtml(total);
+  if(abierto) document.querySelectorAll('#an-resumen details').forEach((d, i) => { d.open = !!abierto[i]; });
 }
 
 function anWire(){
@@ -12623,6 +12754,7 @@ function anWire(){
   const tabla = el('an-tabla');
   if(!tabla) return;
   anPintar();
+  anPintarCreativos();
   tabla.querySelectorAll('.an-ir-mes').forEach(b =>
     b.addEventListener('click', () => cambiar(() => { anMes = b.dataset.mes; anVista = 'dia'; })));
   if(anVista === 'anual') return;
@@ -12646,6 +12778,7 @@ function anWire(){
       if(document.activeElement !== inp) inp.value = anValor(anDatos[f][c]);
       inp.dataset.estado = '';
       anPintar();
+      if(tipo === 'follow'){ await anCargarCreativos(); anPintarCreativos(); }   // el aviso depende de lo cargado
     }catch(err){
       inp.dataset.estado = 'error';
       if(err.message !== 'unauthorized') toast('No se guardó: ' + err.message, { tipo: 'error' });
