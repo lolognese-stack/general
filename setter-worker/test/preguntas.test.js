@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { correrTurno } from '../src/agente/turno.js';
 import { canalDe } from '../src/canal/adapter.js';
-import { leerRespuesta, faltantes, nivelDeTexto, diasDePaquete, PREGUNTAS, CIERRE, edadesDeTexto, mencionaMenores, faltanEdades } from '../src/agente/preguntas.js';
+import { leerRespuesta, faltantes, nivelDeTexto, diasDePaquete, PREGUNTAS, CIERRE, edadesDeTexto, mencionaMenores, faltanEdades, soloAdultos, yaTieneHotel, preguntasDe, sinPreguntas, esperarRespuesta, soloConfirma } from '../src/agente/preguntas.js';
 import { prepararDb, webhookFirmado, payloadMensaje } from './ayuda.js';
 
 const uno = (sql, ...b) => env.DB.prepare(sql).bind(...b).first();
@@ -288,5 +288,102 @@ describe('en el chat', () => {
     await escribe('14 de marzo');
     expect(await correr(conv, claudeFalso([]))).toBe('pausada');
     expect((await uno('SELECT campo FROM ia_armados')).campo).toBe('fecha');
+  });
+});
+
+// Lo que se le mandó, sin el aviso obligatorio de IA del primer mensaje.
+const dichos = () => enviados.filter((t) => !/asistente virtual con IA/.test(t));
+
+describe('lo que ya dijo no se pregunta', () => {
+  it('adultos, hotel propio, viaja sola y mes primero', () => {
+    for (const t of ['Viajeros: 2 adultos\nTotal aproximado: USD 1', '5 personas adultas', 'Somos todos mayores de edad', 'Somos 4 adultos que querríamos reservar', 'Viajo sola', 'solo yo']) expect([t, soloAdultos(t)]).toEqual([t, true]);
+    for (const t of ['Viajeros: 2 adultos, 1 menor (12 años)', '2 adultos y 2 niños', 'somos 2', 'voy con mis hijos, somos 4 adultos']) expect([t, soloAdultos(t)]).toEqual([t, false]);
+    for (const t of ['ya que ya tengo hospedaje', 'Ya tenemos reservada la noche de hotel en Huacachina', 'pero sin incluir el alojamiento', 'El alojamiento ya lo tenemos', 'Ya tenemos separados los Airbnb', 'Ya tengo hotel']) expect([t, yaTieneHotel(t)]).toEqual([t, true]);
+    for (const t of ['no tengo hotel', 'ya tenemos los vuelos, falta el hotel', 'qué hotel incluye']) expect([t, yaTieneHotel(t)]).toEqual([t, false]);
+    expect(leerRespuesta('personas', 'Viajo sola')).toBe(1);
+    expect(leerRespuesta('fecha', 'Enero 4 al 10')).toBe('Enero 4 al 10');
+    expect(leerRespuesta('fecha', 'abril 5 días')).toBe(null);
+  });
+  it('botón de la web con adultos y hospedaje propio: no pregunta nada más', async () => {
+    const { r } = await (async () => {
+      await escribe('Hola Luna Llena, quiero cotizar: Cusco Completo · 9D / 8N\nViajeros: 2 adultos\nDetalles: ya tengo hospedaje\n(ref LL-205002)');
+      const conv = await uno('SELECT * FROM wa_conversaciones');
+      await env.DB.prepare(`UPDATE leads SET destinos = 'Cusco', personas = 2, fecha_viaje = '27 de marzo de 2027' WHERE id = ?`).bind(conv.lead_id).run();
+      return { r: await correr(conv, claudeFalso([resp(texto('Hola Ana, que tal!\n\nAlgo más que debamos tener en cuenta?'))])) };
+    })();
+    expect(r).toMatch(/^respondio/);
+    expect(dichos()).toEqual(['Hola Ana, que tal!']);
+    const a = await uno('SELECT * FROM ia_armados');
+    expect(a.estado).toBe('completo');
+    expect(JSON.parse(a.respuestas_json)).toMatchObject({ menores: 'no', hotel: 'sin_hotel' });
+  });
+  it('si contesta en varios mensajes, sirve el que responde', async () => {
+    const { conv } = await derivar({ destinos: 'Cusco', dias: 5, personas: 2, fecha_viaje: '10 de abril', edades_menores: 'no' });
+    expect(enviados.at(-1)).toBe(PREGUNTAS.hotel);
+    await escribe('Ya tengo hotel'); await escribe('gracias');
+    expect(await correr(conv, claudeFalso([]))).toBe('armado_completo');
+    expect(JSON.parse((await uno('SELECT respuestas_json r FROM ia_armados')).r).hotel).toBe('sin_hotel');
+  });
+  it('viaja una sola persona: no pregunta por menores', async () => {
+    const { conv } = await derivar({ destinos: 'Cusco', dias: 5, fecha_viaje: '10 de abril', categoria_hotel: 'confort' });
+    expect(enviados.at(-1)).toBe(PREGUNTAS.personas);
+    await escribe('Viajo sola');
+    expect(await correr(conv, claudeFalso([]))).toBe('armado_completo');
+  });
+});
+
+describe('una pregunta por vez', () => {
+  it('saca las preguntas sin romper los links', () => {
+    expect(sinPreguntas('Lo consulto con el equipo. Para cuándo viajas?')).toBe('Lo consulto con el equipo.');
+    expect(sinPreguntas('https://x.app/paquetes/a/ Te gustaría hacer un viaje parecido?')).toBe('https://x.app/paquetes/a/');
+    expect(sinPreguntas('Te lo cotizamos para enero? El paquete es de 6 días.')).toBe('El paquete es de 6 días.');
+    expect(sinPreguntas('Hola Ana!\n\nCuántos días tienes?')).toBe('Hola Ana!');
+    expect(sinPreguntas('Mira https://x.app/?a=1 y me dices.')).toBe('Mira https://x.app/?a=1 y me dices.');
+    expect(preguntasDe('Dale. Cuántos son?')).toEqual(['Cuántos son?']);
+  });
+  it('al derivar, la pregunta de Claude no sale: va solo la numerada', async () => {
+    await escribe('Hola, quiero ir a Machu Picchu 8 días');
+    const conv = await uno('SELECT * FROM wa_conversaciones');
+    await correr(conv, claudeFalso([
+      resp(usar('consultar_al_equipo', { pregunta: 'circuito 2' })),
+      resp(texto('El circuito 2 lo consulto con el equipo.\n\nCuántos días se quedan en Cusco?')),
+    ]));
+    expect(dichos()[0]).toBe('El circuito 2 lo consulto con el equipo.');
+    expect(enviados.filter((t) => /\?/.test(t))).toHaveLength(1);
+  });
+  it('si preguntó por el itinerario, espera esa respuesta una vez antes de las numeradas', async () => {
+    await escribe('Quiero ir a Cusco 5 días, somos 2');
+    const conv = await uno('SELECT * FROM wa_conversaciones');
+    await env.DB.prepare(`UPDATE leads SET destinos = 'Cusco', dias = 5, personas = 2 WHERE id = ?`).bind(conv.lead_id).run();
+    const pregunta = 'Ya tienes el itinerario armado o te ayudamos a armarlo?';
+    await correr(conv, claudeFalso([resp(texto(pregunta))]));
+    expect(dichos()).toEqual([pregunta]);
+    expect(await uno('SELECT * FROM ia_armados')).toBe(null);
+    await escribe('Ayúdenme');
+    await correr(conv, claudeFalso([resp(texto('Dale, te lo armamos. Tienes un itinerario en mente?'))]));
+    expect(dichos().slice(1)).toEqual(['Dale, te lo armamos.', PREGUNTAS.fecha]);
+    expect(esperarRespuesta('Te gustaría hacer un viaje parecido?', [])).toBe(true);
+    expect(esperarRespuesta('Te lo cotizo para tus fechas?', [])).toBe(false);
+  });
+});
+
+describe('con la propuesta en camino', () => {
+  it('soloConfirma', () => {
+    for (const t of ['Ok', 'Okey', 'Dale gracias!', 'Listo', 'Okey estaré pendiente', '👍', 'Muchas gracias, quedo atenta']) expect([t, soloConfirma(t)]).toEqual([t, true]);
+    for (const t of ['Ok, y el precio?', 'Mejor 5 días', 'gracias, somos 3', '']) expect([t, soloConfirma(t)]).toEqual([t, false]);
+  });
+  it('a un "gracias" no le contesta; a una pregunta sí, con la nota de no repetir el cierre', async () => {
+    const { conv } = await derivar({ destinos: 'Cusco', dias: 5, personas: 1, fecha_viaje: '10 de abril', categoria_hotel: 'confort', edades_menores: 'no' });
+    expect((await uno('SELECT estado FROM ia_armados')).estado).toBe('completo');
+    await env.DB.prepare(`UPDATE leads SET ia_estado = 'calificado'`).run();
+    const antes = enviados.length;
+    await escribe('Dale gracias!');
+    expect(await correr(conv, claudeFalso([]))).toBe('solo_confirma');
+    expect(enviados).toHaveLength(antes);
+    await escribe('El tren está incluido?');
+    const claude = claudeFalso([resp(texto('Sí, el tren va incluido.'))]);
+    await correr(conv, claude);
+    expect(enviados.at(-1)).toBe('Sí, el tren va incluido.');
+    expect(JSON.stringify(claude.pedidos[0])).toContain('ya tenemos todos los datos');
   });
 });

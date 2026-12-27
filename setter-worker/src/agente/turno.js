@@ -15,7 +15,7 @@ import { enviar } from '../enviar.js';
 import { salidaDeRecurso } from '../recursos.js';
 import { canalPara, horarioDe } from '../canal/simulado.js';
 import { avisarDerivacion, avisarConsulta } from '../avisos.js';
-import { PREGUNTAS, interruptor, armadoDe, iniciar, responder, NOTA_PREGUNTANDO, CIERRE, diasDePaquete, escribioEquipo, tieneDatosDeViaje, puedeArmar, descartar, faltanEdades, pideEdad } from './preguntas.js';
+import { PREGUNTAS, interruptor, armadoDe, iniciar, responder, NOTA_PREGUNTANDO, CIERRE, diasDePaquete, escribioEquipo, tieneDatosDeViaje, puedeArmar, descartar, faltanEdades, pideEdad, preguntasDe, sinPreguntas, esperarRespuesta, soloConfirma, NOTA_ARMANDO } from './preguntas.js';
 const RE_AVISO_IA = /\b(IA|AI|inteligencia artificial|artificial intelligence|intelig[eê]ncia artificial|asistente virtual|virtual assistant|assistente virtual)\b/i;
 
 // "Hola!\n\nTe cuento…" → ['Hola!', 'Te cuento…']. Máximo 3 burbujas: lo que
@@ -28,6 +28,8 @@ export function partirBurbujas(texto, max = 3) {
 
 // Tiempo de "tipeo" entre burbujas.
 export const pausaEntreBurbujas = (texto) => Math.min(6000, 1200 + String(texto).length * 30);
+
+const textoDeLead = (m) => (m.tipo === 'audio' ? m.transcripcion : m.texto);
 
 const dormirReal = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -218,11 +220,16 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
   if (!lead) return 'sin_lead';
   await transcribirPendientes(env, canal, mensajes);
 
+  // Lo que escribió después de nuestro último mensaje. Por id y no por hora: la de WhatsApp puede venir corrida.
+  const ultimoNuestro = Math.max(0, ...mensajes.filter((m) => m.direccion === 'out').map((m) => m.id));
+  const sinContestar = mensajes.filter((m) => m.direccion === 'in' && m.id > ultimoNuestro);
+
   // Respuesta a una pregunta numerada: se lee sin IA. Si no se entiende, contesta Claude y la pregunta se repite al final.
   let notaPreguntas = null, repetir = null;
   if (preguntando) {
-    const textoLead = ultimo.tipo === 'audio' ? ultimo.transcripcion : ultimo.texto;
-    const r = await responder(db, arm, lead, textoLead, t0);
+    const pendientes = sinContestar.map(textoDeLead);
+    const r = await responder(db, arm, lead, pendientes.length ? pendientes : textoDeLead(ultimo), t0);
+    const textoLead = pendientes.join(' / ');
     if (r.entendida) {
       if (ultimo.provider_id) canal.markRead(ultimo.provider_id, { escribiendo: true }).catch(() => {});
       await dormir(pausaEntreBurbujas(r.siguiente || CIERRE));
@@ -231,6 +238,16 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
       return r.completo ? 'armado_completo' : 'pregunta:' + arm.campo;
     }
     notaPreguntas = NOTA_PREGUNTANDO; repetir = r.pregunta;
+  }
+
+  // Ya se le dijo que la propuesta va en camino: a un "gracias" no se le contesta, y a lo demás sin volver a cerrar.
+  const armando = !!(arm && ['completo', 'armando', 'armada'].includes(arm.estado));
+  if (armando) {
+    if (sinContestar.length && sinContestar.every((m) => m.tipo === 'reaction' || (['text', 'audio'].includes(m.tipo) && soloConfirma(textoDeLead(m))))) {
+      await evento(db, conv, 'sin_respuesta_cortesia', String(textoDeLead(ultimo) || '').slice(0, 80), t0);
+      return 'solo_confirma';
+    }
+    notaPreguntas = NOTA_ARMANDO;
   }
 
   const [agentes, recursos, conocimiento] = await Promise.all([
@@ -291,7 +308,22 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
     return 'descartado_pausa';
   }
 
-  let burbujas = partirBurbujas(texto);
+  // ¿Detrás de esta respuesta va una pregunta numerada? Entonces la respuesta sale sin preguntas propias: una por vez.
+  // Arranca al derivar, al consultar al equipo o cuando el chat ya dice qué quiere ver y cuántos viajan
+  // (el domingo 20/12 la IA consultó disponibilidad o mandó opciones y nunca derivó: no se armó ninguna).
+  let motivoArmado = null, fresco = lead;
+  if (armaIa && !arm && !escucha) {
+    fresco = (await db.prepare('SELECT * FROM leads WHERE id = ?').bind(lead.id).first()) || lead;
+    motivoArmado = ctx.estado.derivado ? 'derivó' : ctx.estado.consulta ? 'consultó al equipo' : tieneDatosDeViaje(fresco) ? 'tiene destino y personas' : null;
+    // Preguntó si trae itinerario o si le gusta lo que le ofreció: esa respuesta se espera (una vez).
+    if (motivoArmado === 'tiene destino y personas' && esperarRespuesta(texto, mensajes)) motivoArmado = null;
+    if (motivoArmado && !(await puedeArmar(db, mensajes, fresco))) motivoArmado = null;
+  }
+  // La edad de los menores la pide Claude dentro de su respuesta: esa pregunta queda.
+  const quitar = (repetir || motivoArmado) && !pideEdad(preguntasDe(texto).join(' '));
+  const soloPreguntaba = quitar && !sinPreguntas(texto);
+
+  let burbujas = partirBurbujas(quitar ? sinPreguntas(texto) : texto);
   if (agente.aviso_ia_marca && !yaHabloIa && burbujas.length && !RE_AVISO_IA.test(burbujas[0])) {
     burbujas = [`Hola, soy el asistente virtual con IA de ${agente.aviso_ia_marca}.`, ...burbujas];
   }
@@ -328,22 +360,18 @@ export async function correrTurno(env, canal, convId, { claude = null, dormir = 
     let pregunta = null;
     // Claude pudo haber guardado la respuesta o el lead haber contado algo (viajan niños): se vuelve a mirar qué falta.
     if (repetir) pregunta = (await iniciar(db, conv, lead, ahora(), mensajes)) || CIERRE;
-    // Arranca al derivar, al consultar al equipo o cuando el chat ya dice qué quiere ver y cuántos viajan
-    // (el domingo 20/12 la IA consultó disponibilidad o mandó opciones y nunca derivó: no se armó ninguna).
-    if (!pregunta && !arm && !escucha) {
-      let fresco = (await db.prepare('SELECT * FROM leads WHERE id = ?').bind(lead.id).first()) || lead;
-      const motivo = ctx.estado.derivado ? 'derivó' : ctx.estado.consulta ? 'consultó al equipo' : tieneDatosDeViaje(fresco) ? 'tiene destino y personas' : null;
-      if (motivo && (await puedeArmar(db, mensajes, fresco))) {
-        const dias = Number(fresco.dias) > 0 ? null : diasDePaquete(mensajes);
-        if (dias) {
-          await db.prepare('UPDATE leads SET dias = ?, actualizado_en = ? WHERE id = ?').bind(dias, ahora(), fresco.id).run();
-          fresco = { ...fresco, dias };
-        }
-        pregunta = await iniciar(db, conv, fresco, ahora(), mensajes).catch(() => null);
-        await evento(db, conv, 'ia_armado_inicio', `${motivo}: ${pregunta ? 'pregunta lo que falta' : 'tiene todos los datos'}`, ahora());
-        // Si la respuesta de recién ya pidió la edad, no se repite: queda esperando esa respuesta.
-        if (pregunta === PREGUNTAS.edades && pideEdad(texto)) pregunta = null;
+    if (!pregunta && motivoArmado) {
+      const dias = Number(fresco.dias) > 0 ? null : diasDePaquete(mensajes);
+      if (dias) {
+        await db.prepare('UPDATE leads SET dias = ?, actualizado_en = ? WHERE id = ?').bind(dias, ahora(), fresco.id).run();
+        fresco = { ...fresco, dias };
       }
+      pregunta = await iniciar(db, conv, fresco, ahora(), mensajes).catch(() => null);
+      await evento(db, conv, 'ia_armado_inicio', `${motivoArmado}: ${pregunta ? 'pregunta lo que falta' : 'tiene todos los datos'}`, ahora());
+      // Ya estaba todo y la respuesta era solo una pregunta: se cierra, para no dejarlo sin respuesta.
+      if (!pregunta && soloPreguntaba) pregunta = CIERRE;
+      // Si la respuesta de recién ya pidió la edad, no se repite: queda esperando esa respuesta.
+      if (pregunta === PREGUNTAS.edades && pideEdad(texto)) pregunta = null;
     }
     if (pregunta && (await sigueActiva())) {
       await dormir(pausaEntreBurbujas(pregunta));
