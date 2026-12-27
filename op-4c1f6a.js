@@ -1,4 +1,4 @@
-/* Operación: posventa y plata (ideas del manual de Hub de Viajes, código propio).
+/* Finanzas (para el dueño) u Operación (para el resto): posventa y plata (ideas del manual de Hub de Viajes, código propio).
    Sección del panel #/op/<pestaña> y #/op/venta/<id>[/<pestaña>]. Habla solo con /api/op/*.
    El rol 'operativo' (guías y choferes) ve Ventas y Ayuda, sin montos.
    Lo de operar en destino (servicios del día, hojas, guía, chofer, punto de recojo, cartel y
@@ -194,10 +194,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
   const cabeceraDoc = (titulo, sub) => `<div class="top"><div class="marca">Luna <span>Llena</span> Travel</div><div style="text-align:right"><h1>${esc(titulo)}</h1><div class="muted">${sub || ''}</div></div></div>`;
 
   // ---------- esqueleto ----------
-  const TABS = [['mi-parte', 'Mi parte'], ['ventas', 'Ventas'], ['clientes', 'Clientes'], ['finanzas', 'Pagos'], ['numeros', 'Cómo voy'], ['ajustes', 'Ajustes'], ['ayuda', 'Ayuda']];
+  const TABS = [['mi-parte', 'Mi parte'], ['ventas', 'Ventas'], ['clientes', 'Clientes'], ['finanzas', 'Pagos'], ['numeros', 'Cómo voy'], ['gastos', 'Gastos'], ['ajustes', 'Ajustes'], ['ayuda', 'Ayuda']];
   // Ayuda vive dentro de Ajustes (selector Ajustes | Ayuda). Quien no tiene Ajustes (guías, cotizador) la sigue viendo como pestaña.
   // Mi parte (lo que gana y recoge el dueño) es solo del admin, y es donde abre Operación.
-  const tabsBase = () => (esOp() ? TABS.filter(([k]) => ['ventas', 'ayuda'].includes(k)) : rol() === 'cotizador' ? TABS.filter(([k]) => !['mi-parte', 'finanzas', 'numeros', 'ajustes'].includes(k)) : rol() === 'admin' ? TABS : TABS.filter(([k]) => k !== 'mi-parte'));
+  const tabsBase = () => (esOp() ? TABS.filter(([k]) => ['ventas', 'ayuda'].includes(k)) : rol() === 'cotizador' ? TABS.filter(([k]) => !['mi-parte', 'finanzas', 'numeros', 'gastos', 'ajustes'].includes(k)) : rol() === 'admin' ? TABS : TABS.filter(([k]) => !['mi-parte', 'gastos'].includes(k)));
   const conAjustes = () => tabsBase().some(([k]) => k === 'ajustes');
   const tabsVisibles = () => (conAjustes() ? tabsBase().filter(([k]) => k !== 'ayuda') : tabsBase());
   const selectorAjustes = (k) => (conAjustes() ? `<div class="cv-vswitch op-ajsw">${[['ajustes', 'Ajustes'], ['ayuda', 'Ayuda']].map(([v, t]) => `<button type="button" data-op-ir="${v}" aria-current="${v === k}">${t}</button>`).join('')}</div>` : '');
@@ -231,7 +231,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const el = document.getElementById('op-tabs'); const vis = tabsVisibles(); const fijas = esAdmin() ? vis.filter(([k]) => PRINCIPALES.includes(k)) : vis;
     el.innerHTML = fijas.map(([k, n]) => `<a href="#/op/${k}" aria-current="${k === t}">${n}</a>`).join('') + (esAdmin() ? `<button type="button" id="op-mas" aria-haspopup="menu" aria-current="${!PRINCIPALES.includes(t)}">Más ▾</button>` : '');
     const mas = document.getElementById('op-mas');
-    if (mas) mas.onclick = () => menu(mas, [['Clientes', () => ir('clientes')], ['Revisar pagos', () => irPagos('revisar')], ['Exportar', () => irPagos('exportar')], ['Ajustes', () => ir('ajustes')], ['Ayuda', () => ir('ayuda')]]);
+    if (mas) mas.onclick = () => menu(mas, [['Gastos y equipo', () => ir('gastos')], ['Clientes', () => ir('clientes')], ['Revisar pagos', () => irPagos('revisar')], ['Exportar', () => irPagos('exportar')], ['Ajustes', () => ir('ajustes')], ['Ayuda', () => ir('ayuda')]]);
     const q = document.getElementById('op-quien');
     q.innerHTML = usuario() ? '' : `<div class="op-aviso">¿Quién eres en este dispositivo? <select id="op-soy"><option value="">Elegir…</option>${((cfg && cfg.equipo) || []).concat((cfg && cfg.guias) || [], (cfg && cfg.choferes) || []).map((n) => `<option>${esc(n)}</option>`).join('')}<option value="__otro">Otro…</option></select> <small>Queda en el historial de cada cambio.</small></div>`;
     const s = document.getElementById('op-soy');
@@ -247,7 +247,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const b = document.getElementById('op-body');
     try {
       if (ruta.venta) return await vistaVenta(b);
-      await ({ 'mi-parte': vistaMiParte, ventas: vistaVentas, clientes: vistaClientes, finanzas: vistaFinanzas, numeros: vistaNumeros, ajustes: vistaAjustes, ayuda: vistaAyuda }[ruta.tab] || vistaVentas)(b);
+      await ({ 'mi-parte': vistaMiParte, ventas: vistaVentas, clientes: vistaClientes, finanzas: vistaFinanzas, numeros: vistaNumeros, gastos: vistaGastos, ajustes: vistaAjustes, ayuda: vistaAyuda }[ruta.tab] || vistaVentas)(b);
     } catch (e) { b.innerHTML = `<div class="ag-empty">No se pudo cargar: ${esc(e.message)}</div>`; }
   }
   function setRuta(s) {
@@ -593,7 +593,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
         <div class="op-acc">${v.estado !== 'cancelada' ? '<button class="btn btn-sm btn-primary" id="op-pago">Registrar pago</button><button class="btn btn-sm btn-ghost" id="op-link-pago">Link de pago</button><button class="btn btn-sm btn-ghost" id="op-recordar">Recordar por WhatsApp</button>' : ''}<button class="btn btn-sm btn-ghost" id="op-estado-p">${p.saldo <= 0 && p.pagado > 0 ? 'Constancia de pago total' : 'Estado de pagos'}</button></div></div></div>
       <div class="op-card"><div class="op-card-h"><b>Pagos recibidos</b></div>
         ${f.pagos.length ? `<table class="op-tabla"><thead><tr><th>Recibo</th><th>Fecha</th><th>Medio</th><th>Operación</th><th class="n">Monto</th><th>Voucher</th><th>Revisado</th><th></th></tr></thead><tbody>${f.pagos.map((x) => `<tr class="${x.estado !== 'aprobado' ? 'anulado' : ''}"><td>${x.recibo_num ? 'R-' + String(x.recibo_num).padStart(5, '0') : '—'}</td><td>${fc(x.fecha_pago || x.creado_en)}</td><td>${esc(x.proveedor)}${x.cuenta ? '<br><small class="op-mut">' + esc(x.cuenta) + '</small>' : ''}</td><td>${esc(x.referencia || '')}${x.motivo_duplicado ? `<br><small class="rojo">parecía repetido: ${esc(x.motivo_duplicado)}</small>` : ''}</td>
-          <td class="n">${x.tipo === 'reembolso' ? '−' : ''}${money(x.monto_centavos, x.moneda)}</td><td>${x.voucher_archivo_id ? `<a href="#" data-arch="${x.voucher_archivo_id}">ver</a>` : '—'}</td><td>${x.estado !== 'aprobado' ? 'anulado' : x.conforme_en ? '✓ ' + esc(x.conforme_por || '') : (rol() === 'admin' || rol() === 'cliente') ? `<button class="btn btn-sm btn-ghost" data-conf="${x.id}">Conforme</button>` : '—'}</td>
+          <td class="n">${x.tipo === 'reembolso' ? '−' : ''}${money(x.monto_centavos, x.moneda)}${x.estado !== 'aprobado' || x.tipo === 'reembolso' ? '' : x.comision_pasarela_cent != null ? `<br><button class="op-pas" data-pas="${x.id}">pasarela ${money(x.comision_pasarela_cent)}</button>` : CON_PASARELA.test(x.proveedor) ? `<br><button class="op-pas falta" data-pas="${x.id}">anotar pasarela</button>` : ''}</td><td>${x.voucher_archivo_id ? `<a href="#" data-arch="${x.voucher_archivo_id}">ver</a>` : '—'}</td><td>${x.estado !== 'aprobado' ? 'anulado' : x.conforme_en ? '✓ ' + esc(x.conforme_por || '') : (rol() === 'admin' || rol() === 'cliente') ? `<button class="btn btn-sm btn-ghost" data-conf="${x.id}">Conforme</button>` : '—'}</td>
           <td>${x.estado === 'aprobado' ? `${x.tipo !== 'reembolso' ? `<button class="btn btn-sm btn-ghost" data-rec="${x.id}">Recibo</button>` : ''}<button class="btn btn-sm btn-ghost" data-anular="${x.id}">Anular</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="op-vacio">Todavía no hay pagos.</div>'}
         ${f.pagos.some((x) => x.viajero_orden) ? `<h4>Por pasajero</h4>${f.viajeros.map((w) => { const pg = f.pagos.filter((x) => x.estado === 'aprobado' && x.viajero_orden === w.orden).reduce((a, x) => a + (x.tipo === 'reembolso' ? -x.monto_centavos : x.monto_centavos), 0); const parte = Math.round(p.total / Math.max(1, f.viajeros.length)); return `<div class="op-fila"><span>${w.orden}. ${esc(w.nombre_completo || '')}</span><small>pagó ${money(pg)} de ${money(parte)} (parte igual)</small></div>`; }).join('')}` : ''}</div>
       <div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>Cargos adicionales</b><button class="btn btn-sm btn-ghost" id="op-cargo">+ Cargo</button></div>
@@ -618,6 +618,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     s.querySelectorAll('[data-bcargo]').forEach((x) => { x.onclick = async () => { try { recargar(await api('cargos/' + x.dataset.bcargo, { method: 'DELETE' })); } catch (e) { falla(e); } }; });
     s.querySelectorAll('[data-anular]').forEach((x) => { x.onclick = async () => { if (!await preguntar('¿Anular este pago? El recibo queda anulado y el saldo vuelve.')) return; try { recargar(await api(`pagos/${x.dataset.anular}/anular`, { body: {} })); } catch (e) { falla(e); } }; });
     s.querySelectorAll('[data-conf]').forEach((x) => { x.onclick = async () => { try { await api(`pagos/${x.dataset.conf}/conforme`, { body: {} }); recargar(await api('ventas/' + v.id)); } catch (e) { falla(e); } }; });
+    s.querySelectorAll('[data-pas]').forEach((x) => { x.onclick = async () => { const g = f.pagos.find((z) => z.id === Number(x.dataset.pas)); const o = await modal('Lo que se quedó la pasarela', campo('Monto (US$)', inp('pas', deCent(g.comision_pasarela_cent), 'inputmode="decimal"'), `De un pago de ${money(g.monto_centavos, g.moneda)}. Si no cobró nada, pon 0.`)); if (!o) return; if (o.pas.trim() && aCent(o.pas) === null) return aviso('Escribe el monto como un número', true); try { recargar(await api('pagos/' + g.id, { method: 'PATCH', body: { comision_pasarela_cent: aCent(o.pas) } })); aviso('Guardado'); } catch (e) { falla(e); } }; });
     s.querySelectorAll('[data-rec]').forEach((x) => { x.onclick = () => docRecibo(f, f.pagos.find((z) => z.id === Number(x.dataset.rec))); });
     s.querySelectorAll('[data-arch]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); abrirArchivo(x.dataset.arch); }; });
   }
@@ -632,6 +633,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     if (suma !== f.plata.total && !await preguntar(`Las cuotas suman ${money(suma)} y el total es ${money(f.plata.total)}. ¿Guardar igual?`)) return;
     try { recargar(await api(`ventas/${f.venta.id}/cuotas`, { body: { cuotas } })); } catch (e) { falla(e); }
   }
+  const CON_PASARELA = /tarjeta|\bpos\b|link|izipay|mercado|paypal|stripe|culqi|niubiz/i;   // igual que en op-finanzas.js
   async function registrarPago(f, tipo) {
     const v = f.venta; const p = f.plata;
     const sug = tipo === 'reembolso' ? Math.max(0, p.pagado - (v.retenido_centavos || 0)) : p.vencido || (p.pagado < v.sena_centavos ? v.sena_centavos - p.pagado : (p.proxima && p.proxima.monto) || p.saldo);
@@ -639,13 +641,15 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const cuerpo = `<div class="op-2">${campo('Tipo', sel('tipo', tipo === 'reembolso' ? [['reembolso', 'Reembolso']] : [['sena', 'Seña'], ['saldo', 'Saldo'], ['cuota', 'Cuota'], ['ajuste', 'Ajuste']], tipo || (p.pagado < v.sena_centavos ? 'sena' : 'saldo')))}${campo('Fecha del pago', inp('fecha_pago', hoyISO(), 'type="date"'))}</div>
       <div class="op-2">${campo('Monto (USD)', inp('monto', deCent(Math.max(0, sug)), 'required'))}${campo('Medio', sel('medio', (cfg.pasarelas || ['Transferencia']).concat(f.saldo_cliente > 0 && tipo !== 'reembolso' ? ['Saldo a favor'] : []), (cfg.pasarelas || [])[0]))}</div>
       <div class="op-2">${campo('N° de operación', inp('referencia', '', 'placeholder="Para cruzar con el banco"'))}${campo('Entró a la cuenta', sel('cuenta', [''].concat(cuentas), ''))}</div>
+      ${tipo === 'reembolso' ? '' : campo('Lo que se quedó la pasarela (US$)', inp('pas', '', 'inputmode="decimal"'), 'Solo con tarjeta, link o PayPal. El cliente no lo ve. Si todavía no lo sabes, déjalo vacío y anótalo después.')}
       ${f.viajeros.length > 1 ? campo('Lo paga (opcional)', sel('viajero_orden', [['', 'Todo el grupo']].concat(f.viajeros.map((w) => [w.orden, `${w.orden}. ${w.nombre_completo || 'Viajero ' + w.orden}`])), '')) : ''}
       ${f.saldo_cliente > 0 ? `<div class="op-aviso ok">Tiene ${money(f.saldo_cliente)} a favor: elige el medio "Saldo a favor" para usarlo.</div>` : ''}
       ${campo('Voucher (foto o PDF)', '<input type="file" name="voucher" accept="image/*,application/pdf">', 'Si la misma foto o el mismo N° de operación ya se usó, te aviso.')}
       ${campo('Nota', inp('nota', ''))}`;
     const o = await modal(tipo === 'reembolso' ? 'Registrar reembolso' : 'Registrar pago', cuerpo);
     if (!o) return;
-    const body = { tipo: o.tipo, fecha_pago: o.fecha_pago, monto_centavos: aCent(o.monto), medio: o.medio, referencia: o.referencia, cuenta: o.cuenta, nota: o.nota, viajero_orden: o.viajero_orden || null };
+    if (o.pas && aCent(o.pas) === null) return aviso('Lo de la pasarela tiene que ser un número', true);
+    const body = { comision_pasarela_cent: aCent(o.pas), tipo: o.tipo, fecha_pago: o.fecha_pago, monto_centavos: aCent(o.monto), medio: o.medio, referencia: o.referencia, cuenta: o.cuenta, nota: o.nota, viajero_orden: o.viajero_orden || null };
     try {
       if (o.voucher) body.voucher = await leerArchivo(o.voucher);
       recargar(await api(`ventas/${v.id}/pagos`, { body }));
@@ -961,6 +965,164 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
       const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `luna-llena-${tipo}-${hoyISO()}.csv`; a.click();
     } catch (e) { falla(e); }
   }
+  // ---------- GASTOS Y EQUIPO (solo admin): lo que se resta en el resultado del mes ----------
+  const FIN_INICIO = '2026-12';
+  const PAGA = [['agencia', 'La agencia (te resta la mitad)'], ['yo', 'Yo (te resta entero)']];
+  const pagaTxt = (p) => (p === 'yo' ? 'Yo' : 'La agencia');
+  const mesTxt = (m) => `${MESES_L[Number(m.slice(5)) - 1]} de ${m.slice(0, 4)}`;
+  const finMes = () => { const m = estado.finMes || hoyISO().slice(0, 7); return m < FIN_INICIO ? FIN_INICIO : m; };
+  const finApi = (r, method, body) => api('finanzas/' + r, { method, body });
+  async function vistaGastos(b) {
+    const t = estado.gasTab || 'gastos', mes = finMes();
+    const d = await finApi(`${t}?mes=${mes}`);
+    b.innerHTML = `<div class="cv-vswitch op-ajsw">${[['gastos', 'Gastos'], ['equipo', 'Equipo']].map(([v, n]) => `<button type="button" data-gt="${v}" aria-current="${v === t}">${n}</button>`).join('')}</div>
+      <div class="op-hdr"><h2>${t === 'gastos' ? 'Gastos' : 'Equipo'} de ${mesTxt(mes)}</h2><div class="op-acc"><input type="month" id="op-finmes" min="${FIN_INICIO}" value="${mes}" aria-label="Mes"><button class="btn btn-primary" id="op-fin-mas">${t === 'gastos' ? 'Agregar gasto' : 'Agregar persona'}</button></div></div><div id="op-fin"></div>`;
+    const otra = () => vistaGastos(b);
+    b.querySelectorAll('[data-gt]').forEach((x) => { x.onclick = () => { estado.gasTab = x.dataset.gt; otra().catch(falla); }; });
+    b.querySelector('#op-finmes').onchange = (e) => { if (!e.target.value) return; estado.finMes = e.target.value; otra().catch(falla); };
+    const hacer = async (r, method, body, ok) => { try { const x = await finApi(r, method, body); if (ok) aviso(ok); await otra(); return x || {}; } catch (e) { falla(e); return null; } };
+    (t === 'gastos' ? pintarGastos : pintarEquipo)(b, d, mes, hacer);
+  }
+
+  function pintarGastos(b, d, mes, hacer) {
+    const el = b.querySelector('#op-fin');
+    const pendientes = d.fijos.filter((f) => d.pendientes.includes(f.id));
+    const total = d.gastos.reduce((a, g) => a + g.monto_cent, 0);
+    el.innerHTML = `${pendientes.length ? `<div class="op-card ambar"><div class="op-card-h"><b>Fijos por confirmar</b></div><p class="op-mut">Hasta que los confirmes no se restan. Si este mes vino otro monto, cámbialo antes.</p>
+        ${pendientes.map((f) => `<div class="op-fila"><span>${esc(f.concepto)}</span><span class="op-acc"><input class="op-q op-fin-m" data-fm="${f.id}" inputmode="decimal" value="${deCent(f.monto_cent)}" aria-label="Monto de ${esc(f.concepto)} en dólares"><button class="btn btn-sm btn-ghost" data-conf="${f.id}">Confirmar</button></span></div>`).join('')}</div>` : ''}
+      <div class="op-card">${d.gastos.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Fecha</th><th>Gasto</th><th class="op-gan-t">Tipo</th><th>Lo paga</th><th class="n">Monto</th><th></th></tr></thead><tbody>${d.gastos.map((g) => `<tr><td>${fc(g.fecha)}</td><td>${esc(g.concepto)}${g.fijo_id ? ' <span class="op-chip">fijo</span>' : ''}</td><td class="op-gan-t">${esc(g.tipo)}</td><td>${pagaTxt(g.pagador)}</td><td class="n">${money(g.monto_cent)}</td><td class="n"><button class="btn btn-sm btn-ghost" data-eg="${g.id}" aria-label="Editar ${esc(g.concepto)}">Editar</button> <button class="btn btn-sm btn-ghost" data-bg="${g.id}" aria-label="Borrar ${esc(g.concepto)}">Borrar</button></td></tr>`).join('')}<tr><td></td><td><b>Total</b></td><td class="op-gan-t"></td><td></td><td class="n"><b>${money(total)}</b></td><td></td></tr></tbody></table></div>` : '<div class="op-vacio">Todavía no hay gastos cargados en este mes.</div>'}
+        <p class="op-mut">No cargues aquí los costos de los viajes (van en el Excel de cada venta) ni los pagos al equipo (van en Equipo).</p></div>
+      <div class="op-card"><div class="op-card-h"><b>Marketing</b><span>${money(d.marketing_cent)}</span></div><p class="op-mut">Sale solo de las planillas de Anuncios y de los otros gastos de marketing de Objetivos.</p>${campo('Quién lo paga', sel('mk', PAGA, d.marketing_pagador))}</div>
+      <div class="op-card"><div class="op-card-h"><b>Gastos fijos</b><button class="btn btn-sm btn-ghost" id="op-fijo-mas">Agregar fijo</button></div>
+        ${d.fijos.length ? d.fijos.map((f) => `<div class="op-fila"><span>${esc(f.concepto)}<br><small>Día ${f.dia} · ${pagaTxt(f.pagador)}${f.desde > mes ? ` · desde ${mesTxt(f.desde)}` : ''}</small></span><span class="op-acc">${money(f.monto_cent)} <button class="btn btn-sm btn-ghost" data-ef="${f.id}">Editar</button><button class="btn btn-sm btn-ghost" data-bf="${f.id}">Quitar</button></span></div>`).join('') : '<div class="op-vacio">Lo que pagas todos los meses: lo escribes una vez y cada mes lo confirmas con un toque.</div>'}</div>`;
+    const campos = (g, fijo) => `${campo('Qué es', inp('concepto', g.concepto || '', 'required maxlength="120"'))}<div class="op-2">${campo('Monto (US$)', inp('monto', deCent(g.monto_cent), 'inputmode="decimal" required'))}${fijo ? campo('Día de pago', inp('dia', g.dia || 1, 'type="number" min="1" max="31" required')) : campo('Fecha', inp('fecha', g.fecha || (mes === hoyISO().slice(0, 7) ? hoyISO() : mes + '-01'), `type="date" min="${FIN_INICIO}-01" required`))}</div>
+      <div class="op-2">${campo('Tipo', sel('tipo', d.tipos, g.tipo))}${campo('Quién lo paga', sel('pagador', PAGA, g.pagador))}</div>${fijo ? campo('Desde qué mes', inp('desde', g.desde || mes, `type="month" min="${FIN_INICIO}" required`)) : ''}`;
+    const editar = async (g, fijo) => {
+      const o = await modal(`${g.id ? 'Editar' : 'Agregar'} ${fijo ? 'gasto fijo' : 'gasto'}`, campos(g, fijo)); if (!o) return;
+      const body = { concepto: o.concepto, monto_cent: aCent(o.monto), tipo: o.tipo, pagador: o.pagador, ...(fijo ? { dia: Number(o.dia), desde: o.desde } : { fecha: o.fecha }) };
+      if (!fijo && !(await hacer('gastos' + (g.id ? '/' + g.id : ''), g.id ? 'PUT' : 'POST', body))) return;
+      if (!fijo) return aviso(o.fecha.slice(0, 7) === mes ? 'Gasto guardado' : `Gasto guardado en ${mesTxt(o.fecha.slice(0, 7))}`);
+      hacer('fijos' + (g.id ? '/' + g.id : ''), g.id ? 'PUT' : 'POST', body, 'Gasto fijo guardado');
+    };
+    b.querySelector('#op-fin-mas').onclick = () => editar({});
+    el.querySelector('#op-fijo-mas').onclick = () => editar({}, true);
+    el.querySelector('[name="mk"]').onchange = (e) => hacer('marketing', 'PUT', { pagador: e.target.value }, 'Guardado');
+    const on = (k, f) => el.querySelectorAll(`[data-${k}]`).forEach((x) => { x.onclick = () => f(Number(x.dataset[k])); });
+    on('eg', (id) => editar(d.gastos.find((g) => g.id === id)));
+    on('ef', (id) => editar(d.fijos.find((f) => f.id === id), true));
+    on('bg', async (id) => { if (await preguntarBorrar('¿Borrar este gasto? Deja de restar en el resultado del mes.')) hacer('gastos/' + id, 'DELETE'); });
+    on('bf', async (id) => { if (await preguntarBorrar('¿Quitar este gasto fijo? Los meses ya confirmados no cambian.')) hacer('fijos/' + id, 'DELETE'); });
+    on('conf', (id) => { const cent = aCent(el.querySelector(`[data-fm="${id}"]`).value); if (!cent) return aviso('Escribe el monto', true); hacer(`fijos/${id}/confirmar`, 'POST', { mes, monto_cent: cent }, 'Confirmado'); });
+  }
+
+  const LIQ = { borrador: 'Abierto', cerrada: 'Cerrado, sin pagar', pagada: 'Pagado' };
+  function pintarEquipo(b, d, mes, hacer) {
+    const el = b.querySelector('#op-fin');
+    const nombres = [...new Set(d.personas.map((p) => p.nombre).concat(cfg.equipo || []))];
+    const quien = (attr, id, v0, que, val = v0 === 'Nadie' ? '' : v0) => `<select ${attr}="${esc(id)}" aria-label="${que}">${[...new Set(['', ...nombres, val])].map((n) => `<option value="${esc(n)}"${n === val ? ' selected' : ''}>${esc(n || 'Nadie')}</option>`).join('')}</select>`;
+    const esquemaTxt = (e) => [e.fijo_cent && `Fijo ${money(e.fijo_cent)} el día ${e.fijo_dia}`, e.escalones && 'Bono ' + e.escalones.map((x) => `desde ${x.desde}: ${money(x.monto_cent)}`).join(', '), e.comision_pct && `Comisión ${String(e.comision_pct).replace('.', ',')} % de tu ganancia`].filter(Boolean).join(' · ');
+    const tarjeta = (p) => {
+      const q = p.liquidacion, e = p.esquema; const fila = (t, c, sub) => `<tr><td>${t}${sub ? `<br><small class="op-mut">${sub}</small>` : ''}</td><td>${money(c)}</td></tr>`;
+      return `<div class="op-card"><div class="op-card-h"><b>${esc(p.nombre)}</b><span class="op-chip ${q.estado}">${p.en_el_mes ? LIQ[q.estado] : 'Sin pago este mes'}</span></div>
+        <p class="op-mut">${e ? `${esquemaTxt(e)}. Lo paga: ${pagaTxt(e.pagador).toLowerCase()}.` : p.baja && mes > p.baja ? `Trabajó hasta ${mesTxt(p.baja)}.` : ''}${p.proximo_esquema ? ` Desde ${mesTxt(p.proximo_esquema.desde)}: ${esquemaTxt(p.proximo_esquema)}.` : ''}</p>
+        ${p.en_el_mes ? `<table class="op-kv">${q.fijo_cent ? fila('Fijo', q.fijo_cent) : ''}${(e && e.escalones) || q.bono_cent ? fila('Bono', q.bono_cent, `${q.pedidos_n} ${q.pedidos_n === 1 ? 'pedido' : 'pedidos'}`) : ''}${q.comisiones.map((c) => fila(`${c.cancelada ? 'Descuento por cancelación' : 'Comisión'} · ${esc(c.nombre)}`, c.cent, c.mes_venta !== mes && !c.cancelada ? `vendida en ${mesTxt(c.mes_venta)}` : '')).join('')}${q.ajuste_cent ? fila('Ajuste', q.ajuste_cent, esc(q.ajuste_motivo)) : ''}<tr class="fuerte"><td>${q.estado === 'borrador' && d.en_curso ? 'Total a hoy' : 'Total'}</td><td>${money(q.total_cent)}</td></tr></table>` : ''}
+        ${p.por_cobrar.length ? `<p class="op-mut">Comisión en espera: ${p.por_cobrar.map((c) => `${esc(c.nombre)} (${c.cent === null ? 'falta cargar tu ganancia' : money(c.cent)})`).join(', ')}. Entra cuando el cliente terminó de pagar y tu ganancia está cargada.</p>` : ''}
+        <div class="op-acc">${!p.en_el_mes ? '' : q.estado === 'borrador' ? (d.en_curso ? '' : `<button class="btn btn-sm btn-primary" data-ac="cerrar" data-p="${p.id}">Cerrar mes</button>`) + `<button class="btn btn-sm btn-ghost" data-ac="ajuste" data-p="${p.id}">Ajuste</button>` : q.estado === 'cerrada' ? `<button class="btn btn-sm btn-primary" data-ac="pagar" data-p="${p.id}">Marcar pagado</button><button class="btn btn-sm btn-ghost" data-ac="reabrir" data-p="${p.id}">Reabrir</button>` : ''}<button class="btn btn-sm btn-ghost" data-mas="${p.id}" aria-haspopup="menu">Más ▾</button></div></div>`;
+    };
+    el.innerHTML = `${d.personas.length ? `<div class="op-grid op-grid2">${d.personas.map(tarjeta).join('')}</div>` : '<div class="op-card"><div class="op-vacio">Agrega a quien cobra por mes: eliges si lleva fijo, bono por pedidos, comisión por venta o las tres.</div></div>'}
+      <div class="op-card"><div class="op-card-h"><b>Pedidos del mes</b><span>${d.pedidos.length}</span></div><p class="op-mut">Cuentan para el bono del responsable, una vez por cliente y mes de viaje. El responsable es quien cargó el pedido, y lo puedes cambiar.</p>
+        ${d.pedidos.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Cargado</th><th>Cliente</th><th class="op-gan-t">Viaja</th><th>Responsable</th><th>Bono</th></tr></thead><tbody>${d.pedidos.map((p) => `<tr><td>${fc(p.dia)}</td><td><a href="#/cotizaciones/pedido/${p.id}">${esc(p.nombre)}</a></td><td class="op-gan-t">${fc(p.fecha_inicio)}</td><td>${quien('data-ped', p.id, p.responsable, `Responsable del pedido de ${esc(p.nombre)}`)}</td><td>${p.motivo ? `<span class="op-mut">No: ${p.motivo}</span>` : 'Cuenta'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="op-vacio">Sin pedidos en este mes.</div>'}</div>
+      <div class="op-card"><div class="op-card-h"><b>Ventas del mes</b><span>${d.ventas.length}</span></div><p class="op-mut">La comisión va para el asesor de la venta.</p>
+        ${d.ventas.length ? `<div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Venta</th><th>Asesor</th><th class="n">Mi ganancia</th><th class="op-gan-t">Cobro</th></tr></thead><tbody>${d.ventas.map((v) => `<tr><td><a href="#/op/venta/${encodeURIComponent(v.id)}">${v.nro ? `#${v.nro} · ` : ''}${esc(v.nombre)}</a></td><td>${quien('data-ven', v.id, v.asesor, `Asesor de la venta de ${esc(v.nombre)}`)}</td><td class="n">${v.ganancia_cent === null ? '<a href="#/op/mi-parte">Sin cargar</a>' : money(v.ganancia_cent)}</td><td class="op-gan-t">${v.pagada ? 'Terminó de pagar' : 'Falta cobrar'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="op-vacio">Sin ventas en este mes.</div>'}</div>`;
+
+    const formulario = (e, nueva) => { const esc4 = [0, 1, 2, 3].map((i) => (e.escalones || [])[i] || {}); return `${nueva ? campo('Nombre', inp('nombre', '', 'required maxlength="60" list="op-dl-eq"'), 'El mismo con el que figura en las ventas y los pedidos.') + `<datalist id="op-dl-eq">${(cfg.equipo || []).map((n) => `<option>${esc(n)}</option>`).join('')}</datalist>` : ''}
+      <div class="op-2">${campo('Quién le paga', sel('pagador', PAGA, e.pagador))}${campo('Desde qué mes', inp('desde', mes, `type="month" min="${FIN_INICIO}" required`), nueva ? '' : 'Los meses anteriores no cambian.')}</div>
+      <p class="op-mut">Deja vacía la parte que no lleva.</p>
+      <div class="op-2">${campo('Fijo por mes (US$)', inp('fijo', deCent(e.fijo_cent), 'inputmode="decimal"'))}${campo('Día de pago', inp('fijo_dia', e.fijo_dia || 5, 'type="number" min="1" max="31"'))}</div>
+      ${campo('Comisión por venta (% de tu ganancia)', inp('pct', e.comision_pct == null ? '' : String(e.comision_pct).replace('.', ','), 'inputmode="decimal"'))}
+      <b>Bono por pedidos</b><p class="op-mut">Se paga el escalón más alto que alcance en el mes.</p>
+      ${esc4.map((x, i) => `<div class="op-2">${campo('Desde cuántos pedidos', inp('e_n' + i, x.desde || '', 'type="number" min="1"'))}${campo('Bono (US$)', inp('e_m' + i, deCent(x.monto_cent), 'inputmode="decimal"'))}</div>`).join('')}`; };
+    const pedirEsquema = async (titulo, e, nueva) => {
+      const o = await modal(titulo, formulario(e, nueva)); if (!o) return null;
+      const num = (v) => { const s = String(v || '').trim().replace(',', '.'); return s ? Number(s) : null; };
+      const escalones = [0, 1, 2, 3].filter((i) => o['e_n' + i] || o['e_m' + i]).map((i) => ({ desde: Number(o['e_n' + i]), monto_cent: aCent(o['e_m' + i]) }));
+      return { nombre: o.nombre, desde: o.desde, pagador: o.pagador, fijo_cent: o.fijo.trim() ? aCent(o.fijo) || 0 : null, fijo_dia: Number(o.fijo_dia), comision_pct: num(o.pct), escalones };
+    };
+    const persona = (id) => d.personas.find((p) => p.id === Number(id));
+    b.querySelector('#op-fin-mas').onclick = async () => { const e = await pedirEsquema('Agregar persona', {}, true); if (e && await hacer('personas', 'POST', e, 'Persona agregada')) cfg = await api('config'); };
+    const darLink = async (p) => {
+      if (p.con_clave && !await preguntar(`${p.nombre} ya tiene un link. Si creas otro, el anterior deja de andar. ¿Seguir?`)) return;
+      const r = await hacer(`personas/${p.id}/clave`, 'POST', {}); if (!r || !r.clave) return;
+      const url = `${location.origin}/mi-pago-4c1f6a.html#${r.clave}`;
+      await modal(`Link de ${p.nombre}`, `<p>Ahí ve su total del mes y su proyección, nada más. Pásaselo solo a ${esc(p.nombre)}: quien tenga el link puede verlo.</p><div class="op-link"><input readonly value="${esc(url)}" aria-label="Link"><button type="button" class="btn btn-primary" data-copiar>Copiar</button></div><p class="op-mut">Cópialo ahora: no se vuelve a mostrar. Si se pierde, creas otro.</p>`, { ok: '', alAbrir: (x) => { x.querySelector('[data-copiar]').onclick = async () => { x.querySelector('input').select(); try { await navigator.clipboard.writeText(url); aviso('Link copiado'); } catch (e) { aviso('Cópialo a mano', true); } }; } });
+    };
+    el.querySelectorAll('[data-mas]').forEach((x) => { const p = persona(x.dataset.mas); x.onclick = () => menu(x, [
+      ['Cambiar cómo cobra', async () => { const e = await pedirEsquema(`Cómo cobra ${p.nombre}`, p.esquema || p.proximo_esquema || {}); if (e) hacer(`personas/${p.id}/esquema`, 'PUT', e, 'Guardado'); }],
+      [p.con_clave ? 'Crear otro link' : 'Crear su link', () => darLink(p)],
+      ...(p.con_clave ? [['Quitar su link', async () => { if (await preguntar(`${p.nombre} deja de ver su total. ¿Quitar el link?`)) hacer(`personas/${p.id}/clave`, 'DELETE'); }]] : []),
+      p.baja ? ['Volver a sumar', () => hacer(`personas/${p.id}/baja`, 'PUT', { mes: null }, 'Listo')] : ['Dar de baja', async () => { const o = await modal(`Dar de baja a ${p.nombre}`, campo('Último mes que trabajó', inp('mes', mes, `type="month" min="${FIN_INICIO}" required`), 'Después de ese mes no lleva fijo ni bono. Las comisiones de lo que ya vendió se le siguen pagando.'), { ok: 'Dar de baja' }); if (o) hacer(`personas/${p.id}/baja`, 'PUT', { mes: o.mes }, 'Guardado'); }, 'rojo'],
+    ]); });
+    el.querySelectorAll('[data-ac]').forEach((x) => { x.onclick = async () => {
+      const p = persona(x.dataset.p), ac = x.dataset.ac, q = p.liquidacion; let body = {};
+      if (ac === 'cerrar' && !await preguntar(`¿Cerrar ${mesTxt(mes)} de ${p.nombre} en ${money(q.total_cent)}? Los montos quedan fijos.`)) return;
+      if (ac === 'pagar' && !await preguntar(`¿Ya le pagaste ${money(q.total_cent)} a ${p.nombre}? Una vez pagado, el mes no se reabre.`)) return;
+      if (ac === 'ajuste') { const o = await modal(`Ajuste de ${p.nombre}`, campo('Monto (US$)', inp('monto', q.ajuste_cent ? deCent(q.ajuste_cent) : '', 'inputmode="decimal" required'), 'Con un menos adelante, descuenta. Con 0, lo quitas.') + campo('Motivo', inp('motivo', q.ajuste_motivo || '', 'maxlength="200"'))); if (!o) return; body = { ajuste_cent: aCent(o.monto), motivo: o.motivo }; }
+      hacer(`personas/${p.id}/${mes}/${ac}`, 'POST', body, { cerrar: 'Mes cerrado', pagar: 'Marcado como pagado', reabrir: 'Mes abierto', ajuste: 'Ajuste guardado' }[ac]);
+    }; });
+    el.querySelectorAll('[data-ped]').forEach((x) => { x.onchange = () => hacer('pedidos/' + x.dataset.ped, 'PUT', { responsable: x.value || 'Nadie' }, 'Responsable guardado'); });
+    el.querySelectorAll('[data-ven]').forEach((x) => { x.onchange = async () => { try { await api('ventas/' + encodeURIComponent(x.dataset.ven), { method: 'PATCH', body: { asesor: x.value } }); aviso('Asesor guardado'); await vistaGastos(b); } catch (e) { falla(e); } }; });
+  }
+
+  // ---------- RESULTADO (dentro de Cómo voy, solo admin) ----------
+  const faltaTxt = (f) => {
+    const links = (l, sub) => l.map((v) => `<a href="#/op/${sub(v)}">${esc(v.nombre)}</a>`).join(', ');
+    return [f.ganancia.length && `Falta cargar la ganancia de ${f.ganancia.length === 1 ? '1 venta' : f.ganancia.length + ' ventas'}: ${links(f.ganancia, () => 'mi-parte')}.`,
+      f.pasarela.length && `Falta anotar cuánto se quedó la pasarela en: ${links(f.pasarela, (v) => `venta/${encodeURIComponent(v.id)}/cobros`)}.`,
+      f.fijos && `Hay ${f.fijos === 1 ? '1 gasto fijo' : f.fijos + ' gastos fijos'} <a href="#/op/gastos">por confirmar</a>.`].filter(Boolean);
+  };
+  async function pintarResultado(el, mes) {
+    const anual = estado.resVista === 'anio', anio = mes.slice(0, 4);
+    const d = await finApi(anual ? 'anio?anio=' + anio : 'resultado?mes=' + mes);
+    if (!el.isConnected) return;
+    const cab = `<div class="op-card-h"><b>${anual ? `Resultado de ${anio}` : `Resultado de ${mesTxt(mes)}`}</b><div class="op-acc">${anual && d.meses.length ? '<button class="btn btn-sm btn-ghost" id="op-res-xl">Exportar Excel</button>' : ''}<div class="cv-vswitch">${[['mes', 'Mes'], ['anio', 'Año']].map(([v, t]) => `<button type="button" data-rv="${v}" aria-current="${(v === 'anio') === anual}">${t}</button>`).join('')}</div></div></div>`;
+    el.innerHTML = cab + (anual ? anioHtml(d) : d.antes_de_empezar ? '<div class="op-vacio">Las finanzas arrancan en diciembre de 2026.</div>' : mesHtml(d));
+    el.querySelectorAll('[data-rv]').forEach((x) => { x.onclick = () => { estado.resVista = x.dataset.rv; pintarResultado(el, mes).catch(falla); }; });
+    el.querySelectorAll('[href="#/op/gastos"]').forEach((x) => { x.addEventListener('click', () => { estado.gasTab = 'gastos'; estado.finMes = mes; }); });
+    const xl = el.querySelector('#op-res-xl'); if (xl) xl.onclick = async () => { xl.disabled = true; try { await bajarExcelAnio(d); } catch (e) { falla(e); } finally { xl.disabled = false; } };
+  }
+  function mesHtml(d) {
+    const falta = faltaTxt(d.falta), a = d.anterior, dif = a ? d.queda_cent - a.queda_cent : 0;
+    return `${falta.length ? `<div class="op-aviso"><b>Incompleto.</b> ${falta.join(' ')}</div>` : ''}<table class="op-kv"><tr><td>Mi ganancia de las ventas del mes</td><td>${money(d.ganancia_cent)}</td></tr>
+      ${d.costos.map((c) => `<tr><td>− ${c.nombre}${c.mio_cent !== c.total_cent ? `<br><small class="op-mut">costó ${money(c.total_cent)}, te toca esta parte</small>` : ''}</td><td>${money(c.mio_cent)}</td></tr>`).join('')}
+      <tr class="fuerte"><td>${d.en_curso ? 'Lo que me queda, a hoy' : 'Lo que me queda'}</td><td class="${d.queda_cent < 0 ? 'rojo' : ''}">${money(d.queda_cent)}</td></tr></table>
+      ${a ? `<p class="op-mut">${dif ? `${money(Math.abs(dif))} ${dif > 0 ? 'más' : 'menos'} que en` : 'Igual que en'} ${mesTxt(a.mes)} (${money(a.queda_cent)})${d.en_curso ? ', con el mes todavía en curso' : ''}.</p>` : ''}`;
+  }
+  const incompleto = (m) => faltaTxt(m.falta).length > 0;
+  function anioHtml(d) {
+    if (!d.meses.length) return '<div class="op-vacio">No hay meses de finanzas en ese año.</div>';
+    const s = (f) => d.meses.reduce((a, m) => a + f(m), 0), costo = (m, k) => m.costos.find((c) => c.clave === k).mio_cent;
+    const nombreMes = (m) => MESES[Number(m.mes.slice(5)) - 1];
+    // Barras: un solo dato (lo que queda) sobre una línea de cero; los meses que no llegaron quedan vacíos. La tabla repite todos los números.
+    const W = 720, H = 190, arriba = 22, abajo = 24, vals = d.meses.map((m) => m.queda_cent), mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), esc1 = (H - arriba - abajo - (mn < 0 ? 16 : 0)) / (mx - mn || 1), y0 = arriba + mx * esc1, paso = W / 12;
+    const barra = (m) => { const i = Number(m.mes.slice(5)) - 1, x = i * paso + paso / 2 - 14, h = Math.abs(m.queda_cent) * esc1, neg = m.queda_cent < 0, r = Math.min(4, h), y = neg ? y0 + h : y0 - h, k = neg ? -1 : 1;
+      return `<g><title>${mesTxt(m.mes)}: ${money(m.queda_cent)}${incompleto(m) ? ' (incompleto)' : ''}</title><rect x="${i * paso}" y="0" width="${paso}" height="${H}" fill="transparent"/><path class="op-barra" d="M${x} ${y0}V${y + k * r}Q${x} ${y} ${x + r} ${y}H${x + 28 - r}Q${x + 28} ${y} ${x + 28} ${y + k * r}V${y0}Z"/><text x="${x + 14}" y="${neg ? y + 14 : y - 6}">${esc(money(Math.round(m.queda_cent / 100) * 100).replace('US$ ', ''))}</text></g>`; };
+    const fila = (m) => `<tr><td>${nombreMes(m)}${incompleto(m) ? ' <span class="op-chip">incompleto</span>' : ''}${m.mes === d.mes_actual ? ' <span class="op-chip">en curso</span>' : ''}</td><td class="n">${money(m.ganancia_cent)}</td>${m.costos.map((c) => `<td class="n">${money(c.mio_cent)}</td>`).join('')}<td class="n"><b>${money(m.queda_cent)}</b></td></tr>`;
+    return `<div class="op-tabla-w"><svg class="op-anio" viewBox="0 0 ${W} ${H}" role="img" aria-label="Lo que me queda cada mes de ${d.anio}, en dólares"><line x1="0" x2="${W}" y1="${y0}" y2="${y0}"/>${d.meses.map(barra).join('')}${MESES.map((m, i) => `<text class="eje" x="${i * paso + paso / 2}" y="${H - 6}">${m}</text>`).join('')}</svg></div><p class="op-mut">Lo que me queda cada mes, en dólares.</p>
+      <div class="op-tabla-w"><table class="op-tabla"><thead><tr><th>Mes</th><th class="n">Mi ganancia</th><th class="n">Equipo</th><th class="n">Pasarelas</th><th class="n">Marketing</th><th class="n">Otros gastos</th><th class="n">Me queda</th></tr></thead><tbody>${d.meses.map(fila).join('')}<tr><td><b>Acumulado</b></td><td class="n">${money(s((m) => m.ganancia_cent))}</td>${['equipo', 'pasarela', 'marketing', 'gastos'].map((k) => `<td class="n">${money(s((m) => costo(m, k)))}</td>`).join('')}<td class="n"><b>${money(s((m) => m.queda_cent))}</b></td></tr></tbody></table></div><p class="op-mut">Los costos muestran la parte que te toca a ti.</p>`;
+  }
+  async function bajarExcelAnio(d) {
+    const X = await window.excelJs(); const wb = new X.Workbook(); wb.calcProperties.fullCalcOnLoad = true;
+    const ws = wb.addWorksheet(`Resultado ${d.anio}`, { views: [{ state: 'frozen', ySplit: 3 }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    ws.columns = [16, 16, 16, 16, 16, 16, 18, 14].map((width) => ({ width })); ws.addRow([`Resultado ${d.anio} · mi parte, en dólares`]).font = { bold: true, size: 14 }; ws.addRow([]);
+    const cab = ws.addRow(['Mes', 'Mi ganancia', 'Equipo', 'Pasarelas', 'Marketing', 'Otros gastos', 'Me queda', '']);
+    for (const m of d.meses) { const r = ws.rowCount + 1; ws.addRow([MESES_L[Number(m.mes.slice(5)) - 1], m.ganancia_cent / 100, ...m.costos.map((c) => c.mio_cent / 100), { formula: `B${r}-SUM(C${r}:F${r})`, result: m.queda_cent / 100 }, m.mes === d.mes_actual ? 'En curso' : incompleto(m) ? 'Incompleto' : '']); }
+    const ult = ws.rowCount, s = (f) => d.meses.reduce((a, m) => a + f(m), 0) / 100;
+    const tot = ws.addRow(['Acumulado', ...[(m) => m.ganancia_cent, ...[0, 1, 2, 3].map((i) => (m) => m.costos[i].mio_cent), (m) => m.queda_cent].map((f, i) => ({ formula: `SUM(${'BCDEFG'[i]}4:${'BCDEFG'[i]}${ult})`, result: s(f) }))]);
+    for (const f of [cab, tot]) f.font = { bold: true };
+    for (let r = 3; r <= ws.rowCount; r++) for (let c = 2; c <= 7; c++) { const q = ws.getRow(r).getCell(c); q.numFmt = '"US$" #,##0.00'; q.alignment = { horizontal: 'right' }; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = `Resultado ${d.anio}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
   // ---------- CÓMO VOY ----------
   async function vistaNumeros(b) {
     const mes = estado.mesNum || hoyISO().slice(0, 7);
@@ -968,12 +1130,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const k = (t, val, sub, tono = '') => `<div class="op-kpi ${tono}"><small>${t}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
     b.innerHTML = `<div class="op-hdr"><h2>Cómo voy</h2><input type="month" id="op-mesnum" value="${mes}"></div>
       <div class="op-grid op-grid4">${k('Ventas del mes', d.ventas_n, money(d.vendido))}${k('Cobrado en el mes', money(d.cobrado))}${k('Por cobrar (todas)', money(d.por_cobrar), '', d.por_cobrar ? 'ambar' : '')}${adm ? k('Mi ganancia de esas ventas', money(d.ganancia), d.sin_ganancia ? `<a href="#/op/mi-parte" style="color:inherit">falta cargar ${d.sin_ganancia === 1 ? '1 venta' : d.sin_ganancia + ' ventas'}</a>` : '') : ''}${k('Ticket promedio', money(d.ticket))}${k('Canceladas', d.canceladas_n, 'retenido ' + money(d.retenido))}</div>
+      ${adm ? '<div class="op-card" id="op-res"><div class="op-vacio">Cargando…</div></div>' : ''}
       <div class="op-grid op-grid2"><div class="op-card"><div class="op-card-h"><b>De dónde vienen (leads del mes)</b></div><table class="op-tabla"><thead><tr><th>Fuente</th><th class="n">Leads</th><th class="n">Compraron</th><th class="n">Conversión</th></tr></thead><tbody>${d.canales.map((c) => `<tr><td>${esc(c.fuente)}</td><td class="n">${c.leads}</td><td class="n">${c.ventas}</td><td class="n">${c.leads ? Math.round(c.ventas / c.leads * 100) : 0}%</td></tr>`).join('') || '<tr><td colspan="4">Sin leads</td></tr>'}</tbody></table></div>
       <div class="op-card"><div class="op-card-h"><b>Qué se vendió</b></div><table class="op-tabla"><tbody>${d.por_destino.map((x) => `<tr><td>${esc(x.producto)}</td><td class="n">${x.n}</td><td class="n">${money(x.total)}</td></tr>`).join('') || '<tr><td>Sin ventas</td></tr>'}</tbody></table>
         <div class="op-card-h" style="margin-top:12px"><b>Cobros por medio</b></div><table class="op-tabla"><tbody>${d.metodos.map((x) => `<tr><td>${esc(x.medio)}</td><td class="n">${x.n}</td><td class="n">${money(x.total)}</td></tr>`).join('') || '<tr><td>Sin cobros</td></tr>'}</tbody></table></div></div>
       <div class="op-card"><div class="op-card-h"><b>Reportes</b><div class="op-acc">${sel('rp', [['mes', 'Por mes de venta'], ['salida', 'Por mes de salida'], ['producto', 'Por viaje'], ['canal', 'Por canal'], ['asesor', 'Por asesor'], ['intermediario', 'Por intermediario'], ['pais', 'Por país']], estado.repPor || 'mes').replace('<select', '<select id="op-rp"')}<input type="date" id="op-rd" value="${estado.repDesde || hoyISO().slice(0, 4) + '-01-01'}"><input type="date" id="op-rh" value="${estado.repHasta || hoyISO()}"><button class="btn btn-sm btn-ghost" id="op-rcsv">CSV</button></div></div><div id="op-rep"><div class="op-vacio">Cargando…</div></div></div>
       ${d.resenas.length ? `<div class="op-card"><div class="op-card-h"><b>Reseñas del mes</b></div>${d.resenas.map((r) => `<a class="op-fila" href="#/op/venta/${r.id}"><span>${'★'.repeat(r.estrellas)} ${esc(r.nombre)}</span><small>${esc(r.texto || '')}</small></a>`).join('')}</div>` : ''}`;
     b.querySelector('#op-mesnum').onchange = (e) => { estado.mesNum = e.target.value; vistaNumeros(b).catch(falla); };
+    const res = b.querySelector('#op-res'); if (res) pintarResultado(res, mes).catch((e) => { res.innerHTML = `<div class="op-vacio">No se pudo calcular el resultado: ${esc(e.message)}</div>`; });
     let rep = null;
     const cargarRep = async () => {
       estado.repPor = b.querySelector('#op-rp').value; estado.repDesde = b.querySelector('#op-rd').value; estado.repHasta = b.querySelector('#op-rh').value;
@@ -1088,12 +1252,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     ['Cliente', 'Mensajes de WhatsApp', 'Los botones de enviar mandan por el WhatsApp de Luna Llena si el chat está abierto (o por WhatsApp Web si está conectado). Si no se puede, se abre WhatsApp con el texto listo. Los textos se editan en Ajustes › Mensajes.'],
     ['Cliente', 'Clientes, duplicados y cumpleaños', 'Clientes muestra solo a los que ya reservaron, con su viaje y su propuesta. Toca el nombre para ver su ficha (viajes, propuestas, saldo). "Posibles duplicados" une repetidos.'],
     ['Plata', 'Comisión de un intermediario', 'En Editar datos pon quién trajo la venta y el %. En Documentos sale el recibo de comisión.'],
+    ['Plata', 'Gastos, equipo y resultado', 'Más › Gastos y equipo: carga los gastos del mes, confirma los fijos y define cómo cobra cada persona (fijo, bono por pedidos, comisión sobre tu ganancia). Cuando termina el mes, cierra su pago y márcalo como pagado. Cómo voy te muestra lo que te queda: tu ganancia menos equipo, pasarelas, marketing y gastos. Lo que paga la agencia te resta la mitad. Solo lo ve el administrador.'],
     ['Plata', 'Cómo voy y reportes', 'Cómo voy muestra el mes: vendido, cobrado, por cobrar y de dónde vienen los clientes. Abajo, reportes por mes, viaje, canal, asesor, intermediario o país, con CSV.'],
   ];
   function vistaAyuda(b) {
     const pintar = (q) => {
       const n = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const xs = MANUAL.filter((m) => (m[1] !== 'Mi parte: ganancias y recojos' || rol() === 'admin') && (!q || n(m.join(' ')).includes(n(q))));
+      const xs = MANUAL.filter((m) => (!['Mi parte: ganancias y recojos', 'Gastos, equipo y resultado'].includes(m[1]) || rol() === 'admin') && (!q || n(m.join(' ')).includes(n(q))));
       const grupos = [...new Set(xs.map((m) => m[0]))];
       b.querySelector('#op-man').innerHTML = grupos.map((g) => `<h4>${esc(g)}</h4>${xs.filter((m) => m[0] === g).map((m) => `<details class="op-card"><summary><b>${esc(m[1])}</b></summary><p>${esc(m[2])}</p></details>`).join('')}`).join('') || '<div class="op-vacio">No encontré nada con eso.</div>';
     };
@@ -1144,6 +1309,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
 #view-op .op-guia li div{display:flex;flex-direction:column}#view-op .op-guia li .btn,#view-op .op-acc .btn{white-space:nowrap}#view-op .op-guia li small{color:var(--ink-3)}#view-op .op-guia li.ok{opacity:.65}#view-op .op-guia li.ok b::after{content:" ✓";color:var(--op-ok)}#view-op .op-guia li.act{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
 #view-op .op-tabla .op-gan[readonly]{background:var(--surface-2)}#view-op .op-tabla .op-gan{width:104px;text-align:right;margin:0;font-size:14px;padding:6px 8px}@media(max-width:600px){#view-op .op-gan-t{display:none}#view-op .op-tabla .op-gan{width:84px}}
 #view-op .op-kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}#view-op .op-kpi b{font-size:22px;font-variant-numeric:tabular-nums}#view-op .op-kpi small{color:var(--ink-3)}#view-op .op-kpi.rojo b{color:var(--op-bad)}#view-op .op-kpi.ambar b{color:var(--op-warn)}#view-op .op-kpi.mut b{color:var(--ink-3)}
+#view-op .op-pas{background:none;border:0;padding:0;font:inherit;font-size:12px;color:var(--ink-3);text-decoration:underline;text-underline-offset:3px;cursor:pointer}#view-op .op-pas.falta{color:var(--op-warn)}#view-op .op-fin-m{min-width:0;width:110px;text-align:right}#view-op .op-aviso a{color:inherit}
+#view-op .op-anio{display:block;width:100%;min-width:560px;max-width:900px;height:auto}#view-op .op-anio line{stroke:var(--line);stroke-width:1}#view-op .op-anio .op-barra{fill:var(--brand)}#view-op .op-anio g:hover .op-barra{opacity:.8}#view-op .op-anio text{font-size:12px;text-anchor:middle;fill:var(--ink-2);font-variant-numeric:tabular-nums}#view-op .op-anio .eje{fill:var(--ink-3)}
 #view-op .op-bar{height:8px;background:var(--surface-2);border-radius:8px;overflow:hidden;margin:6px 0 10px}#view-op .op-bar i{display:block;height:100%;background:var(--brand)}
 #view-op .op-kv{width:100%;font-size:14px}#view-op .op-kv td{padding:4px 0}#view-op .op-kv td:last-child{text-align:right;font-variant-numeric:tabular-nums}#view-op .op-kv .fuerte td{font-weight:700;border-top:1px solid var(--line)}#view-op .rojo{color:var(--op-bad)}
 #view-op .op-f,.op-dlg .op-f{display:flex;flex-direction:column;gap:3px;margin-bottom:8px;font-size:13px}#view-op .op-f span,.op-dlg .op-f span{color:var(--ink-2);font-weight:600}#view-op .op-f small,.op-dlg .op-f small{color:var(--ink-3)}

@@ -6,7 +6,7 @@ import { listaVentas, hoyLima } from './op.js';
 const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(Date.parse(s + 'T12:00:00Z')) && new Date(s + 'T12:00:00Z').toISOString().slice(0, 10) === s;
 const texto = (s, n) => String(s ?? '').trim().slice(0, n) || null;
 // Una reserva de la web o de la propuesta que nunca pagó no es una venta todavía. Las canceladas tampoco cuentan.
-const cuenta = (v) => v.estado !== 'cancelada' && !(['web', 'propuesta'].includes(v.origen) && v.estado === 'pendiente_pago');
+export const cuenta = (v) => v.estado !== 'cancelada' && !(['web', 'propuesta'].includes(v.origen) && v.estado === 'pendiente_pago');
 
 const mitad = (general) => (general === null ? null : Math.round(general / 2));
 const entera = (x) => x === null || Number.isInteger(x);

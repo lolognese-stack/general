@@ -3601,7 +3601,7 @@ body.pp-abierto{overflow:hidden}
       </button>
       <button data-seccion="op" title="Posventa, ventas y chat del equipo">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>
-        <span>Operación</span><span class="tally" id="nav-op-tally" style="color:var(--danger)" title="Equipo: directos y menciones sin leer"></span>
+        <span data-op-nombre>Operación</span><span class="tally" id="nav-op-tally" style="color:var(--danger)" title="Equipo: directos y menciones sin leer"></span>
       </button>
       <button data-seccion="equipo" id="nav-equipo" title="Chat interno del equipo" hidden>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>
@@ -3663,7 +3663,7 @@ body.pp-abierto{overflow:hidden}
       </nav>
       <!-- Grupos del menú: secciones que viven como pestaña de otra (ver pintarMenuGrupos) -->
       <nav class="subtabs grupo-tabs" id="op-grupo" aria-label="Operación" hidden>
-        <button type="button" data-grupo="op">Operación</button>
+        <button type="button" data-grupo="op" data-op-nombre>Operación</button>
         <button type="button" data-grupo="ventas">Pipeline de ventas</button>
         <button type="button" data-grupo="equipo">Equipo<span class="tally" id="grupo-equipo-tally" style="color:var(--danger)"></span></button>
       </nav>
@@ -5081,7 +5081,7 @@ function irA(nuevaSeccion){
   if(seccion === 'web'){ el('view-title').textContent = 'Estadísticas'; if(!wbCargado) cargarWeb(); }
   if(seccion === 'cotizaciones'){ el('view-title').textContent = 'Cotizaciones'; if(window.ct) window.ct.mostrar(); }
   if(seccion === 'propuestas'){ el('view-title').textContent = 'Propuestas'; if(window.pp) window.pp.mostrar(); }
-  if(seccion === 'op'){ el('view-title').textContent = 'Operación'; if(window.op && (window.crmRol || !getToken())) window.op.mostrar(); }
+  if(seccion === 'op'){ el('view-title').textContent = nombreOp(); if(window.op && (window.crmRol || !getToken())) window.op.mostrar(); }
   if(seccion === 'cotizador'){
     el('view-title').textContent = 'Cotizador';
     if(!czActivo && !el('cz-root')) el('view-cotizador').innerHTML = `<div class="ag-empty">Cargando…</div>`;
@@ -23647,12 +23647,16 @@ function modoAppEscritorio(){
   setterInit();      // Inbox y pestaña WhatsApp, si el CRM los tiene
   cotizadorInit();
 }
+// Para el dueño esta sección es Finanzas; Álvaro, el equipo y los guías la siguen viendo como Operación.
+function nombreOp(){ return window.crmRol === 'admin' ? 'Finanzas' : 'Operación'; }
+
 // Carga todo lo del panel. Con el token de cotizador no se pide nada más que Cotizaciones.
 async function arrancarSesion(){
   try{
     const r = await fetch('/api/yo', { headers:{ 'x-crm-token': getToken() } });
     if(r.ok) window.crmRol = (await r.json()).rol;
   }catch(e){}
+  document.querySelectorAll('[data-op-nombre]').forEach(b => { b.textContent = nombreOp(); });
   // Objetivos (proyección y plata) es solo del admin: el server da 403 al resto, acá se saca del menú.
   document.querySelectorAll('[data-seccion="objetivos"]').forEach(b => { b.hidden = window.crmRol !== 'admin'; });
   if(seccion === 'objetivos' && window.crmRol && window.crmRol !== 'admin') irA('leads');
