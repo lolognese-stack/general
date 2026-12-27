@@ -195,8 +195,8 @@ t('borrador: avisos de fechas, servicio fuera de destino y sin fecha', () => {
   assert.match(precioLinea(b.lineas[0], ctx(2)).problema, /Falta la fecha/);
 });
 
-// ---------- pipeline: "Te falta" como lista y "cambio chico" ----------
-const { pendientesDe, avisoFechaPasada, cambioChico, duenoDe } = await import('../functions/_lib/ct-cotizaciones.js');
+// ---------- pipeline: "Te falta" como lista y excepciones ----------
+const { pendientesDe, avisoFechaPasada, excepcionesDe, duenoDe } = await import('../functions/_lib/ct-cotizaciones.js');
 const { mensajePase, linkPedido } = await import('../functions/_lib/ct-revision.js');
 const lin = (id, extra = {}) => ({ id, dia: 1, tipo: 'tour', servicio_id: 1, descripcion: 'L' + id, venta_cent: 1000, neto_cent: 800, pisado_neto: 0, pisado_venta: 0, es_ilustrativa: 0, sin_confirmar: 0, origen_precio: 'tarifario', problema: null, ...extra });
 const TOT = { modo: 'componentes' };
@@ -225,23 +225,24 @@ t('pendientes: paquete web sin confirmar cuenta; ejemplo con precio a mano ya no
   assert.equal(pf.total, 1); assert.equal(pf.fecha, 1); assert.ok(pf.items[0].bloquea);
 });
 
-t('cambio chico: sin versión aprobada no aplica', () => {
-  assert.deepEqual(cambioChico([lin(1)], { total: 0 }, null), { hay_aprobada: false, ok: false, motivos: [] });
+const PED = { pasajeros: 2 }, CFG = { margen_pct: 20 };
+t('excepciones: todo del tarifario lo aprueba el equipo, sin versión anterior', () => {
+  assert.deepEqual(excepcionesDe([lin(1), lin(2, { servicio_id: 9, descripcion: 'Otro tour' }), lin(3, { tipo: 'manual', descripcion: 'Día libre', venta_cent: 0, neto_cent: 0 })], PED, CFG), []);
 });
-
-t('cambio chico: todo del tarifario lo aprueba el equipo', () => {
-  const r = cambioChico([lin(1), lin(2, { servicio_id: 9, descripcion: 'Otro tour' })], { total: 0 }, [lin(1)]);
-  assert.equal(r.ok, true);
+t('excepciones: grupo de 6, precio a mano, línea manual y margen más bajo las aprueba Goat o Álvaro', () => {
+  assert.match(excepcionesDe([lin(1)], { pasajeros: 6 }, CFG).join(), /6 personas/);
+  assert.deepEqual(excepcionesDe([lin(1)], { pasajeros: 5 }, CFG), []);
+  assert.equal(excepcionesDe([lin(1, { pisado_venta: 1, venta_cent: 900 })], PED, CFG).length, 1);
+  assert.equal(excepcionesDe([lin(7, { tipo: 'manual', descripcion: 'Traslado extra' })], PED, CFG).length, 1);
+  assert.match(excepcionesDe([lin(1, { margen_fijo: 5 })], PED, CFG).join(), /margen más bajo/);
+  assert.deepEqual(excepcionesDe([lin(1, { margen_fijo: 25 })], PED, CFG), []);
 });
-
-t('cambio chico: precio a mano nuevo vuelve a Álvaro; el que ya estaba aprobado no', () => {
-  const aprobada = [lin(1, { pisado_venta: 1, venta_cent: 1500 })];
-  assert.equal(cambioChico([lin(1, { pisado_venta: 1, venta_cent: 1500 })], { total: 0 }, aprobada).ok, true);
-  const r = cambioChico([lin(1, { pisado_venta: 1, venta_cent: 1700 })], { total: 0 }, aprobada);
-  assert.equal(r.ok, false);
-  assert.match(r.motivos[0], /precio a mano/);
-  assert.equal(cambioChico([lin(7, { tipo: 'manual', descripcion: 'Traslado extra' })], { total: 0 }, aprobada).ok, false);
-  assert.equal(cambioChico([lin(1)], { total: 2 }, [lin(1)]).ok, false);
+t('excepciones: un vuelo con número y lo que ya estaba aprobado no se vuelven a pedir', () => {
+  assert.deepEqual(excepcionesDe([lin(1, { pisado_neto: 1, numero_vuelo: 'LA2041' })], PED, CFG), []);
+  assert.equal(excepcionesDe([lin(1, { pisado_neto: 1, pisado_venta: 1, numero_vuelo: 'LA2041' })], PED, CFG).length, 1);
+  const antes = [lin(1, { pisado_venta: 1, venta_cent: 1500 })];
+  assert.deepEqual(excepcionesDe(antes, PED, CFG, antes), []);
+  assert.equal(excepcionesDe([lin(1, { pisado_venta: 1, venta_cent: 1700 })], PED, CFG, antes).length, 1);
 });
 
 t('dueño del pedido según estado', () => {

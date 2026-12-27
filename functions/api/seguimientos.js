@@ -1,6 +1,7 @@
 import { checkInbox, rolDe, json } from '../_lib/auth.js';
 import { setterActivo, alWorker, evento } from '../_lib/setter.js';
 import { propuestaVerificada, datosPublicados, SLUG } from '../_lib/propuestas.js';
+import { CHARLA_INICIAL, esAcuse } from '../_lib/fup-propuesta.js';
 import { secuencia, proximoToque, textoDe, retomarDesde, caliente, hoyLima } from '../_lib/seguimientos.js';
 
 // Seguimientos post propuesta (migración 055). Los usa el Inbox: botón "Seguimientos hoy" y tarjeta en el chat.
@@ -20,6 +21,7 @@ import { secuencia, proximoToque, textoDe, retomarDesde, caliente, hoyLima } fro
 //
 // Freno automático, calculado al pedir la lista (sin tocar el Worker):
 //   - el cliente escribió después del último toque (o del Día 0)       -> respondio
+//   - lo mismo si escribió por el WhatsApp del QR, salvo un simple "gracias"
 //   - escribió "quiero reservar la propuesta N° <numero>"               -> terminada
 //   - la propuesta publicada pasó a confirmada (se revisa cada 6 h)     -> terminada
 
@@ -57,6 +59,8 @@ async function frenar(env, s, ultimoToque) {
     }
     return cambio(env, s, 'respondio', `respondió el ${ddmm(hoyLima(new Date(isoDe(s.ultimo_in_en))))}`);
   }
+  const qr = await respondioPorQr(env, s, ref, !ultimoToque);
+  if (qr) return cambio(env, s, 'respondio', `respondió el ${ddmm(hoyLima(new Date(qr)))}`);
   // Confirmada en la página publicada: se mira como mucho cada 6 h por propuesta.
   const chequeo = await env.DB.prepare(`SELECT ultimo_en FROM propuesta_avisos WHERE slug = ? AND tipo = 'chequeo_estado'`).bind(s.slug).first();
   if (!chequeo || Date.now() - isoDe(chequeo.ultimo_en) > SEIS_HORAS) {
@@ -67,6 +71,22 @@ async function frenar(env, s, ultimoToque) {
   }
   return null;
 }
+// El chat del QR del cliente: el mismo al que se le mandó la propuesta o, si no se sabe, el de su lead.
+export async function chatQr(env, s) {
+  try {
+    return await env.DB.prepare(`SELECT c.jid, c.numero, c.asignado_a, c.nombre FROM waweb_chats c WHERE c.es_grupo = 0 AND (c.jid = (SELECT f.jid FROM propuesta_fup f WHERE f.slug = ?1) OR (?2 > 0 AND c.lead_id = ?2))
+      ORDER BY c.jid = (SELECT f.jid FROM propuesta_fup f WHERE f.slug = ?1) DESC, c.ultimo_ts DESC LIMIT 1`).bind(s.slug, s.lead_id || 0).first();
+  } catch (e) { if (/no such table/.test(String(e.message))) return null; throw e; }
+}
+// Lo que se charla en las dos horas de mandar la propuesta es parte del envío, no una respuesta (igual que el de las 23 h).
+async function respondioPorQr(env, s, ref, sinToques) {
+  const c = await chatQr(env, s);
+  if (!c) return null;
+  const desde = Math.floor(ref / 1000) + (sinToques ? CHARLA_INICIAL : 0);
+  const { results } = await env.DB.prepare(`SELECT ts, tipo, texto FROM waweb_mensajes WHERE jid = ? AND de_mi = 0 AND borrado = 0 AND ts > ? AND tipo NOT IN ('sistema', 'otro', 'sticker') ORDER BY ts LIMIT 30`).bind(c.jid, desde).all();
+  const m = results.find((x) => x.tipo !== 'texto' || !esAcuse(x.texto));
+  return m ? m.ts * 1000 : null;
+}
 async function cambio(env, s, estado, motivo) {
   await cambiarEstado(env, s.slug, estado, motivo);
   s.estado = estado; s.estado_motivo = motivo;
@@ -74,7 +94,7 @@ async function cambio(env, s, estado, motivo) {
 }
 
 // Arma una fila para el Inbox.
-async function fila(env, s, sec, hoy, { frenoAuto = true } = {}) {
+async function fila(env, s, sec, hoy, { frenoAuto = true, por = '' } = {}) {
   const { results: toques } = await env.DB.prepare('SELECT dia, accion, fecha, creado_en FROM propuesta_toques WHERE slug = ? ORDER BY creado_en').bind(s.slug).all();
   const ultimo = toques.length ? toques[toques.length - 1].creado_en : null;
   if (frenoAuto && s.estado === 'activa') await frenar(env, s, ultimo);
@@ -88,7 +108,7 @@ async function fila(env, s, sec, hoy, { frenoAuto = true } = {}) {
   // El del día 2 sale solo a las 23 h: mientras está programado no se pide a mano.
   const auto = p && p.toque.dia === 2 ? await env.DB.prepare(`SELECT vence FROM propuesta_fup WHERE slug = ? AND estado IN ('pendiente', 'enviando')`).bind(s.slug).first().catch(() => null) : null;
   const nombre = s.nombre || s.cliente || '';
-  const texto = p ? textoDe(p.toque, { nombre, abrio: aperturas.length > 0, revisoDisponibilidad: Boolean(s.reviso_disponibilidad) }) : null;
+  const texto = p ? textoDe(p.toque, { nombre, abrio: aperturas.length > 0, revisoDisponibilidad: Boolean(s.reviso_disponibilidad), por }) : null;
   const ventanaAbierta = Boolean(s.ventana_hasta && isoDe(s.ventana_hasta) > Date.now());
   return {
     slug: s.slug, numero: s.numero, cliente: s.cliente, nombre,
@@ -141,12 +161,12 @@ export async function onRequestGet({ request, env }) {
 }
 
 // La lista de "Seguimientos hoy". La usa también el aviso diario (/api/seguimientos-aviso).
-export async function listaHoy(env, hoy = hoyLima(), sec = null) {
+export async function listaHoy(env, hoy = hoyLima(), sec = null, por = '') {
   sec = sec || await secuenciaDe(env);
   const { results } = await env.DB.prepare(`${SELECT_SEG} WHERE s.estado = 'activa'`).all();
   const items = [];
   for (const s of results) {
-    const f = await fila(env, s, sec, hoy);
+    const f = await fila(env, s, sec, hoy, { por });
     // Caliente sin toque vencido: solo si hoy nadie le escribió todavía (ni el Día 0 ni un toque).
     if (f.estado === 'activa' && f.toque && !f.auto && (f.vencido || (f.caliente && f.dia0 < hoy && f.ultimo_toque !== hoy))) items.push(f);
   }
@@ -235,7 +255,7 @@ export async function onRequestPost({ request, env }) {
       texto = typeof b.texto === 'string' ? b.texto.trim() : '';
       if (!texto) return json({ error: 'mensaje vacío' }, 400);
       if (texto.length > 4096) return json({ error: 'máximo 4096 caracteres' }, 400);
-      if (/\[(?:Nombre|novedad real|lugar)\]/i.test(texto)) return json({ error: 'falta completar lo que está entre corchetes' }, 400);
+      if (/\[(?:Nombre|Tu nombre|novedad real|lugar)\]/i.test(texto)) return json({ error: 'falta completar lo que está entre corchetes' }, 400);
       if (!s.conversacion_id) return json({ error: 'la propuesta no está unida a un chat' }, 409);
       if (!(s.ventana_hasta && isoDe(s.ventana_hasta) > Date.now())) {
         return json({ error: 'pasaron más de 24 h desde el último mensaje del cliente: mandalo desde el teléfono', ventana: false }, 409);

@@ -22248,9 +22248,10 @@ function dibujarCotizacion() {
       <div class="acc"><button type="button" class="chico" data-ver-var="${v.id}" ${v.id === c.id ? 'disabled' : ''}>Ver</button><button type="button" class="chico prim" data-elegir-var="${v.id}">Elegir esta</button></div></div>`).join('')}</div>
     <div class="pd-nota" data-tono="ojo">${ICO.alerta}<div>Los días no alcanzan para lo que pidió el cliente: hay dos borradores. Elegí uno para seguir; el otro queda reemplazado.</div></div>` : '';
   const modoPaq = t.paquete_web_cent != null;
-  const cc = cot.cambio_chico || {};
-  const chicoOk = ed && vig && !hayPar && !esCotizador() && c.estado === 'borrador' && cc.hay_aprobada && cc.ok;
-  const puedeAprobar = chicoOk || (['en_revision', 'cambios_pedidos'].includes(c.estado) && vig && !hayPar);
+  // El equipo aprueba solo salvo excepciones (6 personas o más, precio a mano, margen más bajo): esas las aprueba Goat o Álvaro.
+  // El servidor aplica la misma regla (ct-revision.js).
+  const exc = window.crmRol === 'cliente' && ed ? cot.excepciones || [] : [];
+  const puedeAprobar = vig && !hayPar && !exc.length && (['en_revision', 'cambios_pedidos'].includes(c.estado) || (ed && !esCotizador() && c.estado === 'borrador'));
 
   // ----- Resumen fijo a la derecha: precio, siguiente paso (con lo que falta) y propuesta -----
   const pp = ped.pedido;
@@ -22261,11 +22262,12 @@ function dibujarCotizacion() {
   const quien = pp.estado === 'cerrada' ? 'Pedido cerrado' : pp.estado === 'perdida' ? 'Pedido perdido' : pp.estado === 'enviada' ? 'Enviada al cliente'
     : mio ? 'Te toca a vos' : `La tiene ${deAlvaro ? esc(c.revisor || REVISOR) : 'el equipo'}`;
   const queHacer = {
-    nuevo: `Armar el borrador y pasárselo a ${REVISOR}.`, borrador_listo: `Revisar el borrador y pasárselo a ${REVISOR}.`,
+    nuevo: 'Armar el borrador.', borrador_listo: exc.length ? 'Resolver lo que falta y pedir la aprobación.' : 'Resolver lo que falta, revisar itinerario y precios, y aprobar.',
     en_revision: 'Resolver lo que falta, revisar itinerario y precios, y aprobar.', aprobada: 'Generar la propuesta, revisarla y mandársela al cliente.',
     enviada: 'Esperar la respuesta del cliente.',
   }[pp.estado] || '';
-  const pista = puedeAprobar ? (pe.total ? `Falta resolver ${pe.total} cosa${pe.total > 1 ? 's' : ''} para poder aprobar.` : chicoOk ? 'Cambio chico: todo tiene precio confirmado en el tarifario.' : 'Al aprobar se arma la propuesta para el cliente.')
+  const pista = puedeAprobar ? (pe.total ? `Falta resolver ${pe.total} cosa${pe.total > 1 ? 's' : ''} para poder aprobar.` : 'Al aprobar se arma la propuesta para el cliente.')
+    : exc.length ? `La tiene que aprobar Goat o ${REVISOR}: ${esc(exc.slice(0, 4).join('; '))}.`
     : c.estado === 'en_revision' && !esCotizador() ? 'Los cambios de precio quedan registrados en Versiones e historial.' : '';
   const acciones = [
     puedeAprobar ? `<button type="button" class="prim grande" id="ct-aprobar" ${pe.total ? 'disabled' : ''}>Aprobar y generar propuesta</button>` : '',
@@ -22289,7 +22291,7 @@ function dibujarCotizacion() {
         ${queHacer ? `<p class="pd-sig-que">${queHacer}</p>` : ''}
         ${acciones ? `<div class="pd-sig-acc">${acciones}</div>` : ''}
         ${pista ? `<p class="pd-sig-pista">${pista}</p>` : ''}
-        ${ed ? bloqueTeFalta(pe, cc, c) : ''}
+        ${ed ? bloqueTeFalta(pe) : ''}
       </section>
       <div id="ct-prop"></div>
     </aside>`;
@@ -22531,18 +22533,15 @@ function hojaPrecio() {
 }
 
 // "Te falta": cada ítem salta a su línea. Aprobar se habilita con esto en cero (los avisos del armado no bloquean).
-function bloqueTeFalta(pe, cc, c) {
+function bloqueTeFalta(pe) {
   const items = pe.items || [];
   const bloq = items.filter((x) => x.bloquea), avisos = items.filter((x) => !x.bloquea);
   const li = (x) => `<li><span class="pd-falta-cab">${x.dia ? `<b>Día ${x.dia}</b>` : ''}${x.linea_id ? `<span class="pd-falta-acc"><button type="button" class="link" data-ir-lin="${x.linea_id}">Ver</button><button type="button" class="link" data-ed-falta="${x.linea_id}">Resolver</button></span>` : ''}</span><span>${esc(x.texto)}</span></li>`;
-  const extraChico = cc.hay_aprobada && !cc.ok && !esCotizador() && c.estado === 'borrador' && cc.motivos.length
-    ? `<p class="nota">Para aprobarla vos (cambio chico) tendría que estar todo con precio confirmado en el tarifario. Falta: ${esc(cc.motivos.slice(0, 4).join('; '))}. Si no, pasala a ${REVISOR}.</p>` : '';
-  if (!bloq.length && !avisos.length) return extraChico ? `<div class="pd-falta ok">${extraChico}</div>` : '';
+  if (!bloq.length && !avisos.length) return '';
   return `<div class="pd-falta ${bloq.length ? '' : 'ok'}" id="ct-falta">
     ${bloq.length ? `<details id="ct-falta-lista"${faltaAbierta ?? (($('.pd') || {}).clientWidth > 1080) ? ' open' : ''}><summary class="pd-falta-tit">${ICO.alerta}Falta${bloq.length > 1 ? 'n' : ''} ${bloq.length} cosa${bloq.length > 1 ? 's' : ''} para aprobar</summary><ol>${bloq.map(li).join('')}</ol></details>`
       : `<h4 class="pd-falta-tit">${ICO.ok}No falta nada para aprobar</h4>`}
-    ${avisos.length ? `<details${bloq.length ? '' : ' open'}><summary>${avisos.length} aviso${avisos.length > 1 ? 's' : ''} del armado (no bloquea${avisos.length > 1 ? 'n' : ''})</summary><ul>${avisos.map(li).join('')}</ul></details>` : ''}
-    ${extraChico}</div>`;
+    ${avisos.length ? `<details${bloq.length ? '' : ' open'}><summary>${avisos.length} aviso${avisos.length > 1 ? 's' : ''} del armado (no bloquea${avisos.length > 1 ? 'n' : ''})</summary><ul>${avisos.map(li).join('')}</ul></details>` : ''}</div>`;
 }
 function irALinea(id) {
   let tr = document.getElementById('ct-lin-' + id) || document.getElementById('ct-it-' + id);
@@ -22602,7 +22601,7 @@ window.addEventListener('equipo:aprobacion', (e) => { if (ped && e.detail && ped
 function aprobarDlg() {
   if (!usuario()) { elegirSoy(); return; }
   const c = cot.cotizacion;
-  abrirDialogo(`<h3>Aprobar y generar propuesta · versión ${c.version}${c.estado === 'borrador' ? ' (cambio chico)' : ''}</h3>
+  abrirDialogo(`<h3>Aprobar y generar propuesta · versión ${c.version}</h3>
     <p class="nota" style="margin:0">Aprobada no se edita: para cambiar algo hay que crear una versión nueva. Queda registrado: ${esc(usuario())}, ahora. Al equipo le llega el aviso. Después se arma la propuesta para el cliente: la IA redacta los textos y puede tardar hasta 40 s.</p>
     <label>Nota para el equipo (opcional)<textarea name="nota" maxlength="1000"></textarea></label>
     <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok">Aprobar y generar propuesta</button></div>`,
@@ -23611,10 +23610,12 @@ async function publicarProp(p) {
 }
 
 // Vista previa con el editor al lado: textos, fotos y vencimiento. El precio y el itinerario salen de la cotización.
+const propLeidas = new Set();   // pedidos cuya propuesta ya se abrió en esta visita
 async function abrirProp(id) {
   let d, v;
   try { [d, v] = await Promise.all([api(`propuestas/${id}`), api(`propuestas/${id}/vista`)]); } catch (x) { alert(x.message); return; }
   const equipo = true;
+  if (ped) propLeidas.add(ped.pedido.id);
   const dat = d.datos, dlg = $('#ct-pp'), f = $('#ct-pp-f'), ifr = $('#ct-pp-if');
   const campos = [];
   const campo = (ruta, rotulo, valor, tipo = 'text') => campos.push({ ruta, rotulo, valor: valor ?? '', tipo });
@@ -23680,7 +23681,10 @@ async function mostrar() {
   await pintar();
   if (!usuario() && !$('#ct-dlg').open) elegirSoy();
 }
-window.ct = { mostrar, contar, tab: () => tab, setTab: (t) => { tab = t || 'pedidos'; } };
+// Dónde está el pedido abierto, para que la guía del setter (guia-4c1f6a.js) diga cuál es el botón que sigue.
+const paso = () => (ped ? { id: ped.pedido.id, estado: ped.pedido.estado, cot: cot ? cot.cotizacion.estado : null, leida: propLeidas.has(ped.pedido.id),
+  falta: cot ? (cot.pendientes?.items || []).filter((x) => x.bloquea) : [], excepciones: cot ? cot.excepciones || [] : [] } : null);
+window.ct = { mostrar, contar, paso, repintar: () => (ped ? pintarPedido(ped.pedido.id) : null), tab: () => tab, setTab: (t) => { tab = t || 'pedidos'; } };
 })();
 
 /* ---- Propuestas: aperturas, avisos y seguimiento de lo publicado (antes propuestas-4c1f6a) ---- */

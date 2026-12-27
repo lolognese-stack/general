@@ -147,19 +147,23 @@ export function pendientesDe(cot, lineas, tot, fechaPasada = null) {
   return { ilustrativas: n('ilustrativa'), ejemplo: n('ejemplo'), sin_confirmar: n('sin_confirmar'), paquete_web: n('paquete_web'), sin_precio: n('sin_precio'), fecha: n('fecha'), avisos: n('aviso'), total, items };
 }
 
-// "Cambio chico" (una versión nueva después de una aprobada): el equipo la aprueba sin pasar por Álvaro si no quedó
-// nada pendiente y no hay precios puestos a mano (o líneas manuales) que no estuvieran ya en la versión aprobada.
 const firmaLinea = (l) => [l.tipo, l.servicio_id ?? '', l.hotel_id ?? '', l.descripcion ?? '', l.habitacion ?? '', l.venta_cent].join('|');
-export function cambioChico(lineas, pendientes, aprobadas) {
-  if (!aprobadas) return { hay_aprobada: false, ok: false, motivos: [] };
-  const ya = new Set(aprobadas.map(firmaLinea));
-  const motivos = [];
-  if (pendientes.total) motivos.push(`${pendientes.total} pendiente${pendientes.total > 1 ? 's' : ''} en "Te falta"`);
+// Lo que el setter no decide solo (27/12/2026): 6 personas o más, precios puestos a mano (descuento, o algo que no está
+// en el cotizador ni en el catálogo) y un margen más bajo que el de la configuración. Con algo de esto aprueba Goat o Álvaro.
+// - Lo que ya estaba igual en una versión aprobada no se vuelve a pedir. El grupo grande sí: pudo crecer después.
+// - Un vuelo con su número no es excepción por tener el neto cargado: las tarifas aéreas nunca están en el cotizador.
+export const PAX_CON_OK = 6;
+export function excepcionesDe(lineas, pedido, config, aprobadas = []) {
+  const ya = new Set((aprobadas || []).map(firmaLinea)), motivos = [];
+  if (Number(pedido.pasajeros) >= PAX_CON_OK) motivos.push(`son ${pedido.pasajeros} personas`);
   for (const l of lineas) {
-    const aMano = l.tipo === 'manual' || l.pisado_neto || l.pisado_venta;
-    if (aMano && !ya.has(firmaLinea(l))) motivos.push(`${l.descripcion}: precio a mano sin tarifa`);
+    if (ya.has(firmaLinea(l))) continue;
+    const n = l.descripcion || 'Línea', plata = l.neto_cent || l.venta_cent || l.pisado_venta;
+    const vuelo = !!String(l.numero_vuelo || '').trim() && !l.pisado_venta;
+    if (!vuelo && plata && (l.tipo === 'manual' || l.pisado_neto || l.pisado_venta)) motivos.push(`${n}: precio puesto a mano`);
+    else if (l.margen_fijo != null && Number(l.margen_fijo) < Number(config.margen_pct)) motivos.push(`${n}: margen más bajo (${l.margen_fijo} %)`);
   }
-  return { hay_aprobada: true, ok: !motivos.length, motivos };
+  return motivos;
 }
 
 // ---------- cotización: recalcular y ver ----------
@@ -199,16 +203,16 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
   if (stmts.length) await env.DB.batch(stmts);
   const { token_hash, ...publica } = cot;
   const pendientes = pendientesDe(cot, lineas, tot, editable ? avisoFechaPasada(pedido.fecha_inicio) : null);
-  let chico = { hay_aprobada: false, ok: false, motivos: [] };
+  let aprobadas = [];
   if (editable) {
     const ap = await env.DB.prepare(`SELECT id FROM ct_cotizaciones WHERE pedido_id = ? AND id != ? AND aprobada_en IS NOT NULL ORDER BY version DESC LIMIT 1`).bind(cot.pedido_id, cotId).first();
-    if (ap) chico = cambioChico(lineas, pendientes, (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ?`).bind(ap.id).all()).results);
+    if (ap) aprobadas = (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ?`).bind(ap.id).all()).results;
   }
   lineas = await conFotos(env, lineas);
   return {
     cotizacion: { ...publica, total_neto_cent: tot.neto_cent, total_venta_cent: tot.venta_cent, usa_prueba: prueba, problemas: tot.problemas, config: config, avisos: parse(cot.avisos, []), editable, tiene_link: !!token_hash },
     pedido, lineas, totales: tot,
-    pendientes, cambio_chico: chico,
+    pendientes, excepciones: editable ? excepcionesDe(lineas, pedido, config, aprobadas) : [],
   };
 }
 

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { baseCompleta, TOKENS } from './banco/base.mjs';
 import { onRequestGet as ver, onRequestPost as accion } from '../functions/api/waweb/guia.js';
-import { filaGuia, saltar, proximas8, RE_RESERVA } from '../functions/_lib/guia.js';
+import { filaGuia, seguimientosGuia, saltar, proximas8, RE_RESERVA } from '../functions/_lib/guia.js';
 
 let n = 0;
 const test = async (nombre, fn) => { try { await fn(); n++; } catch (e) { console.error(`FALLA: ${nombre}\n`, e); process.exit(1); } };
@@ -158,6 +158,42 @@ await test('permisos y paso 6', async () => {
   assert.equal((await get('', 'nada')).status, 401);
   assert.equal((await get('', TOKENS.cotizador)).status, 403, 'Álvaro no ve la fila del setter');
   assert.deepEqual((await get('?parte=seguimientos')).items, []);
+});
+
+await test('pedir la aprobación esconde el pedido hasta que la contesten, sin sumarla a los OK sueltos', async () => {
+  const c = chat('Espera OK', null, null), p = pedido(c.lead, 'Espera OK', 'en_revision'); falta(c.jid, 'cena');
+  await saltar(env, { clave: 'ped:' + p, motivo: 'ok', nota: 'son 7 personas', nombre: 'Espera OK', por: 'Luis' });
+  assert.ok(!(await nombres()).includes('4 Espera OK'));
+  assert.ok(!(await get('?parte=ok', TOKENS.admin)).pedidos.some((x) => x.clave === 'ped:' + p));
+  sql(`UPDATE ct_pedidos SET estado = 'aprobada' WHERE id = ?`, p);
+  assert.ok((await nombres()).includes('4 Espera OK'));
+});
+
+const D = 24, callado = async () => (await seguimientosGuia(env)).items.filter((i) => i.tipo === 'callado');
+const nuestro = (nombre, horas) => { const c = chat(nombre, 'Hola, info?', null); sql(`UPDATE waweb_mensajes SET ts = ? WHERE jid = ?`, seg - (Math.max(...horas) + 1) * H, c.jid);
+  for (const h of horas) msj(c.jid, 'Qué fechas tienes?', h, 1, 'Luis'); sql(`UPDATE waweb_chats SET ultimo_ts = ? WHERE jid = ?`, seg - Math.min(...horas) * H, c.jid); return c; };
+await test('dejó de contestar sin cotización: días 1 y 4, y después Curiosos', async () => {
+  nuestro('Hoy', [0]); nuestro('Uno', [D]); nuestro('Dos', [3 * D, 2 * D]); nuestro('Cuatro', [4 * D, 3 * D]); const f = nuestro('Fin', [8 * D, 7 * D, 3 * D]); nuestro('Viejo', [20 * D]);
+  const l = await callado(), de = (n) => (l.find((i) => i.nombre === n) || {}).dia;
+  assert.deepEqual(['Hoy', 'Uno', 'Dos', 'Cuatro', 'Fin', 'Viejo'].map(de), [undefined, 1, undefined, 4, 'curioso', undefined]);
+  assert.match(l.find((i) => i.nombre === 'Uno').texto, /^Hola Uno! .*\?/);
+  assert.equal((await post({ accion: 'curiosos', clave: 'sil:' + f.jid })).ok, true);
+  assert.equal(DB.sqlite.prepare('SELECT etapa FROM leads WHERE id = ?').get(f.lead).etapa, 'curioso');
+  assert.ok(!(await callado()).some((i) => i.nombre === 'Fin'));
+});
+
+await test('seguimiento de una propuesta mandada por el QR: el toque del día, con quien lo manda, y se frena si contesta', async () => {
+  const c = chat('Sofía Paz', null, null), p = pedido(c.lead, 'Sofía Paz', 'enviada', 16, iso(ya - 16 * 864e5)); propuesta(p, c.lead, 'sofia-abc123');
+  const dia = (d) => new Date(ya - 5 * 3600e3 - d * 864e5).toISOString().slice(0, 10);
+  sql(`INSERT INTO propuestas (slug, numero, cliente) VALUES ('sofia-abc123', 'LL-9', 'Sofía')`);
+  sql(`INSERT INTO propuesta_seguimientos (slug, lead_id, dia0, estado, creado_en) VALUES ('sofia-abc123', ?, ?, 'activa', ?)`, c.lead, dia(16), iso(ya - 16 * 864e5));
+  for (const [d, f] of [[2, 14], [5, 11], [8, 8], [12, 4]]) sql(`INSERT INTO propuesta_toques (slug, dia, accion, por, fecha, creado_en) VALUES ('sofia-abc123', ?, 'manual', 'Luis', ?, ?)`, d, dia(f), iso(ya - f * 864e5));
+  const suyo = async () => (await seguimientosGuia(env, { por: 'Luis Rojas' })).items.find((i) => i.slug === 'sofia-abc123');
+  const i = await suyo();
+  assert.equal(i.dia, 15); assert.equal(i.medio, 'video'); assert.equal(i.jid, c.jid); assert.match(i.texto, /Soy Luis, de Luna Llena/); assert.ok(!/Álvaro/.test(i.texto));
+  msj(c.jid, 'Gracias!', 1); assert.ok(await suyo(), 'un gracias no la frena');
+  msj(c.jid, 'Podemos sumar un día en Lima?', 1); assert.equal(await suyo(), undefined);
+  assert.equal(DB.sqlite.prepare(`SELECT estado FROM propuesta_seguimientos WHERE slug = 'sofia-abc123'`).get().estado, 'respondio');
 });
 
 await test('sin la migración 109 la fila anda igual', async () => {

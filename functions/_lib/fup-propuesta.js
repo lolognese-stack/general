@@ -12,7 +12,7 @@ import { estadoPuente } from './puente.js';
 const HORA = 3600e3;
 export const HORAS_FUP = 23;
 export const DESDE_H = 8, HASTA_H = 21;      // hora de Lima (UTC-5, sin horario de verano)
-const CHARLA_INICIAL = 2 * 3600;             // segundos: lo que se escribe al mandar la propuesta es parte del envío
+export const CHARLA_INICIAL = 2 * 3600;             // segundos: lo que se escribe al mandar la propuesta es parte del envío
 const VENCE_DEL_TODO = 24 * HORA;            // con la PC apagada se reintenta un día; después queda para hacerlo a mano
 const LINK = /https?:\/\/(?:luna-llena-propuestas\.vercel\.app|lunallenatravel\.vercel\.app\/p)\/([a-z0-9][a-z0-9-]{2,60})(?=[/?#\s]|$)/gi;
 
@@ -96,6 +96,9 @@ async function programar(env, slug, jid, ts) {
       estado = 'pendiente', motivo = NULL, reintentar = NULL, partes = 0, actualizado_en = datetime('now')
     WHERE excluded.enviada_ts > propuesta_fup.enviada_ts AND propuesta_fup.estado IN ('pendiente', 'cancelado', 'vencido')`)
     .bind(slug, jid, conv ?? null, nombre, ts, venceDe(ts * 1000)).run();
+  // La secuencia de los días 5, 8, 12… arranca acá si al publicar no había chat del Inbox. Si ya existe, no se toca.
+  await env.DB.prepare(`INSERT OR IGNORE INTO propuesta_seguimientos (slug, conversacion_id, lead_id, dia0, estado, estado_motivo, creado_en) VALUES (?, ?, ?, ?, 'activa', 'enviada por WhatsApp', ?)`)
+    .bind(slug, conv ?? null, p.lead_id ?? null, new Date(ts * 1000 - 5 * HORA).toISOString().slice(0, 10), new Date(ts * 1000).toISOString().slice(0, 19).replace('T', ' ')).run();
   return r.meta.changes > 0;
 }
 

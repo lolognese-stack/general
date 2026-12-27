@@ -8,6 +8,7 @@
 // - Nada se da por hecho a mano: un paso sale de la fila cuando los datos del CRM dicen que se hizo.
 // - "No puedo ahora" lo esconde hasta vuelve_en, o antes si el cliente vuelve a escribir (guia_saltos, migración 109).
 // - Los seguimientos (6) se piden aparte: su lista hace varias consultas por propuesta.
+// - Pedir la aprobación de una cotización guarda un salto "ok" del pedido (ct-revision.js): vuelve al aprobarla o si piden cambios.
 import { COLS_CHAT, DE_CHATS, porContactar } from './waweb.js';
 import { esNumeroEquipo } from './wa-espera.js';
 
@@ -46,7 +47,10 @@ async function saltosDe(env) {
 function aplicarSaltos(items, saltos, ahora) {
   const visibles = [], luego = [];
   for (const i of items) {
-    const s = saltos.get(i.clave);
+    // Un pedido que espera la aprobación no se toca: tampoco lo que ese cliente tenga en "Falta cotizar".
+    const delPed = i.pedido_id ? saltos.get('ped:' + i.pedido_id) : null, espera = delPed && delPed.motivo === 'ok';
+    let s = saltos.get(i.clave);
+    if (espera) s = i.estado === 'en_revision' ? delPed : i.tipo === 'pedido' ? null : s;
     const escribio = s && s.motivo !== 'sin_whatsapp' && i.escribio_ms > s.creado_en;
     if (s && s.vuelve_en > ahora && !escribio) { luego.push({ clave: i.clave, nombre: i.nombre, motivo: s.motivo, nota: s.nota, vuelve_en: s.vuelve_en }); continue; }
     if (s && s.respuesta && s.respondido_en > ahora - DIA) i.respuesta = { valor: s.respuesta, por: s.respondio_por, nota: s.nota };
@@ -125,7 +129,7 @@ export async function filaGuia(env, { ahora = Date.now() } = {}) {
     if (esNumeroEquipo(p.numero)) continue;
     const ped = p.lead_id > 0 ? pedidoDe.get(p.lead_id) : null;
     items.push({ paso: 4, tipo: 'pendiente', clave: 'pend:' + p.id, id: p.id, jid: p.jid, numero: p.numero, lead_id: p.lead_id > 0 ? p.lead_id : null, nombre: nombreDe(p), falta: p.texto,
-      pedido_id: ped ? ped.id : null, desde: p.creado_en, escribio_ms: p.ultimo_de_mi ? 0 : (p.ultimo_ts || 0) * 1000, orden: p.vence || p.creado_en });
+      pedido_id: ped ? ped.id : null, estado: ped ? ped.estado : null, desde: p.creado_en, escribio_ms: p.ultimo_de_mi ? 0 : (p.ultimo_ts || 0) * 1000, orden: p.vence || p.creado_en });
   }
   for (const p of pedidos) {
     if (p.asignado_a) continue;
@@ -155,18 +159,70 @@ function armar(items, saltos, ahora) {
   return { ahora, pasos: PASOS, cuenta, items: visibles, luego };
 }
 
-// Paso 6. Un CRM sin las tablas de seguimientos no tiene paso 6.
-export async function seguimientosGuia(env, { ahora = Date.now() } = {}) {
-  let lista = [];
-  try { lista = (await (await import('../api/seguimientos.js')).listaHoy(env)).items; }
-  catch (e) { if (!/no such table/.test(String(e.message))) throw e; }
-  const items = lista.map((s) => ({ paso: 6, tipo: 'seguimiento', clave: 'seg:' + s.slug, slug: s.slug, conversacion_id: s.conversacion_id || null, lead_id: s.lead_id || null,
-    nombre: s.nombre || s.cliente || s.slug, toque: s.toque ? s.toque.titulo : null, dia: s.toque ? s.toque.dia : null, caliente: !!s.caliente, desde: null, escribio_ms: 0 }));
+// Paso 6: los toques de las propuestas mandadas y, después, los chats sin cotización que dejaron de contestar.
+// Un CRM sin las tablas de seguimientos no tiene paso 6.
+export async function seguimientosGuia(env, { ahora = Date.now(), por = '' } = {}) {
+  const items = [];
+  try {
+    const { listaHoy, chatQr } = await import('../api/seguimientos.js');
+    for (const s of (await listaHoy(env, undefined, null, String(por || '').trim().split(/\s+/)[0])).items) {
+      const c = await chatQr(env, s);
+      if (c && c.asignado_a) continue;   // lo tiene Álvaro
+      const t = s.vencido ? s.toque : null;   // "caliente" sin toque para hoy: se le escribe, pero no se adelanta la secuencia
+      items.push({ paso: 6, tipo: 'seguimiento', clave: 'seg:' + s.slug, slug: s.slug, jid: c ? c.jid : null, numero: (c && c.numero) || s.wa_id || null, conversacion_id: s.conversacion_id || null, lead_id: s.lead_id || null,
+        nombre: s.nombre || (c && c.nombre) || s.slug, toque: t ? t.titulo : null, dia: t ? t.dia : null, medio: t && t.tipo === 'grabar' ? t.medio : null, completar: t ? t.completar : null, adjunto: t ? t.adjunto : null,
+        texto: t ? s.texto : null, caliente: !!s.caliente, desde: null, escribio_ms: 0 });
+    }
+  } catch (e) { if (!/no such table/.test(String(e.message))) throw e; }
+  items.push(...await callados(env, ahora));
   return armar(items, await saltosDe(env), ahora);
 }
 
+// Dejó de contestar antes de tener cotización: se le escribe 2 veces, los días 1 y 4 desde nuestro último mensaje.
+// Se cuentan los días (de Lima) en que le escribimos después de su último mensaje: no hay nada que anotar, y si contesta
+// vuelve a cero. Dos días después del segundo sin respuesta, se propone pasarlo a Curiosos.
+export const DIAS_CALLADO = 12;   // un chat más quieto que esto no entra (si no, vuelve todo el historial)
+const primero = (n) => { const x = String(n || '').trim().split(/\s+/)[0]; return /^\p{L}{2,}$/u.test(x) ? ' ' + x[0].toUpperCase() + x.slice(1) : ''; };
+async function callados(env, ahora) {
+  const seg = Math.floor(ahora / 1000), dia = (s) => Math.floor((s - 5 * 3600) / 86400), hoy = dia(seg);
+  const { results } = await env.DB.prepare(`SELECT q.jid, q.nombre, q.numero, q.lead_id, q.lead_nombre, CAST((m.ts - 18000) / 86400 AS INTEGER) AS d
+    FROM (SELECT c.jid, c.nombre, c.numero, c.lead_id, l.nombre AS lead_nombre, c.ultimo_ts, COALESCE((SELECT MAX(x.ts) FROM waweb_mensajes x WHERE x.jid = c.jid AND x.de_mi = 0 AND x.tipo <> 'sistema'), 0) AS ult_in
+      FROM waweb_chats c JOIN leads l ON l.id = c.lead_id
+      WHERE c.es_grupo = 0 AND c.archivado = 0 AND c.asignado_a IS NULL AND c.ultimo_de_mi = 1 AND c.espera_desde IS NULL AND c.ultimo_ts >= ?1
+        AND COALESCE(l.etapa, '') NOT IN ('perdido', 'curioso', 'ganado', 'propuesta_enviada') AND COALESCE(l.ia_calificacion, '') NOT IN ('no_califica', 'curioso')
+        AND NOT EXISTS (SELECT 1 FROM ct_propuestas p LEFT JOIN ct_pedidos pp ON pp.id = p.pedido_id WHERE COALESCE(p.lead_id, pp.lead_id) = l.id AND p.estado = 'publicada')
+        AND NOT EXISTS (SELECT 1 FROM ct_pedidos pe WHERE pe.lead_id = l.id AND pe.estado IN ('nuevo', 'borrador_listo', 'en_revision', 'aprobada') AND replace(pe.creado_en, 'T', ' ') >= ?2)
+        AND NOT EXISTS (SELECT 1 FROM ventas v WHERE v.lead_id = l.id AND v.estado NOT IN ('cancelada', 'anulada'))
+        AND NOT EXISTS (SELECT 1 FROM waweb_pendientes w WHERE w.jid = c.jid AND w.estado = 'pendiente')
+      ORDER BY c.ultimo_ts DESC LIMIT 60) q
+    JOIN waweb_mensajes m ON m.jid = q.jid AND m.de_mi = 1 AND m.borrado = 0 AND m.tipo <> 'sistema' AND m.ts > q.ult_in
+    GROUP BY q.jid, d ORDER BY d`).bind(seg - DIAS_CALLADO * 86400, new Date(ahora - DIAS_PEDIDO * DIA).toISOString().slice(0, 19).replace('T', ' ')).all();
+  const chats = new Map();
+  for (const r of results) { if (!chats.has(r.jid)) chats.set(r.jid, { ...r, dias: [] }); chats.get(r.jid).dias.push(r.d); }
+  const items = [];
+  for (const c of chats.values()) {
+    if (esNumeroEquipo(c.numero)) continue;
+    const n = c.dias.length, d0 = c.dias[0], ult = c.dias[n - 1];
+    const toca = n === 1 && hoy - d0 >= 1 ? 1 : n === 2 && hoy > ult && hoy - d0 >= 4 ? 4 : n === 3 && hoy - ult >= 2 ? 'curioso' : null;
+    if (!toca) continue;
+    const nombre = c.lead_nombre || c.nombre || (c.numero ? '+' + c.numero : 'Cliente'), hola = `Hola${primero(c.lead_nombre || c.nombre)}!`;
+    items.push({ paso: 6, tipo: 'callado', clave: 'sil:' + c.jid, jid: c.jid, numero: c.numero, lead_id: c.lead_id, nombre, dia: toca, desde: null, escribio_ms: 0,
+      texto: toca === 1 ? `${hola} Pudiste ver qué fechas te quedan mejor? Con eso te armo la cotización.` : toca === 4 ? `${hola} Sigo por acá por si quieres retomar el viaje. Cuando tengas la fecha me escribes y te armo la cotización.` : null });
+  }
+  return items;
+}
+
+// Dos mensajes sin respuesta: sale de la fila. Se vuelve atrás desde la ficha del lead.
+export async function aCuriosos(env, { clave, ahora = Date.now() }) {
+  if (!/^sil:/.test(String(clave || ''))) throw mal('falta qué chat es');
+  const r = await env.DB.prepare(`UPDATE leads SET etapa = 'curioso', actualizado_en = ? WHERE id = (SELECT lead_id FROM waweb_chats WHERE jid = ?) AND COALESCE(etapa, '') NOT IN ('ganado', 'propuesta_enviada')`)
+    .bind(new Date(ahora).toISOString(), clave.slice(4)).run();
+  if (!r.meta || !r.meta.changes) throw mal('Ese lead ya cambió de etapa', 409);
+  return { ok: true };
+}
+
 // ---------- "No puedo ahora" ----------
-const CLAVE = /^(chat|pend|ped|lead|ia|seg):[^\s]{1,100}$/;
+const CLAVE = /^(chat|pend|ped|lead|ia|seg|sil):[^\s]{1,100}$/;
 export const claveOk = (c) => typeof c === 'string' && CLAVE.test(c);
 const mal = (m, status = 400) => Object.assign(new Error(m), { status });
 
@@ -193,7 +249,8 @@ export async function saltar(env, { clave, motivo, nota, nombre, por, ahora = Da
     if (!n) throw mal('Escribí qué tienen que aprobar');
     vuelve = proximas8(ahora);   // si nadie contesta, vuelve igual a la mañana siguiente
   } else if (motivo === 'sin_whatsapp') {
-    if (zona !== 'lead') throw mal('Ese motivo es solo para "Por contactar"');
+    // "sil": un chat que dejó de contestar y no hace falta seguir.
+    if (!['lead', 'sil'].includes(zona)) throw mal('Ese motivo es solo para "Por contactar"');
     vuelve = ahora + 30 * DIA;
   } else throw mal('motivo inválido');
   await env.DB.prepare(`INSERT INTO guia_saltos (clave, motivo, nombre, nota, por, creado_en, vuelve_en) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -202,10 +259,10 @@ export async function saltar(env, { clave, motivo, nota, nombre, por, ahora = Da
   return { ok: true, vuelve_en: vuelve };
 }
 
-// Los OK que esperan a Goat o a Álvaro (de los últimos 3 días).
+// Los OK que esperan a Goat o a Álvaro (de los últimos 3 días). Los de un pedido (ped:) se contestan aprobando la cotización.
 export async function pedidosDeOk(env, { ahora = Date.now() } = {}) {
   try {
-    return (await env.DB.prepare(`SELECT clave, nombre, nota, por, creado_en FROM guia_saltos WHERE motivo = 'ok' AND respuesta IS NULL AND creado_en > ? ORDER BY creado_en LIMIT 20`)
+    return (await env.DB.prepare(`SELECT clave, nombre, nota, por, creado_en FROM guia_saltos WHERE motivo = 'ok' AND clave NOT LIKE 'ped:%' AND respuesta IS NULL AND creado_en > ? ORDER BY creado_en LIMIT 20`)
       .bind(ahora - 3 * DIA).all()).results;
   } catch (e) { if (/no such table/.test(String(e.message))) return []; throw e; }
 }
