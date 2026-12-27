@@ -487,6 +487,8 @@ export async function registrarPago(env, ventaId, b, por) {
   const tipoDb = tipo === 'cuota' ? 'saldo' : tipo;
   const monto = entero(b.monto_centavos);
   if (!(monto > 0)) return json({ error: 'El monto tiene que ser mayor a 0' }, 400);
+  const pasarela = tipo === 'reembolso' ? null : b.comision_pasarela_cent ?? null;
+  if (!pasarelaOk(pasarela, monto)) return json({ error: 'Lo que cobró la pasarela va de 0 al monto del pago' }, 400);
   const medio = txt(b.medio, 40);
   if (!medio) return json({ error: 'Elige el medio de pago' }, 400);
   const referencia = txt(b.referencia, 80);
@@ -527,9 +529,9 @@ export async function registrarPago(env, ventaId, b, por) {
   const refDb = referencia && b.motivo_duplicado ? `${referencia} #${Date.now().toString(36)}` : referencia;
   const st = [
     env.DB.prepare(`INSERT INTO venta_pagos (venta_id, tipo, monto_centavos, moneda, proveedor, referencia, estado, registrado_por, nota, creado_en,
-      voucher_hash, voucher_archivo_id, cuenta, fecha_pago, recibo_num, motivo_duplicado, recargo_centavos, viajero_orden)
-      VALUES (?, ?, ?, ?, ?, ?, 'aprobado', 'panel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(ventaId, tipoDb, monto, v.moneda, medio, refDb, txt(b.nota, 500), ahora, hash, archivoId, txt(b.cuenta, 120), fechaPago, tipo === 'reembolso' ? null : sig.n, txt(b.motivo_duplicado, 300), recargo, entero(b.viajero_orden) || null),
+      voucher_hash, voucher_archivo_id, cuenta, fecha_pago, recibo_num, motivo_duplicado, recargo_centavos, viajero_orden, comision_pasarela_cent)
+      VALUES (?, ?, ?, ?, ?, ?, 'aprobado', 'panel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(ventaId, tipoDb, monto, v.moneda, medio, refDb, txt(b.nota, 500), ahora, hash, archivoId, txt(b.cuenta, 120), fechaPago, tipo === 'reembolso' ? null : sig.n, txt(b.motivo_duplicado, 300), recargo, entero(b.viajero_orden) || null, pasarela),
     evento(env, ventaId, 'pago', `${tipo === 'reembolso' ? 'Reembolso' : 'Pago'} ${formatoMonto(monto, v.moneda)} por ${medio}${referencia ? ` (op. ${referencia})` : ''}${b.motivo_duplicado ? ' · parecía repetido: ' + b.motivo_duplicado : ''}`, `panel:${por}`, ahora),
     env.DB.prepare('UPDATE ventas SET actualizado_en = ? WHERE id = ?').bind(ahora, ventaId),
   ];
@@ -543,6 +545,15 @@ export async function registrarPago(env, ventaId, b, por) {
   if (v.estado === 'confirmada' && pagado >= v.total_centavos + cargos) st.push(...sentenciasEstado(env, v, 'pagada', `panel:${por}`, ahora, { auto: true }));
   await env.DB.batch(st);
   return json(await ficha(env, ventaId), 201);
+}
+// Lo que se quedó la pasarela en ese cobro. null = todavía no se sabe; 0 = no cobró nada.
+const pasarelaOk = (cent, monto) => cent === null || (Number.isInteger(cent) && cent >= 0 && cent <= monto);
+export async function anotarPasarela(env, pid, cent) {
+  const p = await env.DB.prepare('SELECT venta_id, tipo, monto_centavos FROM venta_pagos WHERE id = ?').bind(pid).first();
+  if (!p) return json({ error: 'No existe ese pago' }, 404);
+  if (p.tipo === 'reembolso' || cent === undefined || !pasarelaOk(cent, p.monto_centavos)) return json({ error: 'Lo que cobró la pasarela va de 0 al monto del pago' }, 400);
+  await env.DB.prepare('UPDATE venta_pagos SET comision_pasarela_cent = ? WHERE id = ?').bind(cent, pid).run();
+  return json(await ficha(env, p.venta_id));
 }
 export async function anularPago(env, pid, por) {
   const p = await env.DB.prepare('SELECT * FROM venta_pagos WHERE id = ?').bind(pid).first();

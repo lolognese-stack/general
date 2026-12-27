@@ -11,6 +11,7 @@ import { onRequest as app } from '../../functions/api/app/[[ruta]].js';
 import { onRequest as ct } from '../../functions/api/ct/[[ruta]].js';
 import { onRequest as op } from '../../functions/api/op/[[ruta]].js';
 import { onRequestGet as yo } from '../../functions/api/yo.js';
+import { onRequestGet as miPago } from '../../functions/api/mi-pago.js';
 import { onRequestGet as leadsGet } from '../../functions/api/leads.js';
 import { onRequestGet as ventasGet, onRequestPost as ventasPost } from '../../functions/api/ventas.js';
 import * as ventaUna from '../../functions/api/ventas/[id].js';
@@ -114,6 +115,7 @@ http.createServer(async (req, res) => {
       if (zona === 'chat') r = await chat({ request, env, params: { ruta: resto } });
       else if (zona === 'app') r = await app({ request, env, params: { ruta: resto } });
       else if (zona === 'yo') r = await yo({ request, env });
+      else if (zona === 'mi-pago') r = await miPago({ request, env });
       else if (zona === 'ct') r = await ct({ request, env, params: { ruta: resto } });
       else if (zona === 'op') r = await op({ request, env, params: { ruta: resto } });
       else if (zona === 'leads' && !resto.filter(Boolean).length && req.method === 'GET') r = await leadsGet({ request, env });

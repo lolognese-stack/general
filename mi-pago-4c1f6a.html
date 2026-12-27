@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>Mi mes · Luna Llena Travel</title>
+<style>
+:root{color-scheme:light dark;--fondo:#faf7f3;--tarjeta:#fff;--tinta:#161616;--suave:#6b6258;--linea:#e6ddd2;--marca:#ff7a00}
+@media(prefers-color-scheme:dark){:root{--fondo:#141210;--tarjeta:#1f1c19;--tinta:#f5f0ea;--suave:#b3a89c;--linea:#38322c}}
+*{box-sizing:border-box}body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:28px 16px 48px}h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 8px}p{margin:4px 0;color:var(--suave)}
+section{background:var(--tarjeta);border:1px solid var(--linea);border-radius:12px;padding:16px;margin-top:14px}
+.total{font-size:40px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse}td{padding:8px 0;border-top:1px solid var(--linea)}tr:first-child td{border-top:0}td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}td small{color:var(--suave)}
+.barra{height:8px;border-radius:8px;background:var(--linea);overflow:hidden;margin-top:10px}.barra i{display:block;height:100%;background:var(--marca)}
+</style></head><body><main id="m"><p>Cargando…</p></main>
+<script>
+(async () => {
+  const M = document.getElementById('m'), LLAVE = 'll_mi_pago';
+  // La clave llega en el link después del #, que nunca viaja al servidor; se guarda en este dispositivo y se borra de la barra.
+  if (location.hash.length > 20) { try { localStorage.setItem(LLAVE, location.hash.slice(1)); } catch (e) {} }
+  const clave = location.hash.length > 20 ? location.hash.slice(1) : localStorage.getItem(LLAVE) || '';
+  history.replaceState(null, '', location.pathname);
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const mes = (m) => `${MESES[Number(m.slice(5)) - 1]} de ${m.slice(0, 4)}`;
+  const usd = (c) => `US$ ${c < 0 ? '-' : ''}${String(Math.floor(Math.abs(c) / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${c % 100 ? ',' + String(Math.abs(c) % 100).padStart(2, '0') : ''}`;
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const fila = (t, c, sub) => `<tr><td>${t}${sub ? `<br><small>${sub}</small>` : ''}</td><td>${usd(c)}</td></tr>`;
+  const n = (k, uno, varios) => `${k} ${k === 1 ? uno : varios}`;
+  try {
+    const r = await fetch('/api/mi-pago', { headers: { 'x-crm-token': clave } }), d = await r.json();
+    if (!r.ok) { if (r.status === 401) localStorage.removeItem(LLAVE); throw new Error(d.error); }
+    const x = d.proximo, meta = x ? d.pedidos_n + x.faltan : 0;
+    M.innerHTML = `<h1>Hola, ${esc(d.nombre)}</h1><p>Lo que llevas en ${mes(d.mes)}</p>
+      <section><div class="total">${usd(d.total_cent)}</div><table>${d.partes.fijo ? fila('Fijo', d.fijo_cent) : ''}${d.partes.bono ? fila('Bono', d.bono_cent, n(d.pedidos_n, 'pedido', 'pedidos')) : ''}${d.partes.comision || d.comision_cent ? fila('Comisión', d.comision_cent, 'de ventas ya pagadas por el cliente') : ''}${d.ajuste_cent ? fila('Ajuste', d.ajuste_cent) : ''}</table></section>
+      <section><h2>Proyección a fin de mes</h2><div class="total">${usd(d.proyeccion_cent)}</div>
+        ${d.partes.bono ? `<p>A este ritmo llegas a ${n(d.pedidos_al_ritmo, 'pedido', 'pedidos')}.</p>` : ''}${d.por_cobrar_cent ? `<p>Incluye ${usd(d.por_cobrar_cent)} de ventas que el cliente todavía no terminó de pagar: los cobras cuando pague.</p>` : ''}${d.sin_calcular ? `<p>${d.sin_calcular === 1 ? 'Hay 1 venta tuya que todavía no tiene' : `Hay ${d.sin_calcular} ventas tuyas que todavía no tienen`} la comisión calculada.</p>` : ''}</section>
+      ${x ? `<section><h2>Próximo bono</h2><p>Te ${x.faltan === 1 ? 'falta 1 pedido' : `faltan ${x.faltan} pedidos`} para sumar ${usd(x.suma_cent)}.</p><div class="barra" role="img" aria-label="${d.pedidos_n} de ${meta} pedidos"><i style="width:${Math.round(d.pedidos_n / meta * 100)}%"></i></div></section>` : ''}
+      ${d.anteriores.length ? `<section><h2>Meses anteriores</h2><table>${d.anteriores.map((a) => fila(mes(a.mes), a.total_cent, { borrador: 'En revisión', cerrada: 'Por pagar', pagada: 'Pagado' }[a.estado])).join('')}</table></section>` : ''}`;
+  } catch (e) { M.innerHTML = `<h1>No se pudo abrir</h1><p>${esc(e.message || 'Revisa tu conexión y vuelve a intentar.')}</p>`; }
+})();
+</script></body></html>
