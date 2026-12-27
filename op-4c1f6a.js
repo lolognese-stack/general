@@ -634,7 +634,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     try { recargar(await api(`ventas/${f.venta.id}/cuotas`, { body: { cuotas } })); } catch (e) { falla(e); }
   }
   const CON_PASARELA = /tarjeta|\bpos\b|link|izipay|mercado|paypal|stripe|culqi|niubiz/i;   // igual que en op-finanzas.js
-  async function registrarPago(f, tipo) {
+  async function registrarPago(f, tipo, alGuardar = recargar) {
     const v = f.venta; const p = f.plata;
     const sug = tipo === 'reembolso' ? Math.max(0, p.pagado - (v.retenido_centavos || 0)) : p.vencido || (p.pagado < v.sena_centavos ? v.sena_centavos - p.pagado : (p.proxima && p.proxima.monto) || p.saldo);
     const cuentas = (cfg.cuentas || []).map((c) => `${c.banco || c.nombre || ''} ${c.moneda || ''} ${c.numero || ''}`.trim());
@@ -652,13 +652,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
     const body = { comision_pasarela_cent: aCent(o.pas), tipo: o.tipo, fecha_pago: o.fecha_pago, monto_centavos: aCent(o.monto), medio: o.medio, referencia: o.referencia, cuenta: o.cuenta, nota: o.nota, viajero_orden: o.viajero_orden || null };
     try {
       if (o.voucher) body.voucher = await leerArchivo(o.voucher);
-      recargar(await api(`ventas/${v.id}/pagos`, { body }));
+      alGuardar(await api(`ventas/${v.id}/pagos`, { body }));
       aviso('Pago registrado');
     } catch (e) {
       if (e.status === 409 && e.datos && e.datos.duplicados) {
         const txt = e.datos.duplicados.map((d) => `• Mismo ${d.por} que un pago de ${money(d.monto_centavos)} ${d.misma ? 'en esta misma venta' : 'de ' + d.nombre}`).join('\n');
         const motivo = prompt(`Ese pago parece repetido:\n${txt}\n\nSi de verdad es otro pago, escribe el motivo y se registra:`);
-        if (motivo) { try { recargar(await api(`ventas/${v.id}/pagos`, { body: { ...body, motivo_duplicado: motivo } })); aviso('Pago registrado con motivo'); } catch (e2) { falla(e2); } }
+        if (motivo) { try { alGuardar(await api(`ventas/${v.id}/pagos`, { body: { ...body, motivo_duplicado: motivo } })); aviso('Pago registrado con motivo'); } catch (e2) { falla(e2); } }
         return;
       }
       falla(e);
@@ -1162,6 +1162,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
         <div class="op-grid op-grid3">${campo('Asistencia: nombre', inp('as_nombre', cfg.asistencia.nombre || ''))}${campo('Asistencia: WhatsApp', inp('as_tel', cfg.asistencia.telefono || ''))}${campo('Asistencia: texto', inp('as_texto', cfg.asistencia.texto || ''))}</div>
         ${campo('Condiciones del servicio (salen en el link del cliente)', `<textarea name="condiciones" rows="6">${esc(cfg.condiciones || '')}</textarea>`)}
         <div class="op-grid op-grid3">${campo('Etiquetas de ventas (una por línea)', `<textarea name="etiquetas" rows="4">${esc(lista(cfg.etiquetas))}</textarea>`)}${campo('Descuento niño en opcionales %', inp('descuento_nino_pct', cfg.descuento_nino_pct || 0, 'type="number" min="0" max="100"'), 'Sugerencia al cargar el precio de niño de un opcional.')}<div></div></div>
+        <h4>Operación: desde cuándo se pone en rojo lo que falta</h4>
+        <div class="op-grid op-grid3">${campo('Entradas, trenes y vuelos (días antes)', inp('oper_entradas', (cfg.operacion || {}).dias_entradas ?? '', 'type="number" min="0" max="365"'), 'Vacío = desde que se paga la seña.')}${campo('Hoteles (días antes)', inp('oper_hotel', (cfg.operacion || {}).dias_hotel ?? 30, 'type="number" min="0" max="365" required'))}${campo('Llegada, traslados y pasaportes (días antes)', inp('oper_llegada', (cfg.operacion || {}).dias_llegada ?? 15, 'type="number" min="0" max="365" required'))}</div>
         <h4>Mensajes de WhatsApp</h4><p class="op-mut">Vacío = el texto de fábrica. Puedes usar {nombre}, {viaje}, {link}, {monto}, {fecha} y {servicios}.</p>
         ${Object.entries(MSJ).filter(([k]) => k !== 'recordatorio').map(([k, [t, def]]) => campo(t, `<textarea name="m_${k}" rows="3" placeholder="${esc(def)}">${esc((cfg.mensajes || {})[k] || '')}</textarea>`)).join('')}
         <button class="btn btn-primary">Guardar</button></form>`;
@@ -1175,6 +1177,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
         guias: cfg.guias || [], choferes: cfg.choferes || [],
         cuentas: lin(fd.cuentas).map((l) => { const [banco, moneda, numero, cci, titular] = l.split('|').map((x) => x.trim()); return { banco, moneda, numero, cci, titular }; }),
         asistencia: { nombre: fd.as_nombre, telefono: fd.as_tel, texto: fd.as_texto }, condiciones: fd.condiciones,
+        operacion: { dias_entradas: fd.oper_entradas, dias_hotel: fd.oper_hotel, dias_llegada: fd.oper_llegada },
         etiquetas: lin(fd.etiquetas), descuento_nino_pct: fd.descuento_nino_pct || 0,
         mensajes: Object.fromEntries(Object.keys(MSJ).map((k) => [k, ('m_' + k) in fd ? String(fd['m_' + k] || '').trim() : String((cfg.mensajes || {})[k] || '')]).filter(([, x]) => x)),
       };
@@ -1332,5 +1335,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.tot{background:#16
 .op-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink,#161616);color:var(--surface,#fff);padding:10px 16px;border-radius:8px;z-index:9999;font-size:14px;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25)}.op-toast.malo{background:var(--danger,#C0392B);color:#fff}
 @media (max-width:640px){#view-op .op-cli{min-width:820px}#view-op .op-2,#view-op .op-3,.op-dlg .op-2,.op-dlg .op-3{grid-template-columns:1fr}#view-op .op-q{min-width:0;width:100%}}`;
 
-  window.op = { mostrar, ruta: rutaTxt, setRuta, extras, adjuntador, abrirArchivo };
+  // Lo que usa Operación (operacion-4c1f6a.js): las mismas ventanas y el mismo registro de pagos, sin repetirlos.
+  const listo = async () => { if (!document.getElementById('op-body')) esqueleto(); if (!cfg) cfg = await api('config'); };
+  const cobrar = async (id, alGuardar) => { await listo(); return registrarPago(await api('ventas/' + id), undefined, alGuardar); };
+  const nuevaVenta = async () => { await listo(); return ventaDesdeCotizacion(); };
+  window.op = { mostrar, ruta: rutaTxt, setRuta, extras, adjuntador, abrirArchivo, cobrar, nuevaVenta, ui: { api, esc, modal, campo, inp, sel, leerArchivo, aviso, money, listo } };
 })();

@@ -191,6 +191,7 @@
 .estilo-nuevo [data-seccion="setter"]{--ic:var(--ic-celeste)}
 .estilo-nuevo [data-seccion="ventas"]{--ic:var(--ic-naranja)}
 .estilo-nuevo [data-seccion="op"]{--ic:var(--ic-azul)}
+.estilo-nuevo [data-seccion="operacion"]{--ic:var(--ic-naranja)}
 .estilo-nuevo [data-seccion="equipo"]{--ic:var(--ic-rosa)}
 .estilo-nuevo [data-seccion="cotizador"]{--ic:var(--ic-ambar)}
 .estilo-nuevo [data-seccion="conversacion"]{--ic:var(--ic-turquesa)}
