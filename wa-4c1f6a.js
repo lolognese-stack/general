@@ -17,6 +17,8 @@
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(d.error || 'HTTP ' + res.status); e.status = res.status; throw e; }
+    // La guía del setter (guia-4c1f6a.js) mira si con esto quedó hecho el paso en el que está.
+    if (opt.body && /^(enviar|atendido|derivar|pendientes|lead)\b/.test(r)) document.dispatchEvent(new CustomEvent('wa:cambio'));
     return d;
   }
   const aviso = (t, error) => (window.toast ? window.toast(t, error ? { tipo: 'error' } : {}) : console.log(t));
@@ -128,13 +130,13 @@
 .wa-qr ol{margin:0 0 10px;padding-left:18px;font-size:13px;line-height:1.6;color:var(--ink-2)}
 .wa-qr .hint{font-size:12px;color:var(--ink-3)}
 @media (max-width:760px){.wa-qr{grid-template-columns:1fr;justify-items:center;text-align:left}}
-.ib.wa{height:calc(100vh - 84px);min-height:420px;grid-template-columns:340px minmax(0,1fr) 290px}
+.ib.wa{height:calc(100vh - 84px - var(--guia-h,0px));min-height:420px;grid-template-columns:340px minmax(0,1fr) 290px}
 #wa-pedido{max-height:62%;overflow-y:auto}
 #wa-resumen{max-height:70%;overflow-y:auto}
 #wa-resumen .wa-rs-deriv{display:flex;gap:8px;align-items:center;font-weight:500}
 #wa-resumen .wa-rs-deriv[hidden]{display:none}
 @media (max-width:1180px){.ib.wa{grid-template-columns:300px minmax(0,1fr)}}
-@media (max-width:760px){.ib.wa{grid-template-columns:1fr;height:calc(100dvh - 200px)}}
+@media (max-width:760px){.ib.wa{grid-template-columns:1fr;height:calc(100dvh - 200px - var(--guia-h,0px));min-height:340px}}
 .wa-busca{padding:8px 12px;border-bottom:1px solid var(--line)}
 .wa-busca input{width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;padding:8px 10px}
 .wa-filtros{display:flex;gap:0;border-bottom:1px solid var(--line);padding:0 8px}
@@ -321,9 +323,9 @@ html.wa-cel #ib-tabs{display:none!important}
   html.wa-cel .topbar,html.wa-cel #kpis,html.wa-cel #ib-tabs{display:none!important}
   html.wa-cel #view-whatsapp{padding:0!important}
   html.wa-cel .main{padding-bottom:0!important}
-  html.wa-cel #wa-root[data-cel="1"]{grid-template-columns:1fr;height:calc(100dvh - 64px - env(safe-area-inset-bottom));border:0;border-radius:0;box-shadow:none;margin:0}
+  html.wa-cel #wa-root[data-cel="1"]{grid-template-columns:1fr;height:calc(100dvh - 64px - env(safe-area-inset-bottom) - var(--guia-h,0px));border:0;border-radius:0;box-shadow:none;margin:0}
   html.wa-cel.wa-cel-chat .rail{display:none!important}
-  html.wa-cel.wa-cel-chat #wa-root[data-cel="1"]{height:100dvh}
+  html.wa-cel.wa-cel-chat #wa-root[data-cel="1"]{height:calc(100dvh - var(--guia-h,0px))}
   html.wa-cel #wa-root[data-cel="1"] .ib-head{padding-top:calc(8px + env(safe-area-inset-top))}
   html.wa-cel #wa-root[data-cel="1"] .wa-cel-cab{padding-top:calc(14px + env(safe-area-inset-top))}
   html.wa-cel #wa-root[data-cel="1"] .ib-volver{font-size:0!important;width:34px;height:40px;padding:0!important;border:0!important;background:none!important;flex:none}
@@ -1713,5 +1715,7 @@ html.wa-cel #ib-tabs{display:none!important}
     if (document.querySelector('#lead-body table') && typeof window.render === 'function') window.render();
     if (!tPoll && !visible) tPoll = setTimeout(poll, 1000);
   }
-  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis, derivar, derivadoDeLead };
+  document.addEventListener('guia:pendientes', () => { if (visible) cargarPendientes(); });
+  const abierto = () => (visible && sel ? { jid: sel, numero: (chats.get(sel) || {}).numero || null } : null);
+  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis, derivar, derivadoDeLead, abierto };
 })();

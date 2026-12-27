@@ -2233,7 +2233,7 @@ dialog.pp-mp.ff-dlg::backdrop{background:rgba(0,0,0,.45)}
 @supports (-moz-appearance:none){
   .ib-lista,.ib-hilo,.ib-ficha{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 20%,transparent) transparent}
 }
-.ib{display:grid;grid-template-columns:320px minmax(0,1fr) 290px;height:calc(100vh - 84px);min-height:460px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
+.ib{display:grid;grid-template-columns:320px minmax(0,1fr) 290px;height:calc(100vh - 84px - var(--guia-h,0px));min-height:460px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
 .ib-col{display:flex;flex-direction:column;min-height:0;min-width:0}
 .ib-col + .ib-col{border-left:1px solid var(--line)}
 .ib-filtros{padding:0;border-bottom:1px solid var(--line);display:flex;flex-direction:column}
@@ -2555,7 +2555,7 @@ dialog.pp-mp.ff-dlg::backdrop{background:rgba(0,0,0,.45)}
   .ib-ficha-btn{display:none}
 }
 @media (max-width:760px){
-  .ib{grid-template-columns:1fr;height:calc(100dvh - 160px)}
+  .ib{grid-template-columns:1fr;height:calc(100dvh - 160px - var(--guia-h,0px))}
   .ib[data-abierto="1"] .ib-col-lista{display:none}
   .ib:not([data-abierto="1"]) .ib-col-hilo{display:none}
   .ib-col + .ib-col{border-left:none}
@@ -4333,6 +4333,7 @@ body.pp-abierto{overflow:hidden}
 <script src="op-4c1f6a.js"></script>
 <script src="operacion-4c1f6a.js"></script>
 <script src="wa-4c1f6a.js"></script>
+<script src="guia-4c1f6a.js"></script>
 <script src="cotiz-movil-4c1f6a.js"></script>
 <script src="prepedido-4c1f6a.js"></script>
 <script src="equipo-4c1f6a.js"></script>
@@ -23912,6 +23913,7 @@ async function arrancarSesion(){
   document.querySelectorAll('[data-seccion="objetivos"]').forEach(b => { b.hidden = window.crmRol !== 'admin'; });
   el('nav-operacion').hidden = window.crmRol !== 'admin' && window.crmRol !== 'cotizador';
   if(seccion === 'objetivos' && window.crmRol && window.crmRol !== 'admin') irA('leads');
+  if(window.guia) window.guia.arrancar();   // franja "qué sigue" del setter, y los OK que les pide a Goat y a Álvaro
   // Con el acceso de guías no se piden los pedidos: Cotizaciones les contesta 401 y ese 401 cerraba la sesión.
   if(window.ct && window.crmRol !== 'operativo') window.ct.contar();
   if(window.equipo) window.equipo.arrancarFondo();   // chat interno: aparece solo si este CRM lo tiene activado
