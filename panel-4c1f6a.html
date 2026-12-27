@@ -2659,34 +2659,73 @@ dialog.pp-mp.ff-dlg::backdrop{background:rgba(0,0,0,.45)}
 @media (max-width:1180px){ .st{grid-template-columns:200px minmax(0,1fr);height:auto} .st > div:last-child{grid-column:1 / -1;border-left:none;border-top:1px solid var(--line);min-height:420px} .st-con{grid-template-columns:1fr} }
 @media (max-width:760px){ .st{grid-template-columns:1fr} .st > div + div{border-left:none;border-top:1px solid var(--line)} .st-ed{min-height:320px} }
 
-/* Anuncios: planillas de campañas. Claro se carga, oscuro se calcula. */
-.an-barra{justify-content:flex-start;align-items:center;gap:var(--s3)}
-.an-barra .an-mes{margin-left:auto}
-.an-ir-mes{border:0;background:transparent;color:inherit;font:inherit;font-weight:600;padding:0;cursor:pointer;text-transform:capitalize;text-decoration:underline;text-decoration-color:var(--line)}
-.an-ir-mes:hover{text-decoration-color:currentColor}
-.an-mes{display:flex;align-items:center;gap:10px;font-size:13px}
-.an-mes strong{min-width:140px;text-align:center;text-transform:capitalize}
-.an-nav{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--radius-sm);width:30px;height:30px;font-size:17px;line-height:1;cursor:pointer}
-.an-nav:hover{border-color:var(--ink-2)}
-.an-kpis{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:var(--s3)}
-.an-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow-x:auto;box-shadow:var(--shadow)}
-.an-tbl{border-collapse:separate;border-spacing:0;font-size:12.5px;font-variant-numeric:tabular-nums;width:100%}
-.an-tbl th,.an-tbl td{border-bottom:1px solid var(--line-soft);border-right:1px solid var(--line-soft);white-space:nowrap;text-align:right;padding:7px 10px}
-.an-tbl thead th{background:var(--surface-2);font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);white-space:normal;min-width:86px;vertical-align:bottom}
-.an-tbl thead tr.an-grupos th{text-align:left;color:var(--ink-2);border-bottom:1px solid var(--line)}
-.an-tbl thead th.an-h-m{color:var(--ink)}
-.an-tbl tr > th:first-child{position:sticky;left:0;z-index:1;background:var(--surface-2);text-align:left;font-weight:600;color:var(--ink-2);min-width:96px}
-.an-tbl td.an-m{background:var(--surface);padding:0}
-.an-tbl td.an-g{background:var(--surface-sunk);color:var(--ink-2)}
-.an-in{display:block;width:100%;min-width:86px;border:0;background:transparent;font:inherit;color:var(--ink);text-align:right;padding:7px 10px;font-variant-numeric:tabular-nums}
-.an-in:focus{outline:2px solid var(--glacier);outline-offset:-2px}
+/* Performance · Anuncios (prefijo an-). Tarjetas y números de Objetivos (oj-); acá va solo lo propio:
+   los pasos del embudo y la planilla, donde lo que se carga lleva recuadro. */
+.an{display:flex;flex-direction:column;gap:var(--s4);font-variant-numeric:tabular-nums}
+.an-barra{justify-content:flex-start;align-items:center;gap:var(--s3);margin-bottom:0}
+.an-mes{display:flex;align-items:center;gap:var(--s2);font-size:13px;margin-left:auto}
+.an-mes strong{min-width:136px;text-align:center}
+.an-mes .icon-btn{font-size:17px;line-height:1}
+#an-resumen{display:flex;flex-direction:column;gap:var(--s4)}
+.an-hero-txt{margin:var(--s3) 0 0;font-size:14px;line-height:1.5;color:var(--ink-2);max-width:52ch}
+.an-hero-txt strong{color:var(--ink)}
+.oj-lados.an-lados{grid-template-columns:1fr 1fr}
+.an-pasos{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--s4) 0}
+.an-paso{padding:0 var(--s4);border-left:1px solid var(--line-soft);min-width:0}
+.an-paso:first-child{padding-left:0;border-left:0}
+.an-paso b{display:block;font-size:22px;font-weight:750;letter-spacing:-.02em;margin-top:2px}
+.an-paso small{display:block;font-size:12px;color:var(--ink-3);margin-top:2px;line-height:1.4}
+.an-como{margin-top:var(--s4);font-size:12.5px;color:var(--ink-3)}
+.an-como summary{cursor:pointer;font-weight:600;color:var(--ink-2)}
+.an-como p{margin:var(--s2) 0 0;line-height:1.5;max-width:90ch}
+.an-wrap{overflow-x:auto;margin:0 calc(var(--s5) * -1);padding:0 var(--s5)}
+.an-tbl{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
+.an-tbl th,.an-tbl td{border-bottom:1px solid var(--line-soft);white-space:nowrap;text-align:right;padding:6px 10px}
+.view .an-tbl thead th{font-size:12px;font-weight:600;color:var(--ink-3);text-align:right;white-space:normal;min-width:84px;vertical-align:bottom;border-bottom-color:var(--line)}
+.view .an-tbl thead tr.an-grupos th,.view .an-tbl thead th:first-child{text-align:left}
+.view .an-tbl thead tr.an-grupos th{color:var(--ink);border-bottom:0}
+.an-tbl tr > th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;font-weight:600;color:var(--ink-2);min-width:112px;padding-left:0}
+.an-tbl td{color:var(--ink-2)}
+.an-tbl td.an-m{padding:3px 4px}
+.view .an-tbl .an-in{display:block;width:100%;min-width:76px;height:30px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);font:inherit;color:var(--ink);text-align:right;padding:0 8px;font-variant-numeric:tabular-nums}
 .an-in[data-estado="guardando"]{opacity:.55}
-.an-in[data-estado="error"]{box-shadow:inset 0 0 0 2px var(--danger)}
-.an-tbl tr.an-lunes > *{border-top:2px solid var(--ink-3)}
-.an-tbl tr.an-sem > *{background:var(--surface-2);font-weight:700;color:var(--ink)}
-.an-tbl tr.an-tot > *{background:var(--surface-sunk);font-weight:700;color:var(--ink);border-top:2px solid var(--ink);border-bottom:0}
-.an-tbl [data-tono="ojo"]{color:var(--masomenos);font-weight:700}
-.an-tbl [data-tono="mal"]{color:var(--danger);font-weight:700}
+.view .an-tbl .an-in[data-estado="error"]{border-color:var(--danger)}
+.an-tbl tr.an-hoy > th:first-child{color:var(--ink);font-weight:750}
+.an-tbl tr.an-hoy > th:first-child::after{content:"hoy";margin-left:6px;font-size:11px;font-weight:600;color:var(--ink-3)}
+.an-tbl tr.an-sem > *{background:var(--surface-2);font-weight:700;color:var(--ink);padding-top:9px;padding-bottom:9px}
+.an-tbl tr.an-sem > th:first-child{background:var(--surface-2);padding-left:10px;border-radius:8px 0 0 8px}
+.an-tbl tr.an-sem > :last-child{border-radius:0 8px 8px 0}
+.an-tbl tr.an-tot > *{font-weight:750;color:var(--ink);border-top:1px solid var(--ink);border-bottom:0;padding-top:11px}
+.an-ir-mes{border:0;background:transparent;color:inherit;font:inherit;font-weight:600;min-height:28px;padding:0;cursor:pointer;text-transform:capitalize;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.an-ir-mes:hover{text-decoration-color:currentColor}
+.view .an-tbl [data-tono="ojo"]{color:var(--masomenos);font-weight:700}
+.view .an-tbl [data-tono="mal"]{color:var(--danger);font-weight:700}
+#an-creativos:empty{display:none}
+.an-obj{margin:var(--s3) 0 0;font-size:13px;color:var(--ink-3)}
+.an-obj strong{color:var(--ink)}
+.an-obj + .an-como{margin-top:var(--s2)}
+.an-doc-t{overflow-x:auto;margin:var(--s2) 0;max-width:640px}
+.an-doc-t .oj-tbl :is(th,td){text-align:left;white-space:normal}
+.an-cre{padding:var(--s4) 0;border-top:1px solid var(--line-soft)}
+.an-cre-cab{display:grid;grid-template-columns:minmax(200px,2.4fr) repeat(5,minmax(84px,1fr));gap:var(--s3);align-items:start}
+.an-cre-n b{font-size:14px;font-weight:650}
+.an-cre-n small,.an-cre-m small{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
+.an-cre-m span{display:block;font-size:12px;color:var(--ink-3)}
+.an-cre-m b{font-size:15px;font-weight:700}
+.an-cre-pie{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin-top:var(--s3)}
+.an-cre-pie p{margin:0;font-size:13px;line-height:1.5;color:var(--ink-2);flex:1 1 320px}
+.an-cre-pie .oj-est{margin-right:6px}
+.an-cre-ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--s3);margin-top:var(--s3);padding:var(--s4);border-radius:var(--radius-sm);background:var(--surface-2)}
+.an-cre-ed input{font-size:14px}
+.an-cre-add{display:flex;gap:var(--s2);flex-wrap:wrap;padding-top:var(--s4);border-top:1px solid var(--line-soft)}
+.an-cre-add select{flex:1 1 220px;max-width:460px;min-height:34px;padding:0 10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+.an-guia details{border-top:1px solid var(--line-soft);font-size:13px;color:var(--ink-2)}
+.an-guia summary{cursor:pointer;padding:12px 0;font-weight:600;color:var(--ink)}
+.an-guia details > div{padding-bottom:var(--s4);line-height:1.6}
+.an-guia :is(ul,ol){margin:0;padding-left:20px}
+.an-guia p{margin:var(--s2) 0 0;max-width:80ch}
+@media (max-width:760px){.an-cre-cab{grid-template-columns:repeat(3,1fr)}.an-cre-n{grid-column:1/-1}}
+@media (max-width:760px){.an-mes{margin-left:0}.an-paso{padding:0;border-left:0}}
 /* ---- Cotizaciones (sección nativa; antes página suelta cotizaciones-4c1f6a) ---- */
 #view-cotizaciones{
   --paper:var(--surface);--ink2:var(--ink-2);--muted:var(--ink-3);
@@ -3697,7 +3736,6 @@ body.pp-abierto{overflow:hidden}
       <nav class="subtabs" id="es-tabs" aria-label="Estadísticas" hidden>
         <button type="button" data-es="formulario">Formulario</button>
         <button type="button" data-es="web">Web</button>
-        <button type="button" data-es="anuncios">Anuncios</button>
       </nav>
       <div class="search" id="search-wrap">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
@@ -3753,7 +3791,6 @@ body.pp-abierto{overflow:hidden}
     <section class="view" id="view-setter" hidden></section>
 
     <section class="view" id="view-agendas" hidden></section>
-    <section class="view" id="view-anuncios" hidden></section>
 
     <section class="view" id="view-conversacion" hidden>
       <div class="ag-sec-h cv-toolbar-top">
@@ -4682,7 +4719,7 @@ let obRol = null;        // 'admin' | 'cliente' -- solo para mostrar u ocultar; 
 let obData = null;       // respuesta de /api/objetivos
 let obVista = 'mes';     // mes | plan | inversion | equipo (Objetivos)
 let obSemanaN = null;    // semana elegida en Carga/Weekly
-let pfVista = 'informe';   // informe | contenido | ranking | leads | detalle | cuenta | calendario
+let pfVista = 'informe';   // informe | contenido | ranking | leads | detalle | cuenta | calendario | anuncios
 let pfVistaTabla = 'contenido'; // última sub-pestaña de Tabla, para volver desde Calendario
 let pfCal = { modo:'mes', ancla:'' }; // semana | mes | todo · ancla = YYYY-MM-DD dentro del período
 const pfFotoPedida = new Set(); // piezas a las que ya se les pidió la foto en esta sesión
@@ -4900,7 +4937,6 @@ function render(){
   if(seccion === 'leads') renderLeads();
   else if(seccion === 'ventas') renderVentas();
   else if(seccion === 'agendas'){ ldTallies(visibles()); renderAgendas(); }
-  else if(seccion === 'anuncios') renderAnuncios();
   else if(seccion === 'conversacion') renderConversacion();
   else if(seccion === 'planificador') renderPlanificador();
   else if(seccion === 'historias') renderHistorias();
@@ -4989,7 +5025,7 @@ function pintarMenuGrupos(){
   // En el menú se marca la madre: Estadísticas para sus pestañas, Planificador para Historias, Inbox
   // para Setter IA y WhatsApp, y la de cada grupo de arriba. Va acá (y no solo en irA) porque el
   // Inbox se prende después de cargar.
-  const madre = ['formulario', 'web', 'anuncios'].includes(seccion) ? 'estadisticas' : seccion === 'historias' ? 'planificador' : (seccion === 'setter' || seccion === 'whatsapp') ? 'inbox' : (madreDe(seccion) || (seccion === 'agendas' ? 'leads' : seccion));
+  const madre = ['formulario', 'web'].includes(seccion) ? 'estadisticas' : seccion === 'historias' ? 'planificador' : (seccion === 'setter' || seccion === 'whatsapp') ? 'inbox' : (madreDe(seccion) || (seccion === 'agendas' ? 'leads' : seccion));
   document.querySelectorAll('.nav [data-seccion]').forEach(b => { const v = String(b.dataset.seccion === madre); if(b.getAttribute('aria-current') !== v) b.setAttribute('aria-current', v); });
   el('ib-tabs').hidden = !(seccion === 'inbox' || seccion === 'setter' || seccion === 'whatsapp' || (seccion === 'leads' && madreDe('leads') === 'inbox'));
   [['op-grupo','op'], ['ct-grupo','cotizaciones'], ['cv-grupo','conversacion'], ['cn-grupo','planificador']].forEach(([id, m]) => {
@@ -5032,9 +5068,9 @@ function irA(nuevaSeccion){
 
   // Agendas & Setteo vive como cuarta vista de Leads (#/leads/agendas).
   // Historias vive como pestaña de Planificador y Setter IA como pestaña de
-  // Inbox: en el menú se marca la sección madre. Performance, Formulario, Web
-  // y Anuncios son pestañas de Estadísticas.
-  const esStats = ['formulario', 'web', 'anuncios'].includes(seccion);   // Performance pasó a Contenido
+  // Inbox: en el menú se marca la sección madre. Formulario y Web son pestañas
+  // de Estadísticas; Anuncios es una vista de Performance.
+  const esStats = ['formulario', 'web'].includes(seccion);   // Performance pasó a Contenido
   el('es-tabs').hidden = !esStats;
   el('es-tabs').querySelectorAll('button[data-es]').forEach(b => b.setAttribute('aria-current', String(b.dataset.es === seccion)));
   pintarMenuGrupos();   // marca la sección madre en el menú y muestra las pestañas de su grupo
@@ -5042,7 +5078,6 @@ function irA(nuevaSeccion){
 
   el('view').hidden               = seccion !== 'leads';
   el('view-agendas').hidden       = seccion !== 'agendas';
-  el('view-anuncios').hidden      = seccion !== 'anuncios';
   el('view-conversacion').hidden  = seccion !== 'conversacion';
   el('view-planificador').hidden  = seccion !== 'planificador';
   el('view-historias').hidden     = seccion !== 'historias';
@@ -5071,7 +5106,7 @@ function irA(nuevaSeccion){
   el('search-wrap').hidden        = seccion === 'conversacion' || seccion === 'performance' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
   el('new-btn').hidden            = seccion === 'conversacion' || seccion === 'performance' || seccion === 'planificador' || seccion === 'historias' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
 
-  if(seccion === 'anuncios' || seccion === 'whatsapp' || seccion === 'equipo' || seccion === 'operacion'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
+  if(seccion === 'whatsapp' || seccion === 'equipo' || seccion === 'operacion'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
   // Equipo (chat interno): equipo-4c1f6a.js pinta y maneja su propia ruta.
   if(window.equipo){ if(seccion === 'equipo'){ el('view-title').textContent = 'Equipo'; window.equipo.mostrar(); } else window.equipo.ocultar(); }
   if(seccion === 'whatsapp' && window.wa) window.wa.mostrar();
@@ -5080,7 +5115,6 @@ function irA(nuevaSeccion){
   if(seccion === 'ventas')       el('view-title').textContent = 'Ventas';
   if(seccion === 'ventas' && (!ventasCargado || vtAbrirId || Date.now() - vtUltimaCarga > 10000)) cargarVentas();
   if(seccion === 'agendas')      el('view-title').textContent = 'Agendas & Setteo';
-  if(seccion === 'anuncios')     el('view-title').textContent = 'Estadísticas';
   if(seccion === 'conversacion') el('view-title').textContent = 'Setting';
   if(seccion === 'planificador') el('view-title').textContent = 'Contenido';
   if(seccion === 'historias')    el('view-title').textContent = 'Contenido';
@@ -5129,14 +5163,13 @@ function irA(nuevaSeccion){
 
 function rutaBase(){
   if(seccion === 'agendas') return '#/leads/agendas';
-  if(seccion === 'anuncios') return '#/anuncios/' + anTipo;
   if(seccion === 'cotizaciones') return '#/cotizaciones/' + (window.ct ? window.ct.tab() : 'pedidos');
   if(seccion === 'operacion') return '#/operacion/' + (window.operacion ? window.operacion.ruta() : 'hoy');
   if(seccion === 'op') return '#/op/' + (window.op ? window.op.ruta() : 'ventas');
   if(seccion === 'equipo') return '#/equipo' + (window.equipo ? window.equipo.ruta() : '');
   return '#/' + seccion + (seccion === 'leads' ? '/' + vista
     : seccion === 'ventas' ? '/' + vtVista
-    : seccion === 'performance' ? '/' + pfVista
+    : seccion === 'performance' ? '/' + pfRuta()
     : seccion === 'objetivos' ? '/' + obVista
     : seccion === 'setter' ? '/' + stVista : '');
 }
@@ -5240,9 +5273,10 @@ function parseHash(){
   if(!m) return;
   // Agendas & Setteo es la cuarta vista de Leads; #/agendas sigue andando.
   if(m[1] === 'leads' && m[2] === 'agendas'){ m[1] = 'agendas'; m[2] = undefined; }
-  // La planilla de anuncios nació como pestaña de Performance.
-  if(m[1] === 'performance' && m[2] === 'anuncios'){ m[1] = 'anuncios'; m[2] = 'follow'; }
-  if(m[1] === 'anuncios' && (m[2] === 'follow' || m[2] === 'mensajes')) anTipo = m[2];
+  // Anuncios es una vista de Performance: #/performance/anuncios (Follow Me Ads)
+  // y #/performance/mensajes (WhatsApp / DM). Los links viejos #/anuncios/... siguen andando.
+  if(m[1] === 'anuncios'){ m[1] = 'performance'; m[2] = m[2] === 'mensajes' ? 'mensajes' : 'anuncios'; }
+  if(m[1] === 'performance' && (m[2] === 'anuncios' || m[2] === 'follow' || m[2] === 'mensajes')){ anTipo = m[2] === 'mensajes' ? 'mensajes' : 'follow'; m[2] = 'anuncios'; }
   if(m[1] === 'leads' && m[2]){
     vista = m[2];
     document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-current', String(x.dataset.view === vista)));
@@ -12247,13 +12281,14 @@ function pfAudienciaHtml(){
 // Contenido/Ranking/Leads -- Cuenta usa su propio corte (rango de
 // metricasCuenta), por eso no lo muestra.
 /* ---------------- Anuncios (planillas de campañas pagas) ---------------- */
-// Sección propia del menú. Dos campañas, cada una con su planilla:
+// Vista de Performance, al lado de Tabla y Calendario. Dos campañas, cada una con su planilla:
 //   follow    Follow Me Ads (tráfico a perfil)
 //   mensajes  campaña a WhatsApp / DM
 // y dos vistas: día a día (se carga) y resumen del año (una fila por mes).
-// Celdas claras: se cargan a mano y se guardan al salir de la celda. Celdas
-// oscuras: se calculan, o en Follow Me Ads salen de lo que el CRM ya tiene de
-// ese día. Datos: /api/anuncios (functions/api/anuncios.js).
+// Arriba el resumen del período (métrica principal, señales y embudo) y abajo la
+// planilla. Las celdas con recuadro se cargan a mano y se guardan al salir; el
+// resto se calcula, o en Follow Me Ads sale de lo que el CRM ya tiene de ese
+// día. Mismas piezas visuales que Objetivos (oj-). Datos: /api/anuncios.
 let anTipo = 'follow';
 let anVista = 'dia';       // dia | anual
 let anMes = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 7); // mes en curso, hora de Perú
@@ -12261,6 +12296,8 @@ let anAnio = Number(anMes.slice(0, 4));
 let anDatos = {};          // fecha -> fila
 let anClave = null;        // tipo|vista|período de lo que hay en anDatos
 let anCargando = false;
+let anCre = null;          // { creativos, objetivo } de /api/anuncios-creativos; creativos null = este CRM no tiene la tabla
+let anCreAbierto = null;   // id del anuncio con el detalle abierto
 
 const AN_DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const AN_MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -12292,8 +12329,9 @@ const AN_TIPOS = {
     dia: AN_COLS_FOLLOW, anual: AN_COLS_FOLLOW,
     gruposDia: [['Ads Manager', 9], ['Embudo del día, desde el CRM', 6]],
     gruposAnual: [['Ads Manager', 9], ['Embudo, desde el CRM', 6]],
-    kpis: ['inversion', 'seguidores', 'cps', 'cpm', 'conversaciones', 'cotizaciones', 'ventas'],
-    nota: 'Las celdas claras se cargan desde Ads Manager y se guardan al salir de la celda. Las oscuras se calculan solas o vienen del CRM: cuenta de Instagram, Sheet de setting y ventas.',
+    principal: 'cps', resultado: ['seguidores', 'seguidores'],
+    vacio: 'Cargá lo de Ads Manager en la planilla de abajo y acá aparece el costo por seguidor.',
+    nota: 'Las celdas con recuadro se cargan desde Ads Manager y se guardan solas al salir. El resto se calcula o viene del CRM.',
   },
   mensajes: {
     nombre: 'WhatsApp / DM',
@@ -12305,8 +12343,9 @@ const AN_TIPOS = {
       'facturacion', 'cash', 'cpa', 'pl_fact', 'pl_cash', 'roi_fact', 'roi_cash'],
     gruposDia: [['Ads Manager', 8], ['Resultado de la campaña', 7]],
     gruposAnual: [['Ads Manager', 8], ['Embudo', 7], ['Plata', 7]],
-    kpis: ['inversion', 'conversaciones', 'cpconv', 'cotizaciones', 'clientes', 'facturacion', 'roi_fact'],
-    nota: 'Todo se carga a mano y se guarda al salir de la celda: inversión, impresiones, clics y reproducciones desde Ads Manager; conversaciones, cotizaciones, clientes y plata, solo las que trajo esta campaña. Las celdas oscuras se calculan solas.',
+    principal: 'cpconv', resultado: ['conversaciones', 'conversaciones'],
+    vacio: 'Cargá la inversión y las conversaciones en la planilla de abajo y acá aparece el costo por conversación.',
+    nota: 'Las celdas con recuadro se cargan a mano y se guardan solas al salir: lo de Ads Manager y, de conversaciones en adelante, solo lo que trajo esta campaña.',
   },
 };
 
@@ -12401,10 +12440,12 @@ function anTexto(s, col){
   let tono = '';
   if(col === 'ctr') tono = v < 0.5 ? 'mal' : v > 5 ? 'ojo' : '';
   else if(col === 'frecuencia') tono = v >= 2 ? 'mal' : v >= 1.6 ? 'ojo' : '';
-  else if(col === 'cps') tono = v > 15 ? 'mal' : '';
+  else if(col === 'cps'){ const o = anCre && anCre.objetivo; tono = o ? (v > o.tope ? 'mal' : v > o.hasta || v < o.desde ? 'ojo' : '') : v > 15 ? 'mal' : ''; }
   else if(col === 'pl_fact' || col === 'pl_cash' || col === 'roi_fact' || col === 'roi_cash') tono = v < 0 ? 'mal' : '';
   return [txt, tono];
 }
+
+function anVisible(){ return seccion === 'performance' && pfVista === 'anuncios'; }
 
 async function cargarAnuncios(){
   if(anCargando) return;
@@ -12412,6 +12453,7 @@ async function cargarAnuncios(){
   const tipo = anTipo, clave = anClaveActual();
   const fechas = anVista === 'anual' ? [`${anAnio}-01-01`, `${anAnio}-12-31`] : anFechasDelMes(anMes);
   let datos = {};
+  if(tipo === 'follow') await anCargarCreativos();
   try{
     const r = await api(`/api/anuncios?tipo=${tipo}&desde=${fechas[0]}&hasta=${fechas[fechas.length - 1]}`);
     (r.dias || []).forEach(d => { datos[d.fecha] = d; });
@@ -12423,31 +12465,192 @@ async function cargarAnuncios(){
   anCargando = false;
   // Si mientras cargaba se cambió de campaña o de mes, renderAnuncios ve que
   // la clave no coincide y vuelve a pedir.
-  if(seccion === 'anuncios') renderAnuncios(true);
+  if(anVisible()) renderAnuncios(true);
 }
 
-function anCabeceraHtml(){
+// "diciembre de 2026" o "2026", según la vista.
+function anPeriodoLbl(){
   const [y, m] = anMes.split('-').map(Number);
-  const periodo = anVista === 'anual' ? String(anAnio) : `${AN_MESES[m - 1]} de ${y}`;
+  return anVista === 'anual' ? String(anAnio) : `${AN_MESES[m - 1]} de ${y}`;
+}
+function anCabeceraHtml(){
+  const anual = anVista === 'anual', lbl = anPeriodoLbl();
   return `
     <div class="ag-sec-h an-barra">
+      ${pfModoSwitchHtml()}
       <div class="cv-vswitch" id="an-tipo-switch">${Object.entries(AN_TIPOS).map(([k, t]) =>
         `<button data-t="${k}" aria-current="${anTipo === k}">${t.nombre}</button>`).join('')}</div>
       <div class="cv-vswitch" id="an-vista-switch">
-        <button data-v="dia" aria-current="${anVista === 'dia'}">Día a día</button>
-        <button data-v="anual" aria-current="${anVista === 'anual'}">Resumen del año</button>
+        <button data-v="dia" aria-current="${!anual}">Día a día</button>
+        <button data-v="anual" aria-current="${anual}">Resumen del año</button>
       </div>
       <div class="an-mes">
-        <button type="button" class="an-nav" id="an-prev" aria-label="${anVista === 'anual' ? 'Año anterior' : 'Mes anterior'}">‹</button>
-        <strong>${periodo}</strong>
-        <button type="button" class="an-nav" id="an-next" aria-label="${anVista === 'anual' ? 'Año siguiente' : 'Mes siguiente'}">›</button>
+        <button type="button" class="icon-btn" id="an-prev" aria-label="${anual ? 'Año anterior' : 'Mes anterior'}">‹</button>
+        <strong>${lbl[0].toUpperCase() + lbl.slice(1)}</strong>
+        <button type="button" class="icon-btn" id="an-next" aria-label="${anual ? 'Año siguiente' : 'Mes siguiente'}">›</button>
       </div>
     </div>`;
 }
 
-function anKpisHtml(){
-  return `<dl class="kpis an-kpis">${AN_TIPOS[anTipo].kpis.map(c =>
-    `<div class="kpi"><dt>${AN_TITULO[c].replace(' USD', '')}</dt><dd id="an-k-${c}"></dd></div>`).join('')}</dl>`;
+// Valor listo para mostrar suelto: con USD si es plata, raya si no hay dato.
+function anSuelto(s, col){
+  const [txt] = anTexto(s, col);
+  return !txt ? '—' : (AN_FMT[col] || '').startsWith('usd') ? 'USD ' + txt : txt;
+}
+// Lectura corta de una métrica, con los rangos de la masterclass de FM Ads.
+function anSenal(s, col){
+  const v = s[col];
+  if(v === null || v === undefined || !isFinite(v)) return '';
+  let e = null;
+  if(col === 'cps'){
+    const o = anCre && anCre.objetivo;
+    e = !o ? (v > 15 ? ['critico', 'Caro'] : null)
+      : v > o.tope ? ['critico', 'Pasa el tope'] : v > o.hasta ? ['ajustar', 'Arriba del objetivo'] : v < o.desde ? ['ajustar', 'Muy barato: revisá si son tu público'] : ['bien', 'En objetivo'];
+  }
+  else if(col === 'ctr') e = v < 0.5 ? ['critico', 'Muy bajo: no engancha'] : v > 5 ? ['ajustar', 'Muy alto: le habla a todos'] : v >= 1 ? ['bien', 'En rango'] : null;
+  else if(col === 'frecuencia') e = v >= 1.6 ? [v >= 2 ? 'critico' : 'ajustar', 'Se está repitiendo'] : v <= 1.2 ? ['bien', 'Ideal'] : null;
+  return e ? `<span class="oj-est" data-e="${e[0]}">${e[1]}</span>` : '';
+}
+
+// Pasos del embudo del período: [rótulo, valor, detalle].
+function anPasos(s){
+  const n = c => anSuelto(s, c);
+  const pct = (a, b, de) => b ? `${anFmt(a / b * 100, 1)}% ${de}` : '';
+  if(anTipo === 'mensajes') return [
+    ['Conversaciones', n('conversaciones'), s.cpconv === null ? '' : `${n('cpconv')} cada una`],
+    ['Cotizaciones', n('cotizaciones'), pct(s.cotizaciones, s.conversaciones, 'de las conversaciones')],
+    ['Clientes', n('clientes'), pct(s.clientes, s.cotizaciones, 'de las cotizaciones')],
+    ['Facturado', n('facturacion'), s.roi_fact === null ? '' : `ROI ${n('roi_fact')}`],
+    ['Cobrado', n('cash'), s.roi_cash === null ? '' : `ROI ${n('roi_cash')}`],
+  ];
+  const deCom = pct(s.conversaciones_pieza, s.comentarios, 'de los comentarios');
+  const deSeg = pct(s.conversaciones - s.conversaciones_pieza, s.seguidores_total, 'de los seguidores nuevos');
+  return [
+    ['Views', n('views'), ''],
+    ['Comentarios', n('comentarios'), s.views ? `${anFmt(s.comentarios / s.views * 1000, 1)} cada 1.000 views` : ''],
+    ['Seguidores nuevos', n('seguidores_total'), 'pagos y orgánicos'],
+    ['Conversaciones', n('conversaciones'), s.conversaciones_pieza ? [deCom, deSeg].filter(Boolean).join('<br>') : s.conversaciones ? 'sin pieza de origen anotada' : ''],
+    ['Cotizaciones', n('cotizaciones'), pct(s.cotizaciones, s.conversaciones, 'de las conversaciones')],
+    ['Ventas', n('ventas'), s.hay.ventas ? pct(s.ventas, s.cotizaciones, 'de las cotizaciones') : ''],
+  ];
+}
+
+const anTablaHtml = (cab, filas) => `<div class="an-doc-t"><table class="oj-tbl"><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+function anTablaCpsHtml(){
+  return anTablaHtml(['Ticket', 'Costo por seguidor objetivo', 'Máximo aceptable'], [
+    ['USD 1.000', 'USD 1 a 3', '≈ USD 5'], ['USD 3.000', 'USD 3 a 5', '≈ USD 7'], ['USD 5.000', 'USD 5 a 10', 'USD 10 a 12'], ['USD 10.000 o más', 'USD 10 a 15', 'Más, según conversión']]);
+}
+
+// Guía: resumen de la masterclass de FM Ads que usa Luna Llena. Cifras y criterios tal cual el documento.
+function anGuiaHtml(){
+  const li = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const b = (t, c) => `<details><summary>${t}</summary><div>${c}</div></details>`;
+  return `<section class="oj-card an-guia" aria-label="Guía">
+    <h3>Guía de Follow Me Ads</h3><p class="oj-sub">Los criterios de la masterclass, para decidir sin salir de acá.</p>
+    ${b('Los 7 mandamientos', `<ol>${['Corré anuncios a ángulos ganadores, no a contenidos virales.', 'No son la solución a todos los problemas: amplifican lo que ya hay.', 'No exijas resultados a corto plazo: llegan en 1, 3 o hasta 6 meses.', 'No busques trazabilidad perfecta: se mide en agregado.', 'No esperes escalar en línea recta: el doble de plata no trae el doble.', 'Revisá las campañas constantemente, casi a diario al principio.', 'No cortes el contenido orgánico mientras corren.'].map(x => `<li>${x}</li>`).join('')}</ol>`)}
+    ${b('Qué contenido se corre', anTablaHtml(['Etapa', 'Contenido', '¿Sirve?'], [['TOFU', 'Problema', 'Sí, la opción principal'], ['MOFU', 'Solución o educativo', 'A veces, con criterio'], ['BOFU', 'Producto o testimonios', 'No: no convierte tráfico frío']])
+      + '<p>Para elegir la pieza, mirá en este orden: ventas, agendas, leads calificados, seguidores y, como último recurso, vistas.</p>')}
+    ${b('Cuánto invertir y cómo testear', anTablaHtml(['Por mes', 'Por día', 'Creativos', 'Por creativo al día'], [['≈ USD 1.000', 'USD 33', '3', '≈ USD 10'], ['≈ USD 3.000', 'USD 100', '3 a 5', 'USD 20 a 30'], ['≈ USD 10.000', 'USD 330', '6 a 10', 'USD 30 a 50'], ['+ USD 30.000', 'USD 1.000 o más', '10 o más', 'USD 60 a 100 o más']])
+      + '<p>Un creativo está testeado entre USD 30 y 50. Con poco presupuesto, menos creativos pero bien testeados.</p>')}
+    ${b('Campaña y audiencia', li(['Objetivo de la campaña: tráfico al perfil.', 'Audiencia broad: sin intereses, solo limitando los países.', 'La segmentación la hace el creativo.', 'Creá en Ads Manager la métrica personalizada: importe gastado dividido por seguimientos de Instagram.']))}
+    ${b('Cómo leer CTR y frecuencia', anTablaHtml(['CTR', 'Lectura'], [['Menos de 0,5%', 'Muy bajo: aburre o no engancha'], ['1 a 2%', 'Normal en un nicho muy específico'], ['2 a 3%', 'Saludable en un nicho medio'], ['3 a 5%', 'Saludable en un nicho amplio'], ['Más de 5%', 'Muy alto: le habla a todo el mundo']])
+      + '<p>Frecuencia ideal: 1,0 a 1,2. Desde 1,6 es alerta, pero solo se cambia si las demás métricas también empeoran.</p>')}
+    ${b('Cuándo apagar o rotar', li(['El costo por seguidor se disparó.', 'Bajó la calidad de los leads, aunque sigan entrando seguidores.', 'Frecuencia de 1,6 o más con métricas en deterioro.', 'Costo por seguidor demasiado bajo: revisá si entra gente que no es tu público.'])
+      + '<p>Al rotar: mismo ángulo, otra presentación (gancho, B-roll, narrativa o formato). Subí el nuevo antes de apagar el viejo.</p>')}
+    ${b('Cuándo escalar', li(['Retorno agregado mayor a 5× sostenido por 30 a 60 días: duplicá el presupuesto.', 'Primer chequeo a los 30 a 45 días de subir la inversión; segundo a los 60 a 75.', 'Si después de eso no se mueve nada, complementá con retargeting, mejor orgánico o un embudo a DM.']))}
+  </section>`;
+}
+
+const AN_AVISO_E = { cola: 'sin', testeo: 'sin', seguir: 'bien', ganador: 'bien', mirar: 'ajustar', rotar: 'critico', apagar: 'critico' };
+const anHoy = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+function anCreativoHtml(c){
+  const m = c.metricas, activo = c.inicio && !c.fin, abierto = anCreAbierto === c.id;
+  const n = (v, dec, pre = '', suf = '') => v === null || v === undefined ? '—' : pre + anFmt(v, dec) + suf;
+  const cuando = !c.inicio ? 'Sin arrancar' : `${fechaCorta(c.inicio)} – ${c.fin ? fechaCorta(c.fin) : 'hoy'}`;
+  const campo = (k, lbl, tipo, val) => `<label class="oj-campo"><span>${lbl}</span><input type="${tipo}" data-c="${k}" value="${val ?? ''}" ${tipo === 'number' ? 'min="0" inputmode="numeric"' : ''}></label>`;
+  return `<article class="an-cre" data-id="${c.id}">
+    <div class="an-cre-cab">
+      <div class="an-cre-n"><b>${esc(c.tema || 'Pieza ' + c.pieza_id)}</b><small>${[c.angulo, c.formato, cuando].filter(Boolean).map(esc).join(' · ')}</small></div>
+      <div class="an-cre-m"><span>Gastado</span><b>${n(m.gasto, 0, 'USD ')}</b><small>de ${anFmt(c.presupuesto)}</small></div>
+      <div class="an-cre-m"><span>Seguidores</span><b>${m.dias ? anFmt(m.seguidores) : '—'}</b></div>
+      <div class="an-cre-m"><span>Por seguidor</span><b>${n(m.cps, 2, 'USD ')}</b></div>
+      <div class="an-cre-m"><span>CTR</span><b>${n(m.ctr, 1, '', '%')}</b></div>
+      <div class="an-cre-m"><span>Frecuencia</span><b>${n(m.frecuencia, 2)}</b></div>
+    </div>
+    <div class="an-cre-pie">
+      <p><span class="oj-est" data-e="${c.fin ? 'sin' : AN_AVISO_E[c.aviso.k]}">${c.fin ? 'Apagado · ' : ''}${esc(c.aviso.titulo)}</span> ${esc(c.aviso.txt)}${c.compartidos ? ` <small>${c.compartidos} ${c.compartidos === 1 ? 'día cuenta' : 'días cuentan'} también en otro anuncio que corría a la vez.</small>` : ''}</p>
+      <div class="oj-acc">
+        ${!c.inicio ? '<button type="button" class="oj-btn sm prim" data-a="arrancar">Arrancó hoy</button><button type="button" class="oj-btn sm" data-a="quitar">Quitar</button>' : activo ? '<button type="button" class="oj-btn sm" data-a="apagar">Lo apagué hoy</button>' : ''}
+        <button type="button" class="oj-btn sm" data-a="editar" aria-expanded="${abierto}">${abierto ? 'Cerrar' : 'Fechas y calidad'}</button>
+      </div>
+    </div>
+    ${abierto ? `<div class="an-cre-ed">${campo('inicio', 'Arrancó', 'date', c.inicio)}${campo('fin', 'Último día', 'date', c.fin)}${campo('presupuesto', 'Testeo, USD', 'number', c.presupuesto)}${campo('revisados', 'Perfiles revisados', 'number', c.revisados)}${campo('encajan', 'Son tu público', 'number', c.encajan)}</div>` : ''}
+  </article>`;
+}
+function anPintarCreativos(){
+  const host = el('an-creativos');
+  if(!host) return;
+  if(!anCre || !anCre.creativos){ host.innerHTML = ''; return; }
+  const l = anCre.creativos, usadas = new Set(l.filter(c => !c.fin).map(c => c.pieza_id));
+  const opciones = piezas.filter(p => p.estado === 'Subido' && !usadas.has(p.id)).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  host.innerHTML = `<section class="oj-card" aria-label="Anuncios">
+    <h3>Anuncios</h3><p class="oj-sub">Uno a la vez. El gasto sale de la planilla, según los días que corrió cada uno.</p>
+    ${l.length ? l.map(anCreativoHtml).join('') : '<p class="oj-meta">Todavía no hay ninguno. Agregá la primera pieza que vas a correr.</p>'}
+    <form class="an-cre-add"><select aria-label="Pieza para sumar como anuncio" required><option value="">Sumar una pieza…</option>${opciones.map(p =>
+      `<option value="${p.id}">${p.fecha ? fechaCorta(p.fecha) + ' · ' : ''}${esc((p.tema || 'Pieza ' + p.id).slice(0, 80))}</option>`).join('')}</select><button class="oj-btn sm" type="submit">Agregar</button></form>
+  </section>`;
+  const mandar = async (metodo, body, qs = '') => {
+    try{ anCre = await api('/api/anuncios-creativos' + qs, { method: metodo, ...(body ? { body: JSON.stringify(body) } : {}) }); }
+    catch(e){ if(e.message !== 'unauthorized') toast('No se guardó: ' + e.message, { tipo: 'error' }); }
+    anPintarCreativos();
+  };
+  host.querySelector('.an-cre-add').addEventListener('submit', e => { e.preventDefault(); mandar('POST', { pieza_id: Number(e.target.querySelector('select').value) }); });
+  host.querySelectorAll('.an-cre').forEach(a => {
+    const id = Number(a.dataset.id);
+    a.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => {
+      const x = b.dataset.a;
+      if(x === 'editar'){ anCreAbierto = anCreAbierto === id ? null : id; anPintarCreativos(); }
+      else if(x === 'quitar') mandar('DELETE', null, '?id=' + id);
+      else mandar('PATCH', { id, [x === 'arrancar' ? 'inicio' : 'fin']: anHoy() });
+    }));
+    a.querySelectorAll('input[data-c]').forEach(i => i.addEventListener('change', () => mandar('PATCH', { id, [i.dataset.c]: i.value })));
+  });
+}
+async function anCargarCreativos(){
+  try{ anCre = await api('/api/anuncios-creativos'); }
+  catch(e){ if(!anCre) anCre = { creativos: null, objetivo: null }; }
+}
+
+function anResumenHtml(s){
+  const t = AN_TIPOS[anTipo], [resCol, resTxt] = t.resultado;
+  const hay = s.hay.inversion && s[t.principal] !== null;
+  const dato = c => `<div class="oj-dato"><span class="oj-k">${AN_TITULO[c]}</span><b>${anSuelto(s, c)}</b><small>${anSenal(s, c)}</small></div>`;
+  const obj = anTipo === 'follow' && anCre ? anCre.objetivo : null;
+  // Retorno agregado: ganancia de todas las ventas del período contra lo invertido en anuncios.
+  const roi = obj && s.inversion > 0 ? (s.ventas || 0) * obj.ganancia / s.inversion : null;
+  const datoRoi = `<div class="oj-dato"><span class="oj-k">Retorno del período</span><b>${roi === null ? '—' : anFmt(roi, 1) + '×'}</b><small>${roi !== null && roi >= 5 ? 'Con 5× sostenido 30 a 60 días, duplicá el presupuesto' : 'Se escala desde 5× sostenido'}</small></div>`;
+  return `
+    <section class="oj-card oj-hero" aria-label="${AN_TITULO[t.principal]}">
+      <div>
+        <span class="oj-k">${AN_TITULO[t.principal]} · ${anPeriodoLbl()}</span>
+        <div class="oj-big"><b>${hay ? anSuelto(s, t.principal) : '—'}</b>${hay ? anSenal(s, t.principal) : ''}</div>
+        <p class="an-hero-txt">${hay
+          ? `<strong>${anSuelto(s, 'inversion')}</strong> invertidos trajeron <strong>${anSuelto(s, resCol)}</strong> ${resTxt}.`
+          : s.hay.inversion ? `Llevás <strong>${anSuelto(s, 'inversion')}</strong> invertidos. Falta cargar ${resTxt}.` : t.vacio}</p>
+        ${obj ? `<p class="an-obj">Objetivo <strong>USD ${anFmt(obj.desde, 2)} a ${anFmt(obj.hasta, 2)}</strong> · tope USD ${anFmt(obj.tope, 2)}</p>
+        <details class="an-como"><summary>De dónde sale y qué dice el documento</summary>
+          <p>Ganás USD ${anFmt(obj.ganancia)} por reserva (el número de Objetivos). Si compra ${anFmt(obj.conversion * 100)}% de los seguidores, cada uno deja USD ${anFmt(obj.valor, 2)}. El objetivo guarda la proporción del documento, que paga 1 a 3 por un seguidor que deja 10.</p>
+          ${anTablaCpsHtml()}</details>` : ''}
+      </div>
+      <div class="oj-lados an-lados">${(anTipo === 'follow' ? ['ctr', 'frecuencia', 'cpm'] : ['ctr', 'cpm', 'cpc', 'cpa']).map(dato).join('')}${anTipo === 'follow' ? datoRoi : ''}</div>
+    </section>
+    <section class="oj-card" aria-label="Embudo">
+      <h3>${anTipo === 'follow' ? 'Qué pasó en la cuenta' : 'Qué trajo la campaña'}</h3>
+      <p class="oj-sub">${anTipo === 'follow' ? 'Suma orgánico y anuncios: este embudo se lee en agregado, no anuncio por anuncio.' : 'Solo lo cargado para esta campaña.'}</p>
+      <div class="an-pasos">${anPasos(s).map(([k, v, d]) =>
+        `<div class="an-paso"><span class="oj-k">${k}</span><b>${v}</b><small>${d}</small></div>`).join('')}</div>
+      ${anTipo === 'follow' ? `<details class="an-como"><summary>Cómo se cuenta</summary><p>Comentarios: la mitad de los que muestra Instagram, porque la otra mitad son respuestas de ManyChat. Conversación: persona que entró al Sheet de setting ese día; las que entraron por una pieza cuentan como venidas de un comentario y el resto, de seguir la cuenta. Cotización: persona que llegó al formulario. Con pocos casos los porcentajes se mueven mucho.</p></details>` : ''}
+    </section>`;
 }
 function anCabezaTablaHtml(cols, grupos, primera){
   const manual = AN_TIPOS[anTipo].manual;
@@ -12460,12 +12663,12 @@ function anCeldasHtml(clave, cols){ return cols.map(c => `<td id="an-${clave}-${
 
 function anDiaHtml(){
   const t = AN_TIPOS[anTipo], cols = t.dia, fechas = anFechasDelMes(anMes);
-  const m = Number(anMes.slice(5));
+  const m = Number(anMes.slice(5)), hoy = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
   const fin = {};   // última fecha de cada semana -> semana
   anSemanas(fechas).forEach(w => { fin[w.fechas[w.fechas.length - 1]] = w; });
   const filaDia = f => {
     const d = anDatos[f] || {}, ds = anDiaSemana(f), dia = Number(f.slice(8));
-    return `<tr class="${ds === 1 ? 'an-lunes' : ''}"><th scope="row">${AN_DIAS[ds]} ${dia}</th>${cols.map(c => t.manual.includes(c)
+    return `<tr class="${f === hoy ? 'an-hoy' : ''}"><th scope="row">${AN_DIAS[ds]} ${dia}</th>${cols.map(c => t.manual.includes(c)
       ? `<td class="an-m"><input class="an-in" id="an-in-${f}-${c}" data-f="${f}" data-c="${c}" inputmode="decimal" autocomplete="off" value="${esc(anValor(d[c]))}" aria-label="${esc(AN_TITULO[c])}, ${dia} de ${AN_MESES[m - 1]}"></td>`
       : `<td class="an-g" id="an-${f}-${c}"></td>`).join('')}</tr>`;
   };
@@ -12474,42 +12677,35 @@ function anDiaHtml(){
     return `<tr class="an-sem"><th scope="row">Semana ${a === b ? a : a + ' al ' + b}</th>${anCeldasHtml(w.clave, cols)}</tr>`;
   };
   return `
-    ${anKpisHtml()}
-    <div class="cv-note" style="margin:0 0 var(--s3)">${t.nota}</div>
+    <div id="an-resumen"></div>
+    ${anTipo === 'follow' ? '<div id="an-creativos"></div>' : ''}
+    <section class="oj-card" aria-label="Planilla diaria">
+    <h3>Día a día</h3><p class="oj-sub">${t.nota}</p>
     <div class="an-wrap"><table class="an-tbl" id="an-tabla">
       ${anCabezaTablaHtml(cols, t.gruposDia, 'Día')}
       <tbody>${fechas.map(f => filaDia(f) + (fin[f] ? filaSemana(fin[f]) : '')).join('')}</tbody>
       <tfoot><tr class="an-tot"><th scope="row">Total ${AN_MESES[m - 1]}</th>${anCeldasHtml('tot', cols)}</tr></tfoot>
-    </table></div>
-    ${anTipo !== 'follow' ? '' : `
-    <div class="ag-sec-h" style="margin-top:var(--s5)"><h2>Tasas reales del mes</h2><span class="hint">para reemplazar los supuestos de la proyección de Follow Me Ads</span></div>
-    <dl class="kpis an-kpis">
-      <div class="kpi"><dt>Costo por mil impresiones</dt><dd id="an-t-cpm"></dd></div>
-      <div class="kpi"><dt>Costo por seguidor</dt><dd id="an-t-cps"></dd></div>
-      <div class="kpi"><dt>Comentarios cada 1.000 views</dt><dd id="an-t-comviews"></dd></div>
-      <div class="kpi"><dt>Comentario a conversación</dt><dd id="an-t-comconv"></dd></div>
-      <div class="kpi"><dt>Seguidor nuevo a conversación</dt><dd id="an-t-segconv"></dd></div>
-      <div class="kpi"><dt>Conversación a cotización</dt><dd id="an-t-convcot"></dd></div>
-      <div class="kpi"><dt>Cotización a venta</dt><dd id="an-t-cotventa"></dd></div>
-    </dl>
-    <div class="cv-note">Comentarios: la mitad de los que muestra Instagram, porque la otra mitad son respuestas de ManyChat. Conversación = persona que entró al Sheet de setting ese día; las que entraron por una pieza cuentan como venidas de un comentario y el resto como venidas de seguir la cuenta. Cotización = persona que llegó al formulario. Con pocos casos las tasas se mueven mucho.</div>`}`;
+    </table></div></section>
+    ${anTipo === 'follow' ? anGuiaHtml() : ''}`;
 }
 
 function anAnualHtml(){
   const t = AN_TIPOS[anTipo], cols = t.anual;
   return `
-    ${anKpisHtml()}
-    <div class="cv-note" style="margin:0 0 var(--s3)">Una fila por mes, sumando lo cargado en Día a día. Para cargar o corregir, pasá a Día a día.</div>
+    <div id="an-resumen"></div>
+    ${anTipo === 'follow' ? '<div id="an-creativos"></div>' : ''}
+    <section class="oj-card" aria-label="Resumen por mes">
+    <h3>Mes a mes</h3><p class="oj-sub">Suma lo cargado en Día a día. Tocá un mes para abrirlo.</p>
     <div class="an-wrap"><table class="an-tbl" id="an-tabla">
       ${anCabezaTablaHtml(cols, t.gruposAnual, 'Mes')}
       <tbody>${anMesesDelAnio(anAnio).map((mes, i) =>
         `<tr><th scope="row"><button type="button" class="an-ir-mes" data-mes="${mes}" title="Abrir ${AN_MESES[i]} día a día">${AN_MESES[i]}</button></th>${anCeldasHtml('m' + mes.slice(5), cols)}</tr>`).join('')}</tbody>
       <tfoot><tr class="an-tot"><th scope="row">Total ${anAnio}</th>${anCeldasHtml('tot', cols)}</tr></tfoot>
-    </table></div>`;
+    </table></div></section>`;
 }
 
-// Rellena todo lo que no es una celda de carga: filas, semanas o meses, total,
-// KPIs y tasas. Se llama al dibujar y después de cada guardado, sin rehacer la
+// Rellena todo lo que no es una celda de carga: filas, semanas o meses, total
+// y resumen de arriba. Se llama al dibujar y después de cada guardado, sin rehacer la
 // tabla, así el foco no se pierde.
 function anPintar(){
   if(!el('an-tabla')) return;
@@ -12539,26 +12735,14 @@ function anPintar(){
     anSemanas(fechas).forEach(w => pintar(w.clave, w.fechas, false));
     total = pintar('tot', fechas, false);
   }
-  const k = (id, txt) => { const e = el(id); if(e) e.textContent = txt || '—'; };
-  t.kpis.forEach(c => {
-    const [txt] = anTexto(total, c);
-    k('an-k-' + c, txt && (AN_FMT[c] || '').startsWith('usd') ? 'USD ' + txt : txt);
-  });
-  if(anTipo === 'follow' && !anual){
-    const usd = v => v === null ? '' : 'USD ' + anFmt(v, 2);
-    const pct = (a, b) => b ? anFmt(a / b * 100, 1) + '%' : '';
-    k('an-t-cpm', usd(total.cpm));
-    k('an-t-cps', usd(total.cps));
-    k('an-t-comviews', total.views ? anFmt(total.comentarios / total.views * 1000, 1) : '');
-    k('an-t-comconv', pct(total.conversaciones_pieza, total.comentarios));
-    k('an-t-segconv', pct(total.conversaciones - total.conversaciones_pieza, total.seguidores_total));
-    k('an-t-convcot', pct(total.cotizaciones, total.conversaciones));
-    k('an-t-cotventa', pct(total.ventas, total.cotizaciones));
-  }
+  const abierto = document.querySelector('#an-resumen details[open]') && [...document.querySelectorAll('#an-resumen details')].map(d => d.open);
+  el('an-resumen').innerHTML = anResumenHtml(total);
+  if(abierto) document.querySelectorAll('#an-resumen details').forEach((d, i) => { d.open = !!abierto[i]; });
 }
 
 function anWire(){
   const cambiar = fn => { fn(); history.replaceState(null, '', rutaBase()); renderAnuncios(true); };
+  pfWireModo();
   el('an-tipo-switch').querySelectorAll('button').forEach(b =>
     b.addEventListener('click', () => cambiar(() => { anTipo = b.dataset.t; })));
   el('an-vista-switch').querySelectorAll('button').forEach(b =>
@@ -12570,6 +12754,7 @@ function anWire(){
   const tabla = el('an-tabla');
   if(!tabla) return;
   anPintar();
+  anPintarCreativos();
   tabla.querySelectorAll('.an-ir-mes').forEach(b =>
     b.addEventListener('click', () => cambiar(() => { anMes = b.dataset.mes; anVista = 'dia'; })));
   if(anVista === 'anual') return;
@@ -12593,6 +12778,7 @@ function anWire(){
       if(document.activeElement !== inp) inp.value = anValor(anDatos[f][c]);
       inp.dataset.estado = '';
       anPintar();
+      if(tipo === 'follow'){ await anCargarCreativos(); anPintarCreativos(); }   // el aviso depende de lo cargado
     }catch(err){
       inp.dataset.estado = 'error';
       if(err.message !== 'unauthorized') toast('No se guardó: ' + err.message, { tipo: 'error' });
@@ -12614,17 +12800,17 @@ function anWire(){
 // llama a render() cada pocos segundos: sin esto se rehacía la tabla y se
 // perdía la celda que se estaba escribiendo.
 function renderAnuncios(forzar){
-  const host = el('view-anuncios'), clave = anClaveActual(), root = el('an-root');
+  const host = el('view-performance'), clave = anClaveActual(), root = el('an-root');
   if(anClave !== clave){
     if(!root || root.dataset.clave !== 'cargando:' + clave){
-      host.innerHTML = `<div id="an-root" data-clave="cargando:${clave}">${anCabeceraHtml()}<div class="ag-empty">Cargando planilla…</div></div>`;
+      host.innerHTML = `<div id="an-root" class="an" data-clave="cargando:${clave}">${anCabeceraHtml()}<div class="ag-empty">Cargando planilla…</div></div>`;
       anWire();
     }
     cargarAnuncios();
     return;
   }
   if(!forzar && root && root.dataset.clave === clave) return;
-  host.innerHTML = `<div id="an-root" data-clave="${clave}">${anCabeceraHtml()}${anVista === 'anual' ? anAnualHtml() : anDiaHtml()}</div>`;
+  host.innerHTML = `<div id="an-root" class="an" data-clave="${clave}">${anCabeceraHtml()}${anVista === 'anual' ? anAnualHtml() : anDiaHtml()}</div>`;
   anWire();
 }
 
@@ -12877,6 +13063,7 @@ function pfInformeWire(host){
 }
 
 function renderPerformance(){
+  if(pfVista === 'anuncios') return renderAnuncios();
   if(pfVista === 'calendario') return renderPfCalendario();
   if(pfVista === 'informe') infElegirSemanaInicial();
   pfVistaTabla = pfVista;
@@ -13081,12 +13268,18 @@ function renderPerformance(){
 // vencen. Las que tienen link y todavía no tienen foto se piden solas al
 // entrar (pocas por vez), así las piezas nuevas no dependen del script.
 
+// Parte de la ruta que identifica la vista: Anuncios distingue sus dos campañas.
+function pfRuta(){ return pfVista === 'anuncios' && anTipo === 'mensajes' ? 'mensajes' : pfVista; }
+
 function pfModoSwitchHtml(){
-  const cal = pfVista === 'calendario';
-  return `<div class="cv-vswitch pf-modo" id="pf-modo-switch">
-    <button data-m="tabla" aria-current="${!cal}">Tabla</button>
-    <button data-m="calendario" aria-current="${cal}">Calendario</button>
-  </div>
+  const modo = pfVista === 'calendario' || pfVista === 'anuncios' ? pfVista : 'tabla';
+  const sw = `<div class="cv-vswitch pf-modo" id="pf-modo-switch">
+    <button data-m="tabla" aria-current="${modo === 'tabla'}">Tabla</button>
+    <button data-m="calendario" aria-current="${modo === 'calendario'}">Calendario</button>
+    <button data-m="anuncios" aria-current="${modo === 'anuncios'}">Anuncios</button>
+  </div>`;
+  if(modo === 'anuncios') return sw;   // ahí los datos vienen de Ads Manager, no del sync de Instagram
+  return sw + `
   <div class="pf-sync">
     <button type="button" class="btn btn-ghost btn-sm" id="pf-sync-btn" ${pfSync.corriendo ? 'disabled' : ''}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${pfSync.corriendo ? 'pf-girando' : ''}"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -13161,12 +13354,11 @@ async function pfCorrerSync(){
 
 function pfWireModo(){
   const sb = el('pf-sync-btn');
-  if(sb) sb.addEventListener('click', pfCorrerSync);
-  pfCargarUltimoSync();
+  if(sb){ sb.addEventListener('click', pfCorrerSync); pfCargarUltimoSync(); }
   el('pf-modo-switch').querySelectorAll('button').forEach(b => {
     b.addEventListener('click', () => {
-      pfVista = b.dataset.m === 'calendario' ? 'calendario' : pfVistaTabla;
-      history.replaceState(null, '', '#/performance/' + pfVista);
+      pfVista = b.dataset.m === 'tabla' ? pfVistaTabla : b.dataset.m;
+      history.replaceState(null, '', '#/performance/' + pfRuta());
       renderPerformance();
     });
   });
