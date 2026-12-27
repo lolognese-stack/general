@@ -18,7 +18,7 @@
   const appEscritorio = escritorio && ventanaPropia;
   window.esAppEscritorio = appEscritorio;
   // Lo único que se abre en la app de escritorio (el panel lo aplica en irA y modoAppEscritorio).
-  window.APP_ESCRITORIO = ['cotizaciones', 'propuestas', 'op', 'equipo', 'inbox', 'whatsapp', 'objetivos'];
+  window.APP_ESCRITORIO = ['cotizaciones', 'propuestas', 'operacion', 'op', 'equipo', 'inbox', 'whatsapp', 'objetivos'];
   window.APP_OCULTAS = ['planificador', 'historias', 'estadisticas', 'performance', 'anuncios', 'web', 'formulario'];
 
   if ('serviceWorker' in navigator) {
@@ -128,9 +128,9 @@
 .app-dlg .acc{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}`;
   document.head.appendChild(css);
 
-  const TIPOS = [['chat', 'Chat del equipo: cuando te nombran o te escriben'], ['inbox', 'Mensajes nuevos de WhatsApp'], ['propuesta', 'Propuestas: la abrió, reservó o aceptó'], ['cobros', 'Cobros vencidos (cada mañana)']];   // 'servicios' (servicios del día) se sacó el 16/12/2026
+  const TIPOS = [['chat', 'Chat del equipo: cuando te nombran o te escriben'], ['inbox', 'Mensajes nuevos de WhatsApp'], ['propuesta', 'Propuestas: la abrió, reservó o aceptó'], ['cobros', 'Cobros vencidos (cada mañana)'], ['operacion', 'Operación: venta nueva, resumen de la mañana y problemas en viaje']];   // 'servicios' (servicios del día) se sacó el 16/12/2026
   const rol = () => window.crmRol || 'cliente';
-  const tiposDeRol = () => (rol() === 'operativo' ? ['servicios', 'chat'] : rol() === 'cotizador' ? ['inbox', 'propuesta', 'servicios', 'chat'] : TIPOS.map((t) => t[0]));
+  const tiposDeRol = () => (rol() === 'operativo' ? ['servicios', 'chat'] : rol() === 'cotizador' ? ['inbox', 'propuesta', 'servicios', 'chat', 'operacion'] : TIPOS.map((t) => t[0]).filter((t) => t !== 'operacion' || rol() === 'admin'));
   const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const usuario = () => (window.crmSoy && window.crmSoy.nombre()) || localStorage.getItem('op_usuario') || localStorage.getItem('ct_usuario') || '';
   const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
@@ -161,6 +161,8 @@
     let guardados = []; try { guardados = JSON.parse(localStorage.getItem('app_tipos') || 'null') || tiposDeRol(); } catch (e) { guardados = tiposDeRol(); }
     // El chat del equipo llegó después: quien ya tenía sus avisos elegidos lo recibe marcado la primera vez.
     try { if (!localStorage.getItem('app_tipos_chat')) { if (!guardados.includes('chat')) guardados.push('chat'); localStorage.setItem('app_tipos_chat', '1'); } } catch (e) {}
+    // Lo mismo con los avisos de Operación (Goat y Álvaro).
+    try { if (tiposDeRol().includes('operacion') && !localStorage.getItem('app_tipos_operacion')) { if (!guardados.includes('operacion')) guardados.push('operacion'); localStorage.setItem('app_tipos_operacion', '1'); } } catch (e) {}
     const d = document.createElement('dialog'); d.className = 'app-dlg';
     d.innerHTML = `<form method="dialog"><h3>Notificaciones</h3><p>${escritorio ? 'Te aviso en esta compu aunque la ventana esté cerrada, mientras el navegador siga abierto de fondo.' : 'Te aviso en este celular aunque la app esté cerrada.'}</p>
       <label style="display:block">Tu nombre<input type="text" name="usuario" value="${(usuario() || '').replace(/"/g, '&quot;')}" placeholder="Lorenzo, Álvaro…" required></label>
@@ -194,7 +196,7 @@
   }
 
   // ---------- barra de abajo: 4 secciones + "⋯ Más" ----------
-  const PRIORIDAD = ['inbox', 'leads', 'op', 'equipo', 'cotizaciones', 'ventas', 'propuestas', 'conversacion', 'cotizador', 'objetivos'];   // lo que no está acá ordena primero (indexOf -1)
+  const PRIORIDAD = ['inbox', 'operacion', 'leads', 'op', 'equipo', 'cotizaciones', 'ventas', 'propuestas', 'conversacion', 'cotizador', 'objetivos'];   // lo que no está acá ordena primero (indexOf -1)
   const EN_BARRA = 4;
   const ICO = {
     recargar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/></svg>',

@@ -4,6 +4,7 @@
 import { json } from './auth.js';
 import { cargar, evento, leadGanado, sentenciasEstado, formatoMonto, tokenNuevo, venceDe, slug, recargoMarcado, pagoInicial, SQL_NRO } from './ventas.js';
 import { cifrar, descifrarViajeros, hayClave } from './cifrado.js';
+import { correrViaje } from './operacion.js';
 import { serviciosDeEleccion, siguienteNumero, asegurarNumero, moverSaldo, saldoDe } from './op-mas.js';
 
 export const leerJson = async (request) => { try { return await request.json(); } catch { return {}; } };
@@ -38,7 +39,7 @@ export async function config(env) {
   c.descuento_nino_pct = Number(c.descuento_nino_pct || 0);
   return c;
 }
-const CLAVES_CONFIG = ['sena_pct', 'recargo_tarjeta_pct', 'igv_pct', 'tc', 'cuentas', 'pasarelas', 'equipo', 'asistencia', 'condiciones', 'guias', 'choferes', 'mensajes', 'descuento_nino_pct', 'factura', 'etiquetas'];
+const CLAVES_CONFIG = ['sena_pct', 'recargo_tarjeta_pct', 'igv_pct', 'tc', 'cuentas', 'pasarelas', 'equipo', 'asistencia', 'condiciones', 'guias', 'choferes', 'mensajes', 'descuento_nino_pct', 'factura', 'etiquetas', 'operacion'];
 export async function guardarConfig(env, b) {
   const st = [];
   for (const k of CLAVES_CONFIG) {
@@ -46,6 +47,11 @@ export async function guardarConfig(env, b) {
     let v = b[k];
     if (['mensajes', 'factura'].includes(k) && (typeof v !== 'object' || v === null || Array.isArray(v))) return json({ error: `${k} tiene que ser un objeto` }, 400);
     if (['sena_pct', 'recargo_tarjeta_pct', 'igv_pct', 'descuento_nino_pct'].includes(k)) { v = Number(v); if (!(v >= 0 && v <= 100)) return json({ error: `${k} va de 0 a 100` }, 400); }
+    if (k === 'operacion') {
+      const dia = (x) => (x === null || x === undefined || x === '' ? null : Number(x)), o = v || {};
+      v = { dias_entradas: dia(o.dias_entradas), dias_hotel: dia(o.dias_hotel) ?? 30, dias_llegada: dia(o.dias_llegada) ?? 15, desde: ((await config(env)).operacion || {}).desde };
+      if ([v.dias_entradas ?? 0, v.dias_hotel, v.dias_llegada].some((n) => !(Number.isInteger(n) && n >= 0 && n <= 365))) return json({ error: 'Los días de Operación van de 0 a 365' }, 400);
+    }
     if (k === 'tc') { v = Number(v); if (!(v > 0.5 && v < 20)) return json({ error: 'Tipo de cambio inválido' }, 400); }
     if (['cuentas', 'pasarelas', 'equipo', 'guias', 'choferes', 'etiquetas'].includes(k) && !Array.isArray(v)) return json({ error: `${k} tiene que ser una lista` }, 400);
     st.push(env.DB.prepare(`INSERT INTO op_config (clave, valor, actualizado_en) VALUES (?, ?, datetime('now'))
@@ -138,6 +144,15 @@ export function sinMontos(f) {
     que_sigue: { ...f.que_sigue, faltan: (f.que_sigue.faltan || []).filter((x) => x.tipo !== 'cobrar' && x.tipo !== 'liquidar'), principal: f.que_sigue.principal.tipo === 'cobrar' ? (f.que_sigue.faltan.find((x) => x.tipo !== 'cobrar' && x.tipo !== 'liquidar') || { tipo: 'ok', texto: 'Todo al día' }) : f.que_sigue.principal },
     eventos: (f.eventos || []).filter((e) => e.tipo !== 'pago'),
   };
+}
+
+// Álvaro (cotizador) ve lo que se cobra, nunca lo que cuesta ni lo que se gana.
+const DE_COSTO = ['costo_cent', 'costo_cotizado', 'costo_real', 'ganancia_cotizada', 'ganancia_real', 'pagar_antes'];
+const LISTAS_DE_COSTO = ['gastos', 'proveedores_pagar', 'servicios_pagar'];
+export function sinCostos(x) {
+  if (Array.isArray(x)) return x.map(sinCostos);
+  if (!x || typeof x !== 'object') return x;
+  return Object.fromEntries(Object.entries(x).filter(([k]) => !DE_COSTO.includes(k)).map(([k, v]) => [k, LISTAS_DE_COSTO.includes(k) ? [] : sinCostos(v)]));
 }
 
 export function linkDe(env, v) {
@@ -258,9 +273,10 @@ export async function ventaDesdeCotizacion(env, b, por) {
     const tipo = TIPOS_SERVICIO.includes(l.tipo) ? l.tipo : 'otro';
     const detalle = l.tipo === 'hotel' ? [l.habitacion, l.unidades > 1 ? `${l.unidades} hab.` : '', `${l.cantidad} noche${l.cantidad === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : null;
     st.push(env.DB.prepare(`INSERT INTO venta_servicios (venta_id, orden, dia, fecha, hora, fecha_fin, tipo, descripcion, detalle, pasajeros, modalidad,
-      costo_cent, venta_cent, ct_linea_id, nota, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, i, l.dia || null, fechaL, (l.horario || '').match(/\d{1,2}:\d{2}/)?.[0] || null, finL, tipo, l.descripcion, detalle, l.pasajeros || pax,
-        l.modalidad || null, l.neto_cent || 0, l.venta_cent || 0, l.id, l.es_ilustrativa ? 'Era ilustrativa en la cotización: confirmar proveedor y precio' : null, ahora, ahora));
+      costo_cent, venta_cent, ct_linea_id, nota, creado_en, actualizado_en, aerolinea, numero_vuelo, hora_llegada, circuito_mp, vuelo_estimado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, i, l.dia || null, fechaL, l.hora_salida || (l.horario || '').match(/\d{1,2}:\d{2}/)?.[0]?.padStart(5, '0') || null, finL, tipo, l.descripcion, detalle, l.pasajeros || pax,
+        l.modalidad || null, l.neto_cent || 0, l.venta_cent || 0, l.id, l.es_ilustrativa ? 'Era ilustrativa en la cotización: confirmar proveedor y precio' : null, ahora, ahora,
+        l.aerolinea || null, l.numero_vuelo || null, l.hora_llegada || null, l.circuito_mp || null, l.vuelo_estimado ? 1 : null));
   });
   // Lo que el cliente eligió en la propuesta (hotel y opcionales) entra como servicios aparte.
   conEleccion.servicios.forEach((x, k) => {
@@ -294,7 +310,7 @@ function cuotasAuto(env, ventaId, total, sena, n, primera) {
 export async function editarVenta(env, id, b, por) {
   const v = await cargar(env, id);
   if (!v) return json({ error: 'No existe esa venta' }, 404);
-  const set = []; const vals = []; const notas = [];
+  const set = []; const vals = []; const notas = []; let correr = [];
   const pon = (col, val, nota) => { set.push(`${col} = ?`); vals.push(val); if (nota) notas.push(nota); };
   if ('modalidad' in b) { if (!['total', 'sena_saldo', 'cuotas'].includes(b.modalidad)) return json({ error: 'Modalidad inválida' }, 400); pon('modalidad', b.modalidad, `Modalidad: ${b.modalidad}`); }
   if ('sena_pct' in b) { const pct = Number(b.sena_pct); if (!(pct >= 0 && pct <= 100)) return json({ error: 'Seña de 0 a 100' }, 400); pon('sena_pct', pct); pon('sena_centavos', Math.round(v.total_centavos * pct / 100), `Seña ${pct}%`); }
@@ -345,6 +361,7 @@ export async function editarVenta(env, id, b, por) {
     hist.push({ antes_inicio: v.fecha_inicio, antes_fin: v.fecha_fin, ahora_inicio: b.fecha_inicio, ahora_fin: b.fecha_fin || null, fecha: hoyLima(), por });
     pon('fecha_inicio', b.fecha_inicio); pon('fecha_fin', esFecha(b.fecha_fin) ? b.fecha_fin : null);
     pon('reprogramada_json', JSON.stringify(hist), `Fechas: ${v.fecha_inicio} → ${b.fecha_inicio}`);
+    if (b.fecha_inicio !== v.fecha_inicio) correr = correrViaje(env, id, diasEntre(v.fecha_inicio, b.fecha_inicio));
     // Los servicios con fecha se corren los mismos días.
     if (b.correr_servicios) {
       const delta = diasEntre(v.fecha_inicio, b.fecha_inicio);
@@ -355,7 +372,7 @@ export async function editarVenta(env, id, b, por) {
   if (!set.length) return json(await ficha(env, id));
   const ahora = new Date().toISOString();
   pon('actualizado_en', ahora);
-  const st = [env.DB.prepare(`UPDATE ventas SET ${set.join(', ')} WHERE id = ?`).bind(...vals, id)];
+  const st = [env.DB.prepare(`UPDATE ventas SET ${set.join(', ')} WHERE id = ?`).bind(...vals, id), ...correr];
   if (notas.length) st.push(evento(env, id, 'nota', notas.join(' · '), `panel:${por}`, ahora));
   if (b.modalidad === 'cuotas' && (b.cuotas_n || b.primera_cuota)) {
     const total = entero(b.total_centavos) || v.total_centavos; const pct = 'sena_pct' in b ? Number(b.sena_pct) : v.sena_pct;

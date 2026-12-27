@@ -263,28 +263,19 @@ const icsEsc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;'
 export async function feedIcs(env, k) {
   const t = await env.DB.prepare("SELECT valor FROM op_config WHERE clave = 'ics_token'").first();
   if (!t || !k || JSON.parse(t.valor) !== k) return new Response('No autorizado', { status: 403 });
-  const desde = sumarDias(hoyLima(), -30); const hasta = sumarDias(hoyLima(), 365);
-  const [vs, ss] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, nombre, producto_nombre, fecha_inicio, fecha_fin, adultos, menores FROM ventas WHERE estado <> 'cancelada' AND fecha_inicio BETWEEN ? AND ?`).bind(desde, hasta),
-    env.DB.prepare(`SELECT s.id, s.fecha, s.hora, s.descripcion, s.estado, s.guia, s.chofer, s.punto_recojo, v.nombre AS cliente, v.adultos, v.menores FROM venta_servicios s JOIN ventas v ON v.id = s.venta_id
-      WHERE v.estado <> 'cancelada' AND s.estado <> 'cancelado' AND s.fecha BETWEEN ? AND ?`).bind(desde, hasta),
-  ]);
+  // Cada viaje sale de Operación (operacion.js): llegada, Machu Picchu, tours y salida, con lo que falta. Sin montos.
+  const { eventosIcs } = await import('./operacion.js');
+  const evs = await eventosIcs(env);
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Luna Llena Travel//Operacion//ES', 'X-WR-CALNAME:Luna Llena · Operación', 'X-WR-TIMEZONE:America/Lima'];
   const d = (f) => f.replace(/-/g, '');
-  vs.results.forEach((v) => {
-    L.push('BEGIN:VEVENT', `UID:venta-${v.id}@lunallena`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d(v.fecha_inicio)}`, `DTEND;VALUE=DATE:${d(sumarDias(v.fecha_fin || v.fecha_inicio, 1))}`,
-      `SUMMARY:${icsEsc(`✈ ${v.nombre} (${v.adultos + v.menores} pax) · ${v.producto_nombre}`)}`, 'END:VEVENT');
-  });
-  ss.results.forEach((s) => {
-    const base = `UID:serv-${s.id}@lunallena`;
-    const desc = [s.punto_recojo && `Recojo: ${s.punto_recojo}`, s.guia && `Guía: ${s.guia}`, s.chofer && `Chofer: ${s.chofer}`, `Estado: ${s.estado}`].filter(Boolean).join('\n');
-    if (s.hora) {
-      const ini = `${d(s.fecha)}T${s.hora.replace(':', '')}00`;
-      const fin = new Date(Date.parse(`${s.fecha}T${s.hora}:00Z`) + 2 * 3600e3).toISOString().slice(0, 16).replace(/[-:]/g, '') + '00';
-      L.push('BEGIN:VEVENT', base, `DTSTAMP:${stamp}`, `DTSTART;TZID=America/Lima:${ini}`, `DTEND;TZID=America/Lima:${fin}`);
-    } else L.push('BEGIN:VEVENT', base, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d(s.fecha)}`, `DTEND;VALUE=DATE:${d(sumarDias(s.fecha, 1))}`);
-    L.push(`SUMMARY:${icsEsc(`${s.descripcion} · ${s.cliente} (${s.adultos + s.menores})`)}`, `DESCRIPTION:${icsEsc(desc)}`, 'END:VEVENT');
+  // Con hora va en UTC (Lima es UTC-5 todo el año): así ningún calendario se confunde de huso.
+  const z = (ms) => new Date(ms).toISOString().slice(0, 19).replace(/[-:]/g, '') + 'Z';
+  evs.forEach((e) => {
+    L.push('BEGIN:VEVENT', `UID:${e.uid}@lunallena`, `DTSTAMP:${stamp}`);
+    if (e.hora) { const ini = Date.parse(`${e.fecha}T${e.hora}:00-05:00`); L.push(`DTSTART:${z(ini)}`, `DTEND:${z(ini + 3600e3)}`); }
+    else L.push(`DTSTART;VALUE=DATE:${d(e.fecha)}`, `DTEND;VALUE=DATE:${d(sumarDias(e.fecha, 1))}`);
+    L.push(`SUMMARY:${icsEsc(e.titulo)}`, `DESCRIPTION:${icsEsc(e.detalle)}`, 'END:VEVENT');
   });
   L.push('END:VCALENDAR');
   return new Response(L.join('\r\n'), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-store' } });

@@ -8,6 +8,7 @@
 // - Propuestas: cada alerta nueva de propuesta_alertas (abrió, reservó, aceptó…).
 // - Diario, una vez por día desde las 8:00 de Lima: cobros vencidos (equipo) y servicios del día
 //   (resumen al equipo y a cada guía o chofer los suyos).
+// - Operación: cada venta nueva y, desde las 7:00 de Lima, quién llega, quién va a Machu Picchu y qué falta (Goat y Álvaro).
 import { avisar } from './push.js';
 import { listaVentas, hoyLima } from './op.js';
 import { formatoMonto } from './ventas.js';
@@ -151,7 +152,15 @@ export async function revisar(env, { forzarDiario = false, fetchImpl } = {}) {
   try { ia9 = await (await import('./ia-armado.js')).avisoNueve(env, { leer, guardar }); } catch (e) { if (!/no such (table|column)/.test(String(e.message))) console.log('aviso ia 9:', e.message); }
   let pend = [];
   try { pend = await avisosPendientes(env); } catch (e) { if (!/no such table/.test(String(e.message))) console.log('falta cotizar:', e.message); }
-  const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario })), ...espera, ...ia9, ...pend];
+  // Operación (migración 107): venta nueva al momento y el resumen de la mañana desde las 7, una vez por día.
+  let oper = [];
+  try {
+    const o = await import('./operacion.js');
+    oper = await o.avisosVentaNueva(env);
+    const hoy = hoyLima();
+    if (forzarDiario || (horaLima() >= 7 && (await leer(env, 'ultima_manana_op')) !== hoy)) { const m = await o.avisoManana(env); await guardar(env, 'ultima_manana_op', hoy); oper.push(...m); }
+  } catch (e) { if (!/no such (table|column)/.test(String(e.message))) console.log('operación:', e.message); }
+  const avisos = [...(await avisosInbox(env)), ...(await avisosPropuestas(env)), ...(await avisosDiario(env, { forzar: forzarDiario })), ...espera, ...ia9, ...pend, ...oper];
   if (!avisos.length) return { avisos: 0, chat };
   return { ...(await avisar(env, avisos, fetchImpl)), chat };
 }

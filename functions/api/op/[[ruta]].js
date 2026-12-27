@@ -11,11 +11,12 @@
 //   GET ics?k=<token>  (público con llave: feed para Google Calendar)
 //   ganancias (solo admin) · PUT ganancias/:venta {general_cent, monto_cent} · GET|PUT ganancias/:venta/detalle · POST recojos · DELETE recojos/:id
 //   finanzas/… (solo admin): resultado, anio, gastos, fijos, marketing, equipo, personas, pedidos · PATCH pagos/:pid {comision_pasarela_cent}
+//   operacion/… (admin y cotizador): hoy, calendario, viajes, servicios, problemas, ideas, ics
 //   propuestas (extras: opcionales y hoteles) · clientes/:id (ficha) · clientes/importar · ventas/:id/whatsapp | saldo-favor | comprobante
 //   biblioteca/avisos · biblioteca/tarifario.csv · fotos · reportes?por=&desde=&hasta=
 import { rolDeOperacion, json } from '../../_lib/auth.js';
 import {
-  leerJson, config, guardarConfig, ficha, sinMontos, listaVentas, ventaDesdeCotizacion, editarVenta, guardarCuotas,
+  leerJson, config, guardarConfig, ficha, sinMontos, sinCostos, listaVentas, ventaDesdeCotizacion, editarVenta, guardarCuotas,
   agregarServicio, editarServicio, borrarServicio, subirArchivo, bajarArchivo, registrarPago, anularPago, pagoConforme, anotarPasarela,
   agregarCargo, borrarCargo, cancelarVenta, estadoVenta, accionLink, guardarViajeros, crearComplementaria, leerConIA, hoyLima,
 } from '../../_lib/op.js';
@@ -30,6 +31,7 @@ import {
 } from '../../_lib/op-mas.js';
 import { misGanancias, guardarGanancia, registrarRecojo, borrarRecojo, verDetalle, guardarDetalle, recalcularDetalles } from '../../_lib/op-ganancias.js';
 import { finanzas } from '../../_lib/op-finanzas.js';
+import { operacion } from '../../_lib/operacion.js';
 import { borrarVenta } from '../../_lib/ventas.js';
 import { tareaCerradaEnOperacion } from '../../_lib/chat-extras.js';
 
@@ -49,7 +51,13 @@ const OPERATIVO = [
 // El cotizador (Álvaro) además de su sección ve Operación completa salvo finanzas de la agencia.
 const SOLO_EQUIPO = /^(gastos|fijos|numeros|revisar-pagos|export|unir|config$|reportes|clientes\/importar|biblioteca\/tarifario)/;
 
-export async function onRequest({ request, env, params }) {
+export async function onRequest(ctx) {
+  const r = await atender(ctx);
+  // Lo que recibe Álvaro sale sin costos ni ganancias, sea cual sea la ruta (los archivos pasan como están).
+  if (rolDeOperacion(ctx.request, ctx.env) !== 'cotizador' || !/json/.test(r.headers.get('content-type') || '')) return r;
+  return json(sinCostos(await r.json()), r.status);
+}
+async function atender({ request, env, params }) {
   const partes = [].concat(params.ruta || []);
   const ruta = partes.join('/');
   const metodo = request.method;
@@ -63,6 +71,7 @@ export async function onRequest({ request, env, params }) {
   if (rol !== 'admin' && /^(gastos|fijos)(\/|$)/.test(ruta)) return json({ error: 'Esto lo ve solo el administrador' }, 403);
   const por = quien(request, rol);
   const b = ['POST', 'PATCH', 'PUT'].includes(metodo) ? await leerJson(request) : {};
+  if (rol === 'cotizador') { delete b.costo_cent; delete b.pagar_antes; }
   const q = (k) => url.searchParams.get(k) || '';
   const [a, id, sub, sub2] = partes;
 
@@ -199,6 +208,7 @@ export async function onRequest({ request, env, params }) {
       if (a === 'recojos' && id && metodo === 'DELETE') return borrarRecojo(env, Number(id));
     }
 
+    if (a === 'operacion') return rol === 'admin' || rol === 'cotizador' ? operacion(env, metodo, partes, b, q, por, rol, icsToken) : json({ error: 'Esto lo ven Goat y Álvaro' }, 403);
     if (a === 'finanzas') return rol === 'admin' ? finanzas(env, metodo, partes, b, q) : json({ error: 'Esto lo ve solo el administrador' }, 403);
 
     // ----- números -----
