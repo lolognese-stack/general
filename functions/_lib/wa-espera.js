@@ -19,7 +19,7 @@ import { avisar } from './push.js';
 export const BOT = 'IA';
 // Números del equipo (los mismos que IB_EQUIPO en el panel): sus chats no se pintan ni se avisan.
 const EQUIPO = ['5491125755180', '51996989580', '51930299443'].map((n) => n.slice(-9));
-const esEquipo = (numero) => !!numero && EQUIPO.includes(String(numero).replace(/\D/g, '').slice(-9));
+export const esNumeroEquipo = (numero) => !!numero && EQUIPO.includes(String(numero).replace(/\D/g, '').slice(-9));
 const ROLES_EQUIPO = ['admin', 'cliente'];   // quién recibe los avisos de chats no derivados a Álvaro
 
 // Pide cotización o una persona. A propósito amplio: un falso rojo entero cuesta menos que un cliente sin atender.
@@ -98,7 +98,7 @@ export async function recalcularEspera(env, jids = null, { ahora = Date.now() } 
   const stmts = [];
   for (const c of lista) {
     let espera = null, necesita = null;
-    if (!esEquipo(c.numero) && c.primero != null) {
+    if (!esNumeroEquipo(c.numero) && c.primero != null) {
       necesita = clasificar({ textos: String(c.textos || '').split(SEP), esperaKapso: !!c.espera_kapso, iaEstado: c.ia_estado || null, botContesto: !!c.bot });
       espera = necesita ? Number(c.primero) : null;
     }
