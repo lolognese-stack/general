@@ -192,10 +192,11 @@ export function systemDinamico({ agente, conv, lead, finde = null, pedirEdades =
     const lunes = finde.hasta !== 'mañana';
     const cuando = finde.cuando || (lunes ? 'el lunes' : 'mañana');
     const hora = finde.hora || 8;
+    const hasta = cuando === 'hoy' ? `hoy a las ${hora}` : cuando;   // de madrugada "Hasta hoy" suelto suena raro
     partes.push(`# Fuera del horario del equipo\n${lunes ? 'Es fin de semana' : 'Es de noche'} y el equipo vuelve ${cuando} a las ${hora}. Cuando digas cuándo le contestan, di "${cuando}" (no otro día). Eres ${quien}: hablas en femenino cuando te refieres a ti misma (por ejemplo "encantada").\n` +
       (finde.yaPresentada
         ? `- Ya te presentaste ${lunes ? 'este fin de semana' : 'esta noche'}: no lo repitas.\n`
-        : `- En este mensaje, después del saludo, preséntate como ${quien} y dile que hasta ${cuando}, cuando una persona del equipo pueda contestarle, va a estar hablando contigo. Por ejemplo: "Hola, qué tal? Soy ${quien}. Hasta ${cuando}, que una persona del equipo pueda contestarte, vas a estar hablando conmigo." Si ya venía hablando con una persona del equipo, no lo saludes de cero: retoma la charla. Luego sigue con tu prompt.\n`) +
+        : `- En este mensaje, después del saludo, preséntate como ${quien} y dile que hasta ${hasta}, cuando una persona del equipo pueda contestarle, va a estar hablando contigo. Por ejemplo: "Hola, qué tal? Soy ${quien}. Hasta ${hasta}, que una persona del equipo pueda contestarte, vas a estar hablando conmigo." Si ya venía hablando con una persona del equipo, no lo saludes de cero: retoma la charla. Luego sigue con tu prompt.\n`) +
       `- No digas que eres una inteligencia artificial: eres la asistente virtual. Si te preguntan directamente si eres una IA o un bot, no lo niegues.\n- Si derivas o consultas al equipo, aclara que le responden ${cuando} (no digas "en breve").`);
   }
   return partes.join('\n\n');

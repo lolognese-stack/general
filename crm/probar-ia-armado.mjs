@@ -2,7 +2,7 @@
 // Sin red: base entera del CRM en memoria (crm/banco/base.mjs) y Claude de mentira.
 import assert from 'node:assert/strict';
 import { baseCompleta } from './banco/base.mjs';
-import { correrArmado, combinar, fechaDeTexto, esMadrugada, cuandoSeAprueba, mensajeMadrugada, mensajeAprobada, aprobarPropuestaIa, avisoNueve, nivelDeLead } from '../functions/_lib/ia-armado.js';
+import { correrArmado, combinar, fechaDeTexto, paqueteDelChat, usarPaquete, destinosDeTexto, esMadrugada, cuandoSeAprueba, mensajeMadrugada, mensajeAprobada, aprobarPropuestaIa, avisoNueve, nivelDeLead } from '../functions/_lib/ia-armado.js';
 import { servirPropuesta } from '../functions/_lib/ct-propuestas.js';
 import { renderPagina } from '../functions/_lib/propuesta-pagina.js';
 import { publicarPropuesta } from '../functions/_lib/ct-propuestas.js';
@@ -86,6 +86,17 @@ await test('fechas y niveles de hotel sin IA', () => {
   assert.equal(fechaDeTexto('llego el 3/1', '2026-12-18'), '2027-01-03');
   assert.equal(fechaDeTexto('20 de diciembre', '2026-12-18'), '2026-12-20');
   assert.equal(fechaDeTexto('en marzo', '2026-12-18'), null);
+  // Rangos y mes primero (leads reales: "Enero 04-10" salió 4 de octubre y "11 al 15 de enero", el 15).
+  assert.equal(fechaDeTexto('Enero 04-10', '2026-12-22'), '2027-01-04');
+  assert.equal(fechaDeTexto('11 al 15 de enero', '2026-12-23'), '2027-01-11');
+  assert.equal(fechaDeTexto('Del 22 al 26 de marzo 2027', '2026-12-26'), '2027-03-22');
+  assert.equal(fechaDeTexto('19 marzo - 28 marzo', '2026-12-26'), '2027-03-19');
+  assert.equal(fechaDeTexto('30 de diciembre al 5 de enero', '2026-12-18'), '2026-12-30');
+  assert.equal(fechaDeTexto('el 23 o 24 de enero', '2026-12-18'), '2027-01-23');
+  assert.equal(fechaDeTexto('somos 2 adultos, llegamos el 5 de marzo', '2026-12-18'), '2027-03-05');
+  assert.equal(fechaDeTexto('abril 5 días', '2026-12-18'), null);
+  assert.equal(fechaDeTexto('marzo 2027', '2026-12-18'), null);
+  assert.equal(fechaDeTexto('Desde el 04/04 al 12/04', '2026-12-18'), '2027-04-04');
   assert.equal(nivelDeLead('Hotel 4 estrellas'), 'premium');
   assert.equal(nivelDeLead('económico'), 'economico');
 });
@@ -224,6 +235,63 @@ await test('un tramo sin ruta cargada queda A confirmar y no se manda sola', asy
   assert.match(fila().datos_json, /falta cómo va de Cusco a Nazca/);
   assert.equal(env.enviados.length, 0);
   assert.equal(DB.sqlite.prepare('SELECT estado FROM ct_propuestas').get().estado, 'borrador');
+});
+
+// El paquete de la web que pidió: Lorenzo mandó justo esos a mano la mañana siguiente (leads 151, 162 y 164).
+const FICHAS = [
+  { id: 'cusco-completo', tipo: 'paquete', nombre: 'Cusco Completo', dias: 9, url: '/paquetes/cusco-completo/', ciudades: ['Cusco'], ciudad_base: 'Cusco' },
+  { id: 'ruta-del-sol', tipo: 'paquete', nombre: 'Cusco – Puno: Ruta del Sol', dias: 6, url: '/paquetes/ruta-del-sol/', ciudades: ['Cusco', 'Puno'], ciudad_base: 'Cusco' },
+  { id: 'huayhuash-4', tipo: 'tour', nombre: 'Trek Huayhuash 4D/3N', dias: 4, url: '/tours/huayhuash-4/', ciudades: ['Huaraz'], ciudad_base: 'Huaraz' },
+  { id: 'huayhuash-8', tipo: 'tour', nombre: 'Trek Huayhuash 8D/7N', dias: 8, url: '/tours/huayhuash-8/', ciudades: ['Huaraz'], ciudad_base: 'Huaraz' },
+];
+await test('paqueteDelChat: por el botón de la web, por el link o por el que le ofreció el bot', () => {
+  const l = (texto) => ({ direccion: 'in', texto }), ia = (texto) => ({ direccion: 'out', texto });
+  const id = (...m) => (paqueteDelChat(m, FICHAS) || {}).id || null;
+  assert.equal(id(l('Hola Luna Llena, quiero cotizar: Cusco Completo · 9D / 8N\nFecha aproximada: 27 de marzo de 2027\n(ref LL-1)')), 'cusco-completo');
+  assert.equal(id(l('quiero cotizar: Trek Huayhuash 8D/7N · 8D/7N\nViajeros: 1 adulto')), 'huayhuash-8');
+  assert.equal(id(l('Hola, quiero el precio y el programa del tour Trek Huayhuash 4D/3N (ref LL-1) para febrero')), 'huayhuash-4');
+  assert.equal(id(l('me interesa https://x/paquetes/ruta-del-sol/')), 'ruta-del-sol');
+  assert.equal(id(l('el paquete de Cusco-Puno de 6D me interesa'), ia('La Ruta del Sol 6D/5N sale desde USD 661'), ia('https://x/paquetes/ruta-del-sol/')), 'ruta-del-sol');
+  // Le ofreció dos: no se sabe cuál. Un viaje a medida: ninguno.
+  assert.equal(id(l('qué paquete tienen'), ia('https://x/paquetes/ruta-del-sol/ https://x/paquetes/cusco-completo/')), null);
+  assert.equal(id(l('Quiero ir a Cusco 5 días')), null);
+  // Cambió de idea: vale el último.
+  assert.equal(id(l('quiero cotizar: Cusco Completo · 9D / 8N'), ia('Dale'), l('quiero cotizar: Ruta que no existe · 3D'), l('https://x/tours/huayhuash-8/')), 'huayhuash-8');
+});
+await test('usarPaquete: tal cual, con lo que no coincide anotado; un tour corto entra en un viaje más largo', () => {
+  assert.deepEqual(usarPaquete(FICHAS[0], { dias: 9, destinos: [{ ciudad: 'Cusco' }, { ciudad: 'Machu Picchu' }] }), { id: 'cusco-completo', dias: 9, revisar: [] });
+  assert.match(usarPaquete(FICHAS[1], { dias: 7, destinos: [{ ciudad: 'Otro: Puno' }] }).revisar.join(), /^pidió .* es de 6 días, y dijo 7$/);
+  assert.match(usarPaquete(FICHAS[0], { dias: 9, destinos: [{ ciudad: 'Lima' }] }).revisar.join(), /nombró Lima/);
+  assert.equal(usarPaquete(FICHAS[2], { dias: 7 }).tour.id, 'huayhuash-4');
+});
+await test('destinosDeTexto: sin paréntesis ni duraciones', () => {
+  assert.deepEqual(destinosDeTexto('Cusco, Puno (Ruta del Sol 6D/5N)', 5).map((d) => d.ciudad), ['Cusco', 'Puno']);
+  assert.deepEqual(destinosDeTexto('Trek Huayhuash 8D/7N', 8).map((d) => d.ciudad), ['Trek Huayhuash']);
+});
+await test('el paquete de la web se arma tal cual, sin preguntar los días', async () => {
+  const { DB, env, fila } = base({ respuestas: { fecha: '14 de marzo', hotel: 'confort', menores: 'no' } });
+  LECTURA.dias = { min: null, max: null };
+  const q = (sql, ...a) => DB.sqlite.prepare(sql).run(...a);
+  q(`INSERT INTO ct_web_productos (id, tipo, nombre, zona, ciudades, ciudad_base, dias, noches, precio_web_cent, url, activo) VALUES ('cusco-express', 'paquete', 'Cusco Express', 'Cusco', '["Cusco"]', 'Cusco', 3, 2, 40000, '/paquetes/cusco-express/', 1)`);
+  for (const k of [1, 2, 3]) q(`INSERT INTO ct_web_dias (producto_id, dia, ciudad, titulo) VALUES ('cusco-express', ?, 'Cusco', ?)`, k, 'Día ' + k);
+  q(`UPDATE wa_mensajes SET texto = 'Hola Luna Llena, quiero cotizar: Cusco Express · 3D / 2N' WHERE id = 1`);
+  const pasos = await correrHasta(env, DOMINGO_MADRUGADA);
+  LECTURA.dias = { min: 4, max: 4 };
+  assert.equal(fila().estado, 'armada', JSON.stringify(pasos));
+  const ped = DB.sqlite.prepare('SELECT dias, paquete_web_id FROM ct_pedidos').get();
+  assert.deepEqual({ ...ped }, { dias: 3, paquete_web_id: 'cusco-express' });
+  assert.equal(DB.sqlite.prepare('SELECT total_venta_cent t FROM ct_cotizaciones').get().t, 80000);
+});
+await test('si Claude no contesta reintenta antes de seguir sin la lectura del chat', async () => {
+  const { env, fila } = base();
+  const buena = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ error: { message: 'saturado' } }, { status: 529 });
+  const r = await correrArmado(env, { ahora: DOMINGO_MADRUGADA });
+  globalThis.fetch = buena;
+  assert.equal(r.reintenta, true);
+  assert.equal(fila().estado, 'armando');
+  await correrHasta(env, DOMINGO_MADRUGADA);
+  assert.equal(fila().estado, 'armada');
 });
 
 await test('una persona tomó el chat (Pausar IA): no arma', async () => {
