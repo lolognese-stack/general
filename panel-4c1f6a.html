@@ -12529,7 +12529,7 @@ function anPasos(s){
     ['Views', n('views'), ''],
     ['Comentarios', n('comentarios'), s.views ? `${anFmt(s.comentarios / s.views * 1000, 1)} cada 1.000 views` : ''],
     ['Seguidores nuevos', n('seguidores_total'), 'pagos y orgánicos'],
-    ['Conversaciones', n('conversaciones'), [deCom, deSeg].filter(Boolean).join('<br>')],
+    ['Conversaciones', n('conversaciones'), s.conversaciones_pieza ? [deCom, deSeg].filter(Boolean).join('<br>') : s.conversaciones ? 'sin pieza de origen anotada' : ''],
     ['Cotizaciones', n('cotizaciones'), pct(s.cotizaciones, s.conversaciones, 'de las conversaciones')],
     ['Ventas', n('ventas'), s.hay.ventas ? pct(s.ventas, s.cotizaciones, 'de las cotizaciones') : ''],
   ];
