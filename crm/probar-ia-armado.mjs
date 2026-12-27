@@ -195,6 +195,37 @@ await test('el chat completa lo que no entró en las preguntas (hotel y menores 
   assert.deepEqual({ ...ped }, { categoria_hotel: 'confort', dias: 4, pasajeros: 2 });
 });
 
+// Los 7 armados reales que fallaron entre el 20 y el 27/12/2026: el cliente nombra tours como si fueran ciudades.
+for (const [destinos, dias, hotel] of [
+  ['Trek Huayhuash', 7, 'confort'], ['Cusco, Machu Picchu', 9, 'confort'],
+  ['Lima, Paracas, Ica, Huacachina, Nazca, Cusco, Valle Sagrado, Maras, Moray', 13, 'economico'],
+  ['Cusco, Machu Picchu, Puno, Titicaca', 7, 'confort'], ['Cusco, Machu Picchu, Montaña de Colores', 5, 'sin_hotel'],
+  ['Machu Picchu', 2, 'economico'], ['Cusco y Machu Picchu', 8, 'sin_hotel'],
+]) await test(`se arma aunque nombre tours como ciudades: ${destinos}, ${dias} días`, async () => {
+  const guardado = { ...LECTURA };
+  Object.assign(LECTURA, { destinos: destinos.split(/, | y /), dias: { min: dias, max: dias } });
+  const { DB, env, fila } = base({ respuestas: { fecha: '14 de marzo', dias, hotel, menores: 'no' }, lead: { destinos } });
+  const pasos = await correrHasta(env, DOMINGO_MADRUGADA);
+  Object.assign(LECTURA, guardado);
+  assert.equal(fila().estado, 'armada', JSON.stringify(pasos));
+  const ped = DB.sqlite.prepare('SELECT * FROM ct_pedidos').get();
+  assert.equal(ped.dias, dias);
+  assert.doesNotMatch(ped.destinos, /Machu|Titicaca|Colores|Sagrado|Maras|Moray/);
+  // Con algo sin definir no sale sola ni de madrugada.
+  const revisar = JSON.parse(fila().datos_json).revisar;
+  assert.equal(env.enviados.length, revisar.length ? 0 : 1);
+  if (process.env.VER) console.log(destinos, dias, '\n  ', ped.destinos, '\n  ', JSON.parse(ped.plan).dias.map((d) => `${d.dia} ${d.desde}>${d.hasta} ${d.medio || ''} ${JSON.stringify(d.tours)}`).join('\n   '), '\n  REVISAR', revisar);
+});
+
+await test('un tramo sin ruta cargada queda A confirmar y no se manda sola', async () => {
+  const { DB, env, fila } = base({ respuestas: { fecha: '14 de marzo', dias: 5, hotel: 'confort', menores: 'no', destinos: 'Cusco y Nazca' } });
+  await correrHasta(env, DOMINGO_MADRUGADA);
+  assert.equal(fila().estado, 'armada');
+  assert.match(fila().datos_json, /falta cómo va de Cusco a Nazca/);
+  assert.equal(env.enviados.length, 0);
+  assert.equal(DB.sqlite.prepare('SELECT estado FROM ct_propuestas').get().estado, 'borrador');
+});
+
 await test('una persona tomó el chat (Pausar IA): no arma', async () => {
   const { DB, env, fila } = base();
   DB.sqlite.prepare(`UPDATE wa_conversaciones SET ia_activa = 0, ia_pausa_motivo = 'manual'`).run();

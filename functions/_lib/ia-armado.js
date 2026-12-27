@@ -8,7 +8,7 @@
 //   propuesta  propuesta con textos de Sonnet 5.5, esfuerzo medio (las del equipo siguen en bajo). Queda ia_pendiente = 1.
 //   envio      noche (lun a sáb 21:00-22:00 y 00:01-8:00, domingo todo el día, hora de Perú): publica y la manda con el aviso.
 //              De 22 a 24 espera al equipo (decisión del dueño, 18/12: antes era de 21 a 24).
-//              De día: no publica ni manda nada; avisa al equipo para que la revise.
+//              De día, o si algo quedó sin definir (cerrarPlan): no publica ni manda nada; avisa al equipo para que la revise.
 // Si falta un dato o algo da error, no arma: el chat queda en rojo para una persona y se avisa al celular.
 //
 // Aprobación: aprobarPropuestaIa() saca el aviso y el "Precio estimado" (la página se dibuja en vivo con ia_pendiente) y,
@@ -17,11 +17,12 @@
 import { claudeJson, registrarTokens, MODELO_RADAR } from './claude.js';
 import { ESQUEMA, promptSistema, mensajeUsuario, chatComoTexto, armarReporteWa, HOTEL_A_COTIZADOR } from './wa-radar.js';
 import { enPeru } from './radar.js';
-import { precargarPlan, NIVELES } from './ct-plan.js';
+import { precargarPlan, leerPlan, revisarPlan, trasladoDelDia, coberturaDe, NIVELES } from './ct-plan.js';
+import { candidatosDe, buscarTour, esMapiConNoche } from './ct-armado.js';
 import { cargarCatalogo, cargarWeb, cargarRutas, crearPedido } from './ct-cotizaciones.js';
 import { generarPropuesta, publicarPropuesta, enviarPropuesta } from './ct-propuestas.js';
 import { avisar } from './push.js';
-import { proximaFecha } from './ct-lugares.js';
+import { proximaFecha, excursionDe, esAguasCalientes, norm } from './ct-lugares.js';
 
 export const POR = 'IA';
 const APP = '/panel-4c1f6a?app=1';
@@ -143,6 +144,74 @@ export function combinar({ r = {}, lead = {}, v = null, hoy }) {
   };
 }
 
+// ---------- el plan sin una persona que lo complete ----------
+// Lo que el cliente nombra como destino muchas veces es un tour ("Machu Picchu", "Titicaca", "Montaña de Colores"), no una
+// ciudad donde dormir. En el panel lo acomoda una persona; acá pasa a excursión y sus noches van a la ciudad de donde sale.
+// Entre el 20 y el 27/12/2026 los 7 armados con datos completos fallaron por esto ("elegí cómo va de Cusco a Machu Picchu").
+export function ubicarLugares({ destinos = [], excursiones = [], dias = null, sinHotel = false }, candidatos = []) {
+  const out = [], nuevas = [], revisar = [];
+  const sumar = (ciudad, noches) => {
+    const ya = out.find((x) => norm(x.ciudad) === norm(ciudad));
+    if (ya) ya.noches += noches; else out.push({ ciudad, noches });
+  };
+  for (const d of destinos) {
+    const e = esAguasCalientes(d.ciudad) ? null : excursionDe(d.ciudad);
+    if (e && e.base) { nuevas.push(e.nombre); sumar(e.base, d.noches); continue; }
+    // Un trek de varios días escrito como destino ("Trek Huayhuash"): el más largo que entra en el viaje, desde su ciudad.
+    const treks = e || !/\btrek|\bcamino\b|\bcaminata\b/.test(norm(d.ciudad)) ? [] : buscarTour(d.ciudad, candidatos, { soloNombre: true }).filter((c) => c.dias > 1 && (!dias || c.dias < dias));
+    if (treks.length) {
+      const t = treks.reduce((a, b) => (b.dias > a.dias ? b : a));
+      nuevas.push(t.nombre); sumar(t.ciudad, d.noches);
+      revisar.push(`"${d.ciudad}": la IA eligió ${t.nombre}`);
+      continue;
+    }
+    // El día por día puede volver a una ciudad (Cusco, Aguas Calientes, Cusco): ese orden se respeta.
+    const u = out[out.length - 1];
+    if (u && norm(u.ciudad) === norm(d.ciudad)) u.noches += d.noches; else out.push({ ...d });
+  }
+  let lista = [...new Set(nuevas)];
+  // "Valle Sagrado Maras Moray" ya trae Valle Sagrado.
+  if (lista.includes('Valle Sagrado Maras Moray')) lista = lista.filter((x) => x !== 'Valle Sagrado');
+  // Dos días y solo Machu Picchu: el full day no entra entre la llegada y la vuelta; es el 2D/1N con noche en Aguas Calientes.
+  if (dias === 2 && !sinHotel && lista.length === 1 && lista[0] === 'Machu Picchu') {
+    const c = candidatos.find(esMapiConNoche);
+    if (c) { lista = [c.nombre]; revisar.push(`viaje de 2 días a Machu Picchu: la IA eligió ${c.nombre}`); }
+  }
+  const pedidas = excursiones.map((x) => norm(x));
+  return { destinos: out, excursiones: [...excursiones, ...lista.filter((x) => !pedidas.some((p) => p.includes(norm(x))))], revisar };
+}
+
+// Deja el plan listo para crear el pedido. Lo que en el panel elige una persona (cómo se va de una ciudad a otra, un tour que
+// no se reconoce) queda "A confirmar" y anotado en `revisar`: con algo anotado la propuesta se arma, pero no se manda sola.
+export function cerrarPlan(plan, ctx) {
+  const revisar = [];
+  const dias = plan.dias.map((d) => ({ ...d, tours: d.tours.map((t) => {
+    if (!t.pendiente) return t;
+    revisar.push(`"${t.texto}" no está en el tarifario ni en la web`);
+    const { pendiente, ...resto } = t;
+    return resto;
+  }) }));
+  // Un tour sin ficha cayó en el primer día libre, que puede ser de otra ciudad: va a uno de la suya.
+  const en = (d, c) => norm(d.desde) === norm(c) && norm(d.hasta) === norm(c);
+  for (const d of dias) for (const t of [...d.tours]) {
+    const base = t.texto && !t.servicio_id && !t.web_id ? (excursionDe(t.texto) || {}).base : null;
+    const otro = base && !en(d, base) ? dias.find((x) => !x.tours.length && en(x, base)) || dias.find((x) => !x.tours.length && norm(x.hasta) === norm(base)) : null;
+    if (otro) { d.tours = d.tours.filter((x) => x !== t); otro.tours.push(t); }
+  }
+  const cob = coberturaDe(dias, ctx);
+  dias.forEach((d, i) => {
+    const tr = trasladoDelDia(d, cob[i]);
+    if (!tr || d.medio) return;
+    d.medio = 'auto';
+    revisar.push(`día ${d.dia}: falta cómo va de ${tr.desde || 'la llegada'} a ${tr.hasta || 'la salida'}`);
+  });
+  const n = dias.length;
+  dias.forEach((d, i) => {
+    if (n > 2 && (i === 0 || i === n - 1) && d.tours.some((t) => !t.parte)) revisar.push(`día ${d.dia}: quedó un tour el día de ${i ? 'la vuelta' : 'llegada'}`);
+  });
+  return { plan: { ...plan, dias }, revisar };
+}
+
 // ---------- estado ----------
 async function guardarPaso(env, id, campos) {
   const cols = Object.keys(campos);
@@ -190,16 +259,19 @@ async function pasoDatos(env, arm) {
   const { faltan, datos } = combinar({ r: parse(arm.respuestas_json, {}), lead, v, hoy });
   if (faltan.length) return fallar(env, arm, `faltan datos: ${faltan.join(', ')}`, { lead });
   const [catalogo, web, rutas] = [await cargarCatalogo(env), await cargarWeb(env), await cargarRutas(env)];
-  const plan = precargarPlan({ destinos: datos.destinos, excursiones: datos.excursiones, dias: datos.dias, paquete_web_id: null, categoria_hotel: datos.categoria_hotel }, { catalogo, web, rutas });
-  const ambar = (plan.dias || []).flatMap((d) => (d.tours || []).filter((t) => t.pendiente).map((t) => t.texto));
-  if (ambar.length) return fallar(env, arm, `tours que no se reconocen: ${ambar.join(', ')}`, { lead });
+  const candidatos = candidatosDe({ catalogo, web, incluirSinTarifa: true });
+  const lugares = ubicarLugares({ destinos: datos.destinos, excursiones: datos.excursiones, dias: datos.dias, sinHotel: datos.categoria_hotel === 'sin_hotel' }, candidatos);
+  const cerrado = cerrarPlan(precargarPlan({ destinos: lugares.destinos, excursiones: lugares.excursiones, dias: datos.dias, paquete_web_id: null, categoria_hotel: datos.categoria_hotel }, { catalogo, web, rutas }), { catalogo, web, rutas });
+  const plan = cerrado.plan, revisar = [...lugares.revisar, ...cerrado.revisar];
+  const mal = [...leerPlan(plan).errores, ...revisarPlan(plan, { catalogo, web, rutas })];
+  if (mal.length) return fallar(env, arm, mal.join('; '), { lead });
   const pedido = {
     plan, nombre: lead.nombre || conv.nombre_perfil || 'Cliente', pais: lead.pais || (v && v.desde_donde) || null,
     fecha_inicio: datos.fecha_inicio, adultos: datos.adultos, menores: datos.menores, pasajeros: datos.personas,
     lead_id: lead.id, conversacion_id: conv.id, origen: 'chat',
-    pedidos_especiales: 'Armado por la IA a partir del chat. Revisar antes de aprobar.',
+    pedidos_especiales: ['Armado por la IA a partir del chat. Revisar antes de aprobar.', ...revisar.map((x) => `- ${x}`)].join('\n').slice(0, 1000),
   };
-  await guardarPaso(env, arm.id, { datos_json: JSON.stringify({ ...datos, pedido }), lead_id: lead.id, paso: 'pedido' });
+  await guardarPaso(env, arm.id, { datos_json: JSON.stringify({ ...datos, revisar, pedido }), lead_id: lead.id, paso: 'pedido' });
   return { id: arm.id, paso: 'datos', ok: true };
 }
 
@@ -231,10 +303,11 @@ async function pasoEnvio(env, arm, ahora = new Date()) {
   const prop = await env.DB.prepare(`SELECT p.id, p.slug, ped.nombre FROM ct_propuestas p JOIN ct_pedidos ped ON ped.id = p.pedido_id WHERE p.id = ?`).bind(arm.propuesta_id).first();
   if (!prop) return fallar(env, arm, 'la propuesta ya no existe');
   const nombre = String(prop.nombre || '').trim().split(/\s+/)[0] || 'hola';
-  if (!esMadrugada(ahora)) {
-    // De día no sale nada: la revisa el equipo y la manda como siempre.
+  const revisar = (parse(arm.datos_json, {}) || {}).revisar || [];
+  if (!esMadrugada(ahora) || revisar.length) {
+    // De día no sale nada, y de madrugada tampoco si algo quedó sin definir: la revisa el equipo y la manda como siempre.
     await guardarPaso(env, arm.id, { estado: 'armada', paso: 'lista', armada_en: ahora.toISOString() });
-    await avisar(env, [{ tipo: 'propuesta', titulo: 'Propuesta de IA para revisar', texto: `${prop.nombre}: la IA armó la propuesta. Revísala y mándala desde Propuestas.`, url: `${APP}#/propuestas`, tag: `ia-prop-${prop.id}` }]).catch(() => {});
+    await avisar(env, [{ tipo: 'propuesta', titulo: 'Propuesta de IA para revisar', texto: `${prop.nombre}: la IA armó la propuesta. ${revisar.length ? `Falta definir: ${revisar.join('; ').slice(0, 160)}` : 'Revísala y mándala desde Propuestas'}.`, url: `${APP}#/propuestas`, tag: `ia-prop-${prop.id}` }]).catch(() => {});
     return { id: arm.id, paso: 'envio', ok: true, enviada: false };
   }
   const pub = await publicarPropuesta(env, prop.id, {}, POR);
