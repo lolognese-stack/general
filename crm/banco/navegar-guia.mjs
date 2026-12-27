@@ -1,6 +1,6 @@
 // Prueba en navegador de la guía del setter (guia-4c1f6a.js, migración 109), contra el banco local.
 // Uso: node crm/banco/navegar-guia.mjs <carpeta-de-capturas> [carpeta-del-panel]
-// Una mañana entera con clientes inventados: Empezar, contestar cada paso, "No puedo ahora", pedir un OK, y el final.
+// Un día entero con clientes inventados: contestar, cotizar, aprobar o pedir la aprobación, seguimientos y cierre.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -39,11 +39,13 @@ catch { console.error('Falta puppeteer-core: PUPPETEER_DIR=<carpeta que lo tiene
 const navegador = await lanzar.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: process.env.CHROME ? ['--no-sandbox'] : [] });
 const errores = [];
 let n = 0;
-async function abrir(token, nombre, vista) {
+async function abrir(token, nombre, vista, hora = 9) {
   const ctx = await navegador.createBrowserContext(), p = await ctx.newPage();
   await p.setViewport(vista);
   p.on('pageerror', (e) => errores.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource|fonts\.g/.test(m.text())) errores.push('consola: ' + m.text()); });
+  // Hora de Lima fija, para que el modo cierre (desde las 16:30) no dependa de cuándo se corre la prueba.
+  await p.evaluateOnNewDocument((h) => { Date.prototype.getUTCHours = () => h; Date.prototype.getUTCDay = () => 2; }, hora);
   await p.evaluateOnNewDocument((t, u) => { try { localStorage.setItem('crm_token', t); localStorage.setItem('crm_usuario', u); localStorage.setItem('ct_usuario', u); } catch (e) {} }, token, nombre);
   return p;
 }
@@ -162,16 +164,86 @@ await paso('celular: la franja, el chat y la caja entran en la pantalla', async 
   assert.ok(m.abajo <= m.alto + 1 && m.ancho <= 390 && m.hilo > 90, JSON.stringify(m));
   await boton('nopuedo', c); await c.waitForSelector('#guia-np[open]'); await foto('c3-no-puedo', c);
 });
-await paso('4: un pedido a medias lleva al pedido y marca el botón que toca', async () => {
-  await sql(`UPDATE waweb_chats SET espera_desde = NULL, necesita = NULL; ${chat(908, 'Sofía Mena', '51911000908', 'Dale', 5, 'quieto')}`);
+await paso('4: cotizar de a un botón, y una excepción se manda a aprobar', async () => {
+  await sql(`UPDATE waweb_chats SET espera_desde = NULL, necesita = NULL; ${chat(908, 'Sofía Mena', '51911000908', 'Dale', 5, 'quieto')} ${chat(909, 'Bruno Lara', '51911000909', 'Dale', 5, 'quieto')}`);
   const h = { 'x-crm-token': 'tok-admin', 'x-crm-usuario': 'Goat', 'content-type': 'application/json' };
-  const post = async (r, b) => (await fetch(`${base}/api/ct/${r}`, { method: 'POST', headers: h, body: JSON.stringify(b) })).json();
-  const ped = await post('pedidos', { nombre: 'Sofía Mena', pasajeros: 2, destinos: [{ ciudad: 'Cusco', noches: 3 }], fecha_inicio: '2027-03-14', dias: 4, categoria_hotel: 'sin_hotel', lead_id: 908 });
-  await post(`cotizaciones/${ped.cotizacion_id}/lineas`, { dia: 1, tipo: 'manual', descripcion: 'City tour privado', neto: '800' });
-  await p.click('#guia-btn'); await titulo('cotización de Sofía Mena'); await boton('siguiente');
-  await titulo('^Terminá la cotización de Sofía Mena$');
-  await p.waitForFunction(() => document.getElementById('guia-foco').textContent.includes('#ct-'), { timeout: 15000 });
-  await foto('11-pedido');
+  const post = async (r, b) => { const x = await fetch(`${base}/api/ct/${r}`, { method: 'POST', headers: h, body: JSON.stringify(b) }); return { status: x.status, ...(await x.json()) }; };
+  const nuevo = (nombre, lead_id, pasajeros) => post('pedidos', { nombre, pasajeros, destinos: [{ ciudad: 'Cusco', noches: 3 }], fecha_inicio: '2027-03-14', dias: 4, categoria_hotel: 'sin_hotel', lead_id });
+  const a = await nuevo('Sofía Mena', 908, 2);
+  await post(`cotizaciones/${a.cotizacion_id}/lineas`, { dia: 1, tipo: 'traslado', que: 'Traslado a Ollantaytambo' });   // sin precio
+  await p.click('#guia-btn'); await titulo('otiza[lr].* Sofía Mena'); await boton('siguiente');
+  await titulo('^Resolvé lo que falta: día 1$');
+  await p.waitForFunction(() => /data-ed-falta/.test(document.getElementById('guia-foco').textContent), { timeout: 15000 });
+  await foto('11-falta');
+  // El setter le pone un precio a mano: pasa a ser una excepción y el servidor tampoco lo deja aprobar.
+  await p.click('[data-ed-falta]'); await p.waitForSelector('#ct-dlg[open]'); await titulo('^Cotizale a Sofía Mena$');
+  await p.waitForFunction(() => /#ct-dlg/.test(document.getElementById('guia-foco').textContent)); await foto('12-ventana');
+  await p.focus('#ct-dlg [name="neto"]'); await p.keyboard.type('80'); await p.click('#ct-dlg .pie .prim');
+  await titulo('^Pedí la aprobación para Sofía Mena$'); await marcado('#ct-pasar');
+  assert.match(await texto('#guia p'), /precio puesto a mano/); assert.equal(await p.$('#ct-aprobar'), null); await foto('13-excepcion');
+  const r = await fetch(`${base}/api/ct/cotizaciones/${a.cotizacion_id}/aprobar`, { method: 'POST', headers: { ...h, 'x-crm-token': 'tok-equipo' }, body: '{}' });
+  assert.equal(r.status, 409); assert.match((await r.json()).error, /Pedir aprobación/);
+  assert.equal((await post(`cotizaciones/${a.cotizacion_id}/revision`, { revisor: 'Álvaro' })).ok, true);
+  await p.evaluate(() => window.guia.refrescar()); await titulo('^Listo con Sofía Mena$');
+  // Aprobada por Goat: vuelve sola a la fila, para generar y mandar.
+  const ok = await post(`cotizaciones/${a.cotizacion_id}/aprobar`, {}); assert.equal(ok.status, 200, ok.error);
+  await p.evaluate(() => window.guia.refrescar()); await boton('siguiente'); await titulo('^Generá la propuesta de Sofía Mena$'); await marcado('#ct-prop-gen'); await foto('14-generar');
+  await sql(`UPDATE ct_pedidos SET estado = 'perdida'`);
+  // Sin excepciones, el setter aprueba solo, sin pasar por revisión.
+  const b = await nuevo('Bruno Lara', 909, 2);
+  await p.evaluate(() => window.guia.refrescar()); await titulo('^Listo con'); await boton('siguiente');
+  await titulo('^(Aprobá la cotización de Bruno Lara|Resolvé)');
+  const v = await (await fetch(`${base}/api/ct/cotizaciones/${b.cotizacion_id}`, { headers: h })).json();
+  assert.deepEqual(v.excepciones, []);
+  if (!v.pendientes.total && v.lineas.length) { await marcado('#ct-aprobar'); await foto('15-aprobar'); }
+  await sql(`UPDATE ct_pedidos SET estado = 'perdida'`);
+});
+await paso('6: seguimientos en WhatsApp: el texto escrito, el audio, y los que dejaron de contestar', async () => {
+  const D = 86400, dia = (d) => new Date(Date.now() - 5 * 3600e3 - d * D * 1000).toISOString().slice(0, 10);
+  const seguido = (id, nombre, num, slug, dias, toques) => `${chat(id, nombre, num, 'Hola', 24 * 40, 'quieto')} UPDATE waweb_chats SET ultimo_ts = ${seg - 30 * D} WHERE lead_id = ${id};
+    INSERT INTO propuestas (slug, numero, cliente) VALUES ('${slug}', 'LL-${id}', '${nombre}');
+    INSERT INTO propuesta_seguimientos (slug, lead_id, dia0, estado, creado_en) VALUES ('${slug}', ${id}, '${dia(dias)}', 'activa', '${dia(dias)} 15:00:00');
+    ${toques.map(([d, f]) => `INSERT INTO propuesta_toques (slug, dia, accion, por, fecha, creado_en) VALUES ('${slug}', ${d}, 'manual', 'Luis', '${dia(f)}', '${dia(f)} 15:00:00');`).join(' ')}`;
+  await sql(`UPDATE waweb_chats SET archivado = 1; ${seguido(920, 'Lucía Ramos', '51911000920', 'lucia-abc123', 6, [[2, 4]])} ${seguido(921, 'Tomás Vera', '51911000921', 'tomas-abc123', 9, [[2, 7], [5, 4]])}
+    ${chat(922, 'Nora Gil', '51911000922', 'Hola, info?', 50, 'quieto')} UPDATE waweb_chats SET ultimo_de_mi = 1, ultimo_ts = ${seg - 26 * H} WHERE lead_id = 922;
+    INSERT INTO waweb_mensajes (jid, id, de_mi, ts, tipo, texto, enviado_por, actualizado_en) VALUES ('${jid('51911000922')}', 'n1', 1, ${seg - 26 * H}, 'texto', 'Qué fechas tienes?', 'Luis', ${ms});`);
+  const q = await abrir('tok-equipo', 'Luis', compu);
+  await q.goto(`${base}/panel-4c1f6a#/leads`, { waitUntil: 'domcontentloaded' }); await q.waitForSelector('#guia-btn', { timeout: 15000 }); await q.click('#guia-btn');
+  await titulo('Hay 3 cosas', q); await boton('empezar', q);
+  const hechos = new Set();
+  for (let k = 0; k < 3; k++) {
+    await q.waitForFunction(() => document.getElementById('guia').dataset.modo === 'paso' && /Lucía|Tomás|Nora/.test(document.querySelector('#guia h2').textContent));
+    const t = await texto('#guia h2', q), n = /Lucía|Tomás|Nora/.exec(t)[0]; hechos.add(n);
+    await enChat(n, q); await marcado('#wa-form', q);
+    if (n === 'Lucía') {
+      assert.match(t, /seguimiento del día 5/); await q.waitForFunction(() => /pasaporte/.test(document.getElementById('wa-txt').value)); await foto('16-seguimiento', q); await q.click('#wa-send');
+    } else if (n === 'Tomás') {
+      assert.match(t, /Grabale un audio/); assert.equal(await q.$eval('#wa-txt', (x) => x.value), ''); await foto('17-audio', q); await boton('tocado', q);
+    } else {
+      assert.match(t, /Escribile de nuevo/); await q.waitForFunction(() => /Hola Nora! .*fechas/.test(document.getElementById('wa-txt').value)); await foto('18-callado', q); await q.click('#wa-send');
+    }
+    await titulo('^Listo con ' + n, q); await boton('siguiente', q);
+  }
+  assert.equal(hechos.size, 3); await titulo('^Listo, no te queda nada$', q);
+  // No salió ningún hueco sin completar.
+  await q.focus('#wa-txt'); await q.keyboard.type('Hola [novedad real]'); const antes = (await (await fetch(base + '/__banco/puente-enviados')).json()).length;
+  await q.click('#wa-send'); await new Promise((r) => setTimeout(r, 400));
+  assert.equal((await (await fetch(base + '/__banco/puente-enviados')).json()).length, antes);
+  await q.browserContext().close();
+});
+await paso('cierre: desde las 16:30 solo lo de hoy, los borradores, y "podés irte"', async () => {
+  await sql(`UPDATE waweb_chats SET archivado = 1; ${chat(930, 'Rita Sol', '51911000930', 'Precio?', 1)} ${chat(931, 'Hugo Paz', '51911000931', 'Dale', 5, 'quieto')} ${chat(932, 'Vera Luz', '51911000932', 'Ok', 5, 'quieto')}
+    INSERT INTO waweb_pendientes (jid, texto, creado_por, creado_en) VALUES ('${jid('51911000931')}', 'tren', 'Luis', ${ms});
+    INSERT INTO leads (id, nombre, whatsapp, fuente, etapa, creado_en, actualizado_en) VALUES (933, 'Lead Tarde', '+51911000933', 'Formulario viaje', 'lead_nuevo', '${new Date(ms).toISOString()}', '2026-12-01');`);
+  const q = await abrir('tok-equipo', 'Luis', compu, 17);
+  await q.evaluateOnNewDocument((j) => { try { if (!localStorage.getItem('bor_ya')) { localStorage.setItem('bor_ya', '1'); localStorage.setItem('wa_borradores', JSON.stringify({ [j]: { t: 'Te cuento que', ts: Date.now() } })); } } catch (e) {} }, jid('51911000932'));
+  await q.goto(`${base}/panel-4c1f6a#/leads`, { waitUntil: 'domcontentloaded' }); await q.waitForSelector('#guia-btn', { timeout: 15000 }); await q.click('#guia-btn');
+  await titulo('^Hora de cerrar\\. Quedan 3 cosas para hoy$', q); await foto('19-cierre', q); await boton('empezar', q);
+  await titulo('^Contestale a Rita Sol$', q); await enChat('Rita Sol', q); await escribir('Hola Rita! Te cuento mañana', q); await titulo('^Listo con Rita', q); await boton('siguiente', q);
+  await titulo('^Mandá o borrá el mensaje de Vera Luz$', q); await enChat('Vera Luz', q); await marcado('#wa-form', q); await q.click('#wa-send'); await titulo('^Listo con Vera', q); await boton('siguiente', q);
+  await titulo('^Cotizale a Hugo Paz: tren$', q); await boton('manana', q); await titulo('^Hugo Paz queda para mañana', q); await boton('siguiente', q);
+  await titulo('^Listo, podés irte$', q); assert.match(await texto('#guia p', q), /Queda 1 cosa de «Por contactar»/); await foto('20-podes-irte', q);
+  await q.browserContext().close();
 });
 await paso('Álvaro no ve la guía', async () => {
   const a = await abrir('tok-cotizador', 'Álvaro', compu);

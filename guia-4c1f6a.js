@@ -26,15 +26,29 @@
 
   // ---------- datos ----------
   async function api(ruta = '', body) {
-    const r = await fetch('/api/waweb/' + (ruta.startsWith('?') || !ruta ? 'guia' + ruta : ruta), {
+    const r = await fetch(ruta.startsWith('/') ? ruta : '/api/waweb/' + (ruta.startsWith('?') || !ruta ? 'guia' + ruta : ruta), {
       method: body ? 'POST' : 'GET', headers: { 'x-crm-token': lee('crm_token') || '', 'x-crm-usuario': encodeURIComponent(yo()), ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || `error ${r.status}`);
     return d;
   }
-  const todos = () => [...(fila ? fila.items : []), ...segs.items];
-  const cuentas = () => { const c = fila ? [...fila.cuenta] : [0, 0, 0, 0, 0, 0]; c[5] = segs.items.length; return c; };
+  // Desde las 16:30 la guía pasa a modo cierre: solo lo que no puede quedar así hasta mañana. Los pasos 5 y 6 esperan.
+  const CIERRE = 16.5, FIN_DIA = 21;
+  function cerrando() {
+    const d = new Date(Date.now() - 5 * 3600e3), h = d.getUTCHours() + d.getUTCMinutes() / 60;
+    return d.getUTCDay() !== 0 && h >= CIERRE && h < FIN_DIA;
+  }
+  // Mensajes empezados y sin mandar en este dispositivo.
+  const borradores = () => (window.wa && window.wa.sinMandar ? window.wa.sinMandar() : []).map((b) => ({ paso: 3, tipo: 'borrador', clave: 'bor:' + b.jid, jid: b.jid, nombre: b.nombre || 'este cliente', frase: b.texto.replace(/\s+/g, ' ').slice(0, 90), desde: b.ts }));
+  function todos() {
+    const f = fila ? fila.items : [];
+    if (!cerrando()) return [...f, ...segs.items];
+    const dia = f.filter((i) => i.paso <= 4), con = new Set(dia.map((i) => i.jid).filter(Boolean));
+    return [...dia, ...borradores().filter((b) => !con.has(b.jid))].sort((a, b) => a.paso - b.paso);
+  }
+  const paraManana = () => (cerrando() ? [...(fila ? fila.items : []).filter((i) => i.paso > 4), ...segs.items].length : 0);
+  const cuentas = () => { const c = [0, 0, 0, 0, 0, 0]; for (const i of todos()) c[i.paso - 1]++; return c; };
 
   // Los seguimientos cuestan más de calcular: al abrir, cada 5 minutos, y seguido solo mientras se está en ellos.
   async function pedir(conSegs) {
@@ -52,10 +66,16 @@
   async function refrescar(conSegs) {
     if (!prendida) return;
     clearTimeout(tPoll);
-    if (document.visibilityState === 'visible') { await pedir(conSegs); if (!falla) revisar(); pintar(); }
+    if (document.visibilityState === 'visible') { await pedir(conSegs); if (!falla) { revisar(); ponerAlDia(); } pintar(); }
     clearTimeout(tPoll); tPoll = setTimeout(refrescar, 15000);
   }
 
+  // Lo aprobaron o pidieron cambios desde otro dispositivo: el pedido abierto quedó viejo y se vuelve a pintar.
+  function ponerAlDia() {
+    const c = actual && actual.pedido_id && /^#\/cotizaciones/.test(location.hash) && window.ct && window.ct.paso ? window.ct.paso() : null;
+    const i = c && todos().find((x) => x.pedido_id === c.id && x.estado);
+    if (i && i.estado !== c.estado && !document.querySelector('dialog[open]')) window.ct.repintar();
+  }
   // Con los datos nuevos: ¿el paso en el que se está ya quedó hecho?
   function revisar() {
     if (modo !== 'paso' || !actual) return;
@@ -89,6 +109,15 @@
     if (i.paso === 6) refrescar(true);
   }
 
+  // Mandó algo en el chat del seguimiento en el que está: el toque queda hecho. Un audio o un video cuenta solo si va adjunto.
+  async function trasMandar(d) {
+    const i = actual;
+    if (modo !== 'paso' || !i || i.tipo !== 'seguimiento' || !d || d.que !== 'enviar' || !enSuChat(i) || (i.medio && !d.archivo)) return;
+    await tocar(i).catch((e) => aviso('No se pudo anotar el seguimiento: ' + e.message, true));
+  }
+  // "Caliente" sin toque para hoy: se le escribió, vuelve mañana. No se adelanta la secuencia.
+  const tocar = (i) => (i.dia ? api('/api/seguimientos', { accion: 'hecho', slug: i.slug, dia: i.dia, por: yo() }) : api('', { accion: 'saltar', clave: i.clave, motivo: 'cliente', nombre: i.nombre }));
+
   // ---------- a dónde lleva cada paso ----------
   function ruta(i) {
     if (i.tipo === 'chat') return '#/whatsapp?c=' + encodeURIComponent(i.jid);
@@ -96,6 +125,11 @@
     if (i.tipo === 'pendiente') return i.pedido_id ? '#/cotizaciones/pedido/' + i.pedido_id : '#/whatsapp?c=' + encodeURIComponent(i.jid);
     if (i.tipo === 'pedido') return '#/cotizaciones/pedido/' + i.pedido_id;
     if (i.tipo === 'contactar') return '#/whatsapp?numero=' + i.numero;
+    if (i.tipo === 'borrador') return '#/whatsapp?c=' + encodeURIComponent(i.jid);
+    // El texto del toque queda escrito, sin mandar. Los de audio y video se leen en la franja.
+    const t = i.texto && !i.medio ? '&texto=' + encodeURIComponent(i.texto) : '';
+    if (i.jid) return '#/whatsapp?c=' + encodeURIComponent(i.jid) + t;
+    if (i.numero) return '#/whatsapp?numero=' + i.numero + t;
     return i.conversacion_id ? '#/inbox?c=' + i.conversacion_id : '#/inbox';
   }
   function ir(i) { const r = ruta(i); if (location.hash !== r) location.hash = r; }
@@ -107,11 +141,11 @@
     return !!c && ((i.jid && c.jid === i.jid) || (suf(i.numero).length >= 8 && suf(c.numero) === suf(i.numero)));
   }
   function enLugar(i) {
-    if (enSuChat(i)) return i.tipo !== 'ia' && i.tipo !== 'seguimiento';
+    if (enSuChat(i)) return i.tipo !== 'ia';
     const h = location.hash;
     if (i.tipo === 'ia') return /^#\/propuestas/.test(h);
     if (i.pedido_id) return new RegExp(`^#/cotizaciones/(pedido|editar)/${i.pedido_id}(\\D|$)`).test(h);
-    if (i.tipo === 'seguimiento') return /^#\/inbox/.test(h) && (!i.conversacion_id || h.includes('c=' + i.conversacion_id));
+    if (i.tipo === 'seguimiento' && !i.jid && !i.numero) return /^#\/inbox/.test(h) && (!i.conversacion_id || h.includes('c=' + i.conversacion_id));
     return false;
   }
 
@@ -126,23 +160,56 @@
     if (i.tipo === 'chat') return { ...escribir, h: `Contestale a ${n}`, t: `${dijo}${cuando}. Escribile abajo, en lo marcado, y mandalo.` };
     if (i.tipo === 'ia') return { h: `Revisá la propuesta de ${n}`, t: `La armó y la mandó sola la IA${cuando}. Abrí el pedido, fijate que los días y los precios estén bien, y tocá «Aprobar».`,
       foco: [`#pp-ia-lista tr:has([data-aprobar-ia="${i.id}"])`], b: [] };
-    if (i.tipo === 'pendiente') {
-      const base = { h: `Cotizale a ${n}: ${i.falta}`, b: [['mandado', 'Ya se lo mandé']] };
-      if (enSuChat(i) && !i.pedido_id) return { ...base, t: 'Tocá «Nuevo pedido» y armá la cotización. Si es solo un precio, escribíselo abajo. Cuando el cliente ya lo tenga, tocá «Ya se lo mandé».',
-        foco: ['#wa-pedido', '#wa-nuevo-pedido', '#wa-form'], b: [...base.b, ...(visible(document.getElementById('wa-nuevo-pedido')) ? [] : [['pedido', 'Nuevo pedido']])] };
-      if (enSuChat(i)) return { ...base, t: 'Mandáselo por acá. Cuando el cliente ya lo tenga, tocá «Ya se lo mandé».', foco: ['#wa-form'] };
-      return { ...base, t: 'Agregalo en este pedido y mandáselo por WhatsApp. Cuando el cliente ya lo tenga, tocá «Ya se lo mandé».', foco: ['#ct-prop-wa', '#ct-aprobar:not([disabled])', '#ct-pasar', '#ct-prop-gen'] };
-    }
-    if (i.tipo === 'pedido') {
-      const mandar = ['#ct-prop-wa', '#ct-prop-gen'];
-      if (enSuChat(i)) return { h: `Mandale la propuesta a ${n}`, t: 'El mensaje ya está escrito. Leelo y tocá la flecha de enviar.', foco: ['#wa-form'], b: [] };
-      if (i.estado === 'enviada') return { h: `Mandale la propuesta a ${n}`, t: 'Está publicada, pero todavía no le llegó por WhatsApp. Tocá «Mandar por WhatsApp».', foco: mandar, b: [] };
-      if (i.estado === 'aprobada') return { h: `Mandale la propuesta a ${n}`, t: 'Generala, leela entera y tocá «Mandar por WhatsApp».', foco: mandar, b: [] };
-      if (i.estado === 'en_revision') return { h: `Aprobá la cotización de ${n}`, t: 'Si tiene descuento, son 6 personas o más, o hay algo que no está en el cotizador, no la apruebes: tocá «No puedo ahora» y pedí el OK.', foco: ['#ct-aprobar', ...mandar], b: [] };
-      return { h: `Terminá la cotización de ${n}`, t: 'Poné los precios que falten. Cuando no quede ninguno, tocá «Pedir aprobación».', foco: ['#ct-pasar', '#ct-aprobar', ...mandar], b: [] };
-    }
+    if (i.tipo === 'pendiente' || i.tipo === 'pedido') return guionCotizar(i);
+    if (i.tipo === 'borrador') return { ...escribir, h: `Mandá o borrá el mensaje de ${n}`, t: `Quedó escrito y sin mandar: «${i.frase}».` };
     if (i.tipo === 'contactar') return { h: `Escribile a ${n} por primera vez`, t: `${i.instagram ? 'Dejó su número por Instagram' : 'Dejó sus datos en la web'}${cuando}. El mensaje ya está escrito: leelo y tocá la flecha de enviar.`, foco: ['#wa-form'], b: [] };
-    return { h: `Hacé el seguimiento de ${n}`, t: `${i.toque ? `Hoy toca: ${i.toque}${i.dia ? ` (día ${i.dia})` : ''}. ` : ''}${i.conversacion_id ? 'Seguí lo que dice la tarjeta marcada.' : 'Buscalo en la lista del Inbox.'}`, foco: ['#ib-seg'], b: [] };
+    if (i.tipo === 'callado') {
+      if (i.dia === 'curioso') return { h: `Pasá a ${n} a Curiosos`, t: 'Le escribiste dos veces y no contestó. Sale de la lista y, si vuelve a escribir, aparece solo.', foco: [], b: [['curiosos', 'Pasar a Curiosos']] };
+      return { ...escribir, h: `Escribile de nuevo a ${n}`, t: `Dejó de contestar antes de tener cotización: es el mensaje del día ${i.dia}. Leé el chat, cambiá el texto si le habías preguntado otra cosa, y mandalo.` };
+    }
+    const hecho = [['tocado', 'Ya se lo mandé']];
+    if (!enSuChat(i) && !i.jid && !i.numero) return { h: `Hacé el seguimiento de ${n}`, t: 'Seguí lo que dice la tarjeta marcada.', foco: ['#ib-seg'], b: hecho };
+    if (!i.dia) return { ...escribir, h: `Escribile a ${n}, está mirando la propuesta`, t: 'La abrió hace poco. Preguntale qué le pareció y si le quedó alguna duda.', b: hecho };
+    if (i.medio) return { h: `Grabale un ${i.medio} a ${n}`, t: `Es el toque del día ${i.dia}. Decilo con tus palabras: «${i.texto}» Grabalo desde el celular, o adjuntalo acá.`, foco: ['#wa-form'], b: hecho, largo: true };
+    return { ...escribir, h: `Mandale el seguimiento del día ${i.dia} a ${n}`, t: `${i.toque}. ${i.completar ? `Completá lo que dice ${i.completar}${i.adjunto === 'foto' ? ', adjuntá una foto' : ''} y mandalo.` : 'El mensaje ya está escrito: leelo y tocá la flecha de enviar.'}`, b: hecho };
+  }
+
+  // Cotizar, de a un botón: se mira en qué está el pedido abierto (window.ct.paso, del panel) y se dice solo lo que sigue.
+  function guionCotizar(i) {
+    const n = i.nombre, pend = i.tipo === 'pendiente', que = pend ? `Cotizale a ${n}: ${i.falta}` : `Cotizale a ${n}`;
+    const b = pend ? [['mandado', 'Ya se lo mandé']] : [], v = (s) => visible(document.querySelector(s)), p = (h, t, foco, bs = b) => ({ h, t, foco, b: bs });
+    // Las ventanas que se abren encima: el paso está adentro.
+    if (v('#pp-ok')) return p(que, 'Revisá día por día los destinos, los tours y los hoteles. Cuando esté bien, tocá «Crear pedido».', ['#pp-ok']);
+    if (enSuChat(i)) {
+      const t = document.getElementById('wa-txt');
+      if (t && /vercel\.app\//.test(t.value)) return p(`Mandale la propuesta a ${n}`, 'El mensaje ya está escrito. Leelo y tocá la flecha de enviar.', ['#wa-form']);
+      if (i.pedido_id) return p(que, `${pend ? 'Si el cliente ya lo tiene, tocá «Ya se lo mandé». Si no, seguí en su pedido.' : 'Seguí en su pedido.'}`, [], [['pedir', 'Ir al pedido'], ...b]);
+      return p(que, 'Tocá «Nuevo pedido» y armá la cotización. Si es solo un precio, escribíselo abajo. Cuando el cliente ya lo tenga, tocá «Ya se lo mandé».',
+        ['#wa-pedido', '#wa-nuevo-pedido', '#wa-form'], v('#wa-nuevo-pedido') ? b : [...b, ['pedido', 'Nuevo pedido']]);
+    }
+    const c = window.ct && window.ct.paso ? window.ct.paso() : null;
+    if (!c || c.id !== i.pedido_id) return p(que, 'Abriendo el pedido…', []);
+    if (v('#ct-pp[open]')) return p(`Leé la propuesta de ${n}`, 'Fijate en el nombre, las fechas, las personas, el hotel y el total. Si algo está mal, corregilo. Después guardá y cerrá.', []);
+    if (v('#ct-dlg[open]')) return p(que, 'Completá esta ventana y tocá el botón marcado.', ['#ct-dlg[open] .pie .prim']);
+    if (v('#ct-armar')) return p(que, 'Tocá «Armar borrador».', ['#ct-armar']);
+    if (['aprobada', 'enviada'].includes(c.estado)) {
+      if (pend && c.estado === 'enviada') return p(que, 'Ya tiene una propuesta. Creá una versión nueva, sumá lo que falta y volvé a mandársela.', ['#ct-nueva-v', '#ct-prop-wa']);
+      if (v('#ct-prop-gen')) return p(`Generá la propuesta de ${n}`, 'Tocá «Generar propuesta». Puede tardar 40 segundos.', ['#ct-prop-gen']);
+      if (!c.leida && c.estado === 'aprobada') return p(`Leé la propuesta de ${n}`, 'Antes de mandarla, abrila y leela entera.', ['#ct-prop-ver']);
+      return p(`Mandale la propuesta a ${n}`, 'Tocá «Mandar por WhatsApp». Se abre su chat con el mensaje escrito, y ahí lo mandás vos.', ['#ct-prop-wa', '#ct-prop-msj']);
+    }
+    const f = c.falta[0];
+    if (f) {
+      const mas = c.falta.length > 1 ? ` Quedan ${c.falta.length} cosas; van de a una.` : '';
+      return p(f.linea_id ? `Resolvé lo que falta: día ${f.dia || 1}` : 'Resolvé lo que falta', `${f.texto}${mas}${f.linea_id ? ' Si no sabés el precio, no lo inventes: tocá «No puedo ahora».' : ''}`,
+        f.linea_id ? [`[data-ed-falta="${f.linea_id}"]`, '#ct-falta-lista > summary', '#ct-barra-precio'] : ['#ct-conf-paq', '#ct-falta', '#ct-barra-precio']);
+    }
+    if (c.excepciones.length) {
+      const m = c.excepciones.slice(0, 3).join('; ');
+      if (c.estado === 'en_revision') return p(`${n} espera la aprobación`, `La tiene que aprobar Goat o Álvaro: ${m}. Si apura, volvé a pedirla.`, ['#ct-a-revision']);
+      return p(`Pedí la aprobación para ${n}`, `La tiene que aprobar Goat o Álvaro: ${m}. Tocá el botón marcado; vuelve solo cuando contesten.`, ['#ct-pasar', '#ct-barra-acc']);
+    }
+    return p(`Aprobá la cotización de ${n}`, 'Revisá los días y los precios. Si va a Machu Picchu, mirá antes que haya cupo para esa fecha. Después tocá «Aprobar y generar propuesta».', ['#ct-aprobar:not([disabled])', '#ct-barra-acc:not([disabled])']);
   }
 
   // ---------- la franja ----------
@@ -205,6 +272,7 @@ body.guia-ficha #wa-root .ib-col-ficha{opacity:1!important}
   #guia .g-fila{display:block}
   #guia h2{font-size:18px}
   #guia p{font-size:13.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  #guia p.g-largo{-webkit-line-clamp:unset;max-height:8.4em;overflow-y:auto}
   #guia .g-acc{margin-top:8px;gap:8px;flex-wrap:wrap}
   #guia .g-acc button{flex:1;padding-inline:12px;font-size:14px}
   /* En un paso de chat la franja ya dice a quién y por qué: lo demás deja lugar a la conversación. */
@@ -228,10 +296,17 @@ body.guia-ficha #wa-root .ib-col-ficha{opacity:1!important}
     window.addEventListener('hashchange', () => setTimeout(pintar, 60));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refrescar(); pedirOks(); } });
     // wa-4c1f6a.js avisa cuando se mandó, derivó o anotó algo: se revisa al toque, sin esperar los 15 s.
-    let t; document.addEventListener('wa:cambio', () => { clearTimeout(t); t = setTimeout(() => refrescar(), 250); if (modo === 'hecho') armarPase(); });
+    let t; document.addEventListener('wa:cambio', async (e) => { await trasMandar(e.detail); clearTimeout(t); t = setTimeout(() => refrescar(actual && actual.paso === 6), 250); if (modo === 'hecho') armarPase(); });
     document.addEventListener('keydown', () => { tecla = Date.now(); }, true);
     // Lo marcado depende de lo que haya en pantalla, que se carga después de cambiar de sección.
-    setInterval(() => { if (prendida && modo === 'paso') { marcar(); pintar(); } }, 700);
+    let estabaPed = '';
+    setInterval(() => {
+      if (!prendida || modo !== 'paso') return;
+      marcar(); pintar();
+      // Aprobar, pedir la aprobación o publicar cambian el estado del pedido abierto: se revisa la fila sin esperar los 15 s.
+      const c = /^#\/cotizaciones/.test(location.hash) && window.ct && window.ct.paso ? window.ct.paso() : null, k = c ? c.id + c.estado : '';
+      if (k !== estabaPed) { const antes = estabaPed; estabaPed = k; if (antes && k) refrescar(); }
+    }, 700);
   }
 
   function pintar() {
@@ -240,17 +315,20 @@ body.guia-ficha #wa-root .ib-col-ficha{opacity:1!important}
     const c = cuentas(), total = c.reduce((a, b) => a + b, 0), prox = todos()[0], luego = [...(fila ? fila.luego : []), ...segs.luego];
     if (modo === 'fin' || modo === 'inicio') modo = modo === 'inicio' && total ? 'inicio' : 'fin';
     const i = modo === 'paso' || modo === 'hecho' ? actual : null, paso = i ? i.paso : 0;
-    let h, t, b = [], ok = '';
+    let h, t, b = [], ok = '', largo = false;
     if (falla && !fila) { h = 'No pude ver qué sigue'; t = 'Revisá la conexión. Pruebo de nuevo solo.'; }
     else if (modo === 'inicio') {
       const hh = Number(horaLima(Date.now()).slice(0, 2)), n = yo().split(/\s+/)[0];
       h = `${hh < 12 ? 'Buen día' : hh < 19 ? 'Buenas tardes' : 'Buenas noches'}${n ? ', ' + n : ''}. Hay ${total} ${total === 1 ? 'cosa' : 'cosas'} para hacer`;
-      t = 'Van de a una. Tocá Empezar y hacé solo lo que dice acá arriba.'; b = [['empezar', 'Empezar', 1]];
+      t = 'Van de a una. Tocá Empezar y hacé solo lo que dice acá arriba.';
+      if (cerrando()) { h = `Hora de cerrar. ${total === 1 ? 'Queda 1 cosa' : `Quedan ${total} cosas`} para hoy`; t = 'Es lo que no puede quedar para mañana. Tocá Empezar.'; }
+      b = [['empezar', 'Empezar', 1]];
     } else if (modo === 'fin') {
       if (total) { h = `Entró algo nuevo: ${guion(prox).h.replace(/^./, (x) => x.toLowerCase())}`; t = 'Cuando termines lo que estás haciendo, tocá el botón.'; b = [['siguiente', 'Vamos', 1]]; }
       else {
         const l = [...luego].sort((x, y) => x.vuelve_en - y.vuelve_en)[0];
-        h = 'Listo, no te queda nada'; t = l ? `${luego.length === 1 ? 'Queda 1 cosa para después' : `Quedan ${luego.length} cosas para después`}. ${l.nombre || 'La primera'} vuelve sola ${cuandoVuelve(l.vuelve_en)}.` : 'Si entra un mensaje, te aviso acá arriba.';
+        h = cerrando() ? 'Listo, podés irte' : 'Listo, no te queda nada'; t = l ? `${luego.length === 1 ? 'Queda 1 cosa para después' : `Quedan ${luego.length} cosas para después`}. ${l.nombre || 'La primera'} vuelve sola ${cuandoVuelve(l.vuelve_en)}.` : 'Si entra un mensaje, te aviso acá arriba.';
+        const m = paraManana(); if (m) t = `${m === 1 ? 'Queda 1 cosa' : `Quedan ${m} cosas`} de «Por contactar» y «Seguimientos» para la próxima mañana. ${l ? t : ''}`.trim();
       }
     } else if (modo === 'hecho') {
       const s = todos().find((x) => x.clave !== i.clave);
@@ -261,16 +339,18 @@ body.guia-ficha #wa-root .ib-col-ficha{opacity:1!important}
       const p = guion(i), aca = enLugar(i);
       h = p.h; t = p.t;
       if (i.respuesta) ok = `${i.respuesta.por || 'Goat'} ${i.respuesta.valor === 'si' ? 'dio el OK' : 'dijo que no'}${i.respuesta.nota ? ': ' + i.respuesta.nota : ''}. `;
+      largo = !!p.largo;
       b = aca ? p.b.map((x) => [...x, 2]) : [['ir', 'Llevame', 1]];
       if (!aca) t = 'Saliste de este paso. Tocá «Llevame» para volver.';
-      b.push(['nopuedo', 'No puedo ahora']);
+      if (cerrando() && paso === 4) b.push(['manana', 'Dejarlo para mañana']);
+      if (i.tipo !== 'borrador' && i.dia !== 'curioso') b.push(['nopuedo', 'No puedo ahora']);
     }
     const pos = i && modo === 'paso' ? todos().filter((x) => x.paso === paso).findIndex((x) => x.clave === i.clave) + 1 : 0;
     const html = `<ol class="g-pasos">${PASOS.map((x, k) => {
       const e = !paso ? (modo === 'fin' && !total ? 'ok' : '') : k + 1 === paso ? 'ya' : !c[k] && k + 1 < paso ? 'ok' : '';
       return `<li data-e="${e}"${e === 'ya' ? ' aria-current="step"' : ''}>${e === 'ok' ? '✓ ' : ''}${k + 1}. ${x}${c[k] ? ` · ${c[k]}` : ''}</li>`; }).join('')}</ol>
       <div class="g-fila"><div class="g-txt" aria-live="polite">${pos ? `<span class="g-mb">Paso ${paso} de 6 · ${PASOS[paso - 1]} · ${pos} de ${c[paso - 1]}</span>` : ''}
-        <h2>${esc(h)}</h2><p>${ok ? `<span class="g-ok">${esc(ok)}</span>` : ''}${esc(t)}</p></div>
+        <h2>${esc(h)}</h2><p${largo ? ' class="g-largo"' : ''}>${ok ? `<span class="g-ok">${esc(ok)}</span>` : ''}${esc(t)}</p></div>
       ${b.length ? `<div class="g-acc">${b.map(([a, txt, pr]) => `<button type="button" class="${pr === 1 ? 'g-pr' : pr ? 'g-bl' : 'g-se'}" data-a="${a}">${esc(txt)}</button>`).join('')}</div>` : ''}</div>`;
     // Se repinta solo si cambió: así no se pierde el foco del teclado ni el lector de pantalla repite lo mismo.
     if (html !== ultimaPinta) {
@@ -289,7 +369,12 @@ body.guia-ficha #wa-root .ib-col-ficha{opacity:1!important}
     // Regla de CSS y no una clase: el chat y los pedidos se redibujan solos y la clase se perdería.
     const css = sel ? `${sel}{box-shadow:inset 0 0 0 4px #ff7a00!important;border-radius:10px;animation:guia-late 1.5s ease-in-out infinite}
 button${sel}:not([disabled]){outline:4px solid #ff7a00!important;outline-offset:3px}@media (prefers-reduced-motion:reduce){${sel}{animation:none}}` : '';
-    if (st.textContent !== css) st.textContent = css;
+    if (st.textContent !== css) {
+      st.textContent = css;
+      // Lo marcado tiene que verse: si quedó más abajo en la pantalla, se baja hasta ahí (una vez, no pelea con quien mira otra parte).
+      const e = sel && !sel.startsWith('#wa-') ? document.querySelector(sel) : null, r = e && e.getBoundingClientRect();
+      if (r && (r.top < 0 || r.bottom > innerHeight)) e.scrollIntoView({ block: 'center' });
+    }
     document.body.classList.toggle('guia-chat', !!sel && sel.startsWith('#wa-'));
     document.body.classList.toggle('guia-ficha', sel === '#wa-nuevo-pedido');
   }
@@ -303,6 +388,17 @@ button${sel}:not([disabled]){outline:4px solid #ff7a00!important;outline-offset:
     if (a === 'pasar') { const r = document.getElementById('wa-resumir'); return r ? r.click() : aviso('Abrí primero el chat', true); }
     if (a === 'pedido') { const r = document.getElementById('wa-nuevo-pedido'); if (r) r.click(); return; }
     if (a === 'anotar') { const r = document.querySelector('#wa-pend [data-pend-nuevo]'); if (r) r.click(); return armarPase(); }
+    if (a === 'pedir') { location.hash = '#/cotizaciones/pedido/' + actual.pedido_id; return; }
+    if (['tocado', 'curiosos', 'manana'].includes(a)) {
+      const i = actual; b.disabled = true;
+      try {
+        if (a === 'tocado') await tocar(i);
+        else if (a === 'curiosos') await api('', { accion: 'curiosos', clave: i.clave });
+        else await api('', { accion: 'saltar', clave: i.clave, motivo: 'cliente', nombre: i.nombre });
+        await pedir(i.paso === 6); terminar(a === 'manana' ? `${i.nombre} queda para mañana a las 8` : `Listo con ${i.nombre}`); pintar();
+      } catch (e) { aviso('No se pudo: ' + e.message, true); b.disabled = false; }
+      return;
+    }
     if (a === 'mandado') {
       b.disabled = true;
       try { await api('pendientes', { accion: 'hecho', id: actual.id }); document.dispatchEvent(new CustomEvent('guia:pendientes')); await refrescar(); }
@@ -316,8 +412,11 @@ button${sel}:not([disabled]){outline:4px solid #ff7a00!important;outline-offset:
     if (i.tipo === 'chat' && i.paso === 3) op.push(['nada', 'No hace falta contestarle', 'Es un gracias, un emoji o alguien que no es cliente.']);
     if (['pendiente', 'pedido', 'seguimiento'].includes(i.tipo)) op.push(['cliente', 'Espero que conteste el cliente', 'Vuelve cuando te escriba, o mañana a las 8.']);
     if (['chat', 'pendiente', 'pedido'].includes(i.tipo)) op.push(['tarifa', 'Me falta una tarifa', 'Vuelve en 3 horas.', 'Qué tarifa falta', 'Hotel en Paracas']);
+    if (i.tipo === 'callado') op.push(['sin_whatsapp', 'No hace falta seguirlo', 'No aparece más en los seguimientos, salvo que escriba.']);
+    if (i.tipo === 'seguimiento') op.push(['perdida', 'Ya no viaja', 'Se cortan los seguimientos de esa propuesta.']);
     if (i.tipo === 'contactar') op.push(['sin_whatsapp', 'No tiene WhatsApp', 'Sale de la lista.']);
-    op.push(['ok', 'Necesito el OK de Goat o Álvaro', 'Les aviso ahora. Vuelve cuando contesten.', 'Qué tienen que aprobar', '10 % de descuento por 6 personas']);
+    // Un pedido se aprueba desde la cotización, con "Pedir aprobación".
+    if (i.tipo !== 'pedido') op.push(['ok', 'Necesito el OK de Goat o Álvaro', 'Les aviso ahora. Vuelve cuando contesten.', 'Qué tienen que aprobar', '10 % de descuento por 6 personas']);
     const d = document.createElement('dialog'); d.id = 'guia-np'; d.setAttribute('aria-labelledby', 'guia-np-t');
     d.innerHTML = `<form method="dialog"><h2 id="guia-np-t">Por qué no podés ahora con ${esc(i.nombre)}?</h2><p>Lo guardo y te muestro el siguiente.</p>
       ${op.map(([k, t, s, nota, ej]) => `<button type="button" class="g-op" data-k="${k}"${nota ? ' aria-expanded="false"' : ''}>${esc(t)}<small>${esc(s)}</small></button>${nota
@@ -329,6 +428,7 @@ button${sel}:not([disabled]){outline:4px solid #ff7a00!important;outline-offset:
       b.disabled = true;
       try {
         if (k === 'nada') await api('atendido', { jid: i.jid });
+        else if (k === 'perdida') { await api('/api/seguimientos', { accion: 'perdida', slug: i.slug, por: yo() }); msjHecho = `Listo con ${i.nombre}`; }
         else {
           const r = await api('', { accion: 'saltar', clave: i.clave, motivo: k, nota, nombre: i.nombre });
           if (k === 'tarifa') document.dispatchEvent(new CustomEvent('guia:pendientes'));

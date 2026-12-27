@@ -1,6 +1,6 @@
 import { rolDe, rolDeCotizaciones, json } from '../../_lib/auth.js';
 import { usuarioDe } from '../../_lib/waweb.js';
-import { filaGuia, seguimientosGuia, saltar, pedidosDeOk, responderOk } from '../../_lib/guia.js';
+import { filaGuia, seguimientosGuia, saltar, pedidosDeOk, responderOk, aCuriosos } from '../../_lib/guia.js';
 import { avisar } from '../../_lib/push.js';
 // Guía del setter (la franja "qué sigue", guia-4c1f6a.js). La fila se calcula en functions/_lib/guia.js.
 //
@@ -8,6 +8,7 @@ import { avisar } from '../../_lib/push.js';
 //   GET  /api/waweb/guia?parte=seguimientos    paso 6 (equipo)
 //   GET  /api/waweb/guia?parte=ok              lo que el setter pidió aprobar (Goat y Álvaro)
 //   POST /api/waweb/guia { accion: 'saltar', clave, motivo: 'cliente'|'tarifa'|'ok'|'sin_whatsapp', nota?, nombre? }   (equipo)
+//                        { accion: 'curiosos', clave }   el lead del chat pasa a Curiosos (equipo)
 //                        { accion: 'responder', clave, valor: 'si'|'no' }                                             (Goat y Álvaro)
 
 const APRUEBAN = ['admin', 'cotizador'];
@@ -18,7 +19,7 @@ export async function onRequestGet({ request, env }) {
   if (!rol) return json({ error: 'unauthorized' }, 401);
   if (parte === 'ok') return APRUEBAN.includes(rol) ? json({ pedidos: await pedidosDeOk(env) }) : json({ error: 'no autorizado' }, 403);
   if (!rolDe(request, env)) return json({ error: 'no autorizado' }, 403);
-  return json(parte === 'seguimientos' ? await seguimientosGuia(env) : await filaGuia(env));
+  return json(parte === 'seguimientos' ? await seguimientosGuia(env, { por: usuarioDe(request) }) : await filaGuia(env));
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {
@@ -37,6 +38,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       }
       return json(r);
     }
+    if (b.accion === 'curiosos') return rolDe(request, env) ? json(await aCuriosos(env, { clave: b.clave })) : json({ error: 'no autorizado' }, 403);
     if (b.accion === 'responder') {
       if (!APRUEBAN.includes(rol)) return json({ error: 'Solo Goat o Álvaro pueden dar el OK' }, 403);
       return json(await responderOk(env, { clave: b.clave, valor: b.valor, por: por || nombreRol[rol] }));

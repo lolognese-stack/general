@@ -147,4 +147,13 @@ await test('mientras está programado, no aparece en "Seguimientos hoy" y el set
   await b.correr(23);
   globalThis.fetch = datos;
 });
+await test('al mandar el link por el QR arranca la secuencia aunque no haya chat en el Inbox', async () => {
+  const b = banco();
+  b.s.exec(`DELETE FROM propuesta_seguimientos; DELETE FROM wa_conversaciones; INSERT INTO ct_pedidos (id, lead_id, nombre, estado) VALUES (900, (SELECT max(id) FROM leads), 'Ana', 'enviada')`);
+  b.s.exec(`INSERT INTO ct_cotizaciones (id, pedido_id, version, estado, config_json) VALUES (900, 900, 1, 'aprobada', '{}'); INSERT INTO ct_propuestas (pedido_id, cotizacion_id, slug, estado, borrador_json) VALUES (900, 900, 'ana-abc123', 'publicada', '{}')`);
+  await b.msj(0, 1, `Hola! ${LINK}`);
+  const s = b.s.prepare(`SELECT * FROM propuesta_seguimientos WHERE slug = 'ana-abc123'`).get();
+  assert.equal(s.estado, 'activa'); assert.equal(s.dia0, '2026-12-15'); assert.ok(s.lead_id > 0); assert.equal(s.conversacion_id, null);
+});
+
 console.log(`${n} tests ok`);

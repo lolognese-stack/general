@@ -18,7 +18,7 @@
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(d.error || 'HTTP ' + res.status); e.status = res.status; throw e; }
     // La guía del setter (guia-4c1f6a.js) mira si con esto quedó hecho el paso en el que está.
-    if (opt.body && /^(enviar|atendido|derivar|pendientes|lead)\b/.test(r)) document.dispatchEvent(new CustomEvent('wa:cambio'));
+    if (opt.body && /^(enviar|atendido|derivar|pendientes|lead)\b/.test(r)) document.dispatchEvent(new CustomEvent('wa:cambio', { detail: { que: r.split(/[/?]/)[0], jid: opt.body.jid || null, archivo: !!opt.body.archivo } }));
     return d;
   }
   const aviso = (t, error) => (window.toast ? window.toast(t, error ? { tipo: 'error' } : {}) : console.log(t));
@@ -1590,6 +1590,8 @@ html.wa-cel #ib-tabs{display:none!important}
     const t = $('wa-txt'); if (!t || !sel || mandando) return;
     const texto = archivo && archivo.nota_voz ? '' : t.value.trim();
     if (!texto && !archivo) return;
+    // Los textos de seguimiento traen huecos para completar: así no le llegan al cliente.
+    if (/\[(Nombre|Tu nombre|novedad real|lugar)\]/i.test(texto)) { aviso('Completá lo que está entre corchetes antes de mandarlo', true); return; }
     mandando = true;
     $('wa-send').disabled = true;
     const jid = sel, citaId = cita ? cita.id : null, arch = archivo;
@@ -1649,16 +1651,19 @@ html.wa-cel #ib-tabs{display:none!important}
     const d = String(q.get('numero') || '').replace(/\D/g, '').slice(0, 15);
     return d.length >= 8 ? d : null;
   }
+  // El mensaje sugerido queda en la caja, sin mandar: se puede cambiar antes de tocar Enviar.
+  function dejarEscrito(jid, mensaje, sugerido) {
+    precargarBorrador(jid, mensaje, sugerido);
+    const t = $('wa-txt'), b = borradorDe(jid);
+    if (t && b) { t.value = b.t; cita = b.cita || null; pintarPie(); const n = $('wa-txt'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+  }
   async function abrirNumero(num, texto) {
     history.replaceState(history.state, '', '#/whatsapp');   // el número se resuelve una sola vez
     await pContactar;
     const pend = texto ? { mensaje: texto } : contactarDe(num);
-    // El mensaje sugerido queda en la caja, sin mandar: se puede cambiar antes de tocar Enviar.
     const precargar = (jid) => {
       if (!pend) return;
-      precargarBorrador(jid, pend.mensaje, !texto);
-      const t = $('wa-txt'), b = borradorDe(jid);
-      if (t && b) { t.value = b.t; cita = b.cita || null; pintarPie(); const n = $('wa-txt'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+      dejarEscrito(jid, pend.mensaje, !texto);
     };
     const ya = [...chats.values()].find((c) => !c.es_grupo && c.numero && sufijo(c.numero) === sufijo(num));
     if (ya) { const p = abrir(ya.jid, true); precargar(ya.jid); return p; }
@@ -1684,10 +1689,12 @@ html.wa-cel #ib-tabs{display:none!important}
     cargarPendientes();
     // Los chats ya pueden estar cargados (el contador de la pestaña los trae de fondo): se pintan al armar.
     if (chats.size) { pintarLista(); contarNoLeidos(); }
-    const jid = leerHash(), num = jid ? null : numeroDelHash();
+    const jid = leerHash(), num = jid ? null : numeroDelHash(), escrito = jid ? textoDelHash() : null;
+    if (escrito) history.replaceState(history.state, '', '#/whatsapp?c=' + encodeURIComponent(jid));   // se deja escrito una sola vez
     if (num) abrirNumero(num, textoDelHash());
     else if (jid && jid !== sel) abrir(jid, false);
     else if (!jid && sel) cerrar();
+    if (escrito) dejarEscrito(jid, escrito, true);   // no pisa lo que ya se estaba escribiendo ahí
     cargarEstado();
     clearTimeout(tPoll); poll();
   }
@@ -1717,5 +1724,7 @@ html.wa-cel #ib-tabs{display:none!important}
   }
   document.addEventListener('guia:pendientes', () => { if (visible) cargarPendientes(); });
   const abierto = () => (visible && sel ? { jid: sel, numero: (chats.get(sel) || {}).numero || null } : null);
-  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis, derivar, derivadoDeLead, abierto };
+  // Mensajes empezados y sin mandar, para el cierre del día (los que dejó escritos el CRM no cuentan).
+  const sinMandar = () => Object.entries(borradores()).filter(([, b]) => !b.auto && b.t.trim()).map(([jid, b]) => ({ jid, texto: b.t, ts: b.ts, nombre: chats.has(jid) ? nombreChat(chats.get(jid)) : null }));
+  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis, derivar, derivadoDeLead, abierto, sinMandar };
 })();

@@ -24,7 +24,7 @@ export const SECUENCIA_BASE = [
     texto: '¡Hola, [Nombre]! Un dato importante para su viaje: para entrar a Perú, el pasaporte tiene que tener al menos 6 meses de vigencia 🛂 Y en Machu Picchu piden el original, el mismo con el que se compra la entrada; la fotocopia no sirve. Si no se acuerdan cuándo vence el suyo, revísenlo por las dudas. Cualquier duda que tengan sobre su viaje, me consultan 😊',
   },
   {
-    dia: 8, clave: 'audio', tipo: 'grabar', medio: 'audio', titulo: 'Audio de Álvaro',
+    dia: 8, clave: 'audio', tipo: 'grabar', medio: 'audio', titulo: 'Audio para saber en qué están',
     texto: 'Hola, [Nombre], cómo están? Quería saber en qué están con el viaje. Si hay algo que no les termina de cerrar, sea el precio, las fechas o algún tour, díganme con total confianza y lo ajustamos.',
   },
   {
@@ -34,8 +34,8 @@ export const SECUENCIA_BASE = [
     texto: '¡Hola, [Nombre]! Un dato importante: las entradas a Machu Picchu tienen cupo por día y se reservan con meses de anticipación, sobre todo en temporada alta. Avísenme si quieren ajustar algo de la propuesta, así reservan su lugar y se quedan tranquilos 😊',
   },
   {
-    dia: 15, clave: 'cierre', tipo: 'grabar', medio: 'video', titulo: 'Video de cierre de Álvaro',
-    texto: 'Hola, [Nombre], cómo están? Soy Álvaro, de Luna Llena. Les grabo este video cortito para no llenarlos de mensajes. Me imagino que por ahora no es el momento del viaje, y está perfecto. Su propuesta queda guardada: cuando quieran retomarla, me escriben y la ajustamos. ¡Un abrazo grande!',
+    dia: 15, clave: 'cierre', tipo: 'grabar', medio: 'video', titulo: 'Video de cierre',
+    texto: 'Hola, [Nombre], cómo están? Soy [Tu nombre], de Luna Llena Travel. Les grabo este video cortito para no llenarlos de mensajes. Me imagino que por ahora no es el momento del viaje, y está perfecto. Su propuesta queda guardada: cuando quieran retomarla, me escriben y la ajustamos. ¡Un abrazo grande!',
   },
   {
     dia: 30, clave: 'novedad', tipo: 'texto', titulo: 'Dato o novedad', completar: '[novedad real]',
@@ -98,10 +98,12 @@ export function proximoToque(seg, toques, sec, hoy) {
 }
 
 // Texto listo para mandar. abrio: si abrió la propuesta alguna vez (cambia el toque del día 2).
-export function textoDe(t, { nombre, abrio = true, revisoDisponibilidad = false } = {}) {
+export function textoDe(t, { nombre, abrio = true, revisoDisponibilidad = false, por = '' } = {}) {
   let x = t.texto || '';
   if (t.textoSinAbrir && !abrio) x = t.textoSinAbrir;
   if (t.textoConDisponibilidad && revisoDisponibilidad) x = t.textoConDisponibilidad;
+  // Lo graba o lo firma quien lo manda, no siempre la misma persona.
+  x = x.replace(/Soy (\[Tu nombre\]|Álvaro)/g, `Soy ${por || '[Tu nombre]'}`);
   const n = (nombre || '').trim().split(/\s+/)[0] || '';
   return n ? x.replace(/\[Nombre\]/g, n) : x.replace(/,?\s*\[Nombre\]/g, '');
 }

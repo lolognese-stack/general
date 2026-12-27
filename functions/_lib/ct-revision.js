@@ -2,6 +2,7 @@
 // El link es /r/#<token>: el token va después del # para que no viaje en la URL al servidor ni quede en logs ni en el Referer.
 // En la base solo queda el SHA-256 del token. Vence a los 30 días; generar uno nuevo invalida el anterior.
 import { json } from './auth.js';
+import { saltar } from './guia.js';
 import { vistaCotizacion, cambiarEstado, esVigente, hermana } from './ct-cotizaciones.js';
 
 // Link al pedido dentro del CRM (Álvaro entra con su acceso de cotizador).
@@ -34,6 +35,12 @@ function tokenNuevo() {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+// En la guía del setter el pedido espera hasta que lo aprueben o pidan cambios (functions/_lib/guia.js), o hasta mañana a las 8.
+async function esperarOk(env, pedidoId, nombre, nota, por) {
+  try { await saltar(env, { clave: 'ped:' + pedidoId, motivo: 'ok', nota: nota || 'Aprobar la cotización', nombre, por }); }
+  catch (e) { if (!/no such table/.test(String(e.message))) throw e; }
+}
+
 // Desde el CRM: deja la cotización en revisión. Genera link si no hay uno vigente o si se pide uno nuevo.
 export async function mandarARevision(env, cotId, body, por, { origen = '' } = {}) {
   const cot = await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE id = ?`).bind(cotId).first();
@@ -63,6 +70,7 @@ export async function mandarARevision(env, cotId, body, por, { origen = '' } = {
   stmts.push(env.DB.prepare(`UPDATE ct_pedidos SET nota_pase = ?, urgente = ?, pasado_en = ${ahora} WHERE id = ?`).bind(nota, urgente, cot.pedido_id));
   await env.DB.batch(stmts);
   await cambiarEstado(env, cot.pedido_id, 'en_revision', por, `Versión ${cot.version} pasada a ${revisor}${urgente ? ' (urgente)' : ''}${nota ? ': ' + nota.slice(0, 200) : ''}`);
+  await esperarOk(env, cot.pedido_id, vista.pedido.nombre, nota, por);
   const link = linkPedido(origen, cot.pedido_id);
   const mensaje = mensajePase({ pedido: vista.pedido, revisor, nota, urgente, link, pendientes: vista.pendientes.total });
   return json({ ok: true, token, link_nuevo: !!token, revisor, usa_prueba: vista.cotizacion.usa_prueba, link, mensaje });
@@ -85,16 +93,15 @@ async function avisar(env, tipo, texto) {
   } catch { /* el cambio de estado ya quedó: el aviso es un extra */ }
 }
 
-// rol: 'cotizador' (Álvaro) o el equipo. Una versión nueva en borrador la aprueba el equipo solo si es un "cambio chico".
+// rol: 'admin' (Goat) y 'cotizador' (Álvaro) aprueban todo. El equipo aprueba solo, también un borrador, si no hay excepciones.
 export async function aprobar(env, cot, body, { rol = null, origen = '' } = {}) {
-  const chica = cot.estado === 'borrador' && rol !== 'cotizador';
-  if (!['en_revision', 'cambios_pedidos'].includes(cot.estado) && !chica) return json({ error: cot.estado === 'aprobada' ? 'Ya está aprobada' : 'Esta versión ya no se puede aprobar' }, 409);
+  const directa = cot.estado === 'borrador' && ['admin', 'cliente'].includes(rol);
+  if (!['en_revision', 'cambios_pedidos'].includes(cot.estado) && !directa) return json({ error: cot.estado === 'aprobada' ? 'Ya está aprobada' : 'Esta versión ya no se puede aprobar' }, 409);
   const vista = await vistaCotizacion(env, cot.id);
-  if (chica) {
-    const cc = vista.cambio_chico || {};
-    if (!cc.hay_aprobada) return json({ error: 'Pasala a Álvaro: la primera versión la aprueba él' }, 409);
-    if (!cc.ok) return json({ error: `Tiene precios sin confirmar en el tarifario: pasala a Álvaro (${(cc.motivos || []).slice(0, 3).join('; ')})`, motivos: cc.motivos }, 409);
-  }
+  if (directa && !vista.lineas.length) return json({ error: 'La cotización no tiene líneas' }, 400);
+  if (directa && await hermana(env, cot)) return json({ error: 'Hay dos borradores (A y B): elegí uno antes de aprobar' }, 409);
+  const exc = rol === 'cliente' ? vista.excepciones || [] : [];
+  if (exc.length) return json({ error: `Esta la aprueba Goat o Álvaro (${exc.slice(0, 3).join('; ')}): tocá "Pedir aprobación"`, motivos: exc }, 409);
   if (vista.totales.problemas) return json({ error: `Hay ${vista.totales.problemas} líneas sin precio: completalas antes de aprobar` }, 409);
   // Lo que armó el sistema sin una tarifa propia no se aprueba hasta que alguien lo confirme o lo corrija.
   const pe = vista.pendientes || { total: 0 };
@@ -113,7 +120,7 @@ export async function aprobar(env, cot, body, { rol = null, origen = '' } = {}) 
   const final = await env.DB.prepare(`SELECT notas_alvaro FROM ct_cotizaciones WHERE id = ?`).bind(cot.id).first();
   const notas = String(final?.notas_alvaro || '').trim();
   await avisar(env, 'cotizacion_aprobada', [
-    `✅ ${por} aprobó la cotización de ${vista.pedido.nombre} (v${cot.version}${chica ? ', cambio chico' : ''}): US$ ${(t.venta_cent / 100).toFixed(2)}${vista.cotizacion.usa_prueba ? ' · PRECIOS DE PRUEBA, no se puede mandar' : ''}`,
+    `✅ ${por} aprobó la cotización de ${vista.pedido.nombre} (v${cot.version}): US$ ${(t.venta_cent / 100).toFixed(2)}${vista.cotizacion.usa_prueba ? ' · PRECIOS DE PRUEBA, no se puede mandar' : ''}`,
     notas ? `Notas: ${notas.slice(0, 600)}` : null,
     `Lista para propuesta: ${linkPedido(origen, cot.pedido_id)}`,
   ].filter(Boolean).join('\n'));
