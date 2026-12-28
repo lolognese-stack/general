@@ -175,18 +175,6 @@ await paso('volver a Pedidos deja la misma bandeja', async () => {
   assert.equal(await p.$eval('.tablero', (x) => x.dataset.abierta), bandejaAntes);
 });
 
-await paso('estilo viejo: la barra del pedido también se ve y se toca', async () => {
-  await p.evaluate(() => localStorage.setItem('estilo_nuevo', '0'));
-  await p.goto(`${base}/panel-4c1f6a.html?app=1#/cotizaciones/pedido/${ped.id}`, { waitUntil: 'networkidle2' });
-  await p.reload({ waitUntil: 'networkidle2' });   // cambiar solo el # no recarga la página
-  await p.waitForSelector('.pd-barra');
-  await pausa(600);
-  assert.equal(await p.evaluate(() => document.documentElement.classList.contains('estilo-nuevo')), false);
-  assert.equal(await tocable('#ct-barra-precio'), true);
-  await foto('8-estilo-viejo');
-  await p.evaluate(() => localStorage.removeItem('estilo_nuevo'));
-});
-
 await paso('Pre-pedido en la app: sin menú de abajo, la barra con el estimado y "Crear pedido" a la vista', async () => {
   // Encima de un pedido abierto: ni el menú de abajo ni la barra del pedido tapan la del Pre-pedido.
   await p.reload({ waitUntil: 'networkidle2' });

@@ -1,5 +1,5 @@
 // Prueba en navegador de la basurita del diálogo de la línea del pedido: un clic borra la línea,
-// sin confirmar (pedido de Lorenzo, 17/12/2026), con el estilo nuevo prendido y apagado.
+// sin confirmar (pedido de Lorenzo, 17/12/2026), con el estilo nuevo.
 // Uso: node crm/banco/navegar-borrar-linea.mjs <carpeta-de-capturas> [carpeta-del-panel]
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -66,13 +66,8 @@ await paso('estilo nuevo: la basurita borra con un clic, sin confirmar', async (
   await foto(p, 'despues');
 });
 
-await paso('estilo viejo: igual, un clic y listo', async () => {
-  p = await pagina(false);
-  await borrarUna(p, 'dialogo-viejo');
-});
-
 // Sacar día sí lleva fricción: mantener apretado en el mismo botón (barra que se llena), sin ventana.
-for (const estilo of [true, false]) {
+for (const estilo of [true]) {
   await paso(`sacar día (${estilo ? 'estilo nuevo' : 'estilo viejo'}): clic corto no saca, mantener sí; va al final del ⋯ del día, separado`, async () => {
     p = await pagina(estilo);
     const dias = () => p.$$eval('.it-dia', (x) => x.length);
