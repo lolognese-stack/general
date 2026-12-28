@@ -1,6 +1,5 @@
-// Movimientos del estilo nuevo (dic 2026). Todo se prende solo con html.estilo-nuevo
-// (interruptor "Estilo nuevo" del menú, localStorage estilo_nuevo); apagado, este archivo
-// no cambia nada y window.preguntar() es el confirm() de siempre.
+// Movimientos del estilo nuevo (dic 2026). Todo depende de html.estilo-nuevo, que desde el 28/12/2026
+// está siempre puesto (se sacó el interruptor del menú); sin esa clase este archivo no cambia nada.
 //
 // Se engancha desde afuera, sin tocar la lógica del panel:
 //  - levantar al arrastrar ........ dragstart/dragend/drop (captura) + FLIP al re-dibujar
@@ -11,7 +10,7 @@
 //  - botón → barra de progreso ..... el botón que disparó un fetch muestra el avance
 //  - menú que sale del botón ....... popovers que aparecen se abren desde lo que se tocó
 //  - deslizar para acciones ........ celular: filas de listas (Inbox, Operación) → Abrir / Borrar si la fila lo tiene
-//  - interruptor que se estira y buscador que se agranda: solo CSS (estilo-nuevo-4c1f6a.css)
+//  - buscador que se agranda: solo CSS (estilo-nuevo-4c1f6a.css)
 (() => {
   'use strict';
   const H = document.documentElement;
@@ -21,26 +20,12 @@
   const RESORTE_SUAVE = 'cubic-bezier(.3,1.2,.5,1)';
   const SALIDA = 'cubic-bezier(.2,.8,.2,1)';
 
-  /* ---------- Interruptor ---------- */
-  function pintarSw() {
-    document.querySelectorAll('#estilo-btn,[data-estilo-sw]').forEach((b) => b.setAttribute('aria-pressed', String(activo())));
-  }
-  function ponerEstilo(on) {
-    H.classList.toggle('estilo-nuevo', on);
-    try { localStorage.setItem('estilo_nuevo', on ? '1' : '0'); } catch (e) {}
-    pintarSw();
-    if (on) programarMarcas(); else document.querySelectorAll('.mv-marca').forEach((m) => { m.parentNode.classList.remove('mv-con-marca'); m.remove(); });
-  }
-  window.mvEstilo = ponerEstilo;
-
   /* ---------- Lo último que se tocó (origen de menús, filas a achicar, botón de la barra) ---------- */
   let toque = { el: null, x: 0, y: 0, t: 0 };
   document.addEventListener('pointerdown', (e) => { toque = { el: e.target, x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { const r = e.target.getBoundingClientRect ? e.target.getBoundingClientRect() : null; toque = { el: e.target, x: r ? r.left + r.width / 2 : 0, y: r ? r.top + r.height / 2 : 0, t: performance.now() }; } }, true);
   let ultimoBoton = { b: null, t: 0 };
   document.addEventListener('click', (e) => {
-    const sw = e.target.closest && e.target.closest('#estilo-btn,[data-estilo-sw]');
-    if (sw) { ponerEstilo(!activo()); return; }
     const b = e.target.closest && e.target.closest('.btn,.fab,.eq-btn');
     if (b && !b.closest('.mv-dlg')) ultimoBoton = { b, t: performance.now() };
   }, true);
@@ -366,25 +351,8 @@
     }
     if (seg) programarMarcas();
   });
-  // App de Contenido: su cabecera se re-dibuja en cada pestaña; el interruptor se vuelve a poner cada vez.
-  function interruptorContenido() {
-    const fila = document.querySelector('#top .top-fila');
-    if (!fila || fila.querySelector('[data-estilo-sw]')) return;
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'top-btn estilo-nuevo-top'; b.setAttribute('data-estilo-sw', '');
-    b.setAttribute('aria-label', 'Estilo nuevo'); b.title = 'Probar el estilo nuevo (solo en este aparato)';
-    b.setAttribute('aria-pressed', String(activo()));
-    b.innerHTML = '<i class="estilo-sw-pista" aria-hidden="true"></i>';
-    const mas = fila.querySelector('.top-btn.mas');
-    fila.insertBefore(b, mas || null);
-  }
   function arrancar() {
-    if (H.dataset.pagina === 'contenido') {
-      const top = document.getElementById('top');
-      if (top) { new MutationObserver(interruptorContenido).observe(top, { childList: true, subtree: true }); interruptorContenido(); }
-    }
     obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-selected', 'hidden', 'open'] });
-    pintarSw();
     programarMarcas();
   }
   if (document.body) arrancar(); else document.addEventListener('DOMContentLoaded', arrancar);

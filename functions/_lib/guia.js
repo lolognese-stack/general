@@ -12,6 +12,7 @@
 import { COLS_CHAT, DE_CHATS, porContactar } from './waweb.js';
 import { esNumeroEquipo } from './wa-espera.js';
 import { conLote } from './d1-lote.js';
+import { sumarTareas } from './tareas.js';
 
 const HORA = 3600e3, DIA = 24 * HORA;
 export const PASOS = ['Ya reservaron', 'Quieren reservar', 'En rojo', 'Falta cotizar', 'Por contactar', 'Seguimientos'];
@@ -150,7 +151,8 @@ export async function filaGuia(env, { ahora = Date.now() } = {}) {
     if (i.tipo !== 'ia') ks.forEach((k) => vistos.add(k));
     unicos.push(i);
   }
-  return armar(unicos, await saltosDe(env), ahora);
+  // Lo que dejó anotado el análisis de la mañana (migración 111): qué hacer con cada uno, y los que estas reglas no ven.
+  return armar(await sumarTareas(env, unicos, [3, 4], ahora), await saltosDe(env), ahora);
 }
 
 function armar(items, saltos, ahora) {
@@ -178,6 +180,7 @@ export async function seguimientosGuia(env, { ahora = Date.now(), por = '' } = {
     }
   } catch (e) { if (!/no such table/.test(String(e.message))) throw e; }
   items.push(...await callados(env, ahora));
+  await sumarTareas(env, items, [6], ahora);
   return armar(items, await saltosDe(env), ahora);
 }
 
@@ -225,7 +228,7 @@ export async function aCuriosos(env, { clave, ahora = Date.now() }) {
 }
 
 // ---------- "No puedo ahora" ----------
-const CLAVE = /^(chat|pend|ped|lead|ia|seg|sil):[^\s]{1,100}$/;
+const CLAVE = /^(chat|pend|ped|lead|ia|seg|sil|tar):[^\s]{1,100}$/;
 export const claveOk = (c) => typeof c === 'string' && CLAVE.test(c);
 const mal = (m, status = 400) => Object.assign(new Error(m), { status });
 

@@ -37,10 +37,11 @@ import * as wawebMensajes from '../../functions/api/waweb/mensajes.js';
 import * as wawebRadar from '../../functions/api/waweb/radar.js';
 import * as wawebResumen from '../../functions/api/waweb/resumen.js';
 import * as wawebPendientes from '../../functions/api/waweb/pendientes.js';
+import * as wawebTareas from '../../functions/api/waweb/tareas.js';
 import * as wawebGuia from '../../functions/api/waweb/guia.js';
 import * as seguimientos from '../../functions/api/seguimientos.js';
 const WAWEB = { atendido: wawebAtendido, cambios: wawebCambios, chat: wawebChat, contactar: wawebContactar, derivar: wawebDerivar, enviar: wawebEnviar, estado: wawebEstado,
-  foto: wawebFoto, fup: wawebFup, lead: wawebLead, leer: wawebLeer, media: wawebMedia, mensajes: wawebMensajes, radar: wawebRadar, resumen: wawebResumen, pendientes: wawebPendientes, guia: wawebGuia };
+  foto: wawebFoto, fup: wawebFup, lead: wawebLead, leer: wawebLeer, media: wawebMedia, mensajes: wawebMensajes, radar: wawebRadar, resumen: wawebResumen, pendientes: wawebPendientes, guia: wawebGuia, tareas: wawebTareas };
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const puerto = Number(process.argv[2]) || 8799;
