@@ -170,4 +170,17 @@ await test('bandera del país de origen', () => {
   assert.equal(bandera('Atlantis'), '');
 });
 
+await test('listas más chicas: desplegable y compacta no pierden ningún ítem, y sin opción la página no cambia', () => {
+  const d = clonar(ulises);
+  const dia = d.flujo.find((x) => x.t === 'dia');
+  dia.no_incluye = ['Almuerzo']; dia.llevar = ['Poncho'];
+  dia.pagos = [{ concepto: 'Boleto parcial', monto: 'S/ 70.00', pen: 70, en_total: true }, { concepto: 'Boleto integral', monto: 'S/ 130.00', pen: 130, en_total: false }];
+  assert.ok(!/class="(pl|lin|dxa|dxb)"/.test(pagina(d)));
+  for (const listas of ['desplegable', 'compacta']) {
+    const h = pagina(d, { listas });
+    for (const x of ['Almuerzo', 'Poncho', 'Boleto parcial: S/ 70.00', 'Boleto integral: S/ 130.00']) assert.ok(h.includes(x), `${listas}: ${x}`);
+  }
+  assert.ok(pagina(d, { listas: 'desplegable' }).includes('<small>S/ 70 allá</small>'), 'el integral es alternativa: no se suma');
+});
+
 console.log(`${n} tests ok`);
