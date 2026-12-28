@@ -196,6 +196,26 @@ await test('seguimiento de una propuesta mandada por el QR: el toque del día, c
   assert.equal(DB.sqlite.prepare(`SELECT estado FROM propuesta_seguimientos WHERE slug = 'sofia-abc123'`).get().estado, 'respondio');
 });
 
+await test('con 40 propuestas activas no pasa de las 50 consultas por llamada (plan gratis de D1)', async () => {
+  for (let k = 0; k < 40; k++) {
+    const c = chat('Tope ' + k, null, null), slug = 'tope-' + k, f = Math.floor(ya / 1000) - 6 * 86400;
+    sql(`INSERT INTO propuesta_seguimientos (slug, lead_id, dia0, estado, creado_en) VALUES (?, ?, ?, 'activa', ?)`, slug, c.lead, iso(f * 1000).slice(0, 10), iso(f * 1000));
+    sql(`INSERT INTO propuesta_toques (slug, dia, accion, por, fecha, creado_en) VALUES (?, 2, 'manual', 'Luis', ?, ?)`, slug, iso(ya - 4 * 864e5).slice(0, 10), iso(ya - 4 * 864e5));
+    if (k % 2) msj(c.jid, 'Podemos cambiar el hotel?', 1);
+  }
+  let consultas = 0;
+  const contar = (st) => ({ st, bind: (...a) => contar(st.bind(...a)), first: (...a) => { consultas++; return st.first(...a); }, all: () => { consultas++; return st.all(); }, run: () => { consultas++; return st.run(); } });
+  const DB2 = { prepare: (q) => contar(DB.prepare(q)), batch: (l) => { consultas++; return DB.batch(l.map((x) => x.st)); } };
+  const real = globalThis.fetch; let paginas = 0;
+  globalThis.fetch = async () => { paginas++; await new Promise((r) => setTimeout(r, paginas * 3)); return new Response('', { status: 404 }); };
+  try {
+    const r = await seguimientosGuia({ ...env, DB: DB2 }, { por: 'Luis' });
+    assert.equal(r.items.filter((i) => /^tope-/.test(i.slug)).length, 20, 'las 20 que contestaron salen y las otras 20 quedan');
+  } finally { globalThis.fetch = real; }
+  assert.ok(consultas <= 45, `hizo ${consultas} consultas`); assert.ok(paginas <= 5, `bajó ${paginas} páginas`);
+  console.log(`  40 activas: ${consultas} consultas, ${paginas} páginas`);
+});
+
 await test('sin la migración 109 la fila anda igual', async () => {
   sql('DROP TABLE guia_saltos');
   assert.ok((await fila()).length > 0);

@@ -11,6 +11,7 @@
 // - Pedir la aprobación de una cotización guarda un salto "ok" del pedido (ct-revision.js): vuelve al aprobarla o si piden cambios.
 import { COLS_CHAT, DE_CHATS, porContactar } from './waweb.js';
 import { esNumeroEquipo } from './wa-espera.js';
+import { conLote } from './d1-lote.js';
 
 const HORA = 3600e3, DIA = 24 * HORA;
 export const PASOS = ['Ya reservaron', 'Quieren reservar', 'En rojo', 'Falta cotizar', 'Por contactar', 'Seguimientos'];
@@ -165,8 +166,10 @@ export async function seguimientosGuia(env, { ahora = Date.now(), por = '' } = {
   const items = [];
   try {
     const { listaHoy, chatQr } = await import('../api/seguimientos.js');
-    for (const s of (await listaHoy(env, undefined, null, String(por || '').trim().split(/\s+/)[0])).items) {
-      const c = await chatQr(env, s);
+    const lista = (await listaHoy(env, undefined, null, String(por || '').trim().split(/\s+/)[0])).items, e = conLote(env);
+    const chats = await Promise.all(lista.map((s) => chatQr(e, s)));
+    for (const [i, s] of lista.entries()) {
+      const c = chats[i];
       if (c && c.asignado_a) continue;   // lo tiene Álvaro
       const t = s.vencido ? s.toque : null;   // "caliente" sin toque para hoy: se le escribe, pero no se adelanta la secuencia
       items.push({ paso: 6, tipo: 'seguimiento', clave: 'seg:' + s.slug, slug: s.slug, jid: c ? c.jid : null, numero: (c && c.numero) || s.wa_id || null, conversacion_id: s.conversacion_id || null, lead_id: s.lead_id || null,

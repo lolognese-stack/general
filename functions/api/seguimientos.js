@@ -2,6 +2,7 @@ import { checkInbox, rolDe, json } from '../_lib/auth.js';
 import { setterActivo, alWorker, evento } from '../_lib/setter.js';
 import { propuestaVerificada, datosPublicados, SLUG } from '../_lib/propuestas.js';
 import { CHARLA_INICIAL, esAcuse } from '../_lib/fup-propuesta.js';
+import { conLote } from '../_lib/d1-lote.js';
 import { secuencia, proximoToque, textoDe, retomarDesde, caliente, hoyLima } from '../_lib/seguimientos.js';
 
 // Seguimientos post propuesta (migración 055). Los usa el Inbox: botón "Seguimientos hoy" y tarjeta en el chat.
@@ -63,7 +64,9 @@ async function frenar(env, s, ultimoToque) {
   if (qr) return cambio(env, s, 'respondio', `respondió el ${ddmm(hoyLima(new Date(qr)))}`);
   // Confirmada en la página publicada: se mira como mucho cada 6 h por propuesta.
   const chequeo = await env.DB.prepare(`SELECT ultimo_en FROM propuesta_avisos WHERE slug = ? AND tipo = 'chequeo_estado'`).bind(s.slug).first();
-  if (!chequeo || Date.now() - isoDe(chequeo.ultimo_en) > SEIS_HORAS) {
+  // En la lista del día se miran de a pocas por vez (cada una baja la página publicada); las demás, en la próxima.
+  const cupo = env.chequeos;
+  if ((!chequeo || Date.now() - isoDe(chequeo.ultimo_en) > SEIS_HORAS) && (!cupo || cupo.quedan-- > 0)) {
     await env.DB.prepare(`INSERT INTO propuesta_avisos (slug, tipo, ultimo_en) VALUES (?, 'chequeo_estado', ?)
       ON CONFLICT (slug, tipo) DO UPDATE SET ultimo_en = excluded.ultimo_en`).bind(s.slug, new Date().toISOString()).run();
     const d = await datosPublicados(env, s.slug);
@@ -165,8 +168,9 @@ export async function listaHoy(env, hoy = hoyLima(), sec = null, por = '') {
   sec = sec || await secuenciaDe(env);
   const { results } = await env.DB.prepare(`${SELECT_SEG} WHERE s.estado = 'activa'`).all();
   const items = [];
-  for (const s of results) {
-    const f = await fila(env, s, sec, hoy, { por });
+  // Todas a la vez y con las consultas juntas: de a una, con más de 7 propuestas activas se pasaba de las 50 por llamada.
+  const e = conLote(env); e.chequeos = { quedan: 5 };
+  for (const f of await Promise.all(results.map((s) => fila(e, s, sec, hoy, { por })))) {
     // Caliente sin toque vencido: solo si hoy nadie le escribió todavía (ni el Día 0 ni un toque).
     if (f.estado === 'activa' && f.toque && !f.auto && (f.vencido || (f.caliente && f.dia0 < hoy && f.ultimo_toque !== hoy))) items.push(f);
   }
