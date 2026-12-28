@@ -21675,6 +21675,7 @@ function itinerarioHtml(nDias, porDia, ed) {
 // Vista "Excel": la cotización con el formato de presupuesto de Álvaro (día, itinerario, duración, servicio, horario,
 // precio y ganancia por pasajero, totales solo tours / solo hotel). Las celdas se editan ahí y guardan al salir
 // (mismo PUT que "Editar línea"). Se baja como .xlsx con fórmulas o se copia para pegar en Google Sheets.
+const XL_INCLUIDO = 'Incluido en paquete';
 const XL_MOD = { PRI: 'PRIVADO', GRU: 'GRUPAL' };
 const xlOrden = (a, b) => ((a.dia || 999) - (b.dia || 999)) || ((a.orden ?? 0) - (b.orden ?? 0)) || (a.id - b.id);
 // Días que dura una actividad (2D/1N = 2), con su servicio del tarifario o lo que dice el nombre. Hotel = 1.
@@ -21713,9 +21714,23 @@ function xlModelo(nDias, porDia) {
   const fuera = cot.lineas.filter((l) => !['hotel', 'entrada'].includes(l.tipo) && (!l.dia || l.dia > nDias)).sort(xlOrden).map(fila);
   const entradas = cot.lineas.filter((l) => l.tipo === 'entrada').sort(xlOrden).map(fila);
   const hoteles = cot.lineas.filter((l) => l.tipo === 'hotel').sort(xlOrden).map(fila);
+  // Hotel que ya viene en un paquete (el Vista del Machu Picchu 2D/1N): va en su fila, sin precio ni suma, porque está cobrado en
+  // el paquete (pedido 50). Si todas esas noches tienen un hotel cargado aparte, manda ese. Con más de un hotel en el paquete no se
+  // sabe acá qué noche es cada uno: la fila lleva los días del paquete entero.
+  const incluidos = [];
+  for (const l of cot.lineas.filter((x) => x.tipo !== 'hotel' && x.dia && x.dia <= nDias).sort(xlOrden)) {
+    const est = estadiasLin(l).filter((e) => e.noches > 0 && hotelPorId(e.hotel_id));
+    if (!est.length) continue;
+    const noches = Math.max(diasDeLineaCot(l, servicio(l.servicio_id)) - 1, est.reduce((s, e) => s + e.noches, 0));
+    const cargada = (d) => cot.lineas.some((h) => h.tipo === 'hotel' && h.dia && h.dia <= d && d < h.dia + (h.cantidad || 1));
+    if (Array.from({ length: noches }, (_, i) => l.dia + i).every(cargada)) continue;
+    for (const e of est) incluidos.push({ l, dia: l.dia, hasta: l.dia + noches, nombre: hotelPorId(e.hotel_id).nombre, dur: `${e.noches} ${e.noches === 1 ? 'noche' : 'noches'}` });
+  }
+  // Los cargados y los incluidos, en el orden del viaje.
+  const alojamiento = [...hoteles.map((f) => ({ dia: f.l.dia || 999, f })), ...incluidos.map((inc) => ({ dia: inc.dia, inc }))].sort((a, b) => a.dia - b.dia);
   const suma = (fs, k) => fs.reduce((s, f) => s + (f[k] || 0), 0);
   const tours = [...dias.flatMap((x) => x.filas), ...fuera, ...entradas];
-  return { pax, dias, fuera, entradas, hoteles,
+  return { pax, dias, fuera, entradas, hoteles, alojamiento,
     tours_cent: tours.reduce((s, f) => s + f.l.venta_cent, 0), tours_g: suma(tours, 'ganancia_total'),
     hotel_cent: hoteles.reduce((s, f) => s + f.l.venta_cent, 0), hotel_g: suma(hoteles, 'ganancia_total'),
     sin_ganancia: [...tours, ...hoteles].some((f) => f.ganancia == null && f.l.venta_cent > 0) };
@@ -21758,8 +21773,9 @@ function excelHtml(nDias, porDia, ed) {
     fs.forEach((f, i) => { filas += filaHtml(f, cel(sigue.length + i)); });
   }
   if (m.fuera.length) m.fuera.forEach((f, i) => { filas += filaHtml(f, i ? '' : `<td class="xl-dia err" rowspan="${m.fuera.length}" title="Fuera de los días del viaje">FUERA</td>`); });
-  const extra = [...m.entradas, ...m.hoteles];
-  const extraHtml = extra.length ? `<tr class="xl-sec"><td></td><td colspan="9">PAGOS, INGRESOS Y HOTEL</td></tr>${extra.map((f) => filaHtml(f, '<td></td>')).join('')}` : '';
+  const incluidoHtml = (x) => `<tr class="xl-sigue xl-incluido"><td></td><td>${esc(x.nombre)} <span class="xl-gris">· ${esc(x.l.descripcion)}</span></td><td class="xl-gris">${esc(x.dur)}</td><td></td><td></td><td class="xl-c">${m.pax}</td><td colspan="3" class="xl-n xl-gris">${XL_INCLUIDO}</td><td></td></tr>`;
+  const extra = [...m.entradas.map((f) => ({ f })), ...m.alojamiento];
+  const extraHtml = extra.length ? `<tr class="xl-sec"><td></td><td colspan="9">PAGOS, INGRESOS Y HOTEL</td></tr>${extra.map((x) => x.inc ? incluidoHtml(x.inc) : filaHtml(x.f, '<td></td>')).join('')}` : '';
   const tot = (txt, cent, g, cls = '') => `<tr class="xl-tot ${cls}"><td></td><td colspan="5">${txt}</td><td class="xl-n">${xlMonto(Math.round(cent / m.pax))}</td><td class="xl-n">${g == null ? '' : xlMonto(Math.round(g / m.pax))}</td><td class="xl-n">${xlMonto(cent)}</td><td></td></tr>`;
   const totalCent = m.tours_cent + m.hotel_cent;
   return `<div class="barra xl-barra"><b>Presupuesto</b><span class="nota" style="margin:0">${viajanTxt(p)} · ${nDias} días / ${nDias - 1} noches${p.fecha_inicio ? ` · ${fecha(p.fecha_inicio)} al ${fecha(p.fecha_fin)}` : ''}</span>
@@ -21902,7 +21918,7 @@ function xlHoja() {
     dia: { wrap: 1 }, diaT: { b: 1, color: col.texto }, diaD: { sz: 9, color: XL_GRIS },
     fuera: { bg: XL_ROJO_BG, color: XL_ROJO, b: 1, wrap: 1 },
     txt: { wrap: 1 }, gris: { color: XL_GRIS }, gan: { color: col.texto }, libre: { color: XL_GRIS, i: 1 }, falta: { bg: XL_ROJO_BG, color: XL_ROJO },
-    tipo: { sz: 9, b: 1, color: col.texto },
+    tipo: { sz: 9, b: 1, color: col.texto }, incl: { color: XL_GRIS, i: 1, al: 'c' },
     sec: { sz: 10, b: 1, color: 'FFFFFF', bg: XL_TINTA, va: 'm', ind: 1 },
     cierre: { bt: [XL_MEDIA, 'thin'] },
     sub: { sz: 9, b: 1, color: XL_GRIS, va: 'b' },
@@ -21970,15 +21986,21 @@ function xlHoja() {
     m.fuera.forEach((f, i) => tours.push(filaLinea(f, i ? null : { v: 'FUERA DE LOS DÍAS DEL VIAJE', e: 'fuera' }, i ? 'lin' : 'ini', m.fuera.length === 1 ? 34 : 20)));
     if (m.fuera.length > 1) unir(r0, 1, r0 + m.fuera.length - 1, 1);
   }
-  if (m.entradas.length || m.hoteles.length) {
-    const r = add([m.hoteles.length && m.entradas.length ? 'PAGOS, INGRESOS Y HOTEL' : m.hoteles.length ? 'HOTEL' : 'PAGOS E INGRESOS'], { e: 'sec', alto: 20 });
+  if (m.entradas.length || m.alojamiento.length) {
+    const r = add([m.alojamiento.length && m.entradas.length ? 'PAGOS, INGRESOS Y HOTEL' : m.alojamiento.length ? 'HOTEL' : 'PAGOS E INGRESOS'], { e: 'sec', alto: 20 });
     unir(r, 1, r, 10);
   }
   // En esta sección la primera columna dice a qué días corresponde cada fila (el hotel, de la entrada a la salida).
   const dias2 = (d) => String(d).padStart(2, '0');
   par = true;
   m.entradas.forEach((f) => tours.push((par = !par, filaLinea(f, f.l.dia ? { v: xlDia(f.l.dia), e: 'tipo' } : null))));
-  m.hoteles.forEach((f) => hoteles.push((par = !par, filaLinea(f, f.l.dia ? { v: `${xlDia(f.l.dia)} AL ${dias2(f.l.dia + (f.l.cantidad || 1))}`, e: 'tipo' } : null))));
+  m.alojamiento.forEach(({ f, inc }) => {
+    par = !par;
+    if (f) { hoteles.push(filaLinea(f, f.l.dia ? { v: `${xlDia(f.l.dia)} AL ${dias2(f.l.dia + (f.l.cantidad || 1))}`, e: 'tipo' } : null)); return; }
+    // Incluido en el paquete: sin números, así no entra en ninguna suma.
+    const r = add([{ v: `${xlDia(inc.dia)} AL ${dias2(inc.hasta)}`, e: 'tipo' }, { v: inc.nombre, e: 'txt' }, { v: inc.dur, e: 'gris' }, null, null, { v: m.pax, fmt: 'ent' }, { v: XL_INCLUIDO, e: 'incl' }], { e: 'lin', t: 1, z: par, alto: 20 });
+    unir(r, 7, r, 10);
+  });
 
   // ---- Totales ----
   // Suma por tramos de filas seguidas: SUM(I8:I12,I14) en vez de una lista de celdas sueltas.
