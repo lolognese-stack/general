@@ -3743,6 +3743,7 @@ body.pp-abierto{overflow:hidden}
       </nav>
       <nav class="subtabs" id="ib-tabs" aria-label="Inbox" hidden>
         <button type="button" data-ib="whatsapp" hidden>WhatsApp<span class="tally" id="ib-tab-wa-tally"></span></button>
+        <button type="button" data-ib="tareas" hidden>Tareas<span class="tally" id="ib-tab-ta-tally"></span></button>
         <button type="button" data-ib="inbox">Inbox</button>
         <button type="button" data-ib="leads">Leads</button>
         <button type="button" data-ib="setter">Setter IA<span class="tally" id="ib-tab-setter-tally"></span></button>
@@ -3801,6 +3802,7 @@ body.pp-abierto{overflow:hidden}
     <section class="view" id="view-inbox" hidden></section>
 
     <section class="view" id="view-whatsapp" hidden></section>
+    <section class="view" id="view-tareas" hidden></section>
 
     <section class="view" id="view-setter" hidden></section>
 
@@ -4333,6 +4335,7 @@ body.pp-abierto{overflow:hidden}
 <script src="op-4c1f6a.js"></script>
 <script src="operacion-4c1f6a.js"></script>
 <script src="wa-4c1f6a.js"></script>
+<script src="tareas-4c1f6a.js"></script>
 <script src="guia-4c1f6a.js"></script>
 <script src="cotiz-movil-4c1f6a.js"></script>
 <script src="prepedido-4c1f6a.js"></script>
@@ -5040,9 +5043,9 @@ function pintarMenuGrupos(){
   // En el menú se marca la madre: Estadísticas para sus pestañas, Planificador para Historias, Inbox
   // para Setter IA y WhatsApp, y la de cada grupo de arriba. Va acá (y no solo en irA) porque el
   // Inbox se prende después de cargar.
-  const madre = ['formulario', 'web'].includes(seccion) ? 'estadisticas' : seccion === 'historias' ? 'planificador' : (seccion === 'setter' || seccion === 'whatsapp') ? 'inbox' : (madreDe(seccion) || (seccion === 'agendas' ? 'leads' : seccion));
+  const madre = ['formulario', 'web'].includes(seccion) ? 'estadisticas' : seccion === 'historias' ? 'planificador' : (seccion === 'setter' || seccion === 'whatsapp' || seccion === 'tareas') ? 'inbox' : (madreDe(seccion) || (seccion === 'agendas' ? 'leads' : seccion));
   document.querySelectorAll('.nav [data-seccion]').forEach(b => { const v = String(b.dataset.seccion === madre); if(b.getAttribute('aria-current') !== v) b.setAttribute('aria-current', v); });
-  el('ib-tabs').hidden = !(seccion === 'inbox' || seccion === 'setter' || seccion === 'whatsapp' || (seccion === 'leads' && madreDe('leads') === 'inbox'));
+  el('ib-tabs').hidden = !(seccion === 'inbox' || seccion === 'setter' || seccion === 'whatsapp' || seccion === 'tareas' || (seccion === 'leads' && madreDe('leads') === 'inbox'));
   [['op-grupo','op'], ['ct-grupo','cotizaciones'], ['cv-grupo','conversacion'], ['cn-grupo','planificador']].forEach(([id, m]) => {
     const nav = el(id); if(!nav) return;
     const dentro = (sec === m || madreDe(sec) === m) && navVisible(m);
@@ -5104,6 +5107,8 @@ function irA(nuevaSeccion){
   el('view-inbox').hidden         = seccion !== 'inbox';
   el('view-whatsapp').hidden      = seccion !== 'whatsapp';
   if(window.wa){ if(seccion === 'whatsapp') el('view-title').textContent = 'WhatsApp'; else window.wa.ocultar(); }
+  el('view-tareas').hidden        = seccion !== 'tareas';
+  if(window.tareas){ if(seccion === 'tareas'){ el('view-title').textContent = 'Tareas'; window.tareas.mostrar(); } else window.tareas.ocultar(); }
   el('view-setter').hidden        = seccion !== 'setter';
   el('view-cotizador').hidden     = seccion !== 'cotizador';
   el('view-cotizaciones').hidden  = seccion !== 'cotizaciones';
@@ -5121,7 +5126,7 @@ function irA(nuevaSeccion){
   el('search-wrap').hidden        = seccion === 'conversacion' || seccion === 'performance' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
   el('new-btn').hidden            = seccion === 'conversacion' || seccion === 'performance' || seccion === 'planificador' || seccion === 'historias' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
 
-  if(seccion === 'whatsapp' || seccion === 'equipo' || seccion === 'operacion'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
+  if(seccion === 'whatsapp' || seccion === 'tareas' || seccion === 'equipo' || seccion === 'operacion'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
   // Equipo (chat interno): equipo-4c1f6a.js pinta y maneja su propia ruta.
   if(window.equipo){ if(seccion === 'equipo'){ el('view-title').textContent = 'Equipo'; window.equipo.mostrar(); } else window.equipo.ocultar(); }
   if(seccion === 'whatsapp' && window.wa) window.wa.mostrar();
@@ -5284,7 +5289,7 @@ function parseHash(){
     }
     return;
   }
-  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|informe|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|mes|plan|inversion|equipo|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
+  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|tareas|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|informe|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|mes|plan|inversion|equipo|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
   if(!m) return;
   // Agendas & Setteo es la cuarta vista de Leads; #/agendas sigue andando.
   if(m[1] === 'leads' && m[2] === 'agendas'){ m[1] = 'agendas'; m[2] = undefined; }

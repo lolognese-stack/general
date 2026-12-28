@@ -18,7 +18,7 @@
   const appEscritorio = escritorio && ventanaPropia;
   window.esAppEscritorio = appEscritorio;
   // Lo único que se abre en la app de escritorio (el panel lo aplica en irA y modoAppEscritorio).
-  window.APP_ESCRITORIO = ['cotizaciones', 'propuestas', 'operacion', 'op', 'equipo', 'inbox', 'whatsapp', 'objetivos'];
+  window.APP_ESCRITORIO = ['cotizaciones', 'propuestas', 'operacion', 'op', 'equipo', 'inbox', 'whatsapp', 'tareas', 'objetivos'];
   window.APP_OCULTAS = ['planificador', 'historias', 'estadisticas', 'performance', 'anuncios', 'web', 'formulario'];
 
   if ('serviceWorker' in navigator) {

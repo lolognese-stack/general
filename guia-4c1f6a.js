@@ -41,13 +41,16 @@
   }
   // Mensajes empezados y sin mandar en este dispositivo.
   const borradores = () => (window.wa && window.wa.sinMandar ? window.wa.sinMandar() : []).map((b) => ({ paso: 3, tipo: 'borrador', clave: 'bor:' + b.jid, jid: b.jid, nombre: b.nombre || 'este cliente', frase: b.texto.replace(/\s+/g, ' ').slice(0, 90), desde: b.ts }));
+  // Una tarea del resumen de la mañana no se repite si ese cliente ya está en otro paso.
+  const segsDe = (f) => { const ya = new Set(f.flatMap(llaves)); return segs.items.filter((i) => i.tipo !== 'tarea' || !llaves(i).some((k) => ya.has(k))); };
   function todos() {
     const f = fila ? fila.items : [];
-    if (!cerrando()) return [...f, ...segs.items];
+    if (!cerrando()) return [...f, ...segsDe(f)];
     const dia = f.filter((i) => i.paso <= 4), con = new Set(dia.map((i) => i.jid).filter(Boolean));
     return [...dia, ...borradores().filter((b) => !con.has(b.jid))].sort((a, b) => a.paso - b.paso);
   }
-  const paraManana = () => (cerrando() ? [...(fila ? fila.items : []).filter((i) => i.paso > 4), ...segs.items].length : 0);
+  const llaves = (i) => [i.jid && 'j' + i.jid, i.lead_id && 'l' + i.lead_id, suf(i.numero).length >= 8 && 'n' + suf(i.numero)].filter(Boolean);
+  const paraManana = () => (cerrando() ? [...(fila ? fila.items : []).filter((i) => i.paso > 4), ...segsDe(fila ? fila.items : [])].length : 0);
   const cuentas = () => { const c = [0, 0, 0, 0, 0, 0]; for (const i of todos()) c[i.paso - 1]++; return c; };
 
   // Los seguimientos cuestan más de calcular: al abrir, cada 5 minutos, y seguido solo mientras se está en ellos.
@@ -167,6 +170,8 @@
       if (i.dia === 'curioso') return { h: `Pasá a ${n} a Curiosos`, t: 'Le escribiste dos veces y no contestó. Sale de la lista y, si vuelve a escribir, aparece solo.', foco: [], b: [['curiosos', 'Pasar a Curiosos']] };
       return { ...escribir, h: `Escribile de nuevo a ${n}`, t: `Dejó de contestar antes de tener cotización: es el mensaje del día ${i.dia}. Leé el chat, cambiá el texto si le habías preguntado otra cosa, y mandalo.` };
     }
+    if (i.tipo === 'tarea') return { ...escribir, h: `${i.que === 'contestar' ? 'Contestale a' : i.que === 'cotizar' ? 'Cotizale a' : i.que === 'dato' ? 'Pedile a' : 'Escribile a'} ${n}${i.que === 'dato' ? ' lo que falta para cotizar' : ''}`,
+      t: `${i.tarea.que_hacer}${i.texto ? ' La respuesta ya está escrita: leela antes de mandarla.' : ''}`, b: [['tildar', 'Ya está']] };
     const hecho = [['tocado', 'Ya se lo mandé']];
     if (!enSuChat(i) && !i.jid && !i.numero) return { h: `Hacé el seguimiento de ${n}`, t: 'Seguí lo que dice la tarjeta marcada.', foco: ['#ib-seg'], b: hecho };
     if (!i.dia) return { ...escribir, h: `Escribile a ${n}, está mirando la propuesta`, t: 'La abrió hace poco. Preguntale qué le pareció y si le quedó alguna duda.', b: hecho };
@@ -339,6 +344,7 @@ body.guia-ficha #wa-root .ib-col-ficha{opacity:1!important}
       const p = guion(i), aca = enLugar(i);
       h = p.h; t = p.t;
       if (i.respuesta) ok = `${i.respuesta.por || 'Goat'} ${i.respuesta.valor === 'si' ? 'dio el OK' : 'dijo que no'}${i.respuesta.nota ? ': ' + i.respuesta.nota : ''}. `;
+      if (aca && i.tarea && i.tipo !== 'tarea') t += ` Del resumen de la mañana: ${i.tarea.que_hacer}`;
       largo = !!p.largo;
       b = aca ? p.b.map((x) => [...x, 2]) : [['ir', 'Llevame', 1]];
       if (!aca) t = 'Saliste de este paso. Tocá «Llevame» para volver.';
@@ -389,10 +395,11 @@ button${sel}:not([disabled]){outline:4px solid #ff7a00!important;outline-offset:
     if (a === 'pedido') { const r = document.getElementById('wa-nuevo-pedido'); if (r) r.click(); return; }
     if (a === 'anotar') { const r = document.querySelector('#wa-pend [data-pend-nuevo]'); if (r) r.click(); return armarPase(); }
     if (a === 'pedir') { location.hash = '#/cotizaciones/pedido/' + actual.pedido_id; return; }
-    if (['tocado', 'curiosos', 'manana'].includes(a)) {
+    if (['tocado', 'curiosos', 'manana', 'tildar'].includes(a)) {
       const i = actual; b.disabled = true;
       try {
         if (a === 'tocado') await tocar(i);
+        else if (a === 'tildar') await api('tareas', { clave: i.tarea.clave, hecha: true });
         else if (a === 'curiosos') await api('', { accion: 'curiosos', clave: i.clave });
         else await api('', { accion: 'saltar', clave: i.clave, motivo: 'cliente', nombre: i.nombre });
         await pedir(i.paso === 6); terminar(a === 'manana' ? `${i.nombre} queda para mañana a las 8` : `Listo con ${i.nombre}`); pintar();
@@ -410,8 +417,8 @@ button${sel}:not([disabled]){outline:4px solid #ff7a00!important;outline-offset:
     const i = actual; if (!i) return;
     const op = [];
     if (i.tipo === 'chat' && i.paso === 3) op.push(['nada', 'No hace falta contestarle', 'Es un gracias, un emoji o alguien que no es cliente.']);
-    if (['pendiente', 'pedido', 'seguimiento'].includes(i.tipo)) op.push(['cliente', 'Espero que conteste el cliente', 'Vuelve cuando te escriba, o mañana a las 8.']);
-    if (['chat', 'pendiente', 'pedido'].includes(i.tipo)) op.push(['tarifa', 'Me falta una tarifa', 'Vuelve en 3 horas.', 'Qué tarifa falta', 'Hotel en Paracas']);
+    if (['pendiente', 'pedido', 'seguimiento', 'tarea'].includes(i.tipo)) op.push(['cliente', 'Espero que conteste el cliente', 'Vuelve cuando te escriba, o mañana a las 8.']);
+    if (['chat', 'pendiente', 'pedido', 'tarea'].includes(i.tipo)) op.push(['tarifa', 'Me falta una tarifa', 'Vuelve en 3 horas.', 'Qué tarifa falta', 'Hotel en Paracas']);
     if (i.tipo === 'callado') op.push(['sin_whatsapp', 'No hace falta seguirlo', 'No aparece más en los seguimientos, salvo que escriba.']);
     if (i.tipo === 'seguimiento') op.push(['perdida', 'Ya no viaja', 'Se cortan los seguimientos de esa propuesta.']);
     if (i.tipo === 'contactar') op.push(['sin_whatsapp', 'No tiene WhatsApp', 'Sale de la lista.']);
