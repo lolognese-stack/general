@@ -2,7 +2,7 @@ import { checkInbox, checkToken, json } from '../../_lib/auth.js';
 import { alPuenteJson, estadoGuardado } from '../../_lib/waweb.js';
 import { puenteActivo } from '../../_lib/puente.js';
 // GET  /api/waweb/estado → { puente, conectado, numero, qr_png, ultima_senal, ... } para la pestaña WhatsApp.
-// POST /api/waweb/estado { accion: 'salir' | 'reconectar' } → desvincula o pide un QR nuevo.
+// POST /api/waweb/estado { accion: 'salir' | 'reconectar' } → desvincula o pide un QR nuevo. (el panel ya no muestra Desvincular: 28/12/2026)
 
 export async function onRequestGet({ request, env }) {
   if (!checkInbox(request, env)) return json({ error: 'unauthorized' }, 401);

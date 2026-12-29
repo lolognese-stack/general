@@ -27,7 +27,9 @@
     poner(n) {
       n = String(n || '').trim().slice(0, 40);
       if (!n) return;
+      let antes = ''; try { antes = localStorage.getItem('crm_usuario') || ''; } catch {}
       try { localStorage.setItem('crm_usuario', n); localStorage.setItem('ct_usuario', n); localStorage.setItem('op_usuario', n); } catch {}
+      if (n !== antes) document.dispatchEvent(new CustomEvent('crm:usuario'));   // usuario-4c1f6a.js: el botón del menú y los avisos
     },
   };
   window.crmSoy = soy;

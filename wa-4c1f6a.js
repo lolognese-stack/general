@@ -118,7 +118,10 @@
 .wa-top-acc{display:flex;gap:6px;align-items:center}
 .wa-top-acc:empty{display:none}
 .wa-punto{width:8px;height:8px;border-radius:50%;background:var(--ink-3);flex:none}
-.wa-top[data-tono="ok"] .wa-punto{background:var(--si)}
+.wa-top[data-tono="ok"] .wa-punto{width:10px;height:10px;background:var(--ic-verde,var(--si))}
+.wa-top-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* Un solo punto entre Guía y recargar: la hora del CRM se esconde acá, salvo que se corte la conexión. */
+.topbar:has(#wa-banda:not([hidden])) .sync:not(:has([data-state="error"])){display:none}
 .wa-top[data-tono="mal"] .wa-punto{background:var(--danger)}
 .wa-top[data-tono="ojo"] .wa-punto{background:var(--masomenos)}
 @media (max-width:760px){.wa-top .wa-top-mas{display:none}}
@@ -337,12 +340,12 @@ html.wa-cel #ib-tabs{display:none!important}
   function armar() {
     if ($('wa-root')) return;
     if (!$('wa-css')) { const st = document.createElement('style'); st.id = 'wa-css'; st.textContent = ESTILOS; document.head.appendChild(st); }
-    // El estado de la conexión (conectado como…, desvincular, QR) vive en la barra de arriba, mientras se mira esta pestaña.
+    // El estado de la conexión (punto verde, o QR y reintentar si se cortó) vive en la barra de arriba, entre Guía y recargar, mientras se mira esta pestaña.
     if (!$('wa-banda')) {
       const top = document.querySelector('.topbar');
       const n = document.createElement('div'); n.className = 'wa-top'; n.id = 'wa-banda'; n.dataset.tono = ''; n.hidden = true; n.setAttribute('aria-live', 'polite');
       n.innerHTML = '<span class="wa-punto"></span><span id="wa-banda-txt">Conectando con WhatsApp…</span><span class="wa-top-acc" id="wa-banda-acc"></span>';
-      if (top) top.insertBefore(n, top.querySelector('.sync'));
+      if (top) top.insertBefore(n, $('reload-btn'));
     }
     R().innerHTML = `
       <div class="wa-qr" id="wa-qr" hidden></div>
@@ -506,15 +509,16 @@ html.wa-cel #ib-tabs{display:none!important}
       if (est.qr_png && !$('wa-qr').dataset.visto) { verQr = true; $('wa-qr').dataset.visto = '1'; }
     } else {
       tono = 'ok';
-      t = `<b>Conectado</b><span class="wa-top-mas"> como +${esc(est.numero || '')}${est.sincronizando ? ' · trayendo el historial…' : ''}${est.cola_crm ? ` · ${est.cola_crm} lote(s) por subir` : ''}</span>`;
-      botones = `<button type="button" class="btn btn-ghost btn-sm" id="wa-salir" title="Desvincula el CRM del WhatsApp (en el celular desaparece de Dispositivos vinculados)">Desvincular</button>`;
+      // Conectado: solo el punto verde (pedido de Goat, 28/12/2026). Lo demás queda al pasar el mouse.
+      t = '<span class="wa-top-sr">WhatsApp conectado</span>';
+      detalle = `WhatsApp conectado${est.sincronizando ? ' · trayendo el historial…' : ''}${est.cola_crm ? ` · ${est.cola_crm} lote(s) por subir` : ''}`;
       verQr = false;
       $('wa-qr').dataset.visto = '';
     }
     b.title = detalle;
     b.dataset.tono = tono;
     txt.innerHTML = t;
-    acc.innerHTML = cel() ? '' : botones;   // desvincular, QR y reconectar: solo el equipo
+    acc.innerHTML = cel() ? '' : botones;   // QR y reconectar: solo el equipo
     const ce = $('wa-cel-estado');
     if (ce) { ce.dataset.tono = tono; ce.textContent = tono === 'ok' ? '' : tono === 'mal' ? 'Sin conexión con el WhatsApp de Luna Llena' : 'WhatsApp desvinculado: avisa al equipo'; }
     if (cel()) verQr = false;
@@ -527,10 +531,6 @@ html.wa-cel #ib-tabs{display:none!important}
     } else { qr.hidden = true; qr.innerHTML = ''; }
     const v = $('wa-ver-qr'); if (v) v.onclick = () => { verQr = !verQr; pintarEstado(); };
     const r = $('wa-reconectar'); if (r) r.onclick = async () => { try { await api('estado', { body: { accion: 'reconectar' } }); aviso('Reconectando…'); setTimeout(cargarEstado, 2500); } catch (e) { aviso(e.message, true); } };
-    const s = $('wa-salir'); if (s) s.onclick = async () => {
-      if (!await preguntar('¿Desvincular el CRM del WhatsApp de Luna Llena? Para volver a usar esta pestaña hay que escanear el QR de nuevo. El Inbox de Kapso sigue andando.')) return;
-      try { await api('estado', { body: { accion: 'salir' } }); aviso('Desvinculado'); setTimeout(cargarEstado, 2500); } catch (e) { aviso(e.message, true); }
-    };
     if (puedeEscribir() !== pieEscribible) pintarPie();
   }
   const puedeEscribir = () => !!(est && est.puente && est.conectado);

@@ -41,14 +41,16 @@
   css.textContent = `
 .modo-app ${window.APP_OCULTAS.map((s) => `[data-seccion="${s}"]`).join(',.modo-app ')}{display:none!important}
 .modo-app #app-avisos,.con-avisos #app-avisos{display:inline-flex}
-#app-avisos{display:none;align-items:center;gap:6px;margin-left:auto;white-space:nowrap}
+#app-avisos{display:none;position:relative}
 /* App de escritorio: desde el primer pintado, sin el menú de lo que no se abre ni la vista de Leads (el panel pone hidden después). */
 .modo-app-escritorio .nav [data-seccion]${window.APP_ESCRITORIO.map((s) => `:not([data-seccion="${s}"])`).join('')},
 .modo-app-escritorio #ib-tabs [data-ib="leads"],.modo-app-escritorio #ib-tabs [data-ib="setter"],
 .modo-app-escritorio #view,.modo-app-escritorio #kpis{display:none!important}
 .app-mas-btn{display:none}
-#app-avisos[data-on="1"] b{color:var(--si,#1E7B4F)}
-#app-avisos svg{width:15px;height:15px;flex:none}
+#app-avisos svg{width:16px;height:16px;flex:none}
+/* Sin avisos en este dispositivo: la campana va tachada. */
+#app-avisos[data-on="0"]{color:var(--ink-3)}
+#app-avisos[data-on="0"]::after{content:"";position:absolute;left:50%;top:50%;width:20px;height:1.7px;border-radius:2px;background:currentColor;transform:translate(-50%,-50%) rotate(45deg)}
 @media (max-width:760px){
   .modo-app .shell{grid-template-rows:1fr;grid-template-columns:1fr}
   .modo-app .rail,.modo-app .rail:hover,.modo-app .rail:has(:focus-visible){position:fixed;left:0;right:0;bottom:0;top:auto;z-index:1000;width:auto;height:auto;
@@ -147,7 +149,9 @@
     const s = await suscripcion().catch(() => null);
     const on = !!s && window.Notification && Notification.permission === 'granted';
     b.dataset.on = on ? '1' : '0';
-    b.innerHTML = `${ICO.avisos}<b>${on ? 'Avisos' : 'Activar avisos'}</b>`;
+    b.innerHTML = ICO.avisos;
+    b.title = on ? 'Avisos activados: elegir cuáles o apagarlos' : 'Activar avisos en este dispositivo';
+    b.setAttribute('aria-label', b.title);
   }
 
   async function abrir() {
@@ -229,6 +233,7 @@
       ${extra.map((b, i) => `<button type="button" data-ir="${i}">${b.querySelector('svg') ? b.querySelector('svg').outerHTML : ''}<span>${b.querySelector('span') ? b.querySelector('span').textContent : b.dataset.seccion}</span></button>`).join('')}
       ${document.querySelector('#ib-tabs [data-ib="setter"]') && !document.getElementById('nav-inbox').hidden && window.crmRol !== 'cotizador' ? '<button type="button" data-a="setter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V5M9 13h.01M15 13h.01"/></svg><span>Setter IA</span></button>' : ''}
       ${extra.length ? '<div class="sep"></div>' : ''}
+      ${window.usuario ? `<button type="button" data-a="usuario">${window.usuario.icono}<span>${window.usuario.nombre() ? window.usuario.nombre().replace(/</g, '&lt;') + ' · cambiar o salir' : 'Decir quién soy'}</span></button>` : ''}
       <button type="button" data-a="avisos">${ICO.avisos}<span>Notificaciones</span></button>
       <button type="button" data-a="recargar">${ICO.recargar}<span>Recargar</span></button>
       <button type="button" data-a="tema">${ICO.tema}<span>Tema claro / oscuro</span></button>
@@ -238,6 +243,7 @@
     d.addEventListener('click', (e) => { if (e.target === d) cerrar(); });
     d.querySelectorAll('[data-ir]').forEach((x) => { x.onclick = () => { cerrar(); extra[Number(x.dataset.ir)].click(); }; });
     const st = d.querySelector('[data-a="setter"]'); if (st) st.onclick = () => { cerrar(); location.hash = '#/setter'; };
+    const us = d.querySelector('[data-a="usuario"]'); if (us) us.onclick = () => { cerrar(); window.usuario.abrir(); };
     d.querySelector('[data-a="avisos"]').onclick = () => { cerrar(); abrir(); };
     d.querySelector('[data-a="recargar"]').onclick = () => { cerrar(); const r = document.getElementById('reload-btn'); if (r) r.click(); else location.reload(); };
     d.querySelector('[data-a="tema"]').onclick = () => { cerrar(); const t = document.getElementById('theme-btn'); if (t) t.click(); };
@@ -288,7 +294,7 @@
     const top = document.querySelector('.topbar');
     if (!top || document.getElementById('app-avisos')) return;
     const b = document.createElement('button');
-    b.type = 'button'; b.id = 'app-avisos'; b.className = 'btn btn-ghost btn-sm';
+    b.type = 'button'; b.id = 'app-avisos'; b.className = 'icon-btn';
     b.onclick = abrir; top.appendChild(b); pintarBoton();
     if (!esApp) return;   // en la compu: solo el botón, el menú queda como siempre
     ordenarBarra();
