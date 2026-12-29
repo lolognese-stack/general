@@ -253,11 +253,14 @@ export function renderPagina(datos, opciones = {}) {
       // Lo que se paga allá (tasas de ingreso: ct_pagos_destino) y las aclaraciones del día (recojo, altura, comidas…).
       const pagos = (Array.isArray(it.pagos) ? it.pagos : []).slice(0, 6).map((p) => `${txt(p && p.concepto, 100)}: ${txt(p && p.monto, 40)}${p && p.nota ? ` (${txt(p.nota, 80)})` : ''}`).filter((x) => !/^: /.test(x));
       const acl = (Array.isArray(it.aclaraciones) ? it.aclaraciones : []).slice(0, 8).map((a) => (a && a.texto ? `${TITULO_ACL[a.tipo] && a.tipo !== 'otro' ? `${TITULO_ACL[a.tipo]}: ` : ''}${txt(a.texto, 260)}` : '')).filter(Boolean);
-      const soles = (Array.isArray(it.pagos) ? it.pagos : []).reduce((t, p) => t + (p && p.en_total !== false && Number(p.pen) > 0 ? Number(p.pen) : 0), 0);
+      // En soles; si a alguna tasa le faltan los soles, en dólares, para no mostrar un total incompleto.
+      const cuentan = (Array.isArray(it.pagos) ? it.pagos : []).slice(0, 6).filter((p) => p && p.en_total !== false);
+      const suma = (k) => (cuentan.length && cuentan.every((p) => Number(p[k]) > 0) ? Math.round(cuentan.reduce((t, p) => t + Number(p[k]), 0) * 100) / 100 : 0);
+      const alla = suma('pen') ? `S/ ${suma('pen')} allá` : suma('usd') ? `~USD ${suma('usd')} allá` : '';
       // Lo que cuesta aparte nunca queda del todo escondido: cerrado, el renglón igual dice cuántos soles se pagan allá.
       const tituloNo = noInc.length && pagos.length ? 'No incluye y se paga allá' : noInc.length ? 'No incluye' : 'Se paga allá';
       const renglones = [
-        noInc.length || pagos.length ? plegable(tituloNo, soles ? `S/ ${soles} allá` : '', bloqueDx(pagos.length ? 'No incluye' : '', noInc, 'no') + bloqueDx(noInc.length ? 'Se paga allá' : '', pagos, 'punto')) : '',
+        noInc.length || pagos.length ? plegable(tituloNo, alla, bloqueDx(pagos.length ? 'No incluye' : '', noInc, 'no') + bloqueDx(noInc.length ? 'Se paga allá' : '', pagos, 'punto')) : '',
         acl.length ? plegable('Para tener en cuenta', '', checklist(acl, 'punto')) : '',
         llevar.length ? plegable('Qué llevar', '', checklist(llevar, 'si')) : '',
       ].join('');
