@@ -39,12 +39,20 @@ await test('con los datos de Ulises da el mismo esqueleto que la página publica
     .replace(/<div class="dfot">[\s\S]*?<\/div>/g, '<span class="day__no"></span>')
     .replace(/<div class="docs rv">[\s\S]*?<\/ul><\/div>/, '')
     .replace(/<ul class="ck ck--\w+">[\s\S]*?<\/ul>/g, '<ck>');
-  const nuevo = esqueleto(sinLote).filter((x) => x !== 'ck');
+  // 29/12/2026: "incluye" pasó de lista abierta a renglones desplegables: la sección sale de los dos lados (tiene su prueba abajo).
+  const sinIncluye = sinLote.replace(/<section class="[^"]*" id="incluye">[\s\S]*?<\/section>/, '');
+  assert.notEqual(sinIncluye, sinLote);
+  const nuevo = esqueleto(sinIncluye).filter((x) => x !== 'ck');
   const esqPublicada = esqUlises.filter((x) => !/^div#pbar-(track|fill)\b/.test(x));
   const mapaVie = esqPublicada.findIndex((x) => /^div\.mapa\b/.test(x));
   let finMapa = mapaVie + 1;
   while (finMapa < esqPublicada.length && !/^section\b/.test(esqPublicada[finMapa])) finMapa++;
   esqPublicada.splice(mapaVie, finMapa - mapaVie);
+  const incVie = esqPublicada.findIndex((x) => /^section#incluye\b/.test(x));
+  assert.ok(incVie > 0);
+  let finInc = incVie + 1;
+  while (finInc < esqPublicada.length && !/^section\b/.test(esqPublicada[finInc])) finInc++;
+  esqPublicada.splice(incVie, finInc - incVie);
   // "Cómo reservar" quedó en 5 pasos: "Nos envías los datos de cada pasajero" salió (los pasaportes ya no son un paso previo).
   const cancela = esqPublicada.indexOf('p.rv.venta-cancela');
   assert.deepEqual(esqPublicada.slice(cancela - 5, cancela), ['li', 'span.venta-pasos__n', 'div', 'h3', 'p']);
@@ -170,17 +178,23 @@ await test('bandera del país de origen', () => {
   assert.equal(bandera('Atlantis'), '');
 });
 
-await test('listas más chicas: desplegable y compacta no pierden ningún ítem, y sin opción la página no cambia', () => {
+await test('las listas de cada día y de incluye van en renglones que se abren al tocar, sin perder ningún ítem', () => {
   const d = clonar(ulises);
   const dia = d.flujo.find((x) => x.t === 'dia');
-  dia.no_incluye = ['Almuerzo']; dia.llevar = ['Poncho'];
+  dia.no_incluye = ['Almuerzo']; dia.llevar = ['Poncho']; dia.aclaraciones = [{ tipo: 'altura', texto: 'Vas a 3800 m.' }]; dia.confirmar = ['Tren'];
   dia.pagos = [{ concepto: 'Boleto parcial', monto: 'S/ 70.00', pen: 70, en_total: true }, { concepto: 'Boleto integral', monto: 'S/ 130.00', pen: 130, en_total: false }];
-  assert.ok(!/class="(pl|lin|dxa|dxb)"/.test(pagina(d)));
-  for (const listas of ['desplegable', 'compacta']) {
-    const h = pagina(d, { listas });
-    for (const x of ['Almuerzo', 'Poncho', 'Boleto parcial: S/ 70.00', 'Boleto integral: S/ 130.00']) assert.ok(h.includes(x), `${listas}: ${x}`);
-  }
-  assert.ok(pagina(d, { listas: 'desplegable' }).includes('<small>S/ 70 allá</small>'), 'el integral es alternativa: no se suma');
+  const h = pagina(d);
+  const renglon = (t) => (h.match(new RegExp(`<details class="pl"><summary><span>${t}</span>[\\s\\S]*?</details>`)) || [''])[0];
+  const no = renglon('No incluye y se paga allá');
+  for (const x of ['Almuerzo', 'Boleto parcial: S/ 70.00', 'Boleto integral: S/ 130.00']) assert.ok(no.includes(x), x);
+  assert.ok(no.includes('<small>S/ 70 allá</small>'), 'cerrado se ve cuánto se paga allá; el integral es alternativa y no se suma');
+  assert.ok(renglon('Para tener en cuenta').includes('Altura: Vas a 3800 m.'));
+  assert.ok(renglon('Qué llevar').includes('Poncho'));
+  assert.ok(!/<details class="pl"(?:(?!<\/details>)[\s\S])*Tren: tarifa a confirmar/.test(h), 'la tarifa a confirmar queda a la vista');
+  assert.ok(!h.includes('<details class="pl" open'), 'arrancan cerrados');
+  const inc = h.match(/<section[^>]*id="incluye">[\s\S]*?<\/section>/)[0];
+  for (const it of ulises.incluye.items) assert.ok(inc.includes(it.title.split(/[&"'<>]/)[0].trim()), it.title);
+  assert.match(inc, /No incluye<\/span>/);
 });
 
 console.log(`${n} tests ok`);

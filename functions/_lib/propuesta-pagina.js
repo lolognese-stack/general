@@ -43,10 +43,8 @@ const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l4.2 4L19 6.8"/></svg>';
 const CRUZ = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
 // Checklist con ícono: 'si' = ✓, 'no' = ✗, 'punto' = •.
 const checklist = (xs, tipo = 'punto') => `<ul class="ck ck--${tipo}">${xs.map((x) => `<li>${tipo === 'si' ? CHECK : tipo === 'no' ? CRUZ : '<i aria-hidden="true"></i>'}<span>${esc(x)}</span></li>`).join('')}</ul>`;
-// Listas de "Incluye / No incluye" más chicas (28/12/2026): opciones.listas = 'desplegable' | 'compacta'; sin opción, como siempre.
-const sinPunto = (x) => x.replace(/\.$/, '');
+// Renglón que se abre al tocar (elegido por Lorenzo, 28/12/2026): las listas de cada día y de "incluye" ocupaban demasiado.
 const plegable = (titulo, dato, cuerpo) => `<details class="pl"><summary><span>${titulo}</span>${dato ? `<small>${esc(dato)}</small>` : ''}</summary><div class="pl__c">${cuerpo}</div></details>`;
-const enLinea = (titulo, xs) => (xs.length ? `<p class="lin"><b>${titulo}</b> ${xs.map((x) => esc(sinPunto(x))).join(' · ')}</p>` : '');
 // Documentos de la agencia que se muestran en "Agencia registrada" (fotos en p-assets/agencia, recortadas; sin DNI ni RUC personal).
 const DOCUMENTOS = [
   { foto: 'constancia-gercetur', titulo: 'Constancia Gercetur N° 204-2026', detalle: 'Inscrita en el Directorio Nacional de Prestadores de Servicios Turísticos' },
@@ -142,7 +140,6 @@ export function renderPagina(datos, opciones = {}) {
   const slug = opciones.slug || d.slug || '';
   const hoy = opciones.hoy || hoyLima();
   const vista = Boolean(opciones.vista);
-  const listas = opciones.listas || '';
   const crm = opciones.crm || CRM_PUBLICO;
   const assets = opciones.assets || ASSETS_VENTA;
   const sitio = (cfg.sitio || ASSETS_VENTA).replace(/\/$/, '');
@@ -251,25 +248,20 @@ export function renderPagina(datos, opciones = {}) {
       const relato = it.sinRelato ? '' : txt(it.relato, 700);
       // Lo que no incluye y qué llevar ese día (sale de la ficha de la web de cada tour).
       const noInc = lista(it.no_incluye, 6, 110), llevar = lista(it.llevar, 8, 90);
-      const bloqueDx = (t, xs, tipo) => (xs.length ? `<div class="dx__b"><p class="tl__t">${t}</p>${checklist(xs, tipo)}</div>` : '');
+      const bloqueDx = (t, xs, tipo) => (xs.length ? `<div class="dx__b">${t ? `<p class="tl__t">${t}</p>` : ''}${checklist(xs, tipo)}</div>` : '');
       const confirmar = lista(it.confirmar, 6, 110).map((x) => `${x}: tarifa a confirmar, no está sumada al total`);
       // Lo que se paga allá (tasas de ingreso: ct_pagos_destino) y las aclaraciones del día (recojo, altura, comidas…).
       const pagos = (Array.isArray(it.pagos) ? it.pagos : []).slice(0, 6).map((p) => `${txt(p && p.concepto, 100)}: ${txt(p && p.monto, 40)}${p && p.nota ? ` (${txt(p.nota, 80)})` : ''}`).filter((x) => !/^: /.test(x));
       const acl = (Array.isArray(it.aclaraciones) ? it.aclaraciones : []).slice(0, 8).map((a) => (a && a.texto ? `${TITULO_ACL[a.tipo] && a.tipo !== 'otro' ? `${TITULO_ACL[a.tipo]}: ` : ''}${txt(a.texto, 260)}` : '')).filter(Boolean);
-      // Dos columnas: lo que cuesta y no entra a la izquierda ("Se paga allá" debajo de "No incluye": suele ser corto), y lo que
-      // hay que saber a la derecha. Una columna vacía no deja hueco.
-      const cols = [
-        bloqueDx('Precio', confirmar, 'punto') + bloqueDx('No incluye', noInc, 'no') + bloqueDx('Se paga allá', pagos, 'punto'),
-        bloqueDx('Para tener en cuenta', acl, 'punto') + bloqueDx('Qué llevar', llevar, 'si'),
-      ].filter(Boolean);
       const soles = (Array.isArray(it.pagos) ? it.pagos : []).reduce((t, p) => t + (p && p.en_total !== false && Number(p.pen) > 0 ? Number(p.pen) : 0), 0);
       // Lo que cuesta aparte nunca queda del todo escondido: cerrado, el renglón igual dice cuántos soles se pagan allá.
       const tituloNo = noInc.length && pagos.length ? 'No incluye y se paga allá' : noInc.length ? 'No incluye' : 'Se paga allá';
-      const extra = !cols.length ? '' : listas === 'desplegable'
-        ? `<div class="dxa">${bloqueDx('Precio', confirmar, 'punto')}${bloqueDx('Para tener en cuenta', acl, 'punto')}<div>${noInc.length || pagos.length ? plegable(tituloNo, soles ? `S/ ${soles} allá` : '', bloqueDx('No incluye', noInc, 'no') + bloqueDx('Se paga allá', pagos, 'punto')) : ''}${llevar.length ? plegable('Qué llevar', '', checklist(llevar, 'si')) : ''}</div></div>`
-        : listas === 'compacta'
-        ? `<div class="dxb">${enLinea('Precio', confirmar)}${enLinea('No incluye', noInc)}${enLinea('Se paga allá', pagos)}${enLinea('Qué llevar', llevar)}${bloqueDx('Para tener en cuenta', acl, 'punto')}</div>`
-        : cols.length ? `<div class="dx${cols.length === 1 ? ' dx--1' : ''}">${cols.map((c) => `<div class="dx__c">${c}</div>`).join('')}</div>` : '';
+      const renglones = [
+        noInc.length || pagos.length ? plegable(tituloNo, soles ? `S/ ${soles} allá` : '', bloqueDx(pagos.length ? 'No incluye' : '', noInc, 'no') + bloqueDx(noInc.length ? 'Se paga allá' : '', pagos, 'punto')) : '',
+        acl.length ? plegable('Para tener en cuenta', '', checklist(acl, 'punto')) : '',
+        llevar.length ? plegable('Qué llevar', '', checklist(llevar, 'si')) : '',
+      ].join('');
+      const extra = confirmar.length || renglones ? `<div class="dxa">${bloqueDx('Precio', confirmar, 'punto')}${renglones ? `<div>${renglones}</div>` : ''}</div>` : '';
       return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo">${imgDia(it.foto, it.titulo)}${marcaDia(it)}</div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
     }
     if (it.t === 'hotel') {
@@ -301,11 +293,7 @@ export function renderPagina(datos, opciones = {}) {
   // Como checklist ✗: un ítem por coma o punto y coma.
   const noIncluyeLista = noIncluye.split(/\s*[;,·]\s*/).map((x) => x.replace(/\.$/, '').trim()).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1));
 
-  const incluyeHtml = listas === 'desplegable'
-    ? `<div class="rv">${items.map((it) => (it.detail ? plegable(`${CHECK}${esc(it.title)}`, '', `<p>${esc(it.detail)}</p>`) : `<p class="pl pl--fijo">${CHECK}${esc(it.title)}</p>`)).join('')}${plegable(`${CRUZ}No incluye`, noIncluyeLista.length > 1 ? `${noIncluyeLista.length} cosas` : '', checklist(noIncluyeLista, 'no'))}</div>`
-    : listas === 'compacta'
-    ? `<div class="rv inb"><ul class="checks">${items.map((it) => `<li>${CHECK}<span>${esc(it.title)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</span></li>`).join('')}</ul>${enLinea('No incluye', noIncluyeLista)}</div>`
-    : `<div class="rv"><ul class="checks">${items.map((it) => `<li>${CHECK}<span>${esc(it.title)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</span></li>`).join('')}</ul><div class="no"><b>No incluye</b>${checklist(noIncluyeLista, 'no')}</div></div>`;
+  const incluyeHtml = `<div class="rv">${items.map((it) => (it.detail ? plegable(`${CHECK}${esc(it.title)}`, '', `<p>${esc(it.detail)}</p>`) : `<p class="pl pl--fijo">${CHECK}${esc(it.title)}</p>`)).join('')}${plegable(`${CRUZ}No incluye`, noIncluyeLista.length > 1 ? `${noIncluyeLista.length} cosas` : '', checklist(noIncluyeLista, 'no'))}</div>`;
 
   // ----- inversión -----
   // Ítems: texto suelto (propuestas viejas o paquete) o { t, pp, nota, total? } con el precio de cada cosa, siempre a la vista (Lorenzo, 22/12/2026).
@@ -468,7 +456,7 @@ export function renderPagina(datos, opciones = {}) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261222a">
+  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261229a">
 <style>
 @media print{ .pbar,.bottom,.btn--pdf,.btn--wa{display:none!important} .rv{opacity:1!important;transform:none!important} }
 </style>

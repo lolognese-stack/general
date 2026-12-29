@@ -109,10 +109,6 @@ section{position:relative}.sec{padding:clamp(64px,9vw,112px) 0}.sec--paper{backg
 
 /* incluye */
 .inc{display:grid;gap:clamp(32px,5vw,64px)}@media(min-width:860px){.inc{grid-template-columns:1fr 1fr}}
-.checks{list-style:none;margin:0;padding:0;display:grid;gap:0}
-.checks li{display:grid;grid-template-columns:26px 1fr;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}
-.checks svg{width:20px;height:20px;margin-top:2px;stroke:var(--orange-ink);fill:none;stroke-width:1.8}
-.checks small{display:block;color:var(--muted);font-size:.86rem}
 .no{margin:22px 0 0;padding:18px 20px;background:var(--paper);border:1px solid var(--line);color:var(--ink-2);font-size:.92rem}.no b{display:block;font:600 .62rem/1 var(--head);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 
 /* autoridad y confianza (igual que la página de gracias de la web) */
@@ -277,12 +273,6 @@ body{overflow-x:clip}
 .gal img{width:100%;height:100%;aspect-ratio:3/2;object-fit:cover;border-radius:2px;background:var(--line)}
 .gal--2,.gal--4{grid-template-columns:1fr 1fr}
 .gal--3{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}.gal--3 img:first-child{grid-row:1/3}
-/* no incluye y qué llevar, al pie de cada día */
-.dx{display:grid;gap:22px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
-.dx ul{margin:10px 0 0;padding:0 0 0 18px;color:var(--ink-2);font-size:.95rem}
-.dx li{margin:4px 0}
-.dx__c{display:grid;gap:22px;align-content:start}
-@media(min-width:720px){.dx{grid-template-columns:1fr 1fr;gap:22px 32px}.dx--1{grid-template-columns:1fr}}
 .venta-confianza a,.foot a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 /* "Lo que pagas allá": tasas de ingreso que no van en el precio (ct_pagos_destino) */
 .alla{margin-top:16px;color:var(--muted);font-size:.82rem;line-height:1.5}
@@ -349,8 +339,8 @@ body{overflow-x:clip}
 .dfot span{display:block;margin-top:6px;font:500 1rem/1.3 var(--head)}
 @media(max-width:560px){.day__photo:has(>.dfot){aspect-ratio:4/3}}
 
-/* 28/12/2026. Incluye / No incluye más chico: "desplegable" (.pl) y "compacta" (.lin) */
-.dxa,.dxb{display:grid;gap:18px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+/* Renglones que se abren al tocar: listas de cada día e incluye / no incluye */
+.dxa{display:grid;gap:18px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
 .pl{border-top:1px solid var(--line)}.pl:last-child{border-bottom:1px solid var(--line)}
 .pl summary,.pl--fijo{display:flex;align-items:center;gap:12px;min-height:50px;margin:0;font:500 1rem/1.3 var(--head);color:var(--ink)}
 .pl summary{cursor:pointer;list-style:none}.pl summary::-webkit-details-marker{display:none}
@@ -361,6 +351,4 @@ body{overflow-x:clip}
 .pl[open] summary:after{transform:rotate(225deg);margin-top:4px}
 .pl summary svg,.pl--fijo svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--orange-ink);stroke-width:1.8}
 .pl__c{display:grid;gap:18px;padding:2px 0 18px}.pl__c p{margin:0;color:var(--ink-2);font-size:.92rem}.pl__c .ck{margin-top:8px}
-.dxb{gap:9px}.dxb .lin,.inb .lin{margin:0;max-width:none;font-size:.86rem;line-height:1.5;color:var(--ink-2)}.lin b{font-weight:600;color:var(--ink);margin-right:4px}
-.dxb .dx__b{margin-top:7px}.dxb .ck{font-size:.86rem;gap:4px}.dxb .ck li{grid-template-columns:12px 1fr;gap:6px}.dxb .ck i{width:5px;height:5px;margin:8px 0 0}
-.inb .checks li{grid-template-columns:18px 1fr;gap:10px;padding:9px 0;font-size:.95rem;line-height:1.4}.inb .checks svg{width:16px;height:16px}.inb .checks small{font-size:.8rem;line-height:1.4}.inb .lin{margin-top:12px}
+@media print{.pl::details-content{content-visibility:visible;height:auto}}

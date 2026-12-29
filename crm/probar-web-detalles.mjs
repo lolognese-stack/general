@@ -63,7 +63,7 @@ await test('la propuesta lleva no incluye y qué llevar en el día del tour, y l
   assert.match(d.incluye.no_incluye, /Uros, Amantaní y Taquile 2D\/1N: .*Bus de Cusco a Puno/);
   assert.match(d.incluye.items[0].detail, /lancha/i);
   const pagina = renderPagina(d, { crm: 'https://crm.test' });
-  assert.match(pagina, /<div class="dx">.*No incluye.*Bus de Cusco a Puno/s);
+  assert.match(pagina, /<div class="dxa">.*No incluye.*Bus de Cusco a Puno/s);
   assert.match(pagina, /Qué llevar/);
 });
 
