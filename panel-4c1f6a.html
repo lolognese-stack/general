@@ -3653,11 +3653,11 @@ body.pp-abierto{overflow:hidden}
         <span>Ventas</span>
       </button>
       <button data-seccion="operacion" id="nav-operacion" title="Llegadas, Machu Picchu y reservas de cada viaje" hidden>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l6-11 4 7 2.5-4L21 19H3z"/><circle cx="17" cy="6" r="2"/></svg>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16.5V7.5A2.5 2.5 0 0 1 4.5 5h10.2a3 3 0 0 1 2.3 1.1l4.2 5a3 3 0 0 1 .8 2v3.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M2.5 11h18.3M9 5v6M15 5v6" fill="none"/><circle cx="7" cy="17.7" r="2.2"/><circle cx="17" cy="17.7" r="2.2"/></svg>
         <span>Operación</span>
       </button>
       <button data-seccion="op" title="Posventa, ventas y chat del equipo">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16.5V7.5A2.5 2.5 0 0 1 4.5 5h10.2a3 3 0 0 1 2.3 1.1l4.2 5a3 3 0 0 1 .8 2v3.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M2.5 11h18.3M9 5v6M15 5v6" fill="none"/><circle cx="7" cy="17.7" r="2.2"/><circle cx="17" cy="17.7" r="2.2"/></svg>
         <span data-op-nombre>Operación</span><span class="tally" id="nav-op-tally" style="color:var(--danger)" title="Equipo: directos y menciones sin leer"></span>
       </button>
       <button data-seccion="equipo" id="nav-equipo" title="Chat interno del equipo" hidden>
@@ -3685,7 +3685,7 @@ body.pp-abierto{overflow:hidden}
         <span>Estadísticas</span>
       </button>
       <button data-seccion="cotizaciones" title="Tarifario, pedidos y cotizaciones internas">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 11h1M12 11h1M15.5 11h0M8.5 14.5h1M12 14.5h1M8.5 18h1M12 18h1M15.5 14.5v3.5"/></svg>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6.5V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-1.5"/><path d="M16.5 9H21M16.5 15H21" fill="none"/><rect x="2.5" y="6.5" width="11" height="11" rx="2"/><path d="M6 9.7l4 4.6M10 9.7l-4 4.6" fill="none"/></svg>
         <span>Cotizaciones</span><span class="tally" id="nav-ct-tally" title="Pedidos que te esperan"></span>
       </button>
       <button data-seccion="propuestas" title="Propuestas publicadas: aperturas, avisos y seguimiento">
@@ -4336,6 +4336,7 @@ body.pp-abierto{overflow:hidden}
 <script src="cotiz-movil-4c1f6a.js"></script>
 <script src="prepedido-4c1f6a.js"></script>
 <script src="equipo-4c1f6a.js"></script>
+<script src="usuario-4c1f6a.js"></script>
 <script src="movimiento-4c1f6a.js"></script>
 <script>
 'use strict';
@@ -14775,7 +14776,11 @@ function entrar(){
   localStorage.setItem('crm_token', v);
   el('gate-error').classList.remove('show');
   el('gate').style.display = 'none';
-  arrancarSesion().then(() => { if(!getToken()) el('gate-error').classList.add('show'); });
+  arrancarSesion().then(() => {
+    if(!getToken()) return el('gate-error').classList.add('show');
+    // Recién entró y no se sabe quién es: se pregunta acá, no a mitad de una tarea.
+    if(['admin', 'cliente'].includes(window.crmRol) && window.usuario && !window.usuario.nombre()) window.usuario.abrir();
+  });
 }
 
 /* ---------------- Objetivos: proyección a 4 meses ---------------- */
@@ -23907,6 +23912,9 @@ function modoAppEscritorio(){
 // Para el dueño esta sección es Finanzas; para Álvaro, las ventas que abre desde Operación; el equipo y los guías la siguen viendo como Operación.
 function nombreOp(){ return window.crmRol === 'admin' ? 'Finanzas' : window.crmRol === 'cotizador' ? 'Ventas' : 'Operación'; }
 
+// En el menú, Finanzas lleva el signo de dinero; con los otros accesos esa misma sección es Operación y queda la van del HTML.
+const ICO_DINERO = '<circle cx="12" cy="12" r="9.5"/><path d="M15 9.2c-.5-1.1-1.6-1.7-3-1.7-1.8 0-3 .8-3 2.2 0 3.2 6.2 1.4 6.2 4.6 0 1.4-1.3 2.3-3.2 2.3-1.6 0-2.800-.7-3.3-1.9M12 5.7v12.6" fill="none"/>';
+
 // Carga todo lo del panel. Con el token de cotizador no se pide nada más que Cotizaciones.
 async function arrancarSesion(){
   try{
@@ -23914,6 +23922,7 @@ async function arrancarSesion(){
     if(r.ok) window.crmRol = (await r.json()).rol;
   }catch(e){}
   document.querySelectorAll('[data-op-nombre]').forEach(b => { b.textContent = nombreOp(); });
+  if(window.crmRol === 'admin') document.querySelector('.nav [data-seccion="op"] svg').innerHTML = ICO_DINERO;
   // Objetivos (proyección y plata) es solo del admin: el server da 403 al resto, acá se saca del menú.
   document.querySelectorAll('[data-seccion="objetivos"]').forEach(b => { b.hidden = window.crmRol !== 'admin'; });
   el('nav-operacion').hidden = window.crmRol !== 'admin' && window.crmRol !== 'cotizador';
