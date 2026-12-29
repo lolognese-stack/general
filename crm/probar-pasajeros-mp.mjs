@@ -70,7 +70,6 @@ await test('la sección va al final, después de las preguntas, y "Reservar" lle
   assert.deepEqual(ids, ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'con-nosotros', 'reserva', 'confianza', 'preguntas', 'pasajeros']);
   assert.ok(h.indexOf('id="pasajeros"') < h.indexOf('</main>'));
   assert.ok(/href="#pasajeros"[^>]*data-cta="reservar"/.test(h), 'Quiero reservar');
-  assert.ok(h.includes('href="#pasajeros" data-cta="barra-reserva"'), 'barra de abajo');
   assert.ok(h.includes('"machuPicchu":true'));
 });
 await test('los campos son los del boleto oficial', () => {

@@ -43,7 +43,12 @@ await test('con los datos de Ulises da el mismo esqueleto que la página publica
   const sinIncluye = sinLote.replace(/<section class="[^"]*" id="incluye">[\s\S]*?<\/section>/, '');
   assert.notEqual(sinIncluye, sinLote);
   const nuevo = esqueleto(sinIncluye).filter((x) => x !== 'ck');
-  const esqPublicada = esqUlises.filter((x) => !/^div#pbar-(track|fill)\b/.test(x));
+  // 29/12/2026: salió la barra de arriba entera (Lorenzo): sus nodos se sacan de la publicada.
+  const esqPublicada = esqUlises.slice();
+  const barraVie = esqPublicada.findIndex((x) => /^div#pbar\b/.test(x));
+  let finBarra = barraVie + 1;
+  while (!/^header\b/.test(esqPublicada[finBarra])) finBarra++;
+  esqPublicada.splice(barraVie, finBarra - barraVie);
   const mapaVie = esqPublicada.findIndex((x) => /^div\.mapa\b/.test(x));
   let finMapa = mapaVie + 1;
   while (finMapa < esqPublicada.length && !/^section\b/.test(esqPublicada[finMapa])) finMapa++;
@@ -74,6 +79,19 @@ await test('con menores: la propuesta muestra el total del grupo y el reparto, n
   assert.ok(h.includes('USD 4,000 total'));
   assert.ok(!h.includes('Inversión total por pasajero'));
   assert.ok(pagina().includes('Inversión total por pasajero'));   // sin menores, igual que siempre
+});
+
+await test('sin barra de arriba; el botón de abajo dice "Ver tarifa", lleva al precio y se puede seguir reservando', () => {
+  for (const h of [pagina(), pagina(ulises, { ia: { pendiente: true } }), pagina(ulises, { hoy: '2026-12-01' })]) {
+    assert.ok(!h.includes('pbar'), 'sin barra de arriba');
+    const abajo = h.slice(h.indexOf('<aside class="bottom"'), h.indexOf('</aside>', h.indexOf('<aside class="bottom"')));
+    assert.ok(abajo.includes('<a class="btn" href="#inversion" data-cta="barra-tarifa">Ver tarifa</a>'));
+    assert.ok(!/Reservar|Por aprobar/.test(abajo));
+    assert.ok(h.includes('id="inversion"'));
+  }
+  assert.ok(pagina().includes('data-cta="reservar">Quiero reservar</a>'));
+  const js = fs.readFileSync(new URL('../p-assets/ll.js', import.meta.url), 'utf8');
+  assert.ok(!/pbar|Viaje completo/.test(js));
 });
 
 await test('las secciones están en el orden de la propuesta de Ulises', () => {

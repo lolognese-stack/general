@@ -38,7 +38,7 @@ export async function propuestaVerificada(env, slug) {
 const SEIS_HORAS = 6 * 3600 * 1000;
 const horaPeru = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 const DISP = { movil: 'teléfono', tablet: 'tablet', desktop: 'computadora', desconocido: 'dispositivo desconocido' };
-const CTA = { duda: '"Tengo una duda"', llamada: '"Agendar llamada"', reservar: '"Quiero reservar"', 'ver-reserva': '"Ver cómo reservar"', 'barra-reserva': '"Reservar" (barra de abajo)', vencida: '"Escríbenos para actualizarla" (propuesta vencida)' };
+const CTA = { duda: '"Tengo una duda"', llamada: '"Agendar llamada"', reservar: '"Quiero reservar"', 'ver-reserva': '"Ver cómo reservar"', 'barra-reserva': '"Reservar" (barra de abajo)', 'barra-tarifa': '"Ver tarifa" (barra de abajo)', vencida: '"Escríbenos para actualizarla" (propuesta vencida)' };
 
 export const WEBHOOK_DISCORD = /^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 

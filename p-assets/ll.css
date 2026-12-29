@@ -1,7 +1,7 @@
 /* Propuesta Luna Llena Travel. Misma estética que lunallenatravel.vercel.app:
    crema, Manrope liviana con tracking cerrado, etiquetas en mayúsculas, naranja de marca. */
-:root{--bg:#F6F1EA;--paper:#FBF8F3;--ink:#1E1B18;--ink-2:#4A443E;--muted:#857B70;--line:#E2D9CE;--line-2:#D6CABB;--orange:#FF7A00;--orange-ink:#A34A00;--orange-soft:#F3E4D3;--wa:#1FA855;--head:"Manrope",system-ui,sans-serif;--ease:cubic-bezier(.22,1,.36,1);--bar:64px}
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:84px}
+:root{--bg:#F6F1EA;--paper:#FBF8F3;--ink:#1E1B18;--ink-2:#4A443E;--muted:#857B70;--line:#E2D9CE;--line-2:#D6CABB;--orange:#FF7A00;--orange-ink:#A34A00;--orange-soft:#F3E4D3;--wa:#1FA855;--head:"Manrope",system-ui,sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--head);-webkit-font-smoothing:antialiased;padding-bottom:76px}
 img{display:block;max-width:100%}a{color:inherit}
 .shell{width:min(1080px,100% - 40px);margin:0 auto}.narrow{width:min(820px,100% - 40px);margin:0 auto}
@@ -11,22 +11,6 @@ h1,h2,h3,h4{font-family:var(--head);font-weight:300;letter-spacing:-.03em;line-h
 .lead{color:var(--ink-2);font-size:1.05rem;max-width:56ch;margin:16px 0 0}
 section{position:relative}.sec{padding:clamp(64px,9vw,112px) 0}.sec--paper{background:var(--paper);border-block:1px solid var(--line)}
 .head{margin:0 0 clamp(32px,5vw,56px)}
-
-/* barra de progreso del viaje */
-.pbar{position:fixed;inset:0 0 auto 0;z-index:50;background:rgba(246,241,234,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);transform:translateY(-100%);transition:transform .4s var(--ease)}
-.pbar.on{transform:none}
-.pbar__row{display:flex;align-items:center;gap:14px;height:var(--bar);padding:0 clamp(16px,3vw,32px)}
-.pbar__logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:600 .78rem/1 var(--head);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
-.pbar__logo img{width:34px;height:34px;border-radius:50%}
-.pbar__where{margin-left:auto;text-align:right;font:500 .72rem/1.25 var(--head);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
-.pbar__where b{color:var(--orange-ink);font-weight:700}
-.pbar__cta{display:none;padding:11px 16px;background:var(--ink);color:#fff;text-decoration:none;font:600 .68rem/1 var(--head);letter-spacing:.18em;text-transform:uppercase;border-radius:2px}
-@media(min-width:760px){.pbar__cta{display:inline-block}}
-.pbar__track{position:relative;height:4px;background:var(--line)}
-.pbar__fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--orange);transition:width .15s linear}
-.pbar__tick{position:absolute;top:-3px;width:2px;height:10px;background:var(--ink-2);opacity:.55}
-.pbar__tick span{position:absolute;top:12px;left:4px;font:600 .54rem/1 var(--head);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);white-space:nowrap;display:none}
-@media(min-width:900px){.pbar__tick span{display:block}}
 
 /* portada */
 .cover{min-height:100svh;display:grid;align-items:end;position:relative;color:#fff;overflow:hidden;background:#1E1B18}
@@ -163,8 +147,8 @@ section{position:relative}.sec{padding:clamp(64px,9vw,112px) 0}.sec--paper{backg
 .bottom small{display:block;font:600 .56rem/1 var(--head);letter-spacing:.22em;text-transform:uppercase;color:#FFD3AB}.bottom b{font:300 1.5rem/1.2 var(--head);letter-spacing:-.03em}.bottom .btn{padding:14px 18px}
 
 .js .rv{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease)}.js .rv.in{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){.js .rv{opacity:1;transform:none;transition:none}.cover:before{animation:none}html{scroll-behavior:auto}.pbar__fill{transition:none}}
-@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}.stats>div:nth-child(3){border-left:0}.stats>div:nth-child(n+3){border-top:1px solid var(--line-2)}.pbar__where{font-size:.62rem}.pbar__logo span{display:none}.flight{flex-wrap:wrap}.row{grid-template-columns:1fr}.total{grid-template-columns:1fr}.cifras span{letter-spacing:.1em}}
+@media(prefers-reduced-motion:reduce){.js .rv{opacity:1;transform:none;transition:none}.cover:before{animation:none}html{scroll-behavior:auto}}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}.stats>div:nth-child(3){border-left:0}.stats>div:nth-child(n+3){border-top:1px solid var(--line-2)}.flight{flex-wrap:wrap}.row{grid-template-columns:1fr}.total{grid-template-columns:1fr}.cifras span{letter-spacing:.1em}}
 
 /* cronograma hora a hora dentro de cada día */
 .tl{margin-top:30px;padding-top:26px;border-top:1px solid var(--line)}

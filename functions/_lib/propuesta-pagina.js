@@ -459,9 +459,9 @@ export function renderPagina(datos, opciones = {}) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261229a">
+  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261229b">
 <style>
-@media print{ .pbar,.bottom,.btn--pdf,.btn--wa{display:none!important} .rv{opacity:1!important;transform:none!important} }
+@media print{ .bottom,.btn--pdf,.btn--wa{display:none!important} .rv{opacity:1!important;transform:none!important} }
 </style>
   <link rel="stylesheet" href="${assets}/_venta/venta.css">${banderaUsada}
 </head>
@@ -470,10 +470,6 @@ export function renderPagina(datos, opciones = {}) {
   <script id="venta-datos" type="application/json">${JSON.stringify(datosVenta).replace(/</g, '\\u003c')}</script>
   <div class="venta-aviso-vencida" role="status">Esta propuesta venció. <a href="${esc(waVencida)}" target="_blank" rel="noreferrer" data-cta="vencida">Escríbenos para actualizarla</a></div>
   <script>const quote = ${jsonEnScript({ traveler: d.cliente, total, personas })};</script>
-
-  <div class="pbar" id="pbar" aria-label="Progreso del viaje">
-    <div class="pbar__row"><a class="pbar__logo" href="#inicio"><img src="${WEB}/assets/logo.svg" alt=""><span>Luna Llena Travel</span></a><div class="pbar__where" id="pbar-where">Tu viaje</div><a class="pbar__cta" href="#inversion">Ver tarifa</a></div>
-  </div>
 
   ${portada}${video}
 
@@ -523,8 +519,8 @@ export function renderPagina(datos, opciones = {}) {
 
   <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
-  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> ${ia ? `<a class="btn" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="barra-reserva-bloqueado">Por aprobar</a>` : `<a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a>`}</div></aside>
-  <script src="${crm}/p-assets/ll.js?v=20261222a"></script>
+  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> <a class="btn" href="#inversion" data-cta="barra-tarifa">Ver tarifa</a></div></aside>
+  <script src="${crm}/p-assets/ll.js?v=20261229b"></script>
 ${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>
 `;

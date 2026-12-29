@@ -1,4 +1,4 @@
-/* Motor de la propuesta Luna Llena Travel: barra de progreso del viaje, animaciones y reseñas. */
+/* Motor de la propuesta Luna Llena Travel: línea del viaje, barra de abajo, animaciones y reseñas. */
 (function () {
   document.documentElement.classList.add('js');
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -14,11 +14,10 @@
     rv.forEach(function (el) { io.observe(el); });
   } else rv.forEach(function (el) { el.classList.add('in'); });
 
-  // Barra de arriba: en qué día del viaje estás. Línea vertical al costado de los días (como la web): se llena al bajar
+  // Barra de abajo (precio y "Ver tarifa"): aparece al pasar la portada. Línea vertical al costado de los días (como la web): se llena al bajar
   // y pinta el círculo de cada día y el punto de cada horario del cronograma.
-  var bar = $('#pbar'), where = $('#pbar-where'), bottom = $('#bottom');
+  var bottom = $('#bottom');
   var days = $$('[data-day]');
-  var total = days.length;
   var cover = $('.cover');
   var flow = $('.flow'), linea = $('.flow__linea'), relleno = linea ? $('i', linea) : null;
   var puntos = $$('.flow [data-day], .flow .tl__i');
@@ -38,21 +37,11 @@
   function pintar() {
     var y = window.pageYOffset, h = window.innerHeight;
     var pasoPortada = cover ? cover.offsetHeight * 0.6 : 300;
-    bar.classList.toggle('on', y > pasoPortada);
     if (bottom) bottom.classList.toggle('on', y > pasoPortada);
     if (!geo.length) return;
     var ref = y + h * 0.45;
-    var ini = geo[0].top, fin = geo[geo.length - 1].bottom;
     if (lin && relleno) relleno.style.height = Math.min(lin.b - lin.a, Math.max(0, ref - lin.a)).toFixed(1) + 'px';
     pgeo.forEach(function (p) { p.el.classList.toggle('on', p.top <= ref); });
-    var actual = -1;
-    for (var i = 0; i < geo.length; i++) if (geo[i].top <= ref) actual = i;
-    if (actual < 0) { where.innerHTML = 'Tu viaje <b>empieza aquí</b>'; return; }
-    var d = geo[actual].el;
-    var after = ref > fin;
-    where.innerHTML = after
-      ? 'Viaje completo · <b>tu inversión</b>'
-      : 'Día <b>' + d.getAttribute('data-day') + '</b> de ' + total + ' · ' + d.getAttribute('data-place');
   }
   var ticking = false;
   window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(function () { pintar(); ticking = false; }); } }, { passive: true });
