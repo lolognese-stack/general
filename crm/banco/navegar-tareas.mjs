@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { sqlDe } from '../resumen-diario/subir.mjs';
+import { LLAVE_RESUMEN } from './base.mjs';
 
 const salida = process.argv[2] || '.';
 const panel = process.argv[3] || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -35,7 +35,9 @@ const texto = 'Hay 3 clientes que esperan respuesta. El más urgente es Pablo, q
 const filas = G.map((t, i) => `INSERT INTO waweb_chats (jid, nombre, numero, es_grupo, ultimo_ts, ultimo_texto, ultimo_de_mi, espera_desde, necesita, actualizado_en)
     VALUES ('${t.jid}', '${t.nombre}', '${t.numero}', 0, ${seg - 9000 - i}, 'Hola', 0, ${i ? 'NULL, NULL' : `${seg - 9000}, 'humano'`}, ${ms});
   INSERT INTO waweb_mensajes (jid, id, de_mi, ts, tipo, texto, actualizado_en) VALUES ('${t.jid}', 'm${i}', 0, ${seg - 9000 - i}, 'texto', 'Hola, sigo con interés en el viaje', ${ms});`);
-await sql(`UPDATE ct_pedidos SET estado = 'perdida'; ${filas.join('\n')} ${sqlDe({ visto_hasta: visto, resumen: { fecha: '2026-12-29', texto }, tareas: G })}`);
+await sql(`UPDATE ct_pedidos SET estado = 'perdida'; ${filas.join('\n')}`);
+const sub = await fetch(base + '/api/resumen-diario', { method: 'POST', headers: { 'x-crm-token': LLAVE_RESUMEN }, body: JSON.stringify({ visto_hasta: visto, resumen: { fecha: '2026-12-29', texto }, tareas: G }) });
+assert.equal(sub.status, 200, await sub.text());
 
 const { launch } = createRequire(path.join(process.env.PUPPETEER_DIR || 'C:/Users/lala/repo/Guia Peru', 'x.js'))('puppeteer-core');
 const nav = await launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: process.env.CHROME ? ['--no-sandbox'] : [] });

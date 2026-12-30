@@ -40,6 +40,7 @@ import * as wawebPendientes from '../../functions/api/waweb/pendientes.js';
 import * as wawebTareas from '../../functions/api/waweb/tareas.js';
 import * as wawebGuia from '../../functions/api/waweb/guia.js';
 import * as seguimientos from '../../functions/api/seguimientos.js';
+import { onRequest as resumenDiario } from '../../functions/api/resumen-diario.js';
 const WAWEB = { atendido: wawebAtendido, cambios: wawebCambios, chat: wawebChat, contactar: wawebContactar, derivar: wawebDerivar, enviar: wawebEnviar, estado: wawebEstado,
   foto: wawebFoto, fup: wawebFup, lead: wawebLead, leer: wawebLeer, media: wawebMedia, mensajes: wawebMensajes, radar: wawebRadar, resumen: wawebResumen, pendientes: wawebPendientes, guia: wawebGuia, tareas: wawebTareas };
 
@@ -118,6 +119,7 @@ http.createServer(async (req, res) => {
       if (zona === 'chat') r = await chat({ request, env, params: { ruta: resto } });
       else if (zona === 'app') r = await app({ request, env, params: { ruta: resto } });
       else if (zona === 'yo') r = await yo({ request, env });
+      else if (zona === 'resumen-diario') r = await resumenDiario({ request, env });
       else if (zona === 'mi-pago') r = await miPago({ request, env });
       else if (zona === 'ct') r = await ct({ request, env, params: { ruta: resto } });
       else if (zona === 'op') r = await op({ request, env, params: { ruta: resto } });
