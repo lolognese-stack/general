@@ -23482,7 +23482,7 @@ async function pintarPropuesta() {
     <div class="pd-prop-acc">
       <button type="button" class="chico" id="ct-prop-ver">${equipo ? 'Ver y editar' : 'Ver'}</button>
       ${equipo ? `<button type="button" class="chico" id="ct-prop-pub" ${bl.length ? 'disabled title="Resuelve lo de arriba para publicar"' : ''}>${pub ? 'Publicar nueva versión' : 'Publicar y ver el link'}</button>
-        <button type="button" class="chico" id="ct-prop-regen">Volver a armar</button>${pub ? '<button type="button" class="chico" id="ct-prop-retirar">Retirar</button>' : ''}` : ''}
+        <button type="button" class="chico" id="ct-prop-regen" title="Cambia solo lo que cambió en la cotización: tus textos y fotos quedan">Volver a armar</button>${pub ? '<button type="button" class="chico" id="ct-prop-retirar">Retirar</button>' : ''}` : ''}
     </div></section>`;
   caja.querySelector('#ct-prop-ver').addEventListener('click', () => abrirProp(p.id));
   const c = caja.querySelector('#ct-prop-copiar');
@@ -23496,7 +23496,7 @@ async function pintarPropuesta() {
   const pb = caja.querySelector('#ct-prop-pub'); if (pb) pb.addEventListener('click', () => publicarProp(p));
   const wa = caja.querySelector('#ct-prop-wa'); if (wa) wa.addEventListener('click', () => mandarPropWa(p, wa, chat));
   const mj = caja.querySelector('#ct-prop-msj'); if (mj) mj.addEventListener('click', () => copiarMensajeProp(p, mj));
-  const rg = caja.querySelector('#ct-prop-regen'); if (rg) rg.addEventListener('click', async () => { if (await preguntar('Vuelve a armar la propuesta con la cotización de ahora y pisa los textos que editaste. ¿Seguir?')) generarProp(); });
+  const rg = caja.querySelector('#ct-prop-regen'); if (rg) rg.addEventListener('click', () => generarProp());
   const rt = caja.querySelector('#ct-prop-retirar');
   if (rt) rt.addEventListener('click', async () => {
     if (!await preguntar('Retirar la propuesta: el link deja de funcionar para el cliente. ¿Seguir?')) return;
@@ -23504,16 +23504,30 @@ async function pintarPropuesta() {
   });
 }
 
-async function generarProp() {
+async function generarProp({ desdeCero = false } = {}) {
   if (!usuario()) { elegirSoy(); return; }
   const b = $('#ct-prop-gen') || $('#ct-prop-regen');
-  if (b) { b.disabled = true; b.textContent = 'Redactando… puede tardar hasta 40 s'; }
+  if (b) { b.disabled = true; b.textContent = b.id === 'ct-prop-regen' && !desdeCero ? 'Buscando qué cambió…' : 'Redactando… puede tardar hasta 40 s'; }
   try {
-    const r = await api(`pedidos/${ped.pedido.id}/propuesta`, { method: 'POST', body: {} });
-    if (r.aviso) alert(r.aviso); else toast('Propuesta lista para revisar');
+    const r = await api(`pedidos/${ped.pedido.id}/propuesta`, { method: 'POST', body: desdeCero ? { desde_cero: true } : {} });
+    if (r.aviso) alert(r.aviso); else if (!r.cambios) toast('Propuesta lista para revisar');
     await pintarPropuesta();
-    abrirProp(r.id);
+    if (r.cambios) dialogoCambiosProp(r); else abrirProp(r.id);
   } catch (x) { alert(x.message); pintarPropuesta(); }
+}
+
+// Después de "Volver a armar": qué cambió contra lo que había. Lo que no está en la lista quedó como estaba.
+function dialogoCambiosProp(r) {
+  const lista = (xs) => `<ul class="ct-bloq" style="color:var(--ink)">${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  abrirDialogo(`<h3>${r.cambios.length ? 'Esto cambió en la propuesta' : 'No había nada para cambiar'}</h3>
+    ${r.cambios.length ? `${lista(r.cambios)}<p class="nota" style="margin:0">El resto quedó igual, con tus textos y fotos.</p>` : '<p class="nota" style="margin:0">La cotización dice lo mismo que la propuesta. Tus textos y fotos quedaron igual.</p>'}
+    ${(r.revisar || []).length ? `<p class="nota" style="margin:0"><b>Para revisar</b></p>${lista(r.revisar)}` : ''}
+    <p class="nota" style="margin:0"><button type="button" class="link" id="ct-prop-cero">Redactar todo de nuevo</button></p>
+    <div class="pie"><button value="cancel" formnovalidate>Cerrar</button><button class="prim" value="ok">Ver propuesta</button></div>`, async () => { abrirProp(r.id); });
+  $('#ct-prop-cero').addEventListener('click', async () => {
+    $('#ct-dlg').close();
+    if (await preguntar('Redacta la propuesta entera de nuevo y pisa los textos y las fotos que editaste. ¿Seguir?')) generarProp({ desdeCero: true });
+  });
 }
 
 const AVISO_PUBLICAR = 'Publico la propuesta (se crea el link, el lead pasa a "Propuesta enviada" y arrancan los seguimientos)';

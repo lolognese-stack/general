@@ -39,7 +39,7 @@ export async function onRequest({ request, env, params }) {
     if (recurso === 'pedidos' && id && sub === 'propuesta' && m === 'GET') {
       const r = await propuestaDe(env, id);
       if (!r) return json({ propuesta: null, vista_previa: vistaPrevia(request, id) });
-      return json({ propuesta: { id: r.id, slug: r.slug, estado: r.estado, version: r.version, textos: r.textos, ia_modelo: r.ia_modelo, ia_en: r.ia_en }, datos: parse(r.borrador_json, {}), vista_previa: vistaPrevia(request, id) });
+      return json({ propuesta: { id: r.id, slug: r.slug, estado: r.estado, version: r.version, textos: r.textos, ia_modelo: r.ia_modelo, ia_en: r.ia_en }, datos: { ...parse(r.borrador_json, {}), armado: undefined }, vista_previa: vistaPrevia(request, id) });
     }
     if (recurso === 'pedidos' && id && sub === 'propuesta' && m === 'PUT') return guardarTextosIA(env, id, await leerJson(request), { por: POR, origen: new URL(request.url).origin });
     if (recurso === 'pagos-destino' && !idTxt && m === 'GET') return json({ pagos: await listarPagos(env, { todos: true }) });

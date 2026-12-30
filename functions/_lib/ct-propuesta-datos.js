@@ -756,6 +756,10 @@ Devuelve un texto para CADA día y CADA ciudad que te paso.`;
 // Proyecto. Acá solo se escriben los campos del esquema; el minuto a minuto y las aclaraciones los agrega Opus.
 const SISTEMA_CON_CRITERIO = `${SISTEMA}\n\nCRITERIO DE LA AGENCIA (úsalo para decidir qué decir; escribe SOLO los campos del esquema, sin montos)\n${CRITERIO_PROPUESTAS}`;
 
+// Va al final para que mande sobre "un texto para CADA día y CADA ciudad".
+const SOLO_LO_QUE_CAMBIO = `ESTA VEZ LA PROPUESTA YA ESTÁ ESCRITA Y SOLO CAMBIÓ UNA PARTE. Escribe únicamente lo que pide "escribir": los días de "dias", los tramos de "tramos", y "recorrido" y "final" solo si están en true. En "dias" y "ciudades" devuelve solo esos; si "recorrido" o "final" están en false, devuelve sus textos vacíos.
+Lo que trae "titulo_actual", "relato_actual", "linea_actual" o "recorrido_actual" ya lo leyó el cliente y no se toca: úsalo para seguir el mismo tono y no repetir lo que ya se cuenta.`;
+
 export function datosParaIA(datos) {
   return {
     cliente: datos.cliente, viajeros: datos.viaje.pasajeros,
@@ -812,10 +816,18 @@ export function textosDeDatos(d) {
 
 // Pide los textos a Claude. Si falla (sin key, sin red, respuesta rota) devuelve null y la propuesta sale con los textos base.
 // effort: 'low' para las que arma el equipo; 'medium' para la que arma la IA sola (ia-armado.js).
-export async function escribirTextos(env, datos, { effort = 'low' } = {}) {
+// escribir (propuesta-rearmar.js): al volver a armar, solo los días y ciudades que cambiaron; el resto va como contexto.
+export async function escribirTextos(env, datos, { effort = 'low', escribir = null } = {}) {
   try {
+    const pedido = datosParaIA(datos);
+    if (escribir) {
+      pedido.escribir = escribir;
+      pedido.recorrido_actual = (datos.recorrido && datos.recorrido.copy) || '';
+      pedido.ciudades = pedido.ciudades.map((c, i) => (escribir.tramos.includes(i + 1) ? c : { ...c, titulo_actual: datos.ciudades[i].titulo, linea_actual: datos.ciudades[i].linea }));
+      pedido.dias = pedido.dias.map((x) => (escribir.dias.includes(x.dia) ? x : { dia: x.dia, tipo: x.tipo, empieza_en: x.empieza_en, duerme_en: x.duerme_en, titulo_actual: x.se_hace, relato_actual: x.resumen }));
+    }
     const { datos: crudo, modelo, usage } = await claudeJson(env, {
-      system: SISTEMA_CON_CRITERIO, user: JSON.stringify(datosParaIA(datos)), schema: ESQUEMA, maxTokens: effort === 'low' ? 6000 : 12000, modelo: MODELO_TEXTOS, effort,
+      system: escribir ? `${SISTEMA_CON_CRITERIO}\n\n${SOLO_LO_QUE_CAMBIO}` : SISTEMA_CON_CRITERIO, user: JSON.stringify(pedido), schema: ESQUEMA, maxTokens: effort === 'low' ? 6000 : 12000, modelo: MODELO_TEXTOS, effort,
     });
     return { textos: validarTextos(crudo, datos), modelo, usage };
   } catch (e) {
