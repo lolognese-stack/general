@@ -4345,6 +4345,7 @@ body.pp-abierto{overflow:hidden}
 <script src="op-4c1f6a.js"></script>
 <script src="operacion-4c1f6a.js"></script>
 <script src="wa-4c1f6a.js"></script>
+<script src="wa-audio-4c1f6a.js"></script>
 <script src="tareas-4c1f6a.js"></script>
 <script src="instagram-4c1f6a.js"></script>
 <script src="guia-4c1f6a.js"></script>
@@ -23549,7 +23550,7 @@ async function pintarPropuesta() {
         <small>${numQr ? `Abre el chat de ${esc(numQr)} en la pestaña WhatsApp con el mensaje escrito: lo revisás, lo cambiás si querés y lo mandás vos.`
           : sinChat ? 'Este pedido no tiene chat de WhatsApp: copiá el mensaje y mandalo desde WhatsApp Business.'
           : `El WhatsApp del QR está apagado: se abre WhatsApp con el mensaje escrito para ${esc(num)}, sin mandarlo.`}</small></div>
-      <div class="ct-envio-acc">${puedeWa ? '<button type="button" class="prim grande" id="ct-prop-wa" title="Abre el chat del cliente con el mensaje escrito, sin mandarlo">Mandar por WhatsApp</button>' : ''}<button type="button" class="${puedeWa ? '' : 'prim '}grande" id="ct-prop-msj">Copiar mensaje</button></div></div>` : '';
+      <div class="ct-envio-acc">${puedeWa ? '<button type="button" class="prim grande" id="ct-prop-wa" title="Abre el chat del cliente con el mensaje escrito, sin mandarlo">Mandar por WhatsApp</button>' : ''}<button type="button" class="${puedeWa ? '' : 'prim '}grande" id="ct-prop-msj">Copiar mensaje</button>${pub && numQr ? '<button type="button" class="grande" id="ct-prop-audio" title="Propone el texto a partir del chat, lo lee con tu voz y lo manda como nota de voz cuando vos lo decidís">Preparar audio</button>' : ''}</div></div>` : '';
   caja.innerHTML = `<section class="pd-card pd-prop"><div class="pd-card-cab"><h3 class="pd-rot">Propuesta para el cliente · #${ped.pedido.id}</h3>
       <span class="pd-tag" data-tono="${pub ? 'ok' : ''}">${ESTADO_PROP[p.estado] || p.estado}${pub ? ' · v' + p.version : ''}</span></div>
     ${p.textos === 'base' ? '<p class="meta"><span class="pd-tag" data-tono="ojo" title="La IA no redactó: quedaron los textos de la ficha de la web">textos de la ficha</span></p>' : ''}
@@ -23577,6 +23578,7 @@ async function pintarPropuesta() {
   const px = caja.querySelector('#ct-prop-pax'); if (px) px.addEventListener('click', () => { if (window.pp) window.pp.verPasajeros(p.slug, (ped && ped.pedido && ped.pedido.nombre) || p.slug); });
   const pb = caja.querySelector('#ct-prop-pub'); if (pb) pb.addEventListener('click', () => publicarProp(p));
   const wa = caja.querySelector('#ct-prop-wa'); if (wa) wa.addEventListener('click', () => mandarPropWa(p, wa, chat));
+  const au = caja.querySelector('#ct-prop-audio'); if (au) au.addEventListener('click', () => { if (!usuario()) return elegirSoy(); location.hash = '#/whatsapp?numero=' + String(chat.numero).replace(/\D/g, '') + '&audio=1'; });
   const mj = caja.querySelector('#ct-prop-msj'); if (mj) mj.addEventListener('click', () => copiarMensajeProp(p, mj));
   const rg = caja.querySelector('#ct-prop-regen'); if (rg) rg.addEventListener('click', async () => { if (await preguntar('Vuelve a armar la propuesta con la cotización de ahora y pisa los textos que editaste. ¿Seguir?')) generarProp(); });
   const rt = caja.querySelector('#ct-prop-retirar');

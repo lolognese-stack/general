@@ -22,6 +22,8 @@ import { onRequestGet as formularioPublico } from '../../functions/f/[token].js'
 import { revisar } from '../../functions/_lib/app-avisos.js';
 import { cargarReales } from './datos-reales.mjs';
 import * as wawebAtendido from '../../functions/api/waweb/atendido.js';
+import * as wawebAudio from '../../functions/api/waweb/audio.js';
+import * as wawebVoces from '../../functions/api/waweb/voces.js';
 import * as wawebCambios from '../../functions/api/waweb/cambios.js';
 import * as wawebChat from '../../functions/api/waweb/chat.js';
 import * as wawebContactar from '../../functions/api/waweb/contactar.js';
@@ -41,7 +43,7 @@ import * as wawebTareas from '../../functions/api/waweb/tareas.js';
 import * as wawebGuia from '../../functions/api/waweb/guia.js';
 import { onRequestGet as settingInstagram } from '../../functions/api/setting/instagram.js';
 import * as seguimientos from '../../functions/api/seguimientos.js';
-const WAWEB = { atendido: wawebAtendido, cambios: wawebCambios, chat: wawebChat, contactar: wawebContactar, derivar: wawebDerivar, enviar: wawebEnviar, estado: wawebEstado,
+const WAWEB = { audio: wawebAudio, voces: wawebVoces, atendido: wawebAtendido, cambios: wawebCambios, chat: wawebChat, contactar: wawebContactar, derivar: wawebDerivar, enviar: wawebEnviar, estado: wawebEstado,
   foto: wawebFoto, fup: wawebFup, lead: wawebLead, leer: wawebLeer, media: wawebMedia, mensajes: wawebMensajes, radar: wawebRadar, resumen: wawebResumen, pendientes: wawebPendientes, guia: wawebGuia, tareas: wawebTareas };
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
@@ -54,6 +56,8 @@ const { DB, env } = baseCompleta();
 env.CHAT_ACTIVO = process.env.CHAT_ACTIVO ?? '1';
 // Claude: solo si se le pasa una key (o un lanzador que intercepta fetch a api.anthropic.com).
 if (process.env.ANTHROPIC_API_KEY) env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+// ElevenLabs (audio de la propuesta): lo mismo.
+if (process.env.ELEVENLABS_API_KEY) env.ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
 // SerpApi (buscador de vuelos): igual que Claude, con una key o con un fetch interceptado.
 if (process.env.SERPAPI_KEY) env.SERPAPI_KEY = process.env.SERPAPI_KEY;
 // Clave de prueba para los datos cifrados de pasajeros (formulario de pasajeros, 17/12/2026).
