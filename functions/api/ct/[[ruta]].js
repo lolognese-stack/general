@@ -507,7 +507,7 @@ export async function onRequest({ request, env, params }) {
     if (recurso === 'propuestas') {
       if (!id && m === 'GET') return listarPropuestas(env);
       if (id && !sub && m === 'GET') return verPropuesta(env, id);
-      if (id && sub === 'vista' && m === 'GET') return vistaPropuesta(env, id, new URL(request.url).origin);
+      if (id && sub === 'vista' && m === 'GET') return vistaPropuesta(env, id, new URL(request.url).origin, new URL(request.url).searchParams.get('pagina') || '');
       if (id && !sub && m === 'PUT') return editarPropuesta(env, id, body);
       if (id && sub === 'fotos' && m === 'POST') return refotografiarPropuesta(env, id);
       if (id && sub === 'publicar' && m === 'POST') return publicarPropuesta(env, id, body, por);

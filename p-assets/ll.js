@@ -38,7 +38,7 @@
   function pintar() {
     var y = window.pageYOffset, h = window.innerHeight;
     var pasoPortada = cover ? cover.offsetHeight * 0.6 : 300;
-    bar.classList.toggle('on', y > pasoPortada);
+    if (bar) bar.classList.toggle('on', y > pasoPortada);
     if (bottom) bottom.classList.toggle('on', y > pasoPortada);
     if (!geo.length) return;
     var ref = y + h * 0.45;
@@ -59,6 +59,11 @@
   window.addEventListener('resize', function () { medir(); pintar(); });
   window.addEventListener('load', function () { medir(); pintar(); setTimeout(function () { medir(); pintar(); }, 1200); });
   medir(); pintar();
+
+  // Listas desplegables de cada día: al abrir o cerrar cambia el alto, así que se vuelve a medir. Al imprimir van todas abiertas.
+  var dsp = $$('details.dsp');
+  dsp.forEach(function (x) { x.addEventListener('toggle', function () { medir(); pintar(); }); });
+  window.addEventListener('beforeprint', function () { dsp.forEach(function (x) { x.open = true; }); });
 
   // Mapa del recorrido: el número del mapa y su fila de la lista van juntos; una sola fila abierta a la vez.
   var filas = $$('.pa'), marcas = $$('.mp__p');

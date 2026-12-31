@@ -18,7 +18,7 @@ import { EQUIPO, WEB, URL_TRIPADVISOR } from './propuesta-confianza.js';
 const VERIFICAR_RUC = `${WEB}/contacto/#empresa`;
 import { detectarMachuPicchu, queEmitimos, seccionPasajeros } from './propuesta-pasajeros.js';
 import { viajerosTxt } from './edades.js';
-import { recorridoHtml, paradasDe, fotoSegura } from './ct-mapa.js';
+import { recorridoHtml, paradasDe, lineaDeTiempo, fotoSegura } from './ct-mapa.js';
 import { conFotosNitidas, fotoGrande } from './ct-fotos.js';
 
 export const ASSETS_VENTA = 'https://luna-llena-propuestas.vercel.app';
@@ -131,6 +131,7 @@ function rellenar(texto, pago) {
 }
 
 // opciones: { slug, cfg, hoy, vista: bool (vista previa interna), banda: texto de la banda roja, assets }
+//   pagina: 'reservar' = la página aparte de "Cómo reservar" (/<slug>/reservar/), solo en las propuestas con d.plantilla >= 2.
 //   vista previa = sin el script de seguimiento, con los placeholders visibles y sin canonical público.
 export function renderPagina(datos, opciones = {}) {
   const d = conFotosNitidas(datos);
@@ -138,6 +139,10 @@ export function renderPagina(datos, opciones = {}) {
   const slug = opciones.slug || d.slug || '';
   const hoy = opciones.hoy || hoyLima();
   const vista = Boolean(opciones.vista);
+  // Plantilla corta (31/12/2026): sin "El recorrido", línea de tiempo arriba de los días, listas de cada día desplegables y la
+  // reserva en su propia página. La llevan las propuestas nuevas (armarDatos pone plantilla: 2); las que ya se mandaron quedan igual.
+  const corta = Number(d.plantilla) >= 2;
+  const enReserva = corta && opciones.pagina === 'reservar';
   const crm = opciones.crm || CRM_PUBLICO;
   const assets = opciones.assets || ASSETS_VENTA;
   const sitio = (cfg.sitio || ASSETS_VENTA).replace(/\/$/, '');
@@ -171,6 +176,7 @@ export function renderPagina(datos, opciones = {}) {
   // Reservar bloqueado hasta que la apruebe un agente. Viene de la fila, no de datos_json: al aprobar se apaga sola.
   const ia = opciones.ia && opciones.ia.pendiente ? opciones.ia : null;
   const aFormulario = mp.aplica && !vencida && !online && !ia;
+  const urlViaje = `/${slug}/`, urlReservar = `/${slug}/reservar/`;
   const hrefReservar = ia ? '#ia-aviso' : vencida ? waVencida : online ? `/${slug}/reservar/` : aFormulario ? '#pasajeros' : waReservar;
   const destinoReservar = ia || ((online || aFormulario) && !vencida) ? '' : ' target="_blank" rel="noreferrer"';
   const BLOQ = 'opacity:.55;pointer-events:none;cursor:not-allowed';
@@ -203,7 +209,7 @@ export function renderPagina(datos, opciones = {}) {
       <h1>${titulo}</h1>
       <div class="cover__meta">${paisOrigen ? `<div><b>Desde</b>${flag ? `<span class="venta-bandera" aria-hidden="true">${flag}</span>` : ''}${paisOrigen}</div>` : ''}<div><b>Fechas</b><span class="venta-fechas" aria-hidden="true"><i></i><i></i><i></i></span>${esc(viaje.fechas || 'Fechas a confirmar')}</div><div><b>Viajeros</b><span class="venta-viajeros" aria-hidden="true">${ICONOS.persona.repeat(Math.min(personas, 6))}</span>${personas} ${personas === 1 ? 'viajero' : 'viajeros'}</div></div>
       ${vence('venta-vence venta-vence--hero')}
-      <a class="btn" href="#recorrido">Ver el recorrido ↓</a>
+      ${corta ? '<a class="btn" href="#itinerario">Ver el viaje ↓</a>' : '<a class="btn" href="#recorrido">Ver el recorrido ↓</a>'}
     </div>
   </header>`;
 
@@ -253,12 +259,15 @@ export function renderPagina(datos, opciones = {}) {
       const acl = (Array.isArray(it.aclaraciones) ? it.aclaraciones : []).slice(0, 8).map((a) => (a && a.texto ? `${TITULO_ACL[a.tipo] && a.tipo !== 'otro' ? `${TITULO_ACL[a.tipo]}: ` : ''}${txt(a.texto, 260)}` : '')).filter(Boolean);
       // Dos columnas: lo que cuesta y no entra a la izquierda ("Se paga allá" debajo de "No incluye": suele ser corto), y lo que
       // hay que saber a la derecha. Una columna vacía no deja hueco.
-      const cols = [
+      // Plantilla corta: "No incluye", "Qué llevar" y "Se paga allá" van cerrados y se abren al tocarlos; lo demás queda a la vista.
+      const desplegable = (t, xs, tipo) => (xs.length ? `<details class="dsp"><summary>${t}</summary>${checklist(xs, tipo)}</details>` : '');
+      const plegados = corta ? desplegable('No incluye', noInc, 'no') + desplegable('Qué llevar', llevar, 'si') + desplegable('Se paga allá', pagos, 'punto') : '';
+      const cols = corta ? [bloqueDx('Precio', confirmar, 'punto'), bloqueDx('Para tener en cuenta', acl, 'punto')].filter(Boolean) : [
         bloqueDx('Precio', confirmar, 'punto') + bloqueDx('No incluye', noInc, 'no') + bloqueDx('Se paga allá', pagos, 'punto'),
         bloqueDx('Para tener en cuenta', acl, 'punto') + bloqueDx('Qué llevar', llevar, 'si'),
       ].filter(Boolean);
       const extra = cols.length ? `<div class="dx${cols.length === 1 ? ' dx--1' : ''}">${cols.map((c) => `<div class="dx__c">${c}</div>`).join('')}</div>` : '';
-      return `<article class="day day--${esc(it.kind)} rv" data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo">${imgDia(it.foto, it.titulo)}${marcaDia(it)}</div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}</div></article>`;
+      return `<article class="day day--${esc(it.kind)} rv"${corta ? ` id="dia-${Number(it.dia)}"` : ''} data-day="${pad2(it.dia)}" data-place="${esc(it.lugar || it.ciudad)}"><div class="day__photo">${imgDia(it.foto, it.titulo)}${marcaDia(it)}</div><div class="day__body"><p class="day__kicker">${esc(it.kicker || it.ciudad)}</p><h4>${esc(it.titulo)}</h4>${relato ? `<p>${esc(relato)}</p>` : ''}${chips.length ? `<div class="chips">${chips.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${galeria}${crono}${extra}${plegados ? `<div class="dsps">${plegados}</div>` : ''}</div></article>`;
     }
     if (it.t === 'hotel') {
       // Fotos propias del hotel (habitación, recepción, desayuno, baño): la primera va arriba, el resto acá.
@@ -282,12 +291,28 @@ export function renderPagina(datos, opciones = {}) {
       ? `<span class="eyebrow rv">Día por día</span><h2 class="h2 rv">Tu viaje,<br>paso a paso.</h2><p class="lead rv">Cada día, uno debajo del otro, tal como lo vas a vivir.</p>`
       : `<span class="eyebrow rv">Día por día</span><h2 class="h2 rv">Un viaje que se<br>va revelando.</h2><p class="lead rv">Cada día, uno debajo del otro, tal como lo vas a vivir. A medida que avanzas, la barra de arriba marca en qué parte del viaje estás.</p>`;
 
+  // Plantilla corta: título centrado y, abajo, los destinos con sus fechas; cada uno lleva a su día.
+  const linea = corta ? lineaDeTiempo(d) : [];
+  const cabezaCorta = `<div class="head viaje-cab rv"><h2 class="h2">${nDias === 1 ? 'Tu viaje, paso a paso' : `Tu viaje${viaje.pais ? ` por ${esc(viaje.pais)}` : ''},<br>día por día`}</h2>
+      ${linea.length > 1 ? `<ol class="lt${linea.length > 7 ? ' lt--larga' : ''}" aria-label="Destinos y fechas">${linea.map((x) => `<li><a href="#dia-${x.desde}"><b>${esc(x.nombre)}</b><span>${esc(x.fecha)}</span></a></li>`).join('')}</ol>` : ''}</div>`;
+
   // ----- incluye -----
   const inc = d.incluye || {};
   const items = (Array.isArray(inc.items) ? inc.items : []).map((it) => ({ title: txt(it && it.title, 90), detail: [txt(it && it.detail, 160), it && it.confirmar ? 'Tarifa a confirmar' : ''].filter(Boolean).join(' · ') })).filter((it) => it.title).slice(0, 16);
   const noIncluye = txt(inc.no_incluye, 300) || 'Vuelos internacionales, propinas y gastos personales.';
   // Como checklist ✗: un ítem por coma o punto y coma.
   const noIncluyeLista = noIncluye.split(/\s*[;,·]\s*/).map((x) => x.replace(/\.$/, '').trim()).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1));
+
+  const incluyeHtml = `<section class="sec sec--paper" id="incluye"><div class="shell inc">
+      <div><span class="eyebrow rv">Lo importante ya está resuelto</span><h2 class="h2 rv">Viajar sin<br>hacer planillas.</h2>${txt(inc.copy, 300) ? `<p class="lead rv">${esc(txt(inc.copy, 300))}</p>` : ''}</div>
+      <div class="rv"><ul class="checks">${items.map((it) => `<li>${CHECK}<span>${esc(it.title)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</span></li>`).join('')}</ul><div class="no"><b>No incluye</b>${checklist(noIncluyeLista, 'no')}</div></div>
+    </div></section>`;
+  // Plantilla corta: después de los viajeros y antes de la tarifa, como una lista en columnas.
+  const incluyeCorto = `<section class="sec" id="incluye"><div class="shell">
+      <h2 class="h2 inc2__t rv">Qué incluye tu viaje</h2>
+      <ul class="inc2 rv">${items.map((it) => `<li>${CHECK}<div><b>${esc(it.title)}</b>${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</div></li>`).join('')}</ul>
+      <p class="inc2__no rv"><b>No incluye:</b> ${esc(noIncluyeLista.join(' · '))}</p>
+    </div></section>`;
 
   // ----- inversión -----
   // Ítems: texto suelto (propuestas viejas o paquete) o { t, pp, nota, total? } con el precio de cada cosa, siempre a la vista (Lorenzo, 22/12/2026).
@@ -437,6 +462,70 @@ export function renderPagina(datos, opciones = {}) {
     : '';
   const banderaUsada = flag ? `\n  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&text=${encodeURIComponent(flag)}&display=swap">` : '';
 
+  const cuerpoViaje = `  <div class="pbar" id="pbar" aria-label="Progreso del viaje">
+    <div class="pbar__row"><a class="pbar__logo" href="#inicio"><img src="${WEB}/assets/logo.svg" alt=""><span>Luna Llena Travel</span></a><div class="pbar__where" id="pbar-where">Tu viaje</div><a class="pbar__cta" href="#inversion">Ver tarifa</a></div>
+  </div>
+
+  ${portada}${video}
+
+  <main>
+${corta ? '' : `    <section class="sec" id="recorrido"><div class="shell">
+      <div class="head"><span class="eyebrow rv">El recorrido</span><h2 class="h2 rv">${nDest} ${nDest === 1 ? 'destino' : 'destinos'}.<br>Una sola historia.</h2>${txt(d.recorrido && d.recorrido.copy, 300) ? `<p class="lead rv">${esc(txt(d.recorrido.copy, 300))}</p>` : ''}</div>
+      <div class="stats rv"><div><b>${nDias}</b><span>${nDias === 1 ? 'día' : 'días'}</span></div><div><b>${Math.max(0, nDias - 1)}</b><span>noches</span></div><div><b>${nDest}</b><span>${nDest === 1 ? 'destino' : 'destinos'}</span></div><div><b>${personas}</b><span>${personas === 1 ? 'viajero' : 'viajeros'}</span></div></div>
+      ${mapa || `<div class="cities">${ciudadesHtml}</div>`}
+    </div></section>
+
+`}    <section class="sec sec--paper" id="itinerario"><div class="shell">
+      ${corta ? cabezaCorta : `<div class="head">${cabezaItinerario}</div>`}
+    </div>
+    <div class="narrow flow">
+      <div class="flow__linea" aria-hidden="true"><i></i></div>
+      ${flujo.join('\n      ')}
+      <div class="finish rv"><p>${esc(fin.stats || '')}</p><h3>${esc(txt(fin.titulo, 90) || 'Una historia completa, sin correrla.')}</h3><span>${esc(txt(fin.nota, 240) || 'Vuelos internacionales no incluidos. La propuesta se adapta al horario de llegada y salida del pasajero.')}</span></div>
+    </div></section>
+
+    ${corta ? '' : incluyeHtml}
+
+    ${bandaAutoridad()}
+    ${corta ? incluyeCorto : ''}
+
+    <section class="sec sec--paper" id="inversion"><div class="shell invest">
+      <div class="head">${corta ? '<h2 class="h2 rv">La tarifa<br>de tu viaje.</h2>' : '<span class="eyebrow rv">La inversión del viaje</span><h2 class="h2 rv">Lo que incluye<br>cada parte.</h2>'}<p class="lead rv">${esc(txt(d.precio && d.precio.copy, 240) || 'El detalle de cada parte del viaje, y abajo el total por persona.')}</p></div>
+      <div class="rows">${filasPrecio}
+</div>
+      ${conMenores
+        ? `<div class="total rv"><div><span>${ia ? 'Precio estimado del grupo' : 'Inversión total del grupo'}</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
+        : `<div class="total rv"><div><span>${ia ? 'Precio estimado por pasajero' : 'Inversión total por pasajero'}</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? `En habitación ${personas === 1 ? 'simple' : 'doble'} · ` : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
+      ${ia ? `<p class="rv" style="margin:10px 0 0;font-weight:700;color:#B35500">Precio estimado: lo confirma un agente al aprobar la propuesta.</p>` : ''}
+      ${pagosAlla}
+      ${vence('venta-vence venta-vence--precio rv')}
+      ${corta ? '' : riesgo}
+      <p class="invest__note">${notaInv}</p>
+      <div class="cta rv"><p>¿${personas === 1 ? 'Te imaginas' : 'Se imaginan'} en este viaje? Podemos ajustar ritmo, tours y categoría de hotel hasta que sea exactamente el viaje que buscas.</p><a class="btn btn--lg" href="${corta ? urlReservar : '#reserva'}"${corta ? ' data-pagina="reservar"' : ''} data-cta="ver-reserva">Ver cómo reservar ${corta ? '→' : '↓'}</a></div>
+    </div></section>
+${corta ? '' : `    ${porQue}
+    ${reserva}
+
+    ${confianza}
+    ${faqHtml}${ia ? '' : pasajerosHtml}
+`}  </main>`;
+  const precioTxt = conMenores ? `${usdD(d.precio.totalGrupo)} total` : `${usdD(total)} p/p`;
+  // Página aparte de la reserva: volver al viaje siempre a la vista (arriba, fijo) y otra vez al final.
+  const volver = (clase) => `<a class="${clase}" href="${urlViaje}#inversion" data-pagina="viaje" data-cta="volver-viaje">← Volver a tu viaje</a>`;
+  const cuerpoReserva = `  <div class="vuelta"><div class="vuelta__in">${volver('vuelta__a')}<span>Propuesta de ${esc(d.cliente)}</span></div></div>
+  <main class="pag-reserva">
+    ${reserva.trim().replace('<div class="head"><span class="eyebrow rv">Cómo reservar</span><h2 class="h2 rv">Así reservas<br>tu viaje.</h2></div>', () => `<div class="head"><h1 class="h2 rv">Así reservas<br>tu viaje.</h1><p class="lead rv">${esc([viaje.nombre, viaje.fechas, `${personas} ${personas === 1 ? 'viajero' : 'viajeros'}`, precioTxt].filter(Boolean).join(' · '))}</p></div>`)}
+    ${ia ? '' : pasajerosHtml}
+    ${porQue}
+    ${confianza}
+    ${faqHtml}
+    <p class="vuelta__fin">${volver('btn btn--lg venta-btn--linea')}</p>
+  </main>`;
+  const botonBarra = corta && !enReserva ? '<a class="btn" href="#inversion" data-cta="barra-tarifa">Ver tarifa</a>'
+    : ia ? `<a class="btn" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="barra-reserva-bloqueado">Por aprobar</a>`
+      : enReserva ? `<a class="btn" href="${esc(hrefReservar)}"${destinoReservar} data-vencida-href="${esc(waVencida)}" data-cta="barra-reserva">Reservar</a>`
+        : `<a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a>`;
+
   return `<!DOCTYPE html>
 <html lang="es"${clases ? ` class="${clases}"` : ''}>
 <head>
@@ -450,7 +539,7 @@ export function renderPagina(datos, opciones = {}) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261222a">
+  <link rel="stylesheet" href="${crm}/p-assets/ll.css?v=20261231a">
 <style>
 @media print{ .pbar,.bottom,.btn--pdf,.btn--wa{display:none!important} .rv{opacity:1!important;transform:none!important} }
 </style>
@@ -462,61 +551,19 @@ export function renderPagina(datos, opciones = {}) {
   <div class="venta-aviso-vencida" role="status">Esta propuesta venció. <a href="${esc(waVencida)}" target="_blank" rel="noreferrer" data-cta="vencida">Escríbenos para actualizarla</a></div>
   <script>const quote = ${jsonEnScript({ traveler: d.cliente, total, personas })};</script>
 
-  <div class="pbar" id="pbar" aria-label="Progreso del viaje">
-    <div class="pbar__row"><a class="pbar__logo" href="#inicio"><img src="${WEB}/assets/logo.svg" alt=""><span>Luna Llena Travel</span></a><div class="pbar__where" id="pbar-where">Tu viaje</div><a class="pbar__cta" href="#inversion">Ver tarifa</a></div>
-  </div>
-
-  ${portada}${video}
-
-  <main>
-    <section class="sec" id="recorrido"><div class="shell">
-      <div class="head"><span class="eyebrow rv">El recorrido</span><h2 class="h2 rv">${nDest} ${nDest === 1 ? 'destino' : 'destinos'}.<br>Una sola historia.</h2>${txt(d.recorrido && d.recorrido.copy, 300) ? `<p class="lead rv">${esc(txt(d.recorrido.copy, 300))}</p>` : ''}</div>
-      <div class="stats rv"><div><b>${nDias}</b><span>${nDias === 1 ? 'día' : 'días'}</span></div><div><b>${Math.max(0, nDias - 1)}</b><span>noches</span></div><div><b>${nDest}</b><span>${nDest === 1 ? 'destino' : 'destinos'}</span></div><div><b>${personas}</b><span>${personas === 1 ? 'viajero' : 'viajeros'}</span></div></div>
-      ${mapa || `<div class="cities">${ciudadesHtml}</div>`}
-    </div></section>
-
-    <section class="sec sec--paper" id="itinerario"><div class="shell">
-      <div class="head">${cabezaItinerario}</div>
-    </div>
-    <div class="narrow flow">
-      <div class="flow__linea" aria-hidden="true"><i></i></div>
-      ${flujo.join('\n      ')}
-      <div class="finish rv"><p>${esc(fin.stats || '')}</p><h3>${esc(txt(fin.titulo, 90) || 'Una historia completa, sin correrla.')}</h3><span>${esc(txt(fin.nota, 240) || 'Vuelos internacionales no incluidos. La propuesta se adapta al horario de llegada y salida del pasajero.')}</span></div>
-    </div></section>
-
-    <section class="sec sec--paper" id="incluye"><div class="shell inc">
-      <div><span class="eyebrow rv">Lo importante ya está resuelto</span><h2 class="h2 rv">Viajar sin<br>hacer planillas.</h2>${txt(inc.copy, 300) ? `<p class="lead rv">${esc(txt(inc.copy, 300))}</p>` : ''}</div>
-      <div class="rv"><ul class="checks">${items.map((it) => `<li>${CHECK}<span>${esc(it.title)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</span></li>`).join('')}</ul><div class="no"><b>No incluye</b>${checklist(noIncluyeLista, 'no')}</div></div>
-    </div></section>
-
-    ${bandaAutoridad()}
-
-    <section class="sec sec--paper" id="inversion"><div class="shell invest">
-      <div class="head"><span class="eyebrow rv">La inversión del viaje</span><h2 class="h2 rv">Lo que incluye<br>cada parte.</h2><p class="lead rv">${esc(txt(d.precio && d.precio.copy, 240) || 'El detalle de cada parte del viaje, y abajo el total por persona.')}</p></div>
-      <div class="rows">${filasPrecio}
-</div>
-      ${conMenores
-        ? `<div class="total rv"><div><span>${ia ? 'Precio estimado del grupo' : 'Inversión total del grupo'}</span><small>${esc(grupoTxt)}${d.precio.ventaAdultos != null && d.precio.ventaMenores != null ? ` · adultos ${esc(usdR(d.precio.ventaAdultos))} · menores ${esc(usdR(d.precio.ventaMenores))}` : ''}</small></div><b>${esc(usdD(d.precio.totalGrupo))}</b></div>`
-        : `<div class="total rv"><div><span>${ia ? 'Precio estimado por pasajero' : 'Inversión total por pasajero'}</span><small>${(d.ciudades || []).some((c) => c.noches > 0 && !c.propio) ? `En habitación ${personas === 1 ? 'simple' : 'doble'} · ` : ''}${personas} ${personas === 1 ? 'pasajero' : 'pasajeros'}: ${esc(usdR(total * personas))}</small></div><b>${esc(usdD(total))}</b></div>`}${confianzaInv}
-      ${ia ? `<p class="rv" style="margin:10px 0 0;font-weight:700;color:#B35500">Precio estimado: lo confirma un agente al aprobar la propuesta.</p>` : ''}
-      ${pagosAlla}
-      ${vence('venta-vence venta-vence--precio rv')}
-      ${riesgo}
-      <p class="invest__note">${notaInv}</p>
-      <div class="cta rv"><p>¿${personas === 1 ? 'Te imaginas' : 'Se imaginan'} en este viaje? Podemos ajustar ritmo, tours y categoría de hotel hasta que sea exactamente el viaje que buscas.</p><a class="btn btn--lg" href="#reserva" data-cta="ver-reserva">Ver cómo reservar ↓</a></div>
-    </div></section>
-    ${porQue}
-    ${reserva}
-
-    ${confianza}
-    ${faqHtml}${ia ? '' : pasajerosHtml}
-  </main>
+${enReserva ? cuerpoReserva : cuerpoViaje}
 
   <footer class="foot"><div class="shell">Luna Llena Travel · Agencia de viajes en Perú · Respondemos en horario de Perú · Propuesta N° ${esc(d.numero)} · <a href="${esc(terminos)}">Términos y condiciones</a><br>${esc(cfg.agencia.razonSocial)} · RUC ${esc(cfg.agencia.ruc)} · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a></div></footer>
 
-  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> ${ia ? `<a class="btn" href="#ia-aviso" aria-disabled="true" style="${BLOQ}" data-cta="barra-reserva-bloqueado">Por aprobar</a>` : `<a class="btn" href="${aFormulario ? '#pasajeros' : '#reserva'}" data-cta="barra-reserva">Reservar</a>`}</div></aside>
-  <script src="${crm}/p-assets/ll.js?v=20261222a"></script>
-${vista ? '' : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
+  <aside class="bottom" id="bottom" aria-label="Resumen de la propuesta"><div class="shell"><div><b>${conMenores ? esc(usdD(d.precio.totalGrupo)) + ' total' : esc(usdD(total)) + ' p/p'}</b>${ia ? ' <small>estimado</small>' : ''}</div><a class="btn venta-compartir" href="https://wa.me/?text=${esc(encodeURIComponent(textoCompartir))}" target="_blank" rel="noreferrer" data-cta="compartir" data-compartir="${esc(textoCompartir)}" aria-label="Compartir">${ICONOS.compartir}</a> ${botonBarra}</div></aside>
+  <script src="${crm}/p-assets/ll.js?v=20261231a"></script>
+${vista ? `  <script>/* vista previa: va dentro de un cuadro (srcdoc) del CRM, que muestra ahí mismo la otra página */
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('a'); if (!a || window.parent === window) return;
+  var h = a.getAttribute('href') || '', n = h.length > 1 && h[0] === '#' ? document.getElementById(h.slice(1)) : null;
+  if (a.hasAttribute('data-pagina')) { e.preventDefault(); window.parent.postMessage({ propuestaPagina: a.getAttribute('data-pagina') }, '*'); }
+  else if (n) { e.preventDefault(); n.scrollIntoView(); }   // dentro del cuadro, un link a #seccion recargaría el CRM
+});</script>\n` : `  <script src="${assets}/_venta/venta.js" defer></script>\n`}</body>
 </html>
 `;
 }
