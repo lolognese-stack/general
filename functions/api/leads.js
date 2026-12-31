@@ -45,6 +45,9 @@ function json(data, status = 200) {
   });
 }
 
+// GET /api/leads                → todos los leads
+// GET /api/leads?firma=<firma>  → { firma, leads }, o { firma, igual: true } si nada cambió desde esa firma:
+//                                 el panel pregunta cada 8 s y así no vuelve a bajar la lista entera.
 export async function onRequestGet({ request, env }) {
   if (!checkToken(request, env)) return json({ error: 'unauthorized' }, 401);
   const { results } = await env.DB.prepare(
@@ -55,7 +58,13 @@ export async function onRequestGet({ request, env }) {
        EXISTS (SELECT 1 FROM ventas v WHERE v.lead_id = l.id AND v.estado NOT IN ('cancelada', 'anulada')) AS compro
      FROM leads l ORDER BY l.actualizado_en DESC`
   ).all();
-  return json(results);
+  const pedida = new URL(request.url).searchParams.get('firma');
+  if (pedida === null) return json(results);
+  const texto = JSON.stringify(results);
+  const huella = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)));
+  const firma = [...huella.slice(0, 16)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  if (pedida === firma) return json({ firma, igual: true });
+  return new Response(`{"firma":"${firma}","leads":${texto}}`, { headers: { 'content-type': 'application/json' } });
 }
 
 export async function onRequestPost({ request, env }) {

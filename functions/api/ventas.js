@@ -14,11 +14,11 @@ export async function onRequestGet({ request, env }) {
   if (f.estado && !ESTADOS.includes(f.estado)) return json({ error: 'estado desconocido' }, 400);
 
   // Borrado automático de pasaportes de viajes terminados hace más de 30 días (ventas desde propuestas).
-  await purgarPasaportes(env).catch(() => {});
-  const ventas = await listar(env, f);
-  const { results: pagos } = await env.DB.prepare(
-    `SELECT venta_id, tipo, monto_centavos, moneda, proveedor, creado_en FROM venta_pagos WHERE estado = 'aprobado'`
-  ).all();
+  // La lista espera al borrado; los pagos se piden mientras tanto.
+  const [ventas, { results: pagos }] = await Promise.all([
+    purgarPasaportes(env).catch(() => {}).then(() => listar(env, f)),
+    env.DB.prepare(`SELECT venta_id, tipo, monto_centavos, moneda, proveedor, creado_en FROM venta_pagos WHERE estado = 'aprobado'`).all(),
+  ]);
   const porVenta = {};
   pagos.forEach((p) => { (porVenta[p.venta_id] = porVenta[p.venta_id] || []).push(p); });
 
