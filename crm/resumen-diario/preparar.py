@@ -58,3 +58,11 @@ for k,x in C.items():
 res.sort(reverse=True)
 open(out+'/clientes.md','w').write('\n'.join(r[1] for r in res)); json.dump({r[2]:r[0] for r in res},open(out+'/hasta.json','w'))
 print('exportado',f(now),'clientes con mensajes',len(res),'de',len(C),'| bytes',sum(len(r[1]) for r in res),'| ultimo entrante',f(max(m[0] for x in C.values() for m in x['m'] if m[1]=='CLI')))
+# Lo que el equipo tildó en el CRM (chat_tareas, migración 111) y lo que sigue abierto.
+t=d.get('chat_tareas')
+if t is None: print('SIN DATOS de chat_tareas: no se sabe qué se tildó en el CRM')
+else:
+    json.dump(t,open(out+'/tareas-crm.json','w'),ensure_ascii=False)
+    for x in t:
+        if x['hecha_en'] and not x['cerrada_en']: print('TILDADA',x['clave'],x['hecha_por'] or '',f(x['hecha_en']/1000))
+    print('abiertas en el CRM',sum(1 for x in t if not x['hecha_en'] and not x['cerrada_en']))

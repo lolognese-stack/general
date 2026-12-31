@@ -6,6 +6,7 @@
 //   CRM_COTIZADOR_TOKEN -> 'cotizador' (Álvaro: solo Cotizaciones; ver rolDeCotizaciones)
 //   CRM_OPERATIVO_TOKEN -> 'operativo' (guías y choferes: solo Operación, sin montos; ver rolDeOperacion)
 //   CRM_PROPUESTAS_IA_TOKEN -> 'propuestas_ia' (Opus: solo /api/ia/*, borradores; ver rolDePropuestasIA)
+//   CRM_RESUMEN_TOKEN -> el resumen de la mañana (solo /api/resumen-diario; ver esResumenDiario)
 //
 // El rol lo decide SOLO esta función, en la Function, contra el secret. El
 // front recibe el rol por /api/yo para mostrar u ocultar botones, nada más:
@@ -59,6 +60,13 @@ export function rolDePropuestasIA(request, env) {
   const token = request.headers.get('x-crm-token') || (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (token && env.CRM_PROPUESTAS_IA_TOKEN && iguales(token, env.CRM_PROPUESTAS_IA_TOKEN)) return 'propuestas_ia';
   return null;
+}
+
+// Llave del resumen de la mañana (CRM_RESUMEN_TOKEN). Solo la acepta /api/resumen-diario: lee los chats y escribe las tareas, nada más.
+// No está en rolDe() ni en las demás: con ella el resto de la API da 401. Una llave corta no se acepta.
+export function esResumenDiario(request, env) {
+  const token = request.headers.get('x-crm-token') || (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  return !!env.CRM_RESUMEN_TOKEN && env.CRM_RESUMEN_TOKEN.length >= 32 && iguales(token, env.CRM_RESUMEN_TOKEN);
 }
 
 // Compatibilidad con los endpoints que ya existían: cualquiera de los dos

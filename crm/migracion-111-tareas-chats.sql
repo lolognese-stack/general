@@ -1,7 +1,7 @@
 -- Migración 111: resumen y tareas de los chats (pestaña "Tareas" del Inbox).
 --
 -- Cada mañana Claude lee los mensajes nuevos fuera del CRM (sin la API) y deja acá qué hacer con cada cliente.
--- Una tarea por cliente. Las escribe crm/resumen-diario/subir.mjs desde la PC; el equipo las tilda en el CRM.
+-- Una tarea por cliente. Las escribe crm/resumen-diario/crm.py por /api/resumen-diario; el equipo las tilda en el CRM.
 -- Aditiva y repetible: dos tablas nuevas, no toca ningún dato que ya exista.
 --
 -- Aplicar ANTES de publicar el código (sin las tablas la pestaña sale vacía y la guía anda igual):
