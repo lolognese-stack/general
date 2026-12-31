@@ -84,9 +84,10 @@ async function atender({ request, env, params }) {
       return json({ ...base, ...(await extrasHoy(env)) });
     }
     if (ruta === 'config' && metodo === 'GET') {
-      const c = await config(env);
+      const conToken = rol === 'admin' || rol === 'cliente';
+      const [c, ics] = await Promise.all([config(env), conToken ? icsToken(env) : undefined]);
       if (rol === 'operativo') return json({ equipo: c.equipo, guias: c.guias || [], choferes: c.choferes || [], asistencia: c.asistencia });
-      return json({ ...c, ics_token: rol === 'admin' || rol === 'cliente' ? await icsToken(env) : undefined });
+      return json({ ...c, ics_token: ics });
     }
     if (ruta === 'config' && metodo === 'PUT') { if (b.renovar_ics) await icsToken(env, true); return guardarConfig(env, b); }
 

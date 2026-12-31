@@ -32,6 +32,8 @@ const parse = (s, def) => { try { return s ? JSON.parse(s) : def; } catch { retu
 // ---------- lectura ----------
 export async function cargarCatalogo(env) {
   await asegurarEsquemaEdad(env);
+  // Hotel de cada paquete en base doble (migración 091), para cobrar la triple. Sin la tabla, ningún paquete se ajusta.
+  const pideSh = env.DB.prepare(`SELECT servicio_id, hotel_id, noches, orden FROM ct_servicio_hoteles`).all().then((r) => r.results).catch(() => []);
   const [s, t, h, ht] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nombre, ciudad, tipo, duracion, incluye, no_incluye, pax_min, noches_incluidas, precio_es_venta, activo, web_id, web_dia, termina_en FROM ct_servicios`),
     env.DB.prepare(`SELECT * FROM ct_tarifas`),
@@ -40,8 +42,7 @@ export async function cargarCatalogo(env) {
   ]);
   const agrupar = (lista, campo) => { const m = new Map(); for (const x of lista) (m.get(x[campo]) || m.set(x[campo], []).get(x[campo])).push(x); return m; };
   const ts = agrupar(t.results, 'servicio_id'), hts = agrupar(ht.results, 'hotel_id');
-  // Hotel de cada paquete en base doble (migración 091), para cobrar la triple. Sin la tabla, ningún paquete se ajusta.
-  const sh = await env.DB.prepare(`SELECT servicio_id, hotel_id, noches, orden FROM ct_servicio_hoteles`).all().then((r) => r.results).catch(() => []);
+  const sh = await pideSh;
   const shs = agrupar(sh, 'servicio_id');
   return {
     servicios: s.results.map((x) => ({ ...x, tarifas: ts.get(x.id) || [], hoteles: shs.get(x.id) || [] })),
@@ -172,12 +173,13 @@ const CAMPOS_CALCULADOS = ['tarifa_id', 'neto_unit_cent', 'moneda', 'neto_cent',
 // Recalcula todas las líneas (menos lo pisado), guarda lo que cambió y devuelve la vista completa.
 export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
   await asegurarEsquemaEdad(env);
-  const cot = await env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE id = ?`).bind(cotId).first();
-  if (!cot) return null;
-  const [p, ls] = await env.DB.batch([
-    env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = ?`).bind(cot.pedido_id),
+  const [c, p, ls] = await env.DB.batch([
+    env.DB.prepare(`SELECT * FROM ct_cotizaciones WHERE id = ?`).bind(cotId),
+    env.DB.prepare(`SELECT * FROM ct_pedidos WHERE id = (SELECT pedido_id FROM ct_cotizaciones WHERE id = ?)`).bind(cotId),
     env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ? ORDER BY dia, orden, id`).bind(cotId),
   ]);
+  const cot = c.results[0];
+  if (!cot) return null;
   const pedido = pedidoDe(p.results[0]);
   const viajeros = viajerosDe(pedido);
   const config = parse(cot.config_json, {});
@@ -203,12 +205,12 @@ export async function vistaCotizacion(env, cotId, { catalogo = null } = {}) {
   if (stmts.length) await env.DB.batch(stmts);
   const { token_hash, ...publica } = cot;
   const pendientes = pendientesDe(cot, lineas, tot, editable ? avisoFechaPasada(pedido.fecha_inicio) : null);
-  let aprobadas = [];
-  if (editable) {
-    const ap = await env.DB.prepare(`SELECT id FROM ct_cotizaciones WHERE pedido_id = ? AND id != ? AND aprobada_en IS NOT NULL ORDER BY version DESC LIMIT 1`).bind(cot.pedido_id, cotId).first();
-    if (ap) aprobadas = (await env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = ?`).bind(ap.id).all()).results;
-  }
-  lineas = await conFotos(env, lineas);
+  // Las líneas de la última versión aprobada (para las excepciones) y las fotos no dependen entre sí.
+  const [{ results: aprobadas }, conFoto] = await Promise.all([
+    editable ? env.DB.prepare(`SELECT * FROM ct_lineas WHERE cotizacion_id = (SELECT id FROM ct_cotizaciones WHERE pedido_id = ? AND id != ? AND aprobada_en IS NOT NULL ORDER BY version DESC LIMIT 1)`).bind(cot.pedido_id, cotId).all() : { results: [] },
+    conFotos(env, lineas),
+  ]);
+  lineas = conFoto;
   return {
     cotizacion: { ...publica, total_neto_cent: tot.neto_cent, total_venta_cent: tot.venta_cent, usa_prueba: prueba, problemas: tot.problemas, config: config, avisos: parse(cot.avisos, []), editable, tiene_link: !!token_hash },
     pedido, lineas, totales: tot,

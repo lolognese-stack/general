@@ -4801,12 +4801,21 @@ async function api(path, opts = {}){
 // sección entera (era lo que tenía a la compu trabajando cada 8 s sin que nada cambiara). Igual se
 // repinta una vez por minuto, por lo que depende de la hora (alertas de 23/48 h, "hace X").
 let leadsFirma = '', leadsPintadoEn = 0, leadsCargadoEn = 0;
+// Lo último que mandó el servidor y su firma: si nada cambió, el servidor contesta { igual } y se usa esta copia.
+let leadsServidor = '', leadsServidorFirma = '';
+async function pedirLeads(){
+  const r = await api('/api/leads?firma=' + leadsServidorFirma);
+  if(r.igual) return JSON.parse(leadsServidor);
+  leadsServidor = JSON.stringify(r.leads);
+  leadsServidorFirma = r.firma;
+  return r.leads;
+}
 async function load(opts){
   const delPolling = opts && opts.polling;
   // Ventana minimizada o pestaña tapada: no se pide nada; al volver se pone al día (ver visibilitychange).
   if(delPolling && document.visibilityState !== 'visible') return;
   try{
-    const nuevos = sinPendientes(await api('/api/leads'), 'lead');
+    const nuevos = sinPendientes(await pedirLeads(), 'lead');
     leadsCargadoEn = Date.now();
     const firma = JSON.stringify(nuevos);
     const igual = delPolling && firma === leadsFirma && firma === JSON.stringify(leads) && Date.now() - leadsPintadoEn < 60000;

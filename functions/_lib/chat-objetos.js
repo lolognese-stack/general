@@ -247,9 +247,13 @@ async function tareasDe(env, persona) {
 
 export async function cuantoMeToca(env, rol, persona) {
   try {
-    const ap = puedeVer(await canalDe(env, 'pedido'), rol, persona) ? (await env.DB.prepare(`SELECT COUNT(*) AS n FROM chat_aprobaciones WHERE pedida_a_id = ? AND estado = 'pendiente'`).bind(persona.id).first()).n : 0;
-    const me = (await env.DB.prepare('SELECT COUNT(*) AS n FROM chat_menciones WHERE persona_id = ? AND resuelta_en IS NULL').bind(persona.id).first()).n;
-    return ap + me + (await tareasDe(env, persona)).length;
+    const [canal, ap, me, tareas] = await Promise.all([
+      canalDe(env, 'pedido'),
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM chat_aprobaciones WHERE pedida_a_id = ? AND estado = 'pendiente'`).bind(persona.id).first(),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM chat_menciones WHERE persona_id = ? AND resuelta_en IS NULL').bind(persona.id).first(),
+      tareasDe(env, persona),
+    ]);
+    return (puedeVer(canal, rol, persona) ? ap.n : 0) + me.n + tareas.length;
   } catch { return 0; }   // base sin la migración 076 todavía
 }
 
