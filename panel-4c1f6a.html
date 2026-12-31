@@ -23936,6 +23936,14 @@ function modoAppEscritorio(){
 // Para el dueño esta sección es Finanzas; para Álvaro, las ventas que abre desde Operación; el equipo y los guías la siguen viendo como Operación.
 function nombreOp(){ return window.crmRol === 'admin' ? 'Finanzas' : window.crmRol === 'cotizador' ? 'Ventas' : 'Operación'; }
 
+// Operación (viajes) está en el menú de Álvaro y del dueño, salvo que el nombre elegido sea Lorenzo: de operar se encarga Álvaro.
+// Se esconde solo el botón: los links de los avisos (un problema en un viaje) le siguen abriendo.
+function pintarNavOperacion(){
+  const soyLorenzo = /^lorenzo(\s|$)/i.test((window.usuario ? window.usuario.nombre() : '').trim());
+  el('nav-operacion').hidden = !(window.crmRol === 'cotizador' || (window.crmRol === 'admin' && !soyLorenzo));
+}
+document.addEventListener('crm:usuario', pintarNavOperacion);   // hay lugares que cambian el nombre sin recargar
+
 // En el menú, Finanzas lleva el signo de dinero; con los otros accesos esa misma sección es Operación y queda la van del HTML.
 const ICO_DINERO = '<circle cx="12" cy="12" r="9.5"/><path d="M15 9.2c-.5-1.1-1.6-1.7-3-1.7-1.8 0-3 .8-3 2.2 0 3.2 6.2 1.4 6.2 4.6 0 1.4-1.3 2.3-3.2 2.3-1.6 0-2.800-.7-3.3-1.9M12 5.7v12.6" fill="none"/>';
 
@@ -23949,7 +23957,7 @@ async function arrancarSesion(){
   if(window.crmRol === 'admin') document.querySelector('.nav [data-seccion="op"] svg').innerHTML = ICO_DINERO;
   // Objetivos (proyección y plata) es solo del admin: el server da 403 al resto, acá se saca del menú.
   document.querySelectorAll('[data-seccion="objetivos"]').forEach(b => { b.hidden = window.crmRol !== 'admin'; });
-  el('nav-operacion').hidden = window.crmRol !== 'admin' && window.crmRol !== 'cotizador';
+  pintarNavOperacion();
   if(seccion === 'objetivos' && window.crmRol && window.crmRol !== 'admin') irA('leads');
   if(window.guia) window.guia.arrancar();   // franja "qué sigue" del setter, y los OK que les pide a Goat y a Álvaro
   // Con el acceso de guías no se piden los pedidos: Cotizaciones les contesta 401 y ese 401 cerraba la sesión.

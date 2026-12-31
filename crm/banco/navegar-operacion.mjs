@@ -28,9 +28,9 @@ assert.ok(sql.ok, await sql.text());
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const nav = await chromium.launch(), errores = [];
-const pagina = async (token, w = 390, h = 844) => {
+const pagina = async (token, w = 390, h = 844, nombre = token === 'tok-admin' ? 'Goat' : 'Álvaro') => {
   const c = await nav.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: w < 500 }); await c.clock.setFixedTime(AHORA);
-  await c.addInitScript((t) => { try { localStorage.setItem('crm_token', t); localStorage.setItem('crm_usuario', t === 'tok-admin' ? 'Goat' : 'Álvaro'); localStorage.setItem('app_avisos_visto', '1'); } catch (e) {} }, token);
+  await c.addInitScript(([t, u]) => { try { localStorage.setItem('crm_token', t); if (!localStorage.getItem('crm_usuario')) localStorage.setItem('crm_usuario', u); localStorage.setItem('app_avisos_visto', '1'); } catch (e) {} }, [token, nombre]);
   const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', (e) => errores.push(String(e))); return p;
 };
 const p = await pagina('tok-cotizador');
@@ -84,6 +84,17 @@ try {
   await ir('viaje/c', g); await g.locator('#on-chat').waitFor(); await foto('goat-viaje', g);
   await ir('ideas', g); await g.locator('[data-i]').first().selectOption('en_marcha'); await listo('Guardado', g);
   await g.evaluate(() => { location.hash = '#/op/ajustes'; }); await g.locator('[name=oper_hotel]').fill('20'); await g.locator('[name=oper_hotel]').scrollIntoViewIfNeeded(); await foto('ajustes', g);
+
+  // Con el nombre Lorenzo, Operación no está en el menú (compu y celular); Finanzas sí, y el link de un aviso le abre igual
+  for (const [w, h] of [[1280, 900], [390, 844]]) {
+    const l = await pagina('tok-admin', w, h, 'Lorenzo'); await l.goto(`${base}/panel-4c1f6a.html${w < 500 ? '?app=1' : ''}#/op/ventas`, { waitUntil: 'networkidle' });
+    await l.locator('#view-op:not([hidden]) #op-body').waitFor(); if (w > 500) await l.hover('.rail'); await l.waitForTimeout(500); await foto('lorenzo-menu-' + w, l);
+    assert.equal(await l.locator('#nav-operacion').isVisible(), false, 'Lorenzo ' + w); assert.equal(await l.locator('.nav [data-seccion="op"]').evaluate((b) => b.hidden), false);
+    if (w < 500) { await l.click('.app-mas-btn'); assert.doesNotMatch(await l.locator('.app-hoja').innerText(), /Operación/); await foto('lorenzo-mas', l); continue; }
+    await ir('viaje/c', l); await l.locator('#on-chat').waitFor();
+    await l.evaluate(() => window.crmSoy.poner('Álvaro')); assert.equal(await l.locator('#nav-operacion').isVisible(), true, 'al cambiar de nombre vuelve');
+    await l.evaluate(() => window.crmSoy.poner('Lorenzo')); assert.equal(await l.locator('#nav-operacion').isVisible(), false);
+  }
 
   // Finanzas y ventas siguen en su lugar; el equipo y los guías no entran a Operación
   await p.evaluate(() => { location.hash = '#/op/venta/c'; }); await p.locator('#view-op:not([hidden]) #op-body').getByText('Ana Souza').first().waitFor(); assert.equal(await p.locator('#view-operacion').isVisible(), false);
