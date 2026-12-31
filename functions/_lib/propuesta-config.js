@@ -33,14 +33,27 @@ export const CONFIG_PROPUESTA = {
   "sitio": "https://luna-llena-propuestas.vercel.app",
   "calcomUrl": null,
   "terminos": {
-    "url": "/terminos/",
-    "version": "2026-11-11"
+    "url": "/terminos/2026-12-31/",
+    "version": "2026-12-31"
+  },
+  "condicionesAnteriores": {
+    "terminos": {
+      "url": "/terminos/",
+      "version": "2026-11-11"
+    },
+    "pago": {
+      "saldoCuando": "al llegar a Cusco"
+    },
+    "faq": {
+      "pago-exterior": "Para reservar se paga el {seña}% del total y el saldo {saldoCuando}. Aceptamos tarjetas Visa, Mastercard, Diners Club y American Express, PayPal, Western Union y Remitly; si estás en Perú, también Yape y Plin. Puedes pagar en soles o su equivalente en dólares según el tipo de cambio vigente; con tarjeta se suma un {recargoTarjeta}%. Los cargos de bancos, tarjetas u otros intermediarios corren por tu cuenta: la agencia reconoce el monto que llega a su cuenta. Si necesitas factura, se suma el {igvFactura}% de IGV."
+    }
   },
   "pago": {
     "reservaOnline": false,
     "formularioPasajeros": false,
     "señaPorcentaje": 50,
-    "saldoCuando": "al llegar a Cusco",
+    "saldoCuando": "hasta 20 días antes de empezar el viaje",
+    "saldoDias": 20,
     "recargoTarjeta": 6,
     "igvFactura": 18,
     "minimoPasajeros": 2,
@@ -123,7 +136,7 @@ export const CONFIG_PROPUESTA = {
     {
       "id": "pago-exterior",
       "pregunta": "¿Cómo pago desde el exterior?",
-      "respuesta": "Para reservar se paga el {seña}% del total y el saldo {saldoCuando}. Aceptamos tarjetas Visa, Mastercard, Diners Club y American Express, PayPal, Western Union y Remitly; si estás en Perú, también Yape y Plin. Puedes pagar en soles o su equivalente en dólares según el tipo de cambio vigente; con tarjeta se suma un {recargoTarjeta}%. Los cargos de bancos, tarjetas u otros intermediarios corren por tu cuenta: la agencia reconoce el monto que llega a su cuenta. Si necesitas factura, se suma el {igvFactura}% de IGV.",
+      "respuesta": "Para reservar se paga el {seña}% del total y el saldo {saldoCuando}. También puedes pagar el 100% al reservar. Si viajas en menos de 20 días, se paga el 100% al reservar. Aceptamos tarjetas Visa, Mastercard, Diners Club y American Express, PayPal, Western Union y Remitly; si estás en Perú, también Yape y Plin. Puedes pagar en soles o su equivalente en dólares según el tipo de cambio vigente; con tarjeta se suma un {recargoTarjeta}%, solo sobre lo que pagas con tarjeta. Los cargos de bancos, tarjetas u otros intermediarios corren por tu cuenta: la agencia reconoce el monto que llega a su cuenta. Si necesitas factura, se suma el {igvFactura}% de IGV.",
       "todo": null,
       "fuente": "presupuesto-ulises.xlsx (RESERVA, MODO DE PAGO), términos (PAGO DE DEPÓSITO), ficha Norte Maravilloso (IGV), imagen de medios de pago (12/11/2026)"
     },

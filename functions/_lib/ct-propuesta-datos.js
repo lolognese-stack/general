@@ -648,6 +648,8 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
     v: 1,
     // Plantilla corta (propuesta-pagina.js). Una propuesta que el cliente ya recibió con la anterior la conserva al rearmarla.
     ...(previo && previo.plantillaVieja ? {} : { plantilla: 2 }),
+    // Condiciones de pago del 31/12/2026 (propuesta-pagina.js › configDe). La que el cliente ya recibió conserva las suyas al rearmarla.
+    ...(previo && previo.condicionesViejas ? {} : { condiciones: 2 }),
     numero: numero || `CT-${p.id}-v${c.version}`,
     cliente: String(p.nombre).trim().split(/\s+/)[0],
     validUntil: previo ? previo.validUntil : sumarDias(hoy, DIAS_VALIDEZ),

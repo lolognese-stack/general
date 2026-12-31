@@ -125,9 +125,18 @@ export function fechaCancelacion(d) {
   return { fecha: f.toISOString().slice(0, 10), dias };
 }
 
+// Condiciones de pago (31/12/2026): las propuestas nuevas llevan d.condiciones = 2 y usan el config vigente. Las que el cliente ya
+// recibió no lo tienen: conservan el saldo, los términos y la respuesta sobre pagos que se les prometió (condicionesAnteriores).
+export const condicionesNuevas = (d) => Number(d && d.condiciones) >= 2;
+export function configDe(d, cfg) {
+  const a = cfg.condicionesAnteriores;
+  if (!a || condicionesNuevas(d)) return cfg;
+  return { ...cfg, terminos: a.terminos, pago: { ...cfg.pago, saldoDias: null, ...a.pago }, faq: cfg.faq.map((f) => (a.faq[f.id] ? { ...f, respuesta: a.faq[f.id] } : f)) };
+}
+
 function rellenar(texto, pago) {
   const v = { seña: pago['señaPorcentaje'], saldoCuando: pago.saldoCuando, recargoTarjeta: pago.recargoTarjeta, igvFactura: pago.igvFactura };
-  return texto.replace(/\{(\w+)\}/g, (m, k) => (v[k] ?? m));
+  return texto.replace(/\{([\wñ]+)\}/g, (m, k) => (v[k] ?? m));
 }
 
 // opciones: { slug, cfg, hoy, vista: bool (vista previa interna), banda: texto de la banda roja, assets }
@@ -135,7 +144,8 @@ function rellenar(texto, pago) {
 //   vista previa = sin el script de seguimiento, con los placeholders visibles y sin canonical público.
 export function renderPagina(datos, opciones = {}) {
   const d = conFotosNitidas(datos);
-  const cfg = opciones.cfg || configEfectivo();
+  const cfg = configDe(d, opciones.cfg || configEfectivo());
+  const nuevas = condicionesNuevas(d);
   const slug = opciones.slug || d.slug || '';
   const hoy = opciones.hoy || hoyLima();
   const vista = Boolean(opciones.vista);
@@ -338,13 +348,24 @@ export function renderPagina(datos, opciones = {}) {
   const confianzaInv = conf.length
     ? `\n      <ul class="venta-confianza rv">${conf.map((c) => `<li>${c.icono && ICONOS[c.icono] ? ICONOS[c.icono] : `<b>${esc(c.cifra)}</b>`}<span>${esc(c.texto.replace(/\{(\w+)\}/g, (m, k) => cfg.agencia[k] ?? m))}${c.texto.includes('{ruc}') ? ` · <a href="${VERIFICAR_RUC}" target="_blank" rel="noopener">Verificar en SUNAT</a>` : ''}</span></li>`).join('')}</ul>`
     : '';
+  const notaTarjeta = pago.recargoTarjeta ? `<p class="venta-nota">Con tarjeta se suma un ${pago.recargoTarjeta}%${nuevas ? ', solo sobre lo que pagas con tarjeta' : ''}.</p>` : '';
   const riesgo = `<div class="venta-riesgo rv">
         <div class="venta-riesgo__item">${ICONOS.escudo}<div><b>Cancelación</b><p>${cancelaBreve}</p><a href="${esc(terminos)}">Ver términos y condiciones</a></div></div>
-        <div class="venta-riesgo__item venta-riesgo__item--medios"><div><b>Medios de pago</b>${logosPago(pago.mediosDePago || [])}${pago.recargoTarjeta ? `<p class="venta-nota">Con tarjeta se suma un ${pago.recargoTarjeta}%.</p>` : ''}</div></div>
+        <div class="venta-riesgo__item venta-riesgo__item--medios"><div><b>Medios de pago</b>${logosPago(pago.mediosDePago || [])}${notaTarjeta}</div></div>
       </div>`;
 
   // ----- cómo reservar -----
-  const seña = Math.round(total * personas * pago['señaPorcentaje']) / 100;
+  // Con las condiciones nuevas, si faltan menos de saldoDias (20) para el viaje se paga el 100 % al reservar.
+  const todoYa = nuevas && Number(pago.saldoDias) > 0 && Boolean(viaje.inicio) && (Date.parse(viaje.inicio) - Date.parse(hoy)) / 864e5 < pago.saldoDias;
+  const pctReserva = todoYa ? 100 : pago['señaPorcentaje'];
+  const seña = Math.round(total * personas * pctReserva) / 100;
+  const paraTodos = `${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}.`;
+  const conTarjeta = nuevas && pago.recargoTarjeta && seña > 0 ? ` Con tarjeta se suma un ${pago.recargoTarjeta}%, solo sobre lo que pagas con tarjeta: serían ${esc(usdD(Math.round(seña * (100 + Number(pago.recargoTarjeta))) / 100))}.` : '';
+  const tituloPago = todoYa ? 'Pagas el 100%' : `Abonas la seña del ${pago['señaPorcentaje']}%`;
+  const textoPago = !nuevas ? `${paraTodos} El saldo se paga ${esc(pago.saldoCuando)}.`
+    : todoYa ? `${paraTodos} Faltan menos de ${pago.saldoDias} días para tu viaje, por eso se paga el 100% al reservar.${conTarjeta}`
+      : `${paraTodos} El saldo se paga ${esc(pago.saldoCuando)}. También puedes pagar el 100% al reservar. Si viajas en menos de ${pago.saldoDias} días, se paga el 100% al reservar.${conTarjeta}`;
+  const sinEntradas = nuevas ? ' Si no se consiguen las entradas a Machu Picchu, te ofrecemos otro circuito, horario o día. Si ninguna opción te sirve, te devolvemos toda la seña.' : '';
   const tieneMP = tags.has('machu-picchu') || mpViaje.aplica;
   const emitimosMP = mpViaje.aplica ? queEmitimos(mpViaje) : 'las entradas a Machu Picchu';
   const cal = cfg.calcomUrl
@@ -356,14 +377,14 @@ export function renderPagina(datos, opciones = {}) {
         <li><span class="venta-pasos__n">01</span><div><h3>Validamos el itinerario y la disponibilidad</h3><p>Revisamos contigo fechas, servicios y horarios, y ajustamos lo que haga falta antes de reservar.</p></div></li>
         <li><span class="venta-pasos__n">02</span><div><h3>Nos envías los datos de cada pasajero</h3><p>Son los que pide el boleto oficial de Machu Picchu: procedencia, documento, nombre completo, fecha de nacimiento y sexo. Con ellos reservamos ${esc(emitimos)}, que tienen cupos limitados. <a href="#pasajeros" data-cta="ver-pasajeros">Completar el formulario ↓</a></p></div></li>
         <li><span class="venta-pasos__n">03</span><div><h3>Aceptas los términos y condiciones</h3><p>Los aceptas dentro del mismo formulario. Están completos en <a href="${esc(terminos)}">nuestros términos</a>.</p></div></li>
-        <li><span class="venta-pasos__n">04</span><div><h3>Abonas la seña del ${pago['señaPorcentaje']}%</h3><p>${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}. Coordinamos contigo el medio de pago. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
-        <li><span class="venta-pasos__n">05</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>Emitimos ${esc(emitimos)} y te enviamos la confirmación del viaje.</p></div></li>`;
+        <li><span class="venta-pasos__n">04</span><div><h3>${tituloPago}</h3><p>${textoPago} Coordinamos contigo el medio de pago. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
+        <li><span class="venta-pasos__n">05</span><div><h3>Confirmamos tu reserva en menos de 24 h</h3><p>Emitimos ${esc(emitimos)} y te enviamos la confirmación del viaje.${sinEntradas}</p></div></li>`;
   const pasosBase = `
         <li><span class="venta-pasos__n">01</span><div><h3>Validamos el itinerario y la disponibilidad</h3><p>Revisamos contigo fechas, servicios y horarios, y ajustamos lo que haga falta antes de reservar.</p></div></li>
         <li><span class="venta-pasos__n">02</span><div><h3>Coordinamos el medio de pago</h3><p>Elegimos juntos la forma más cómoda de pagar desde tu país. Aceptamos:</p>${logosPago(pago.mediosDePago || [])}</div></li>
         <li><span class="venta-pasos__n">03</span><div><h3>Aceptas los términos y condiciones</h3><p>Están completos en <a href="${esc(terminos)}">nuestros términos</a>.</p></div></li>
-        <li><span class="venta-pasos__n">04</span><div><h3>Abonas la seña del ${pago['señaPorcentaje']}%</h3><p>${esc(usdD(seña))} en total para ${personas} ${personas === 1 ? 'viajero' : 'viajeros'}. El saldo se paga ${esc(pago.saldoCuando)}.</p></div></li>
-        <li><span class="venta-pasos__n">05</span><div><h3>Reservamos y confirmamos en menos de 24 h</h3><p>${tieneMP ? `Con la seña y los pasaportes, reservamos primero ${esc(emitimosMP)} y después el resto de los servicios. Te enviamos la confirmación del viaje.` : 'Con la seña y los pasaportes, reservamos todos los servicios y te enviamos la confirmación del viaje.'}</p></div></li>`;
+        <li><span class="venta-pasos__n">04</span><div><h3>${tituloPago}</h3><p>${textoPago}</p></div></li>
+        <li><span class="venta-pasos__n">05</span><div><h3>Reservamos y confirmamos en menos de 24 h</h3><p>${tieneMP ? `Con ${todoYa ? 'el pago' : 'la seña'} y los pasaportes, reservamos primero ${esc(emitimosMP)} y después el resto de los servicios. Te enviamos la confirmación del viaje.${sinEntradas}` : `Con ${todoYa ? 'el pago' : 'la seña'} y los pasaportes, reservamos todos los servicios y te enviamos la confirmación del viaje.`}</p></div></li>`;
   // Foto de los pasaportes por WhatsApp (reemplaza al formulario): no es un requisito, es para reservar apenas decidan.
   const unoSolo = personas === 1;
   const waPasaportes = wa('Hola, ya quiero reservar, te paso la foto de los pasaportes');
@@ -434,10 +455,10 @@ export function renderPagina(datos, opciones = {}) {
   // ----- datos de los pasajeros para Machu Picchu / tren (al final de la página) -----
   const pasajerosHtml = mp.aplica
     ? seccionPasajeros(d, {
-      slug, personas, sena: seña, pago, mp, vencida, vista, inicio: viaje.inicio || null,
+      slug, personas, sena: seña, pago, mp, notaTarjeta, ultimoPaso: nuevas ? `Último paso: ${todoYa ? 'el pago del 100%' : `la seña del ${pago['señaPorcentaje']}%`}. ${textoPago}` : null, vencida, vista, inicio: viaje.inicio || null,
       terminos: { url: terminos, version: cfg.terminos.version },
       logos: logosPago(pago.mediosDePago || []),
-      waPago: wa(`Hola Luna Llena Travel, ya envié los datos de los pasajeros de ${ref} y quiero abonar la seña.`),
+      waPago: wa(`Hola Luna Llena Travel, ya envié los datos de los pasajeros de ${ref} y quiero ${todoYa ? 'pagar la reserva' : 'abonar la seña'}.`),
     })
     : '';
 
@@ -450,7 +471,7 @@ export function renderPagina(datos, opciones = {}) {
     viaje: { nombre: viaje.nombre, inicio: viaje.inicio, fin: viaje.fin },
     pasajeros: personas,
     precio: { totalPP: total },
-    pago: { 'señaPorcentaje': pago['señaPorcentaje'], recargoTarjeta: pago.recargoTarjeta, saldoCuando: pago.saldoCuando },
+    pago: { 'señaPorcentaje': pctReserva, recargoTarjeta: pago.recargoTarjeta, saldoCuando: pago.saldoCuando },
     terminosVersion: cfg.terminos.version,
     machuPicchu: mp.aplica,
   };

@@ -15,6 +15,7 @@ const salida = {
   sitio: cfg.sitio,
   calcomUrl: cfg.calcomUrl,
   terminos: limpio(cfg.terminos),
+  condicionesAnteriores: limpio(cfg.condicionesAnteriores),
   pago: limpio(cfg.pago),
   cancelacion: limpio(cfg.cancelacion),
   faq: cfg.faq.map((f) => limpio(f)),

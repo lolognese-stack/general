@@ -5,7 +5,7 @@
 // el vencimiento y si la propuesta pide estos datos. Se valida de nuevo todo (validarEnvio) y se guarda cifrado.
 // Sin PASAPORTES_KEY no se guarda nada (misma regla que la reserva de pasaportes). No se loguea el body.
 import { hayClave } from './cifrado.js';
-import { configEfectivo } from './propuesta-pagina.js';
+import { configEfectivo, configDe } from './propuesta-pagina.js';
 import { detectarMachuPicchu, validarEnvio, guardarPasajeros, purgarPasajerosMP } from './propuesta-pasajeros.js';
 import { SLUG, webhookDiscord, mandarDiscord, PROPUESTAS_URL } from './propuestas.js';
 
@@ -25,7 +25,7 @@ export async function recibirPasajeros({ env, b, waitUntil }) {
   if (!detectarMachuPicchu(d).aplica) return json({ error: 'Esta propuesta no pide datos de pasajeros' }, 409);
 
   const conf = await env.DB.prepare(`SELECT valor FROM propuestas_config WHERE clave = 'plantilla'`).first().catch(() => null);
-  const cfg = configEfectivo(parse(conf && conf.valor, null));
+  const cfg = configDe(d, configEfectivo(parse(conf && conf.valor, null)));
   const v = validarEnvio(b, { terminosVersion: cfg.terminos.version });
   if (v.error) return json({ error: v.error }, v.cambioTerminos ? 409 : 400);
 
