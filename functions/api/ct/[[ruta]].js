@@ -497,7 +497,7 @@ export async function onRequest({ request, env, params }) {
       if (id && sub === 'propuesta-ia' && m === 'PUT') return soloEquipo(rol) || guardarTextosIA(env, id, body, { por, origen: new URL(request.url).origin, publicador: body && body.publicar_como === 'Claude Code' ? 'Claude Code' : 'Opus (Proyecto Propuestas)' });
       // Propuesta para el cliente: la generan, revisan, publican y mandan el equipo o Álvaro (cotizador).
       if (id && sub === 'propuesta' && m === 'GET') return propuestaDePedido(env, id);
-      if (id && sub === 'propuesta' && m === 'POST') return generarPropuesta(env, id, por, { conIA: body.con_ia !== false, conservar: body.conservar_textos === true });
+      if (id && sub === 'propuesta' && m === 'POST') return generarPropuesta(env, id, por, { conIA: body.con_ia !== false, conservar: body.conservar_textos === true, desdeCero: body.desde_cero === true });
     }
     // Se paga en destino (tasas de ingreso): lo ve y lo corrige el equipo; Opus lo carga por /api/ia/pagos-destino.
     if (recurso === 'pagos-destino') {

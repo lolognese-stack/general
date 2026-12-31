@@ -12,7 +12,7 @@ import { renderExtras } from './op-mas.js';
 import { json } from './auth.js';
 import { vistaCotizacion, cargarCatalogo, cargarWeb, esVigente, cambiarEstado } from './ct-cotizaciones.js';
 import { refotografiar } from './ct-fotos.js';
-import { armarDatos, textosDeDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
+import { armarDatos, conHotelElegidoEnTextos, textosDeDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
 import { renderPagina, configEfectivo, hoyLima, SLUG_OK } from './propuesta-pagina.js';
 import { PROPUESTAS_URL } from './propuestas.js';
 import { resumenPasajeros } from './propuesta-pasajeros.js';
@@ -21,6 +21,7 @@ import { puenteActivo } from './puente.js';
 import { jidDeNumero, enviarWaweb } from './waweb.js';
 import { listarPagos, conPagosDestino } from './pagos-destino.js';
 import { cambioDeTexto } from './propuesta-ia.js';
+import { rearmarCambios, ponerTextos, hayQueEscribir, huellaDe, mismaPropuesta } from './propuesta-rearmar.js';
 
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const ANTES_DE_ENVIADA = ['lead_nuevo', 'curioso', 'contactado', 'propuesta_pendiente'];
@@ -83,11 +84,13 @@ export async function propuestaDePedido(env, pedidoId) {
   return json({ propuesta: { ...resumenFila(r), link: r.estado === 'publicada' ? `${PROPUESTAS_URL(env)}/${r.slug}/` : null, pasajeros_mp: mp ? { n: mp.pasajeros, cotizados: mp.cotizados, enviado_en: mp.actualizado_en || mp.enviado_en } : null }, bloqueos, prueba: !!prueba });
 }
 
-// Arma (o vuelve a armar) la propuesta del pedido. Los textos los escribe la IA una sola vez; quedan guardados y se editan en la vista previa.
+// Arma la propuesta del pedido. Los textos los escribe la IA una sola vez; quedan guardados y se editan en la vista previa.
+// Si ya había una, compara con la cotización de ahora y cambia solo lo distinto (propuesta-rearmar.js): la respuesta trae `cambios` y `revisar`.
+// desdeCero: la redacta entera de nuevo, como la primera vez (pisa lo editado).
 // conservar: rehace la propuesta con los textos que ya tenía (los de la IA y lo editado a mano) en vez de redactarlos de nuevo.
 // effort: esfuerzo de Claude para los textos ('low' el equipo; 'medium' la propuesta que arma la IA sola).
 // alUsar(usage, modelo): para registrar los tokens (ia-armado.js).
-export async function generarPropuesta(env, pedidoId, por, { conIA = true, conservar = false, effort = 'low', alUsar = null } = {}) {
+export async function generarPropuesta(env, pedidoId, por, { conIA = true, conservar = false, desdeCero = false, effort = 'low', alUsar = null } = {}) {
   const cot = await cotizacionDe(env, pedidoId);
   if (!cot) return json({ error: 'Este pedido todavía no tiene cotización' }, 409);
   const vista = await vistaCotizacion(env, cot.id);
@@ -99,8 +102,23 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true, conse
   const numero = ant ? `CT-${pedidoId}-v${vista.cotizacion.version}` : undefined;
 
   let datos = armarDatos({ vista, catalogo, web, hoy, numero, previo });
-  let textos = 'base', modelo = null, aviso = null;
-  if (conservar && ant) {
+  const armado = huellaDe(datos);
+  let textos = 'base', modelo = null, aviso = null, resumen = {};
+  if (ant && Array.isArray(ant.flujo) && !conservar && !desdeCero) {
+    const conHotel = (d) => conHotelElegidoEnTextos(d, { vista, catalogo });
+    const r = rearmarCambios(ant, datos, { sinRedactar: conIA && previa.textos === 'base', deOpus: !!previa.datos_ia_json, ajustar: conHotel });
+    datos = r.datos; resumen = { cambios: r.cambios, revisar: r.revisar };
+    textos = previa.textos || 'base'; modelo = previa.modelo || null;
+    if (hayQueEscribir(r.escribir)) {
+      const e = conIA ? await escribirTextos(env, datos, { effort, escribir: r.escribir }) : { textos: null };
+      if (alUsar && e.usage) await alUsar(e.usage, e.modelo);
+      if (e.textos) { datos = conHotel(ponerTextos(datos, e.textos, r.escribir)); textos = 'ia'; modelo = modelo || e.modelo; if (previa.textos === 'base') resumen.cambios.push('Se redactó lo que había quedado con el texto de la ficha'); }
+      else {
+        textos = 'base';
+        if (conIA) aviso = `No se pudo redactar con IA lo que faltaba (${e.error}). Esas partes quedaron con el texto de la ficha de la web; el resto sigue igual. Se editan en la vista previa, o vuelve a armar para reintentar.`;
+      }
+    }
+  } else if (conservar && ant) {
     datos = armarDatos({ vista, catalogo, web, hoy, numero, previo, textos: textosDeDatos(ant) });
     textos = previa.textos || 'base'; modelo = previa.modelo || null;
   } else if (conIA) {
@@ -112,12 +130,12 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true, conse
     } else aviso = `No se pudieron redactar los textos con IA (${r.error}). Quedaron los de la ficha de la web: se editan en la vista previa.`;
   }
   // Lo que se paga en destino (tasas de ingreso): en cada día y en el bloque final (ct_pagos_destino).
-  datos = conPagosDestino(datos, await listarPagos(env));
+  datos = { ...conPagosDestino(datos, await listarPagos(env)), armado };
   const ahora = new Date().toISOString();
   if (previa) {
     await env.DB.prepare(`UPDATE ct_propuestas SET cotizacion_id = ?, borrador_json = ?, textos = ?, modelo = ?, valid_until = ?, actualizada_en = ? WHERE id = ?`)
       .bind(cot.id, JSON.stringify(datos), textos, modelo, datos.validUntil, ahora, previa.id).run();
-    return json({ ok: true, id: previa.id, slug: previa.slug, textos, aviso });
+    return json({ ok: true, id: previa.id, slug: previa.slug, textos, aviso, ...resumen });
   }
   const slug = slugDe(vista.pedido.nombre);
   const r = await env.DB.prepare(`INSERT INTO ct_propuestas (pedido_id, cotizacion_id, lead_id, slug, estado, version, borrador_json, valid_until, changelog, textos, modelo, creada_por, creada_en, actualizada_en)
@@ -142,7 +160,7 @@ export async function verPropuesta(env, id) {
   const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE id = ?`).bind(id).first();
   if (!r) return json({ error: 'No existe' }, 404);
   const { bloqueos } = await bloqueosDeFila(env, r);
-  return json({ propuesta: { ...resumenFila(r), link: r.estado === 'publicada' ? `${PROPUESTAS_URL(env)}/${r.slug}/` : null }, datos: parse(r.borrador_json, {}), bloqueos, hay_cambios_sin_publicar: r.estado === 'publicada' && r.borrador_json !== r.datos_json });
+  return json({ propuesta: { ...resumenFila(r), link: r.estado === 'publicada' ? `${PROPUESTAS_URL(env)}/${r.slug}/` : null }, datos: parse(r.borrador_json, {}), bloqueos, hay_cambios_sin_publicar: r.estado === 'publicada' && r.borrador_json !== r.datos_json && !mismaPropuesta(parse(r.borrador_json, {}), parse(r.datos_json, {})) });
 }
 
 export async function listarPropuestas(env) {
