@@ -10,4 +10,4 @@ UPDATE setter_conocimiento
          'La tarjeta suma 6 %, solo sobre lo que paga con tarjeta; los otros no.'),
        actualizado_en = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
  WHERE titulo = 'Cómo se reserva y se paga'
-   AND contenido LIKE '%se paga al llegar a Cusco, antes de empezar los tours%';
+   AND instr(contenido, 'se paga al llegar a Cusco, antes de empezar los tours') > 0;   -- D1 no acepta un LIKE de más de 50 bytes
