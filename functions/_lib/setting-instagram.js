@@ -10,8 +10,8 @@ import { fechaDeFicha } from './ficha-radar.js';
 import { hoyLima } from './ct-lugares.js';
 
 const CAMPOS = ['score', 'score_desglose', 'primera_interaccion', 'entro_manychat', 'dias_min', 'dias_max',
-  'fecha_precision', 'fecha_desde', 'fecha_hasta', 'nombre', 'ig'];
-const LEAD = 'l.id, l.nombre, l.ig_username, l.manychat_id, l.fecha_viaje, l.llegada, l.dias, l.creado_en';
+  'fecha_precision', 'fecha_desde', 'fecha_hasta', 'nombre', 'ig', 'gatillo'];
+const LEAD = 'l.id, l.nombre, l.ig_username, l.manychat_id, l.fecha_viaje, l.llegada, l.dias, l.etiqueta_manychat, l.creado_en';
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DIA = 86400000;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -56,6 +56,7 @@ export function filaDe({ rep, lead }) {
     score: entero(r.score), desglose: r.score_desglose || '',
     viaje: fecha ? fecha.texto : '', viaje_dia: fecha ? fecha.dia : null, viaje_fin: fecha ? fecha.fin : null,
     dias_min: dias ? dias[0] : null, dias_max: dias ? dias[1] : null,
+    etiqueta: l.etiqueta_manychat || (l.id ? '' : r.gatillo || ''),
     entro: String(entro || '').slice(0, 10),
   };
 }

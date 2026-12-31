@@ -1,6 +1,6 @@
 // GET /api/setting/instagram?desde=YYYY-MM-DD&hasta=YYYY-MM-DD → { resumen, personas }  (sin fechas = todo)
 //
-// Setting › Instagram y las tarjetas de Instagram en Setting › General. El período es por cuándo la persona escribió por
+// Setting › Instagram. El período es por cuándo la persona escribió por
 // primera vez (o, si no se sabe, cuándo entró su lead). Solo el equipo.
 import { rolDe, json } from '../../_lib/auth.js';
 import { personasDeInstagram, resumir } from '../../_lib/setting-instagram.js';

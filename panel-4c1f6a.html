@@ -1472,6 +1472,18 @@ tr:hover .pz-link-edit,.pz-link-edit:focus-visible{opacity:1}
 .pfc-titulo b{color:var(--ink);font-weight:700;text-transform:capitalize}
 .pfc-titulo span{color:var(--ink-3);font-size:12px}
 
+/* Contenido que más consultas trae: Performance (5) e Instagram (3) */
+.top-c{display:grid;grid-template-columns:repeat(5,minmax(0,200px));gap:var(--s3);margin-bottom:var(--s4)}
+.top-c-p{display:flex;flex-direction:column;gap:2px;min-width:0;text-align:left;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:0 0 var(--s3);overflow:hidden;cursor:pointer;box-shadow:var(--shadow)}
+.top-c-p:hover{border-color:var(--ink-3)}
+.top-c-img{width:100%;aspect-ratio:4/5;object-fit:cover;background:var(--surface-sunk);margin-bottom:8px}
+.top-c-img.pfc-sinfoto{border-width:0 0 1px}
+.top-c-t,.top-c-n,.top-c-m{padding:0 12px}
+.top-c-t{font-size:13px;color:var(--ink-2)}.top-c-t b{font-size:22px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.top-c-n{font-size:13px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.top-c-m{font-size:11.5px;color:var(--ink-3)}
+.top-c-pie{margin:calc(var(--s2) * -1) 0 var(--s4);font-size:12px;color:var(--ink-3)}
+@media (max-width:760px){.top-c{display:flex;overflow-x:auto;scroll-snap-type:x proximity}.top-c-p{flex:0 0 150px;scroll-snap-align:start}}
 .pfc-sinfoto{display:flex;align-items:center;justify-content:center;background:var(--surface-sunk);color:var(--c);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;text-align:center;border:1px dashed var(--line)}
 
 /* Semana: un día por fila, piezas una arriba de la otra */
@@ -3729,9 +3741,8 @@ body.pp-abierto{overflow:hidden}
         <button type="button" data-grupo="performance">Performance</button>
       </nav>
       <nav class="subtabs grupo-tabs" id="cv-grupo" aria-label="Setting" hidden>
-        <button type="button" data-grupo="conversacion">General</button>
-        <button type="button" data-grupo="instagram">Instagram</button>
-        <button type="button" id="subtab-agendas" data-grupo="agendas">Agendas &amp; Setteo</button>
+        <button type="button" data-grupo="conversacion">Instagram</button>
+        <button type="button" id="subtab-agendas" data-grupo="agendas">General</button>
       </nav>
       <nav class="subtabs" id="vt-subtabs" aria-label="Vista de ventas" hidden>
         <button data-vt-view="pipeline" aria-current="true">Pipeline<span class="tally" data-vt-tally="total">0</span></button>
@@ -3805,9 +3816,9 @@ body.pp-abierto{overflow:hidden}
 
     <section class="view" id="view-agendas" hidden></section>
 
-    <section class="view" id="view-instagram" hidden></section>
-
     <section class="view" id="view-conversacion" hidden>
+      <div id="ig-raiz"></div>
+      <h2 class="ig-est-t">Estadísticas</h2>
       <div class="ag-sec-h cv-toolbar-top">
         <div class="cv-vswitch" id="cv-vswitch" role="group" aria-label="Agrupar por">
           <button data-v="dia">Diario</button>
@@ -3824,9 +3835,6 @@ body.pp-abierto{overflow:hidden}
       </div>
       <div class="pf2-rangoinfo" id="cv-rangoinfo"></div>
       <div class="pf2-grid" id="cv-cards"></div>
-
-      <div class="ag-sec-h"><h2>Instagram</h2><button type="button" class="btn btn-ghost btn-sm" data-ig-ver>Ver persona por persona</button></div>
-      <div class="pf2-grid" id="cv-instagram"><div class="pf2-empty">Cargando…</div></div>
 
       <div class="ag-sec-h"><h2>Embudo de prospección</h2><span class="hint" id="cv-emb-hint">personas que entraron en el período y hasta qué etapa llegaron · sale del Sheet de setting</span></div>
       <div id="cv-embudo"><div class="wb-panel"><div class="pf2-empty">Cargando…</div></div></div>
@@ -5026,16 +5034,17 @@ function renderLeads(){
 
 /* ---- Menú agrupado: secciones que viven como pestaña de otra ----
    Leads va dentro de Inbox (pestaña en #ib-tabs), Ventas y Equipo dentro de Operación, Propuestas
-   dentro de Cotizaciones, e Instagram y Agendas & Setteo dentro de Setting (la sección conversacion). Las rutas
+   dentro de Cotizaciones, y Agendas & Setteo (en pantalla, "General") dentro de Setting: la sección
+   conversacion, que en pantalla es la pestaña "Instagram" (instagram-4c1f6a.js + sus estadísticas). Las rutas
    (#/ventas, #/equipo, #/propuestas…) no cambian. El botón del menú de cada hija sigue en el DOM
    porque los roles y los módulos lo prenden y apagan con hidden: su pestaña copia ese hidden, y el
    botón no se ve (clase nav-hija) mientras la madre esté en el menú. Si la madre no está (por ejemplo
    Inbox sin WhatsApp), la hija vuelve a verse sola en el menú. */
 function menuGrupos(){
-  return { inbox:['leads'], op:['op','ventas','equipo'], cotizaciones:['cotizaciones','propuestas'], conversacion:['conversacion','instagram','agendas'], planificador:['planificador','performance'] };
+  return { inbox:['leads'], op:['op','ventas','equipo'], cotizaciones:['cotizaciones','propuestas'], conversacion:['conversacion','agendas'], planificador:['planificador','performance'] };
 }
 // Secciones sin botón propio en el menú: se ven si se ve el de la sección que las contiene.
-function navSinBoton(s){ return { agendas:'leads', instagram:'conversacion', performance:'planificador', historias:'planificador' }[s]; }
+function navSinBoton(s){ return { agendas:'leads', performance:'planificador', historias:'planificador' }[s]; }
 function navBotonDe(s){ return document.querySelector(`.nav [data-seccion="${navSinBoton(s) || s}"]`); }
 function navVisible(s){ const b = navBotonDe(s); return !!b && !b.hidden; }
 function madreDe(s){
@@ -5121,8 +5130,7 @@ function irA(nuevaSeccion){
   el('view-whatsapp').hidden      = seccion !== 'whatsapp';
   if(window.wa){ if(seccion === 'whatsapp') el('view-title').textContent = 'WhatsApp'; else window.wa.ocultar(); }
   el('view-tareas').hidden        = seccion !== 'tareas';
-  el('view-instagram').hidden     = seccion !== 'instagram';
-  if(window.igSetting){ if(seccion === 'instagram'){ el('view-title').textContent = 'Setting'; window.igSetting.mostrar(); } else window.igSetting.ocultar(); }
+  if(window.igSetting){ if(seccion === 'conversacion') window.igSetting.mostrar(); else window.igSetting.ocultar(); }
   if(window.tareas){ if(seccion === 'tareas'){ el('view-title').textContent = 'Tareas'; window.tareas.mostrar(); } else window.tareas.ocultar(); }
   el('view-setter').hidden        = seccion !== 'setter';
   el('view-cotizador').hidden     = seccion !== 'cotizador';
@@ -5141,7 +5149,7 @@ function irA(nuevaSeccion){
   el('search-wrap').hidden        = seccion === 'conversacion' || seccion === 'performance' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
   el('new-btn').hidden            = seccion === 'conversacion' || seccion === 'performance' || seccion === 'planificador' || seccion === 'historias' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
 
-  if(seccion === 'whatsapp' || seccion === 'tareas' || seccion === 'instagram' || seccion === 'equipo' || seccion === 'operacion'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
+  if(seccion === 'whatsapp' || seccion === 'tareas' || seccion === 'equipo' || seccion === 'operacion'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
   // Equipo (chat interno): equipo-4c1f6a.js pinta y maneja su propia ruta.
   if(window.equipo){ if(seccion === 'equipo'){ el('view-title').textContent = 'Equipo'; window.equipo.mostrar(); } else window.equipo.ocultar(); }
   if(seccion === 'whatsapp' && window.wa) window.wa.mostrar();
@@ -5149,7 +5157,7 @@ function irA(nuevaSeccion){
 
   if(seccion === 'ventas')       el('view-title').textContent = 'Ventas';
   if(seccion === 'ventas' && (!ventasCargado || vtAbrirId || Date.now() - vtUltimaCarga > 10000)) cargarVentas();
-  if(seccion === 'agendas')      el('view-title').textContent = 'Agendas & Setteo';
+  if(seccion === 'agendas')      el('view-title').textContent = 'Setting';
   if(seccion === 'conversacion') el('view-title').textContent = 'Setting';
   if(seccion === 'planificador') el('view-title').textContent = 'Contenido';
   if(seccion === 'historias')    el('view-title').textContent = 'Contenido';
@@ -5307,6 +5315,7 @@ function parseHash(){
   const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|instagram|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|tareas|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|informe|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|mes|plan|inversion|equipo|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
   if(!m) return;
   // Agendas & Setteo es la cuarta vista de Leads; #/agendas sigue andando.
+  if(m[1] === 'instagram') m[1] = 'conversacion';   // el link del primer día de la sección
   if(m[1] === 'leads' && m[2] === 'agendas'){ m[1] = 'agendas'; m[2] = undefined; }
   // Anuncios es una vista de Performance: #/performance/anuncios (Follow Me Ads)
   // y #/performance/mensajes (WhatsApp / DM). Los links viejos #/anuncios/... siguen andando.
@@ -5725,6 +5734,7 @@ async function cargarPiezas(){
     piezasCargado = true;
     if(seccion === 'planificador') renderPlanificador();
     if(seccion === 'performance') renderPerformance();
+    if(seccion === 'conversacion' && window.igSetting) window.igSetting.repintar();
   }catch(e){
     if(e.message !== 'unauthorized' && piezas.length === 0){
       const host = seccion === 'planificador' ? el('view-planificador') : el('view-performance');
@@ -13032,6 +13042,55 @@ function infPiezaHtml(d, tipo){
   </button>`;
 }
 
+/* ---- Contenido que más consultas trae (30/12/2026) ----
+   Consulta = un lead que entró en esas fechas y cuya etiqueta de ManyChat es la de la pieza. La etiqueta es el gatillo:
+   lo último que vio antes de consultar. La fecha es la del lead, no la de publicación: un reel viejo puede ser
+   el que más trae hoy. Lo usan Performance (top 5) e Instagram (top 3 de la semana). */
+function pfEtq(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim(); }
+function pfTopConsultas(desde, hasta, tope){
+  const porEtq = new Map(piezas.filter(p => p.etiqueta_manychat).map(p => [pfEtq(p.etiqueta_manychat), p])), n = new Map();
+  let total = 0, conPieza = 0;
+  leads.forEach(l => {
+    if(l.unido_a || !l.etiqueta_manychat) return;
+    const c = l.creado_en ? new Date(Date.parse(l.creado_en) - 5 * 36e5) : null;   // día de Perú
+    const f = c && !isNaN(c) ? c.toISOString().slice(0, 10) : '';
+    if((desde && f < desde) || (hasta && f > hasta)) return;
+    total++;
+    const p = porEtq.get(pfEtq(l.etiqueta_manychat));
+    if(p){ conPieza++; n.set(p, (n.get(p) || 0) + 1); }
+  });
+  const items = [...n].map(([p, consultas]) => ({ p, consultas }))
+    .sort((a, b) => b.consultas - a.consultas || String(b.p.fecha || '').localeCompare(String(a.p.fecha || ''))).slice(0, tope);
+  return { items, total, sinPieza: total - conPieza };
+}
+function pfTopHtml(items){
+  return `<div class="top-c">${items.map(({ p, consultas }, i) => `<button type="button" class="top-c-p" data-top-pieza="${p.id}">
+    ${pfFotoHtml(p, 'top-c-img')}<span class="top-c-t"><b>${consultas}</b> ${consultas === 1 ? 'consulta' : 'consultas'}</span>
+    <span class="top-c-n">${i + 1}. ${esc(infNombre(p))}</span><span class="top-c-m">${[p.formato, p.fecha ? fechaCorta(p.fecha) : ''].filter(Boolean).map(esc).join(' · ')}</span></button>`).join('')}</div>`;
+}
+function pfTopSinPieza(t){
+  return t.sinPieza ? `<p class="hint top-c-pie">${t.sinPieza} de ${t.total} consultas con etiqueta vinieron de otro lado (historias, nuevos seguidores o etiquetas que no están en Contenido).</p>` : '';
+}
+// Las fechas del período elegido arriba. Vacías = todo el historial.
+function pfPeriodoFechas(){
+  const { tipo, clave, desde, hasta } = pfPeriodo;
+  if(tipo === 'rango') return [desde, hasta];
+  if(tipo === 'mes' && clave){ const [y, m] = clave.split('-').map(Number); return [clave + '-01', pzFmtFecha(new Date(y, m, 0))]; }
+  const s = tipo === 'semana' && clave.match(/^(\d+)-(\d+)-S(\d+)$/);
+  if(!s) return ['', ''];
+  const l = pzLunesDe(new Date(+s[1], +s[2] - 1, 1)); l.setDate(l.getDate() + 7 * (+s[3] - 1));
+  const lunes = pzFmtFecha(l); l.setDate(l.getDate() + 6);
+  return [lunes, pzFmtFecha(l)];
+}
+function pfTopCardHtml(){
+  const [desde, hasta] = pfPeriodoFechas();
+  let t = pfTopConsultas(desde, hasta, 5), sub = desde || hasta ? 'consultas que entraron en el período elegido' : 'todo el historial';
+  if(!t.items.length && (desde || hasta)){ t = pfTopConsultas('', '', 5); sub = 'en el período elegido no hubo consultas con pieza: esto es todo el historial'; }
+  pfTraerFotosFaltantes(t.items.map(x => x.p));
+  return `<div class="ag-sec-h"><h2 style="margin:0">Los 5 que más consultas traen</h2><span class="hint">${sub}</span></div>
+    ${t.items.length ? pfTopHtml(t.items) + pfTopSinPieza(t) : '<div class="pf2-empty">Todavía ninguna consulta tiene la etiqueta de una pieza.</div>'}`;
+}
+
 function pfInformeHtml(){
   const per = infPeriodos();
   const diag = pfDiagnostico();
@@ -13092,16 +13151,6 @@ function pfInformeHtml(){
 
   return `
   <div class="inf">
-    <div class="inf-card inf-concl">
-      <div class="pf2-dhead">Conclusiones · ${esc(per.nombre)}</div>
-      <ol>${frases.filter(Boolean).map(f => `<li>${f}</li>`).join('')}</ol>
-    </div>
-    <div class="inf-2">
-      <div class="inf-card"><div class="pf2-dhead">Las que mejor anduvieron</div>
-        ${ganan.length ? ganan.map(x => infPiezaHtml(x.d, 'gana')).join('') : '<p class="hint">Ninguna pieza del período quedó arriba de tu promedio.</p>'}</div>
-      <div class="inf-card"><div class="pf2-dhead">Las que peor anduvieron</div>
-        ${pierden.length ? pierden.map(x => infPiezaHtml(x.d, 'pierde')).join('') : '<p class="hint">Ninguna pieza del período quedó debajo de tu promedio.</p>'}</div>
-    </div>
     <div class="inf-card">
       <div class="pf2-dhead">Ángulos · últimos ${INF_VENTANA_DIAS} días hasta ${esc(fechaCorta(per.hasta))}</div>
       ${angulos.length ? `<div class="inf-dest">
@@ -13117,9 +13166,20 @@ function pfInformeHtml(){
       <div class="pf2-dhead">Qué combinación gana · últimos ${INF_VENTANA_DIAS} días</div>
       <ul class="inf-combo">${combo}</ul>
     </div>
+    <div class="inf-card inf-concl">
+      <div class="pf2-dhead">Conclusiones · ${esc(per.nombre)}</div>
+      <ol>${frases.filter(Boolean).map(f => `<li>${f}</li>`).join('')}</ol>
+    </div>
+    <div class="inf-2">
+      <div class="inf-card"><div class="pf2-dhead">Las que mejor anduvieron</div>
+        ${ganan.length ? ganan.map(x => infPiezaHtml(x.d, 'gana')).join('') : '<p class="hint">Ninguna pieza del período quedó arriba de tu promedio.</p>'}</div>
+      <div class="inf-card"><div class="pf2-dhead">Las que peor anduvieron</div>
+        ${pierden.length ? pierden.map(x => infPiezaHtml(x.d, 'pierde')).join('') : '<p class="hint">Ninguna pieza del período quedó debajo de tu promedio.</p>'}</div>
+    </div>
   </div>`;
 }
 
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-top-pieza]'); if(b) abrirDrawerPieza(Number(b.dataset.topPieza)); });
 function pfInformeWire(host){
   host.querySelectorAll('[data-inf-pieza]').forEach(b => b.addEventListener('click', () => abrirDrawerPieza(Number(b.dataset.infPieza))));
 }
@@ -13230,6 +13290,7 @@ function renderPerformance(){
       </div>` : ''}
       ${pfFrescuraHtml()}
     </div>
+    ${pfVista === 'informe' || pfVista === 'contenido' ? pfTopCardHtml() : ''}
     ${(bloques[pfVista] || bloqueContenido)()}`;
 
   pzWireRows(el('view-performance'));
@@ -13616,6 +13677,7 @@ async function pfTraerFotosFaltantes(lista){
     }catch(e){ /* sin foto: queda el placeholder */ }
   }
   if(alguna && seccion === 'performance' && pfVista === 'calendario') renderPfCalendario();
+  else if(alguna) render();   // los top de consultas (Performance e Instagram)
 }
 
 /* ---------------- Conversación ---------------- */
@@ -13865,6 +13927,7 @@ function cvRenderEmbudo(){
 }
 
 function renderConversacion(){
+  if(window.igSetting) window.igSetting.repintar();
   el('cv-flt-semana').innerHTML = `<option value="">Todas las semanas</option>` + pzVentanaSemanas(convFiltro.modo==='semana' ? convFiltro.valor : '', convDias).map(o =>
     `<option value="${o.value}" ${convFiltro.modo==='semana' && o.value===convFiltro.valor?'selected':''}>${esc(o.label)}</option>`).join('');
   el('cv-flt-dia').value = convFiltro.modo === 'dia' ? convFiltro.valor : '';
@@ -13960,11 +14023,6 @@ function renderConversacion(){
   el('cv-legend').querySelectorAll('button[data-s]').forEach(b => b.setAttribute('aria-pressed', String(!cvOcultas.has(b.dataset.s))));
 
   cvPedirEmbudo(dias);
-  if(window.igSetting){
-    const d0 = convFiltro.modo === 'todo' ? '' : convFiltro.valor, d1 = d0 && new Date(d0 + 'T12:00:00');
-    if(d1 && convFiltro.modo === 'semana') d1.setDate(d1.getDate() + 6);
-    window.igSetting.general(d0, d1 && pzFmtFecha(d1));
-  }
 
   const expandible = convVista === 'semana' || convVista === 'mes';
   el('cv-exp-hint').textContent = expandible ? 'Clic en una fila para ver el día a día' : '';
