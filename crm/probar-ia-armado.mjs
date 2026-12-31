@@ -147,8 +147,11 @@ await test('madrugada: arma lead → pedido → cotización → propuesta, la pu
   const html = await (await servirPropuesta(env, prop.slug, { origen: 'https://crm' })).text();
   assert.match(html, /la armó una IA: es una maqueta/);
   assert.match(html, /Precio estimado por pasajero/);
-  assert.match(html, /Disponible cuando el equipo la apruebe/);
-  assert.doesNotMatch(html, /data-cta="reservar"/);
+  const reservar = async () => (await servirPropuesta(env, prop.slug, { origen: 'https://crm', reservar: true })).text();
+  const htmlR = await reservar();   // "Cómo reservar" es una página aparte: el aviso y el bloqueo también van ahí
+  assert.match(htmlR, /la armó una IA: es una maqueta/);
+  assert.match(htmlR, /Disponible cuando el equipo la apruebe/);
+  assert.doesNotMatch(html + htmlR, /data-cta="(barra-)?reserva"|data-cta="reservar"/);
 
   // Aprobar: sale el aviso, se habilita Reservar y el cliente recibe el mensaje con el mismo link.
   const ap = await aprobarPropuestaIa(env, prop.id, 'Lorenzo');
@@ -159,7 +162,7 @@ await test('madrugada: arma lead → pedido → cotización → propuesta, la pu
   const html2 = await (await servirPropuesta(env, prop.slug, { origen: 'https://crm' })).text();
   assert.doesNotMatch(html2, /la armó una IA/);
   assert.match(html2, /Inversión total por pasajero/);
-  assert.match(html2, /data-cta="reservar"/);
+  assert.match(await reservar(), /data-cta="reservar"/);
   const p2 = DB.sqlite.prepare('SELECT ia_pendiente, aprobada_por FROM ct_propuestas').get();
   assert.deepEqual({ ...p2 }, { ia_pendiente: 0, aprobada_por: 'Lorenzo' });
   assert.equal((await aprobarPropuestaIa(env, prop.id, 'Lorenzo')).status, 409);

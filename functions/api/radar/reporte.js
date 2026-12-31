@@ -17,6 +17,7 @@ import {
   ESQUEMA, promptSistema, mensajeUsuario, nombresDeEtiquetas, clasificarEtiquetas,
   seguidorDesde, armarReporte, enPeru,
 } from '../../_lib/radar.js';
+import { marcarHecho } from '../../_lib/radar-pendientes.js';
 
 const MAX_CHAT = 120000;
 
@@ -139,6 +140,8 @@ export async function onRequestPost({ request, env }) {
      ON CONFLICT(manychat_id) DO UPDATE SET lead_id = excluded.lead_id, texto = excluded.texto,
        datos_json = excluded.datos_json, modelo = excluded.modelo, actualizado_en = excluded.actualizado_en`
   ).bind(subId, leadId, r.texto, JSON.stringify({ fila: r.fila, recorrido: r.recorrido, embudo: r.embudo }), modelo, ahora, ahora).run();
+
+  await marcarHecho(db, subId, ahora);
 
   return json({
     ok: true, texto: r.texto, fila: r.fila, lead_id: leadId, lead_creado: creado, avisos,

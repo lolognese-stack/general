@@ -16,6 +16,7 @@ import { canalDesdeReferer } from '../_lib/canal.js';
 import { sincronizarManychat } from '../_lib/manychat.js';
 import { enviarAvisoLead } from '../_lib/aviso-lead.js';
 import { guardarLeadWeb } from '../_lib/lead-web.js';
+import { anotarReporte } from '../_lib/radar-pendientes.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -202,6 +203,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
   sincronizar(env, manychatId, waitUntil, body.interno === true);
   // Un reintento del envío final no vuelve a mandar el mail.
   if (!r.yaCompleto) avisar(env, r.id, waitUntil, body);
+  // Completó el formulario y tiene ManyChat ID: la extensión Radar abre su chat y hace el reporte de Instagram.
+  if (!r.yaCompleto && body.parcial !== true && body.interno !== true) await anotarReporte(env, r.id, now);
   return r.nuevo ? json({ ok: true, crm_id: r.id }, 201) : json({ ok: true, crm_id: r.id, actualizado: true });
 }
 

@@ -12,6 +12,7 @@
 
 import { canalDesdeReferer } from '../_lib/canal.js';
 import { sincronizarManychat } from '../_lib/manychat.js';
+import { anotarReporte } from '../_lib/radar-pendientes.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -102,6 +103,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
   };
 
   const now = new Date().toISOString();
+  // /cotizar/paquetes/ es parte del formulario /cotizar/: también pide el reporte de Instagram. Las fichas sueltas, no.
+  const reporte = (id) => (!interno && (meta.pagina || '').startsWith('/cotizar/') ? anotarReporte(env, id, now) : null);
 
   // La misma visita que cotiza dos veces (cambió la fecha, otro paquete):
   // se completa el mismo lead en vez de duplicarlo.
@@ -126,6 +129,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     ).bind(codigo, telefono, paquete, fecha, adultos + menores, datos.edades_menores, total,
       `[${now.slice(0, 10)}] ` + notas, now, deManychat.id).run();
     sincronizar(env, manychatId, waitUntil, interno);
+    await reporte(deManychat.id);
     return json({ ok: true, id: deManychat.id, actualizado: true });
   }
 
@@ -135,6 +139,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       `UPDATE leads SET ${cols.map((c) => `${c} = ?`).join(', ')}, actualizado_en = ? WHERE id = ?`
     ).bind(...cols.map((c) => datos[c]), now, existente.id).run();
     sincronizar(env, manychatId, waitUntil, interno);
+    await reporte(existente.id);
     return json({ ok: true, id: existente.id, actualizado: true });
   }
 
@@ -145,6 +150,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   ).bind(...cols.map((c) => datos[c]), FUENTE, now, now, now).run();
 
   sincronizar(env, manychatId, waitUntil, interno);
+  await reporte(res.meta.last_row_id);
   return json({ ok: true, id: res.meta.last_row_id }, 201);
 }
 

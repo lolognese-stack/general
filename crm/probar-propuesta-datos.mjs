@@ -195,9 +195,17 @@ await test('lo interno no llega a datos_json ni a la página: netos, notas, már
   assert.ok(!/NOTA INTERNA|proveedor X|1234|12\.34|neto_cent|margen_fijo/i.test(todo.replace(/<script id="venta-datos"[\s\S]*?<\/script>/, '')));
 });
 
+await test('plantilla corta: la llevan las nuevas; la que ya se mandó con la anterior la conserva al rearmarla', () => {
+  assert.equal(armar().plantilla, 2);
+  assert.equal(armar(vistaBase(), { previo: { version: 1, changelog: [] } }).plantilla, 2);
+  assert.equal(armar(vistaBase(), { previo: { version: 1, changelog: [], plantillaVieja: true } }).plantilla, undefined);
+});
+
 await test('la página armada con datos reales se dibuja completa', () => {
   const h = renderPagina(armar(), { slug: 'ana-abc123', hoy: '2026-11-13' });
-  for (const id of ['recorrido', 'itinerario', 'incluye', 'autoridad', 'inversion', 'reserva', 'confianza', 'preguntas']) assert.ok(h.includes(`id="${id}"`), id);
+  const reserva = renderPagina(armar(), { slug: 'ana-abc123', hoy: '2026-11-13', pagina: 'reservar' });
+  for (const id of ['itinerario', 'incluye', 'autoridad', 'inversion']) assert.ok(h.includes(`id="${id}"`), id);
+  for (const id of ['reserva', 'confianza', 'preguntas']) assert.ok(reserva.includes(`id="${id}"`) && !h.includes(`id="${id}"`), id);
   assert.ok(h.includes('Ana, Perú los está esperando.'));          // son 2: en plural
   const sola = vistaBase(); sola.pedido.pasajeros = 1;
   assert.ok(renderPagina(armarDatos({ vista: sola, catalogo, web, hoy: '2026-11-13' }), { slug: 'ana-abc123', hoy: '2026-11-13' }).includes('Ana, Perú te está esperando.'));

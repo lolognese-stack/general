@@ -98,7 +98,7 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true, conse
   const hoy = hoyLima();
   const previa = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE pedido_id = ? ORDER BY id DESC LIMIT 1`).bind(pedidoId).first();
   const ant = previa ? parse(previa.borrador_json, null) : null;
-  const previo = ant ? { validUntil: ant.validUntil, version: ant.version, updatedAt: ant.updatedAt, changelog: ant.changelog, videoUrl: ant.videoUrl, pago: ant.pago } : null;
+  const previo = ant ? { validUntil: ant.validUntil, version: ant.version, updatedAt: ant.updatedAt, changelog: ant.changelog, videoUrl: ant.videoUrl, pago: ant.pago, plantillaVieja: !!previa.publicada_en && !(ant.plantilla >= 2) } : null;
   const numero = ant ? `CT-${pedidoId}-v${vista.cotizacion.version}` : undefined;
 
   let datos = armarDatos({ vista, catalogo, web, hoy, numero, previo });
@@ -169,12 +169,12 @@ export async function listarPropuestas(env) {
 }
 
 // Vista previa interna (con login). Muestra el borrador; con bloqueos, banda roja.
-export async function vistaPropuesta(env, id, origen) {
+export async function vistaPropuesta(env, id, origen, pagina = '') {
   const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE id = ?`).bind(id).first();
   if (!r) return json({ error: 'No existe' }, 404);
   const { bloqueos, avisos } = await bloqueosDeFila(env, r);
   const banda = bandaDe(bloqueos, avisos);
-  const html = renderPagina(parse(r.borrador_json, {}), { slug: r.slug, cfg: await configPlantilla(env), vista: true, banda, crm: origen, ia: iaDeFila(r) });
+  const html = renderPagina(parse(r.borrador_json, {}), { slug: r.slug, cfg: await configPlantilla(env), vista: true, banda, crm: origen, ia: iaDeFila(r), pagina });
   return json({ html, banda, bloqueos });
 }
 
@@ -290,16 +290,16 @@ export async function servirPropuesta(env, slug, { reservar = false, origen } = 
   if (!SLUG_OK.test(slug) || slug.startsWith('_')) return noDisponible();
   const r = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE slug = ?`).bind(slug).first();
   if (!r || r.estado !== 'publicada' || !r.datos_json) return noDisponible();
-  // La reserva online está apagada: /<slug>/reservar/ lleva a "Cómo reservar".
-  if (reservar) return new Response(null, { status: 302, headers: { location: `/${slug}/#reserva`, 'cache-control': 'no-store' } });
+  const d = parse(r.datos_json, {});
+  // /<slug>/reservar/: en la plantilla corta es la página "Cómo reservar"; en las anteriores, esa sección de la propuesta.
+  if (reservar && !(d.plantilla >= 2)) return new Response(null, { status: 302, headers: { location: `/${slug}/#reserva`, 'cache-control': 'no-store' } });
   // Link único: si la propuesta ya es una venta y la pasaron a Confirmación o a Travel Book, la misma URL muestra esa etapa.
   const venta = await env.DB.prepare(`SELECT * FROM ventas WHERE propuesta_slug = ? AND estado <> 'cancelada' AND link_etapa <> 'propuesta' ORDER BY creado_en DESC LIMIT 1`).bind(slug).first().catch(() => null);
   if (venta && venta.link_token) return servirViaje(env, venta, { crm: origen });
-  const d = parse(r.datos_json, {});
-  let html = renderPagina(d, { slug, cfg: await configPlantilla(env), crm: origen, ia: iaDeFila(r) });
+  let html = renderPagina(d, { slug, cfg: await configPlantilla(env), crm: origen, ia: iaDeFila(r), pagina: reservar ? 'reservar' : '' });
   // Opcionales y hoteles a elegir: van antes de "Cómo reservar" (o al final si la plantilla cambia).
   const extras = parse(r.extras_json, null);
-  if (extras) {
+  if (extras && !reservar) {
     const sec = renderExtras({ extras, eleccion: parse(r.eleccion_json, null), d, slug, crm: origen || '', vencida: Boolean(d.validUntil && hoyLima() > d.validUntil) });
     if (sec) html = html.includes('<section class="sec" id="reserva">') ? html.replace('<section class="sec" id="reserva">', sec + '<section class="sec" id="reserva">') : html.replace('</main>', sec + '</main>');
   }

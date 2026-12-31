@@ -54,11 +54,15 @@ export async function personasActivas(env) {
 }
 
 // Quién escribe: el nombre del encabezado, si está en la lista y es del grupo de este token. Si no, null.
-export async function personaDe(env, request, rol) {
+// activas: la lista de personasActivas, si ya se leyó (ahorra una consulta).
+export async function personaDe(env, request, rol, activas = null) {
   let u = request.headers.get('x-crm-usuario') || '';
   try { u = decodeURIComponent(u); } catch {}
   const nombre = limpiarNombre(u);
   if (!nombre) return null;
+  // La columna es NOCASE: "lorenzo" también es Lorenzo (solo A-Z, igual que SQLite).
+  const igual = (x) => x.replace(/[A-Z]/g, (l) => l.toLowerCase());
+  if (activas) { const p = activas.find((x) => igual(x.nombre) === igual(nombre)); return p && p.grupo === GRUPO[rol] ? p : null; }
   const p = await env.DB.prepare('SELECT id, nombre, grupo FROM chat_personas WHERE nombre = ? AND activo = 1').bind(nombre).first();
   return p && p.grupo === GRUPO[rol] ? p : null;
 }
@@ -84,8 +88,11 @@ async function canalesVisibles(env, rol, persona) {
 
 // Canales con sus no leídos. Solo se cuenta donde hay algo más nuevo que lo último que leyó la persona.
 async function estadoCanales(env, rol, persona, personas) {
-  const canales = await canalesVisibles(env, rol, persona);
-  const lect = new Map((await env.DB.prepare('SELECT canal_id, ultimo_id FROM chat_lecturas WHERE persona_id = ?').bind(persona.id).all()).results.map((l) => [l.canal_id, l.ultimo_id]));
+  const [canales, lecturas] = await Promise.all([
+    canalesVisibles(env, rol, persona),
+    env.DB.prepare('SELECT canal_id, ultimo_id FROM chat_lecturas WHERE persona_id = ?').bind(persona.id).all(),
+  ]);
+  const lect = new Map(lecturas.results.map((l) => [l.canal_id, l.ultimo_id]));
   // Canal que la persona ve por primera vez: arranca al día, sin el historial como "no leído".
   const nuevos = canales.filter((c) => !lect.has(c.id));
   if (nuevos.length) {
@@ -93,8 +100,8 @@ async function estadoCanales(env, rol, persona, personas) {
     for (const c of nuevos) lect.set(c.id, c.ultimo_id);
   }
   const nombreDe = new Map((personas || []).map((p) => [p.id, p.nombre]));
-  const salida = [];
-  for (const c of canales) {
+  // Los canales se cuentan a la vez, no de a uno.
+  return Promise.all(canales.map(async (c) => {
     const leido = lect.get(c.id) || 0;
     let no_leidos = 0, menciones = 0;
     if (c.ultimo_id > leido) {
@@ -102,13 +109,12 @@ async function estadoCanales(env, rol, persona, personas) {
       if (no_leidos && c.tipo === 'canal') menciones = (await env.DB.prepare('SELECT COUNT(*) AS n FROM chat_menciones WHERE persona_id = ? AND resuelta_en IS NULL AND canal_id = ? AND mensaje_id > ?').bind(persona.id, c.id, leido).first()).n;
     }
     const con_id = c.tipo === 'directo' ? (c.a_id === persona.id ? c.b_id : c.a_id) : null;
-    salida.push({
+    return {
       id: c.id, tipo: c.tipo, slug: c.slug, nombre: c.tipo === 'directo' ? (nombreDe.get(con_id) || 'Directo') : c.nombre,
       roles: c.tipo === 'canal' ? rolesDe(c) : undefined, con_id, ultimo_id: c.ultimo_id, leido,
       no_leidos: Math.min(no_leidos, TOPE_NO_LEIDOS), mas: no_leidos > TOPE_NO_LEIDOS, menciones: Math.min(menciones, TOPE_NO_LEIDOS),
-    });
-  }
-  return salida;
+    };
+  }));
 }
 
 export const fila = (m) => ({
@@ -154,23 +160,25 @@ export async function avisarChat(env, { canal, mensaje, autor, destinatarios, es
 
 // ---------- pantalla ----------
 export async function inicio(env, request, rol) {
-  await sembrarPersonas(env);
-  const personas = await personasActivas(env);
-  const persona = await personaDe(env, request, rol);
+  // La rev se lee antes que los canales: si justo entra un mensaje, el próximo sync lo trae (al revés se perdería).
+  let [personas, rev] = await Promise.all([personasActivas(env), revActual(env)]);
+  if (!personas.length) { await sembrarPersonas(env); personas = await personasActivas(env); }
+  const persona = await personaDe(env, request, rol, personas);
   if (!persona) {
     return json({ activo: true, elegir: true, rol, puede_sumar: esEquipo(rol), personas: personas.filter((p) => p.grupo === GRUPO[rol]) });
   }
-  return json({ activo: true, rol, yo: persona, puede_personas: esEquipo(rol), personas, canales: await estadoCanales(env, rol, persona, personas), me_toca: await cuantoMeToca(env, rol, persona), rev: await revActual(env) });
+  const [canales, me_toca] = await Promise.all([estadoCanales(env, rol, persona, personas), cuantoMeToca(env, rol, persona)]);
+  return json({ activo: true, rol, yo: persona, puede_personas: esEquipo(rol), personas, canales, me_toca, rev });
 }
 
 // Lo que cambió desde la rev que tiene la pantalla. Sin cambios responde solo { rev }: una fila leída.
 export async function sync(env, request, rol, desde) {
   const rev = await revActual(env);
   if (Number.isFinite(desde) && desde === rev) return json({ rev });
-  const persona = await personaDe(env, request, rol);
-  if (!persona) return error('Elegí quién sos', 403, { elegir: true });
   const personas = await personasActivas(env);
-  const canales = await estadoCanales(env, rol, persona, personas);
+  const persona = await personaDe(env, request, rol, personas);
+  if (!persona) return error('Elegí quién sos', 403, { elegir: true });
+  const [canales, me_toca] = await Promise.all([estadoCanales(env, rol, persona, personas), cuantoMeToca(env, rol, persona)]);
   const ids = new Set(canales.map((c) => c.id));
   let cambios = [], recargar = !Number.isFinite(desde);
   if (!recargar) {
@@ -178,7 +186,7 @@ export async function sync(env, request, rol, desde) {
     if (results.length > 200) recargar = true;
     else cambios = await hidratar(env, results.filter((m) => ids.has(m.canal_id)).map(fila), rol, persona);
   }
-  return json({ rev, canales, personas, cambios, recargar, me_toca: await cuantoMeToca(env, rol, persona) });
+  return json({ rev, canales, personas, cambios, recargar, me_toca });
 }
 
 export async function canalSi(env, id, rol, persona) {

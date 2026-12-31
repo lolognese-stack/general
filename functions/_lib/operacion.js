@@ -170,15 +170,9 @@ export function armarViaje({ v, servicios, viajeros = [], mano = {}, reservas = 
 
 // ---------- leer los viajes de la base ----------
 const enTandas = (xs, n = 80) => { const r = []; for (let i = 0; i < xs.length; i += n) r.push(xs.slice(i, i + n)); return r; };
-export async function viajes(env, { todos = false } = {}) {
-  const cfg = await config(env), regla = reglas(cfg), hoy = hoyLima(), corte = todos ? regla.desde : hoy;
-  // Una reserva de la web sin pagar todavía no es una venta (puede quedar abandonada).
-  const ventas = (await listaVentas(env, { filtro: todos ? 'todas' : 'proximas' })).filter((v) => v.estado !== 'cancelada' && finDe(v) >= corte && !(v.origen === 'web' && v.estado === 'pendiente_pago' && !v.plata.pagado));
-  const porId = new Map(ventas.map((v) => [v.id, v]));
-  // Lo que se sumó después (venta complementaria) es parte del mismo viaje.
-  const raiz = (v, n = 0) => (v.venta_padre_id && v.venta_padre_id !== v.id && n < 5 && porId.has(v.venta_padre_id) ? raiz(porId.get(v.venta_padre_id), n + 1) : v.id);
+const leerLote = (env, corte) => {
   const suma = `SELECT id FROM ventas WHERE estado <> 'cancelada' AND COALESCE(fecha_fin, fecha_inicio) >= ?`;
-  const [ss, ws, ms, rs, ps, cat, prob] = await env.DB.batch([
+  return env.DB.batch([
     env.DB.prepare(`SELECT s.id, s.venta_id, s.fecha, s.hora, s.fecha_fin, s.tipo, s.descripcion, s.detalle, s.estado, s.codigo, s.punto_recojo, s.guia, s.chofer, s.del_pasajero,
         s.aerolinea, s.numero_vuelo, s.hora_llegada, s.circuito_mp, s.vuelo_estimado, l.servicio_id, l.hoteles_paquete, COALESCE(l.web_producto_id, c.web_id) AS web, COALESCE(l.web_dia, c.web_dia, 1) AS web_dia, c.duracion, c.noches_incluidas, h.ciudad AS ciudad_hotel
       FROM venta_servicios s LEFT JOIN ct_lineas l ON l.id = s.ct_linea_id LEFT JOIN ct_servicios c ON c.id = l.servicio_id LEFT JOIN ct_hoteles h ON h.id = l.hotel_id WHERE s.venta_id IN (${suma})`).bind(corte),
@@ -189,12 +183,24 @@ export async function viajes(env, { todos = false } = {}) {
     env.DB.prepare('SELECT sh.servicio_id, sh.hotel_id, sh.noches, sh.orden FROM ct_servicio_hoteles sh'),
     env.DB.prepare('SELECT * FROM op_problemas WHERE resuelto_en IS NULL OR venta_id IN (' + suma + ') ORDER BY id DESC').bind(corte),
   ]);
+};
+export async function viajes(env, { todos = false } = {}) {
+  // La fecha de corte sale de la config solo con `todos`; si no, todo se pide a la vez.
+  const hoy = hoyLima(), pideCfg = config(env), corte = todos ? reglas(await pideCfg).desde : hoy;
+  // Una reserva de la web sin pagar todavía no es una venta (puede quedar abandonada).
+  const [cfg, lista, [ss, ws, ms, rs, ps, cat, prob]] = await Promise.all([pideCfg, listaVentas(env, { filtro: todos ? 'todas' : 'proximas' }), leerLote(env, corte)]);
+  const regla = reglas(cfg);
+  const ventas = lista.filter((v) => v.estado !== 'cancelada' && finDe(v) >= corte && !(v.origen === 'web' && v.estado === 'pendiente_pago' && !v.plata.pagado));
+  const porId = new Map(ventas.map((v) => [v.id, v]));
+  // Lo que se sumó después (venta complementaria) es parte del mismo viaje.
+  const raiz = (v, n = 0) => (v.venta_padre_id && v.venta_padre_id !== v.id && n < 5 && porId.has(v.venta_padre_id) ? raiz(porId.get(v.venta_padre_id), n + 1) : v.id);
   const webs = [...new Set(ss.results.map((s) => s.web).filter(Boolean))], fichas = new Map(), hoteles = new Map();
-  for (const t of enTandas(webs)) {
-    const { results } = await env.DB.prepare(`SELECT producto_id, dia, titulo, pasos FROM ct_web_dias WHERE producto_id IN (${t.map(() => '?').join(',')}) ORDER BY dia`).bind(...t).all();
+  const pideHoteles = cat.results.length ? env.DB.prepare('SELECT id, nombre FROM ct_hoteles').all() : null;
+  const tandas = await Promise.all(enTandas(webs).map((t) => env.DB.prepare(`SELECT producto_id, dia, titulo, pasos FROM ct_web_dias WHERE producto_id IN (${t.map(() => '?').join(',')}) ORDER BY dia`).bind(...t).all()));
+  for (const { results } of tandas) {
     results.forEach((d) => { if (!fichas.has(d.producto_id)) fichas.set(d.producto_id, []); fichas.get(d.producto_id).push(d); });
   }
-  if (cat.results.length) (await env.DB.prepare('SELECT id, nombre FROM ct_hoteles').all()).results.forEach((h) => hoteles.set(h.id, h.nombre));
+  if (pideHoteles) (await pideHoteles).results.forEach((h) => hoteles.set(h.id, h.nombre));
   const grupo = (rows, clave = (r) => r.venta_id) => { const m = new Map(); rows.forEach((r) => { const k = clave(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return m; };
   ss.results.forEach((s) => {
     // La ficha de la web solo vale para programas: un traslado o una entrada suelta no la usa.
@@ -219,15 +225,16 @@ const deClave = (v, clave) => (v.reservas.find((x) => x.clave === clave) || {}).
 
 // ---------- Hoy ----------
 export async function hoyOperacion(env) {
-  const vs = await viajes(env), hoy = hoyLima(), manana = sumarDias(hoy, 1), dias = [hoy, manana];
+  const hoy = hoyLima(), manana = sumarDias(hoy, 1), dias = [hoy, manana];
+  // Ventas canceladas que quedaron con algo comprado o pedido.
+  const pideAnular = env.DB.prepare(`SELECT v.id, v.nombre, v.fecha_inicio, COUNT(*) AS n FROM op_reservas r JOIN ventas v ON v.id = r.venta_id
+    WHERE v.estado = 'cancelada' AND r.estado IN ('pedido', 'listo') AND v.fecha_inicio >= ? GROUP BY v.id ORDER BY v.fecha_inicio`).bind(hoy).all();
+  const [vs, { results: anular }] = await Promise.all([viajes(env), pideAnular]);
   const llegan = vs.filter((v) => v.varios_dias && dias.includes(v.llegada.fecha)).map((v) => ({ ...corto(v), traslado: deClave(v, 'traslado_llegada') })).sort((a, b) => (a.llegada.fecha + (a.llegada.hora || '99')).localeCompare(b.llegada.fecha + (b.llegada.hora || '99')));
   const machu = vs.flatMap((v) => v.mp_fechas.filter((f) => dias.includes(f)).map((f) => ({ ...corto(v), fecha: f, entradas: estadoDe(v, 'entrada'), trenes: estadoDe(v, 'tren') }))).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const salen = vs.filter((v) => v.varios_dias && dias.includes(v.salida.fecha)).map((v) => ({ ...corto(v), traslado: deClave(v, 'traslado_salida') })).sort((a, b) => a.salida.fecha.localeCompare(b.salida.fecha));
   const falta = vs.filter((v) => v.rojos).map((v) => ({ id: v.id, nombre: v.nombre, dias: diasEntre(hoy, v.fecha_inicio), cosas: v.reservas.filter((x) => x.rojo).map((x) => ({ titulo: x.titulo, responsable: x.responsable, fecha: x.fecha, era_para: x.era_para })) }));
   const problemas = vs.flatMap((v) => v.problemas.filter((p) => !p.resuelto_en).map((p) => ({ id: p.id, venta_id: v.id, nombre: v.nombre, texto: p.texto, autor: p.autor, creado_en: p.creado_en })));
-  // Ventas canceladas que quedaron con algo comprado o pedido.
-  const { results: anular } = await env.DB.prepare(`SELECT v.id, v.nombre, v.fecha_inicio, COUNT(*) AS n FROM op_reservas r JOIN ventas v ON v.id = r.venta_id
-    WHERE v.estado = 'cancelada' AND r.estado IN ('pedido', 'listo') AND v.fecha_inicio >= ? GROUP BY v.id ORDER BY v.fecha_inicio`).bind(hoy).all();
   return { hoy, llegan, machu, salen, falta, problemas, anular, en_viaje: vs.filter((v) => v.fecha_inicio <= hoy && v.fecha_fin >= hoy).length, proximos: vs.length, sin_sena: vs.filter((v) => !v.sena).length };
 }
 
