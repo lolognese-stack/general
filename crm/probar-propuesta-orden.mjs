@@ -93,7 +93,7 @@ await test('con un destino desconocido se usa la foto de lo que se hace ahí', (
 });
 await test('alojamiento propio: ni "Hotel a confirmar" ni alojamiento entre lo incluido', () => {
   const d = armar(); const html = renderPagina(d, { slug: 'x', hoy: '2026-12-14' });
-  assert.ok(!/Hotel a confirmar/.test(html)); assert.match(html, /alojamiento por tu cuenta/i); assert.match(d.incluye.no_incluye, /Alojamiento/);
+  assert.ok(!/Hotel a confirmar/.test(html)); assert.match(html, /<b>No incluye:<\/b> Alojamiento/); assert.match(d.incluye.no_incluye, /Alojamiento/);
 });
 await test('el último día no promete un traslado al aeropuerto que no está en la cotización', () => {
   assert.ok(!/aeropuerto|traslado/i.test(D(armar(), 6).relato), D(armar(), 6).relato);

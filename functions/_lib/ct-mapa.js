@@ -224,6 +224,28 @@ export function paradasDe(d) {
   return out;
 }
 
+const MESES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+// Línea de tiempo de la propuesta: el lugar de cada día en orden, juntando los días seguidos en el mismo lugar (si vuelve a
+// Cusco más adelante, Cusco sale otra vez): [{ nombre, desde, hasta, fecha }]. Sin fecha de inicio, "Día 3" o "Días 3 a 5".
+export function lineaDeTiempo(d) {
+  const inicio = d.viaje && /^\d{4}-\d{2}-\d{2}$/.test(d.viaje.inicio || '') ? new Date(`${d.viaje.inicio}T12:00:00Z`) : null;
+  const dias = diasDelMapa(d), conMP = dias.some((x) => x.lugares.includes('machu-picchu')), out = [];
+  for (const x of dias) {
+    const visitas = x.lugares.map((id) => lugar(id)).filter(Boolean);
+    const v = visitas.find((y) => y.id === 'machu-picchu') || visitas[0] || x.duerme || x.empieza;
+    const nombre = v ? (v.id === 'aguas-calientes' && conMP ? 'Aguas Calientes' : v.nombre) : x.duermeNombre || x.empiezaNombre;
+    const ult = out[out.length - 1];
+    if (!nombre) { if (ult) ult.hasta = x.dia; continue; }
+    if (ult && norm(ult.nombre) === norm(nombre)) ult.hasta = x.dia; else out.push({ nombre, desde: x.dia, hasta: x.dia });
+  }
+  const f = (n) => { const t = new Date(inicio); t.setUTCDate(t.getUTCDate() + n - 1); return [t.getUTCDate(), MESES3[t.getUTCMonth()]]; };
+  return out.map((x) => {
+    if (!inicio) return { ...x, fecha: x.desde === x.hasta ? `Día ${x.desde}` : `Días ${x.desde} a ${x.hasta}` };
+    const [a, ma] = f(x.desde), [b, mb] = f(x.hasta);
+    return { ...x, fecha: x.desde === x.hasta ? `${a} ${ma}` : ma === mb ? `${a} al ${b} ${mb}` : `${a} ${ma} al ${b} ${mb}` };
+  });
+}
+
 // Puntos por los que pasa cada día (ida, visita y vuelta), para el trazo.
 function tramosDe(d, marcoId, esParada) {
   const m = MARCOS[marcoId], dias = diasDelMapa(d), vuelos = new Set((d.flujo || []).filter((x) => x && x.t === 'vuelo').map((x) => Number(x.dia)));

@@ -646,6 +646,8 @@ function armarUnaVez({ vista, catalogo = { hoteles: [], servicios: [] }, web = [
   const paradas = paradasDe({ ciudades, flujo });   // los destinos del mapa: ciudades y lugares que se visitan
   const datos = {
     v: 1,
+    // Plantilla corta (propuesta-pagina.js). Una propuesta que el cliente ya recibió con la anterior la conserva al rearmarla.
+    ...(previo && previo.plantillaVieja ? {} : { plantilla: 2 }),
     numero: numero || `CT-${p.id}-v${c.version}`,
     cliente: String(p.nombre).trim().split(/\s+/)[0],
     validUntil: previo ? previo.validUntil : sumarDias(hoy, DIAS_VALIDEZ),

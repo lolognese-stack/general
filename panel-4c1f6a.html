@@ -23729,6 +23729,14 @@ async function abrirProp(id) {
     ${campos.map((c) => `<label>${esc(c.rotulo)}${input(c)}</label>`).join('')}
     <div class="pie ct-pp-pie"><button type="button" id="ct-pp-cerrar">Cerrar</button>${equipo ? '<button type="button" class="prim" id="ct-pp-guardar">Guardar y actualizar vista</button>' : ''}</div>`;
   ifr.srcdoc = v.html;
+  // La reserva es una página aparte de la propuesta: "Ver cómo reservar" y "Volver a tu viaje" cambian lo que muestra la vista previa.
+  let paginaVista = '';
+  const cambiarPagina = async (e) => {
+    if (e.source !== ifr.contentWindow || !e.data || !e.data.propuestaPagina) return;
+    paginaVista = e.data.propuestaPagina === 'reservar' ? '?pagina=reservar' : '';
+    try { ifr.srcdoc = (await api(`propuestas/${id}/vista${paginaVista}`)).html; } catch (x) { alert(x.message); }
+  };
+  window.addEventListener('message', cambiarPagina);
   $('#ct-pp-cerrar').addEventListener('click', () => dlg.close());
   const cp = $('#ct-pp-copiar');
   if (cp) cp.addEventListener('click', async () => {
@@ -23745,12 +23753,12 @@ async function abrirProp(id) {
     try {
       await api(`propuestas/${id}`, { method: 'PUT', body: { cambios } });
       entradas.forEach((i) => { i.dataset.orig = i.value; });
-      ifr.srcdoc = (await api(`propuestas/${id}/vista`)).html;
+      ifr.srcdoc = (await api(`propuestas/${id}/vista${paginaVista}`)).html;
       toast('Guardado');
     } catch (x) { alert(x.message); }
     finally { g.disabled = false; }
   });
-  dlg.addEventListener('close', () => { ifr.srcdoc = ''; pintarPropuesta(); }, { once: true });
+  dlg.addEventListener('close', () => { window.removeEventListener('message', cambiarPagina); ifr.srcdoc = ''; pintarPropuesta(); }, { once: true });
   if (window.cm) window.cm.etiquetasFlotantes(f);
   dlg.showModal();
 }

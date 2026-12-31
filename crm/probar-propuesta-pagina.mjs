@@ -165,6 +165,26 @@ await test('configEfectivo: se pisa parte del config sin perder el resto', () =>
   assert.ok(pagina(ulises, { cfg: c }).includes('Agendar llamada de 10 min'));
 });
 
+await test('plantilla corta: sin recorrido, línea de tiempo, listas desplegables, "Ver tarifa" y la reserva en su página', () => {
+  const d = clonar(ulises); d.plantilla = 2;
+  Object.assign(d.flujo.find((x) => x.t === 'dia' && x.dia === 7), { no_incluye: ['Almuerzo'], llevar: ['Abrigo'], pagos: [{ concepto: 'Boleto', monto: 'S/ 70' }], aclaraciones: [{ tipo: 'altura', texto: '3.700 m' }] });
+  const ids = (h) => [...h.matchAll(/<section[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
+  const v = pagina(d), r = pagina(d, { pagina: 'reservar' });
+  assert.deepEqual(ids(v), ['itinerario', 'autoridad', 'incluye', 'inversion']);
+  assert.deepEqual(ids(r), ['reserva', 'con-nosotros', 'confianza', 'preguntas']);
+  assert.ok(!/va revelando|Una sola historia|hacer planillas/.test(v));
+  assert.match(v, /Tu viaje por Perú,<br>día por día/);
+  assert.match(v, /<li><a href="#dia-1"><b>Lima<\/b><span>5 al 6 nov<\/span><\/a><\/li>/);
+  for (const [, n] of v.matchAll(/href="#dia-(\d+)"/g)) assert.ok(v.includes(`id="dia-${n}"`), n);
+  assert.deepEqual([...v.matchAll(/<details class="dsp"><summary>([^<]+)</g)].map((m) => m[1]), ['No incluye', 'Qué llevar', 'Se paga allá']);
+  assert.ok(!/<details class="dsp" open/.test(v)); assert.match(v, /<p class="tl__t">Para tener en cuenta<\/p>/);
+  assert.match(v, /data-cta="barra-tarifa">Ver tarifa</); assert.ok(!v.includes('data-cta="barra-reserva"'));
+  assert.match(v, /href="\/ulises-b69ed5\/reservar\/"/); assert.ok(!v.includes('href="#reserva"') && !v.includes('href="#recorrido"'));
+  assert.equal((r.match(/href="\/ulises-b69ed5\/#inversion"/g) || []).length, 2, 'volver arriba y al final');
+  assert.match(r, /data-cta="reservar"/); assert.ok(!r.includes('id="inversion"'));
+  assert.equal(pagina(ulises, { pagina: 'reservar' }), pagina(), 'las propuestas anteriores no cambian');
+});
+
 await test('bandera del país de origen', () => {
   assert.equal(bandera('México'), '🇲🇽');
   assert.equal(bandera('Atlantis'), '');
