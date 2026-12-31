@@ -39,6 +39,7 @@ import * as wawebResumen from '../../functions/api/waweb/resumen.js';
 import * as wawebPendientes from '../../functions/api/waweb/pendientes.js';
 import * as wawebTareas from '../../functions/api/waweb/tareas.js';
 import * as wawebGuia from '../../functions/api/waweb/guia.js';
+import { onRequestGet as settingInstagram } from '../../functions/api/setting/instagram.js';
 import * as seguimientos from '../../functions/api/seguimientos.js';
 const WAWEB = { atendido: wawebAtendido, cambios: wawebCambios, chat: wawebChat, contactar: wawebContactar, derivar: wawebDerivar, enviar: wawebEnviar, estado: wawebEstado,
   foto: wawebFoto, fup: wawebFup, lead: wawebLead, leer: wawebLeer, media: wawebMedia, mensajes: wawebMensajes, radar: wawebRadar, resumen: wawebResumen, pendientes: wawebPendientes, guia: wawebGuia, tareas: wawebTareas };
@@ -126,6 +127,7 @@ http.createServer(async (req, res) => {
       else if (zona === 'ventas' && !resto.filter(Boolean).length && req.method === 'POST') r = await ventasPost({ request, env });
       else if (zona === 'ventas' && resto.length === 1 && ['GET', 'PATCH', 'DELETE'].includes(req.method)) r = await ({ GET: ventaUna.onRequestGet, PATCH: ventaUna.onRequestPatch, DELETE: ventaUna.onRequestDelete })[req.method]({ request, env, params: { id: resto[0] } });
       else if (zona === 'ventas' && resto[1] === 'pagos' && req.method === 'POST') r = await ventaPagos({ request, env, params: { id: resto[0] } });
+      else if (zona === 'setting' && resto[0] === 'instagram') r = await settingInstagram({ request, env });
       else if (zona === 'seguimientos') r = await (req.method === 'POST' ? seguimientos.onRequestPost : seguimientos.onRequestGet)({ request, env });
       else if (zona === 'formularios') r = await formularios({ request, env, params: { ruta: resto.filter(Boolean) } });
       else if (zona === 'waweb' && env.PUENTE_SECRET && WAWEB[resto[0]]) {

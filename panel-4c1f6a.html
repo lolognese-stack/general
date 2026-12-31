@@ -3729,7 +3729,8 @@ body.pp-abierto{overflow:hidden}
         <button type="button" data-grupo="performance">Performance</button>
       </nav>
       <nav class="subtabs grupo-tabs" id="cv-grupo" aria-label="Setting" hidden>
-        <button type="button" data-grupo="conversacion">Setting</button>
+        <button type="button" data-grupo="conversacion">General</button>
+        <button type="button" data-grupo="instagram">Instagram</button>
         <button type="button" id="subtab-agendas" data-grupo="agendas">Agendas &amp; Setteo</button>
       </nav>
       <nav class="subtabs" id="vt-subtabs" aria-label="Vista de ventas" hidden>
@@ -3804,6 +3805,8 @@ body.pp-abierto{overflow:hidden}
 
     <section class="view" id="view-agendas" hidden></section>
 
+    <section class="view" id="view-instagram" hidden></section>
+
     <section class="view" id="view-conversacion" hidden>
       <div class="ag-sec-h cv-toolbar-top">
         <div class="cv-vswitch" id="cv-vswitch" role="group" aria-label="Agrupar por">
@@ -3821,6 +3824,9 @@ body.pp-abierto{overflow:hidden}
       </div>
       <div class="pf2-rangoinfo" id="cv-rangoinfo"></div>
       <div class="pf2-grid" id="cv-cards"></div>
+
+      <div class="ag-sec-h"><h2>Instagram</h2><button type="button" class="btn btn-ghost btn-sm" data-ig-ver>Ver persona por persona</button></div>
+      <div class="pf2-grid" id="cv-instagram"><div class="pf2-empty">Cargando…</div></div>
 
       <div class="ag-sec-h"><h2>Embudo de prospección</h2><span class="hint" id="cv-emb-hint">personas que entraron en el período y hasta qué etapa llegaron · sale del Sheet de setting</span></div>
       <div id="cv-embudo"><div class="wb-panel"><div class="pf2-empty">Cargando…</div></div></div>
@@ -4332,6 +4338,7 @@ body.pp-abierto{overflow:hidden}
 <script src="operacion-4c1f6a.js"></script>
 <script src="wa-4c1f6a.js"></script>
 <script src="tareas-4c1f6a.js"></script>
+<script src="instagram-4c1f6a.js"></script>
 <script src="guia-4c1f6a.js"></script>
 <script src="cotiz-movil-4c1f6a.js"></script>
 <script src="prepedido-4c1f6a.js"></script>
@@ -5019,16 +5026,16 @@ function renderLeads(){
 
 /* ---- Menú agrupado: secciones que viven como pestaña de otra ----
    Leads va dentro de Inbox (pestaña en #ib-tabs), Ventas y Equipo dentro de Operación, Propuestas
-   dentro de Cotizaciones y Agendas & Setteo dentro de Setting (la sección conversacion). Las rutas
+   dentro de Cotizaciones, e Instagram y Agendas & Setteo dentro de Setting (la sección conversacion). Las rutas
    (#/ventas, #/equipo, #/propuestas…) no cambian. El botón del menú de cada hija sigue en el DOM
    porque los roles y los módulos lo prenden y apagan con hidden: su pestaña copia ese hidden, y el
    botón no se ve (clase nav-hija) mientras la madre esté en el menú. Si la madre no está (por ejemplo
    Inbox sin WhatsApp), la hija vuelve a verse sola en el menú. */
 function menuGrupos(){
-  return { inbox:['leads'], op:['op','ventas','equipo'], cotizaciones:['cotizaciones','propuestas'], conversacion:['conversacion','agendas'], planificador:['planificador','performance'] };
+  return { inbox:['leads'], op:['op','ventas','equipo'], cotizaciones:['cotizaciones','propuestas'], conversacion:['conversacion','instagram','agendas'], planificador:['planificador','performance'] };
 }
 // Secciones sin botón propio en el menú: se ven si se ve el de la sección que las contiene.
-function navSinBoton(s){ return { agendas:'leads', performance:'planificador', historias:'planificador' }[s]; }
+function navSinBoton(s){ return { agendas:'leads', instagram:'conversacion', performance:'planificador', historias:'planificador' }[s]; }
 function navBotonDe(s){ return document.querySelector(`.nav [data-seccion="${navSinBoton(s) || s}"]`); }
 function navVisible(s){ const b = navBotonDe(s); return !!b && !b.hidden; }
 function madreDe(s){
@@ -5114,6 +5121,8 @@ function irA(nuevaSeccion){
   el('view-whatsapp').hidden      = seccion !== 'whatsapp';
   if(window.wa){ if(seccion === 'whatsapp') el('view-title').textContent = 'WhatsApp'; else window.wa.ocultar(); }
   el('view-tareas').hidden        = seccion !== 'tareas';
+  el('view-instagram').hidden     = seccion !== 'instagram';
+  if(window.igSetting){ if(seccion === 'instagram'){ el('view-title').textContent = 'Setting'; window.igSetting.mostrar(); } else window.igSetting.ocultar(); }
   if(window.tareas){ if(seccion === 'tareas'){ el('view-title').textContent = 'Tareas'; window.tareas.mostrar(); } else window.tareas.ocultar(); }
   el('view-setter').hidden        = seccion !== 'setter';
   el('view-cotizador').hidden     = seccion !== 'cotizador';
@@ -5132,7 +5141,7 @@ function irA(nuevaSeccion){
   el('search-wrap').hidden        = seccion === 'conversacion' || seccion === 'performance' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
   el('new-btn').hidden            = seccion === 'conversacion' || seccion === 'performance' || seccion === 'planificador' || seccion === 'historias' || seccion === 'objetivos' || seccion === 'web' || seccion === 'formulario' || seccion === 'inbox' || seccion === 'setter' || seccion === 'cotizador' || seccion === 'cotizaciones' || seccion === 'propuestas' || seccion === 'op';
 
-  if(seccion === 'whatsapp' || seccion === 'tareas' || seccion === 'equipo' || seccion === 'operacion'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
+  if(seccion === 'whatsapp' || seccion === 'tareas' || seccion === 'instagram' || seccion === 'equipo' || seccion === 'operacion'){ el('search-wrap').hidden = true; el('new-btn').hidden = true; }
   // Equipo (chat interno): equipo-4c1f6a.js pinta y maneja su propia ruta.
   if(window.equipo){ if(seccion === 'equipo'){ el('view-title').textContent = 'Equipo'; window.equipo.mostrar(); } else window.equipo.ocultar(); }
   if(seccion === 'whatsapp' && window.wa) window.wa.mostrar();
@@ -5295,7 +5304,7 @@ function parseHash(){
     }
     return;
   }
-  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|tareas|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|informe|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|mes|plan|inversion|equipo|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
+  const m = location.hash.match(/^#\/(leads|agendas|anuncios|conversacion|instagram|planificador|historias|performance|objetivos|web|formulario|inbox|whatsapp|tareas|setter|cotizador)(?:\/(pipeline|calificacion|tabla|agendas|follow|mensajes|cuenta|anuncios|contenido|informe|ranking|acumulado|detalle|calendario|leads|resumen|config|semana|weekly|mes|plan|inversion|equipo|agentes|analiticas|recursos|conocimiento|aprobar|simulador|salud|ajustes))?/);
   if(!m) return;
   // Agendas & Setteo es la cuarta vista de Leads; #/agendas sigue andando.
   if(m[1] === 'leads' && m[2] === 'agendas'){ m[1] = 'agendas'; m[2] = undefined; }
@@ -13951,6 +13960,11 @@ function renderConversacion(){
   el('cv-legend').querySelectorAll('button[data-s]').forEach(b => b.setAttribute('aria-pressed', String(!cvOcultas.has(b.dataset.s))));
 
   cvPedirEmbudo(dias);
+  if(window.igSetting){
+    const d0 = convFiltro.modo === 'todo' ? '' : convFiltro.valor, d1 = d0 && new Date(d0 + 'T12:00:00');
+    if(d1 && convFiltro.modo === 'semana') d1.setDate(d1.getDate() + 6);
+    window.igSetting.general(d0, d1 && pzFmtFecha(d1));
+  }
 
   const expandible = convVista === 'semana' || convVista === 'mes';
   el('cv-exp-hint').textContent = expandible ? 'Clic en una fila para ver el día a día' : '';
@@ -15345,6 +15359,7 @@ el('cv-csv').addEventListener('click', () => {
 });
 
 el('reload-btn').addEventListener('click', load);
+el('reload-btn').addEventListener('click', () => { if(window.igSetting) window.igSetting.recargar(); });
 el('new-btn').addEventListener('click', () => seccion === 'ventas' ? vtNueva() : abrirDrawer(null));
 el('vt-drawer-close').addEventListener('click', vtCerrar);
 el('vt-scrim').addEventListener('click', vtCerrar);
