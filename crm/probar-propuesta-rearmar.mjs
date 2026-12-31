@@ -198,6 +198,30 @@ await test('publicada y sin cambios: volver a armar no dice que hay algo sin pub
   assert.equal((await b.ct('GET', `propuestas/${b.fila().id}`)).j.hay_cambios_sin_publicar, true);
 });
 
+// Diseño corto (PR 83, plantilla: 2): un borrador de antes lo toma al volver a armar; una que el cliente ya recibió conserva el suyo.
+await test('borrador con el diseño anterior: toma el nuevo, con sus textos y sin IA', async () => {
+  const b = await armada();
+  await b.editar(2, 'relato', 'Texto mío.');
+  const d = b.datos(); assert.equal(d.plantilla, 2); delete d.plantilla; delete d.armado;
+  b.s.prepare(`UPDATE ct_propuestas SET borrador_json = ?`).run(JSON.stringify(d));
+  const r = await b.rearmar();
+  assert.equal(b.datos().plantilla, 2);
+  assert.deepEqual(b.datos().flujo, d.flujo);
+  assert.deepEqual(r.cambios, ['Pasó al diseño nuevo de la propuesta']);
+  assert.equal(llamadas.length, 1);
+  const html = renderPagina(b.datos(), { slug: 'x', vista: true });
+  assert.ok(html.includes('Texto mío.') && !html.includes('id="recorrido"'));
+});
+
+await test('publicada con el diseño anterior: lo conserva', async () => {
+  const b = await armada();
+  const d = b.datos(); delete d.plantilla;
+  b.s.prepare(`UPDATE ct_propuestas SET borrador_json = ?, datos_json = ?, estado = 'publicada', publicada_en = '2026-12-20'`).run(JSON.stringify(d), JSON.stringify(d));
+  const r = await b.rearmar();
+  assert.equal(b.datos().plantilla, undefined);
+  assert.deepEqual(r.cambios, []);
+});
+
 await test('cambian las fechas: se corren las etiquetas y avisa si un texto nombra un día', async () => {
   const b = await armada();
   await b.editar(2, 'relato', 'El domingo subes a la montaña.');

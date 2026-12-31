@@ -173,6 +173,7 @@ export function rearmarCambios(ant, nuevo, { sinRedactar = false, deOpus = false
   sinRepetir(d, { dias: guardados, caps: tramosGuardados });
 
   // ----- qué cambió, para mostrarlo -----
+  if ((ant.plantilla || 1) !== (d.plantilla || 1)) cambios.push('Pasó al diseño nuevo de la propuesta');
   const pa = ant.precio || {}, pn = d.precio;
   const va = ant.viaje || {}, vn = d.viaje;
   if (pa.totalPP !== pn.totalPP) cambios.push(`Precio por persona: ${usd(pa.totalPP)} → ${usd(pn.totalPP)}`);
