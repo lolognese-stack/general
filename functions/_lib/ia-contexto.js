@@ -36,7 +36,7 @@ async function filas(env, sql, ...args) { try { return (await env.DB.prepare(sql
 async function fila(env, sql, ...args) { try { return await env.DB.prepare(sql).bind(...args).first(); } catch { return null; } }
 
 // Chat entero del cliente: Kapso (wa_mensajes) + QR (waweb_mensajes), en orden, con fecha y autor.
-async function chatDe(env, pedido, lead) {
+export async function chatDe(env, pedido, lead) {
   const convs = new Set();
   if (pedido.conversacion_id) convs.add(pedido.conversacion_id);
   if (lead) for (const c of await filas(env, `SELECT id FROM wa_conversaciones WHERE lead_id = ?`, lead.id)) convs.add(c.id);

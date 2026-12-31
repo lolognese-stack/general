@@ -16,7 +16,7 @@
       body: opt.body ? JSON.stringify(opt.body) : undefined,
     });
     const d = await res.json().catch(() => ({}));
-    if (!res.ok) { const e = new Error(d.error || 'HTTP ' + res.status); e.status = res.status; throw e; }
+    if (!res.ok) { const e = new Error(d.error || 'HTTP ' + res.status); e.status = res.status; e.datos = d; throw e; }
     // La guía del setter (guia-4c1f6a.js) mira si con esto quedó hecho el paso en el que está.
     if (opt.body && /^(enviar|atendido|derivar|pendientes|lead)\b/.test(r)) document.dispatchEvent(new CustomEvent('wa:cambio', { detail: { que: r.split(/[/?]/)[0], jid: opt.body.jid || null, archivo: !!opt.body.archivo } }));
     return d;
@@ -200,6 +200,8 @@
 .wa-salto{outline:2px solid var(--si);outline-offset:2px;transition:outline-color 1.2s}
 #wa-fup{display:flex;align-items:baseline;gap:10px;padding:6px 16px 0;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}
 #wa-fup[hidden]{display:none}
+#wa-audio{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 16px 0;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}
+#wa-audio[hidden]{display:none}
 /* "Falta cotizar" (migración 096): franja arriba del chat, etiqueta en la lista y formulario */
 #wa-pend{display:grid;gap:2px;padding:8px 16px;border-top:1px solid var(--line);background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}
 #wa-pend[hidden]{display:none}
@@ -405,6 +407,7 @@ html.wa-cel #ib-tabs{display:none!important}
           </form>
           <div id="wa-pend" hidden></div>
           <div id="wa-fup" hidden></div>
+          <div id="wa-audio" hidden></div>
           <div id="wa-pie"></div>
         </div>
         <div class="ib-col ib-col-ficha"><div class="ib-ficha" id="wa-ficha"></div></div>
@@ -720,7 +723,7 @@ html.wa-cel #ib-tabs{display:none!important}
     pintarCabeza();
     $('wa-hilo').innerHTML = '<div class="ib-vacio">Cargando…</div>';
     pintarPie();
-    cargarFup(jid);
+    cargarFup(jid); cargarAudio(jid);
     try {
       const d = await api(`cambios?desde=0&jid=${encodeURIComponent(jid)}`);
       if (sel !== jid) return;
@@ -737,7 +740,7 @@ html.wa-cel #ib-tabs{display:none!important}
     sel = null; msjs = [];
     marcarHtml();
     if ($('wa-root')) $('wa-root').dataset.abierto = '0';
-    pintarCabeza(); pintarPie(); pintarFup(null);
+    pintarCabeza(); pintarPie(); pintarFup(null); pintarAudio(null);
     if ($('wa-hilo')) $('wa-hilo').innerHTML = '<div class="ib-vacio">Elegí un chat de la lista.</div>';
     pintarLista();
   }
@@ -1281,6 +1284,33 @@ html.wa-cel #ib-tabs{display:none!important}
     try { const r = await api('fup?jid=' + encodeURIComponent(jid)); if (sel === jid) pintarFup(r.fup); } catch { /* el chat anda igual */ }
   }
 
+  // ---------- audio que acompaña la propuesta (migración 113): la ventana está en wa-audio-4c1f6a.js ----------
+  // Un renglón arriba de la caja, solo si el chat tiene una propuesta publicada.
+  let abrirAudio = false;   // se llegó desde el botón de la propuesta: la ventana se abre sola
+  function pintarAudio(d) {
+    const h = $('wa-audio'); if (!h) return;
+    const p = d && d.propuestas && d.propuestas[0];
+    h.hidden = !p;
+    if (!p) { h.innerHTML = ''; return; }
+    h.innerHTML = `<span>Propuesta de ${esc(p.nombre)}, versión ${p.version}: ${p.enviado_en ? 'audio mandado' : 'todavía sin audio'}</span><button type="button" class="btn btn-ghost btn-sm" id="wa-audio-ab">${p.enviado_en ? 'Preparar otro' : 'Preparar audio'}</button>`;
+    const jid = sel;
+    $('wa-audio-ab').onclick = () => window.waAudio.abrir({ jid, datos: d });
+  }
+  async function cargarAudio(jid) {
+    pintarAudio(null);
+    const solo = abrirAudio; abrirAudio = false;
+    let d; try { d = await api('audio?jid=' + encodeURIComponent(jid)); } catch { return; }   // el chat anda igual
+    if (sel !== jid) return;
+    pintarAudio(d);
+    if (solo) { if (d.propuestas.length) window.waAudio.abrir({ jid, datos: d }); else aviso('Este chat no tiene una propuesta publicada', true); }
+  }
+  // Manda algo a un chat (aunque ya se esté mirando otro) y lo muestra si sigue abierto.
+  async function mandarA(jid, cuerpo) {
+    const r = await api('enviar', { body: { jid, ...cuerpo } });
+    if (r.mensaje && sel === jid) { juntar([{ ...r.mensaje, enviado_por: usuario() || null }]); pintarHilo(); }
+    return r;
+  }
+
   // ---------- "Falta cotizar" (migración 096) ----------
   // Lo que quedó sin cotizar en cada chat cuando apareció otra prioridad ("hotel en Lima"), con hora opcional:
   // a esa hora llega un aviso al celular (app-avisos.js). Mientras haya algo anotado, el chat va en rojo en la lista. No son los seguimientos.
@@ -1535,6 +1565,9 @@ html.wa-cel #ib-tabs{display:none!important}
   // Nota de voz: el navegador graba (webm/opus en Android y Chrome, mp4 en iPhone) y el puente la pasa a
   // ogg/opus para que llegue como nota de voz de WhatsApp. Soltar = mandar; deslizar a la izquierda = cancelar.
   const grabable = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const tipoGrabacion = () => ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+  const aBase64 = (blob) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.readAsDataURL(blob); });
+  const nombreNota = (mime) => 'nota-de-voz.' + (mime.includes('mpeg') ? 'mp3' : mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm');
   let grab = null;
   async function grabar(ev, boton) {
     if (grab || !sel) return;
@@ -1560,7 +1593,7 @@ html.wa-cel #ib-tabs{display:none!important}
     try { g.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
     catch (e) { limpiar(); aviso('Sin permiso para el micrófono: actívalo en el navegador', true); return; }
     if (g.soltado) { limpiar(); aviso('Mantén apretado el micrófono mientras hablas'); return; }
-    const tipo = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+    const tipo = tipoGrabacion();
     g.rec = new MediaRecorder(g.stream, tipo ? { mimeType: tipo, audioBitsPerSecond: 32000 } : undefined);
     g.rec.ondataavailable = (e) => { if (e.data && e.data.size) g.partes.push(e.data); };
     g.rec.onstop = async () => {
@@ -1570,8 +1603,8 @@ html.wa-cel #ib-tabs{display:none!important}
       if (cancelado) return;
       if (seg < 1 || blob.size < 1500) { aviso('Mantén apretado el micrófono mientras hablas'); return; }
       if (sel !== jid) return;
-      const base64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.readAsDataURL(blob); });
-      archivo = { nombre: 'nota-de-voz.' + (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'), mime, base64, tam: blob.size, nota_voz: true, seg };
+      const base64 = await aBase64(blob);
+      archivo = { nombre: nombreNota(mime), mime, base64, tam: blob.size, nota_voz: true, seg };
       enviar();
     };
     g.t0 = Date.now();
@@ -1606,7 +1639,7 @@ html.wa-cel #ib-tabs{display:none!important}
     try {
       const r = await api('enviar', { body: { jid, texto, cita_id: citaId, archivo: arch ? { nombre: arch.nombre, mime: arch.mime, base64: arch.base64, ...(arch.nota_voz ? { nota_voz: true } : {}) } : null } });
       msjs = msjs.filter((m) => m.id !== tmp.id);
-      if (/vercel\.app\//.test(texto)) setTimeout(() => cargarFup(jid), 800);
+      if (/vercel\.app\//.test(texto)) setTimeout(() => { cargarFup(jid); if (sel === jid) cargarAudio(jid); }, 800);
       if (r.mensaje && sel === jid) juntar([{ ...r.mensaje, enviado_por: tmp.enviado_por }]);
       const cj = chats.get(jid);
       if (cj && contactarDe(cj.numero)) { porContactar = porContactar.filter((p) => sufijo(p.numero) !== sufijo(cj.numero)); pintarLista(); }
@@ -1691,7 +1724,7 @@ html.wa-cel #ib-tabs{display:none!important}
     if (chats.size) { pintarLista(); contarNoLeidos(); }
     const jid = leerHash(), num = jid ? null : numeroDelHash(), escrito = jid ? textoDelHash() : null;
     if (escrito) history.replaceState(history.state, '', '#/whatsapp?c=' + encodeURIComponent(jid));   // se deja escrito una sola vez
-    if (num) abrirNumero(num, textoDelHash());
+    if (num) { abrirAudio = /[?&]audio=1\b/.test(location.hash); abrirNumero(num, textoDelHash()); }
     else if (jid && jid !== sel) abrir(jid, false);
     else if (!jid && sel) cerrar();
     if (escrito) dejarEscrito(jid, escrito, true);   // no pisa lo que ya se estaba escribiendo ahí
@@ -1727,5 +1760,6 @@ html.wa-cel #ib-tabs{display:none!important}
   const abierto = () => (visible && sel ? { jid: sel, numero: (chats.get(sel) || {}).numero || null } : null);
   // Mensajes empezados y sin mandar, para el cierre del día (los que dejó escritos el CRM no cuentan).
   const sinMandar = () => Object.entries(borradores()).filter(([, b]) => !b.auto && b.t.trim()).map(([jid, b]) => ({ jid, texto: b.t, ts: b.ts, nombre: chats.has(jid) ? nombreChat(chats.get(jid)) : null }));
-  window.wa = { mostrar, ocultar, arrancarFondo, trasAnalisis, derivar, derivadoDeLead, abierto, sinMandar };
+  const notas = { api, aviso, usuario, grabable, tipoGrabacion, aBase64, nombreNota, mandarA, refrescar: (jid) => { if (sel === jid) cargarAudio(jid); }, dejarEscrito: (jid, t) => { if (sel === jid) dejarEscrito(jid, t, true); } };   // para wa-audio-4c1f6a.js
+  window.wa = { notas, mostrar, ocultar, arrancarFondo, trasAnalisis, derivar, derivadoDeLead, abierto, sinMandar };
 })();
