@@ -13,7 +13,7 @@ import { json } from './auth.js';
 import { vistaCotizacion, cargarCatalogo, cargarWeb, esVigente, cambiarEstado } from './ct-cotizaciones.js';
 import { refotografiar } from './ct-fotos.js';
 import { armarDatos, textosDeDatos, escribirTextos, bloqueosDe, avisosDe, bandaDe, aplicarCambios, slugDe } from './ct-propuesta-datos.js';
-import { renderPagina, configEfectivo, hoyLima, SLUG_OK } from './propuesta-pagina.js';
+import { renderPagina, configEfectivo, condicionesNuevas, hoyLima, SLUG_OK } from './propuesta-pagina.js';
 import { PROPUESTAS_URL } from './propuestas.js';
 import { resumenPasajeros } from './propuesta-pasajeros.js';
 import { setterActivo, alWorker } from './setter.js';
@@ -36,6 +36,15 @@ const iaDeFila = (r) => {
 export async function configPlantilla(env) {
   const f = await env.DB.prepare(`SELECT valor FROM propuestas_config WHERE clave = 'plantilla'`).first().catch(() => null);
   return configEfectivo(parse(f && f.valor, null));
+}
+
+// Condiciones de pago de una propuesta: las decide lo que el cliente ya recibió. Si se publicó con las anteriores, las conserva
+// siempre (rearmada, editada o vuelta a publicar); si nunca se publicó, lleva las nuevas aunque el borrador sea viejo.
+const condicionesViejas = (r) => !!r.publicada_en && !condicionesNuevas(parse(r.datos_json, null));
+function conCondiciones(datos, r) {
+  if (condicionesNuevas(datos) !== condicionesViejas(r)) return datos;   // ya tiene las que le tocan
+  const { condiciones, ...resto } = datos;
+  return condicionesViejas(r) ? resto : { ...resto, condiciones: 2 };
 }
 
 // La cotización de la propuesta: la aprobada más nueva; si no hay, la última que no quedó reemplazada.
@@ -95,7 +104,7 @@ export async function generarPropuesta(env, pedidoId, por, { conIA = true, conse
   const hoy = hoyLima();
   const previa = await env.DB.prepare(`SELECT * FROM ct_propuestas WHERE pedido_id = ? ORDER BY id DESC LIMIT 1`).bind(pedidoId).first();
   const ant = previa ? parse(previa.borrador_json, null) : null;
-  const previo = ant ? { validUntil: ant.validUntil, version: ant.version, updatedAt: ant.updatedAt, changelog: ant.changelog, videoUrl: ant.videoUrl, pago: ant.pago, plantillaVieja: !!previa.publicada_en && !(ant.plantilla >= 2) } : null;
+  const previo = ant ? { validUntil: ant.validUntil, version: ant.version, updatedAt: ant.updatedAt, changelog: ant.changelog, videoUrl: ant.videoUrl, pago: ant.pago, plantillaVieja: !!previa.publicada_en && !(ant.plantilla >= 2), condicionesViejas: condicionesViejas(previa) } : null;
   const numero = ant ? `CT-${pedidoId}-v${vista.cotizacion.version}` : undefined;
 
   let datos = armarDatos({ vista, catalogo, web, hoy, numero, previo });
@@ -156,7 +165,7 @@ export async function vistaPropuesta(env, id, origen, pagina = '') {
   if (!r) return json({ error: 'No existe' }, 404);
   const { bloqueos, avisos } = await bloqueosDeFila(env, r);
   const banda = bandaDe(bloqueos, avisos);
-  const html = renderPagina(parse(r.borrador_json, {}), { slug: r.slug, cfg: await configPlantilla(env), vista: true, banda, crm: origen, ia: iaDeFila(r), pagina });
+  const html = renderPagina(conCondiciones(parse(r.borrador_json, {}), r), { slug: r.slug, cfg: await configPlantilla(env), vista: true, banda, crm: origen, ia: iaDeFila(r), pagina });
   return json({ html, banda, bloqueos });
 }
 
@@ -176,7 +185,7 @@ export async function publicarPropuesta(env, id, body, por, { automatico = false
   const { vista, bloqueos } = await bloqueosDeFila(env, r);
   if (bloqueos.length) return json({ error: `No se puede publicar: ${bloqueos.join('; ')}`, bloqueos }, 409);
   const hoy = hoyLima();
-  const datos = parse(r.borrador_json, {});
+  const datos = conCondiciones(parse(r.borrador_json, {}), r);
   if (!datos.validUntil) return json({ error: 'Falta la fecha de vencimiento de la propuesta' }, 409);
   const primera = !r.publicada_en;
   let version = r.version;
