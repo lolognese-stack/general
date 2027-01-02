@@ -123,8 +123,14 @@
   }
   // Con el teclado abierto el alto útil es el del viewport visible: la hoja se achica y el botón principal queda a la vista.
   if (window.visualViewport) {
-    const ajustar = () => document.documentElement.style.setProperty('--cm-vv', Math.round(visualViewport.height) + 'px');
-    visualViewport.addEventListener('resize', ajustar); ajustar();
+    // En iPhone el teclado no achica la página, la tapa: --cm-teclado es lo que tapa abajo, y las hojas se paran arriba de eso.
+    const ajustar = () => {
+      const v = visualViewport, r = document.documentElement;
+      const tapa = v.scale > 1.05 ? 0 : Math.max(0, Math.round(r.clientHeight - v.height - v.offsetTop));
+      r.style.setProperty('--cm-vv', Math.round(v.height) + 'px');
+      r.style.setProperty('--cm-teclado', (tapa > 80 ? tapa : 0) + 'px');
+    };
+    visualViewport.addEventListener('resize', ajustar); visualViewport.addEventListener('scroll', ajustar); ajustar();
   }
 
   // ---------- Menú ⋯ ----------
