@@ -572,12 +572,12 @@
       return todos.filter((t) => d0.get(t) !== null).sort((a, b) => d0.get(a) - d0.get(b) || enCiudad(a) - enCiudad(b) || (a.dias || 1) - (b.dias || 1) || a.nombre.localeCompare(b.nombre, 'es')).slice(0, 40);
     }
     const hits = pal.length ? todos.filter((t) => { const h = norm(t.nombre + ' ' + (t.ciudad || '')); return pal.every((w) => h.includes(w)); })
-      : todos.filter((t) => ciudades.includes(clave(t.ciudad)));
+      : ciudades.length ? todos.filter((t) => ciudades.includes(clave(t.ciudad))) : todos.slice();   // sin ciudad elegida todavía: todos
     const lista = hits.sort((a, b) => enCiudad(a) - enCiudad(b) || (a.dias || 1) - (b.dias || 1) || a.nombre.localeCompare(b.nombre, 'es'));
     // Sin escribir: los últimos 5 usados en este aparato (en cualquier pedido) van primero.
     const rec = pal.length || !window.cm ? [] : window.cm.recientes.leer().map((r) => todos.find((t) => (t.servicio_id ? 's' + t.servicio_id : 'w' + t.web_id) === r.k)).filter(Boolean);
     todos.forEach((t) => { delete t._reciente; }); rec.forEach((t) => { t._reciente = true; });
-    return [...rec, ...lista.filter((t) => !rec.includes(t))].slice(0, 40);
+    return [...rec, ...lista.filter((t) => !rec.includes(t))].slice(0, ciudades.length ? 40 : 300);
   }
   function buscarPaquetes(q, i) {
     const d = st.dias[i];
@@ -591,8 +591,9 @@
 
   function cerrarPop() {
     if (!st || !st.pop) return;
-    const { caja, boton } = st.pop;
+    const { caja, boton, velo } = st.pop;
     caja.remove();
+    if (velo) velo.remove();
     const card = boton.closest('.pp-card'); if (card) card.classList.remove('pp-con-pop');
     boton.setAttribute('aria-expanded', 'false');
     st.pop = null;
@@ -602,16 +603,24 @@
     cerrarPop();
     const esPaq = tipo === 'paquete';
     const caja = document.createElement('div');
-    caja.className = 'pp-pop';
+    // En el celular la lista es una hoja que sale de abajo: pegada al botón quedaba tapada por la barra de "Crear pedido".
+    const hoja = !!(window.cm && window.cm.movil());
+    caja.className = 'pp-pop' + (hoja ? ' pp-pop-hoja' : '');
     const idL = `pp-ops-${i}-${tipo}`;
-    caja.innerHTML = `<p class="pp-pop-tit">${esPaq ? `Paquete desde el día ${i + 1}: ocupa ese día y los siguientes` : `Tours para el día ${i + 1}`}</p>
+    caja.innerHTML = `${hoja ? '<div class="pp-pop-cab">' : ''}<p class="pp-pop-tit">${esPaq ? `Paquete desde el día ${i + 1}: ocupa ese día y los siguientes` : `Tours para el día ${i + 1}`}</p>${hoja ? `<button type="button" class="pp-cerrar" data-cerrar-pop aria-label="Cerrar la lista">${ICO_X}</button></div>` : ''}
       <input type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="${idL}" autocomplete="off"
         placeholder="${esPaq ? 'Buscar paquete (opcional)' : 'Buscar (opcional)'}" aria-label="${esPaq ? 'Buscar un paquete' : `Día ${i + 1}: buscar un tour`}" value="${esc(texto)}">
       <ul class="pp-ops" id="${idL}" role="listbox" aria-label="${esPaq ? 'Paquetes del tarifario' : 'Tours'}"></ul>`;
-    boton.parentElement.appendChild(caja);
+    let velo = null;
+    if (hoja) {
+      velo = document.createElement('div'); velo.className = 'pp-pop-velo';
+      velo.addEventListener('click', cerrarPop);
+      document.getElementById('pp').append(velo, caja);
+      caja.querySelector('[data-cerrar-pop]').addEventListener('click', () => { cerrarPop(); boton.focus({ preventScroll: true }); });
+    } else boton.parentElement.appendChild(caja);
     const card = boton.closest('.pp-card'); if (card) card.classList.add('pp-con-pop');
     boton.setAttribute('aria-expanded', 'true');
-    st.pop = { caja, boton };
+    st.pop = { caja, boton, velo };
     const inp = caja.querySelector('input'), ul = caja.querySelector('ul');
     let ops = [], act = 0;
     const pintar = () => {
@@ -637,11 +646,27 @@
       else if (e.key === 'Enter') { e.preventDefault(); elegir(act); }
       else if (e.key === 'Tab') cerrarPop();
     });
-    ul.addEventListener('mousedown', (e) => { const x = e.target.closest('[data-op]'); if (x) { e.preventDefault(); elegir(Number(x.dataset.op)); } });
+    ul.addEventListener('mousedown', (e) => { const x = e.target.closest('[data-op]'); if (x) { e.preventDefault(); if (!hoja) elegir(Number(x.dataset.op)); } });
+    // Con el dedo se elige al soltar: así se puede deslizar la lista sin elegir nada sin querer.
+    if (hoja) ul.addEventListener('click', (e) => { const x = e.target.closest('[data-op]'); if (x) elegir(Number(x.dataset.op)); });
     pintar();
     // En el celular no se abre el teclado solo: primero se ven los tours del día y los recientes.
     if (!(window.cm && window.cm.movil())) inp.focus();
     if (window.cm) window.cm.escalonar(ul.querySelectorAll('[data-op]'), { paso: 30, max: 8 });
+  }
+
+  // Alarga el viaje hasta tener `total` días. Si el último día ya era el de salida (Salida, o Lima para el vuelo), lo sigue siendo.
+  function estirar(total) {
+    let n = 0;
+    while (st.dias.length < total) {
+      const k = st.dias.length - 1, u = st.dias[k];
+      const sale = esSalida(u.hasta) || (k > 0 && esLima(u.hasta) && !esLima(u.desde));
+      const duerme = !sale ? u.hasta : esLlegada(u.desde) ? '' : u.desde;
+      st.dias.push({ desde: duerme, hasta: sale ? u.hasta : duerme, medio: null, tours: [] });
+      if (sale) { u.hasta = duerme; u.medio = null; }
+      n++;
+    }
+    return n;
   }
 
   function ponerTour(i, o) {
@@ -654,8 +679,10 @@
     else {
       const t = o.t, nuevo = t.servicio_id ? { servicio_id: t.servicio_id } : { web_id: t.web_id };
       const dias = Math.max(1, t.dias || 1);
-      if (i + dias > st.dias.length) { avisar(`${t.nombre} dura ${dias} días y el viaje termina antes: agregá días primero.`, 'error'); return; }
       if (st.dias.slice(i + 1, i + dias).some((x) => x.tours.some((y) => !y.parte))) { avisar(`${t.nombre} dura ${dias} días y ocupa días que ya tienen tour.`, 'error'); return; }
+      // Un tour más largo que lo que queda del viaje: se suman los días que faltan (como hace "Paquete desde este día").
+      const antes = st.dias.length;
+      if (estirar(i + dias)) avisar(`El viaje pasó de ${antes} a ${st.dias.length} días: ${t.nombre} dura ${dias}.`);
       d.tours.splice(pos, 0, nuevo);
       for (let k2 = 1; k2 < dias; k2++) st.dias[i + k2].tours.unshift({ parte: k2 + 1, de: dias });
       // Un tour que termina en otra ciudad (la Ruta del Sol deja en Puno): ese día duerme ahí.

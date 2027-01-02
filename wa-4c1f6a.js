@@ -335,6 +335,22 @@ html.wa-cel #ib-tabs{display:none!important}
   html.wa-cel #wa-root[data-cel="1"] .wa-cel-cab{padding-top:calc(14px + env(safe-area-inset-top))}
   html.wa-cel #wa-root[data-cel="1"] .ib-volver{font-size:0!important;width:34px;height:40px;padding:0!important;border:0!important;background:none!important;flex:none}
   html.wa-cel #wa-root[data-cel="1"] .ib-volver::before{content:"‹";font-size:34px;line-height:30px;font-weight:300;color:var(--ink)}
+  /* Equipo: la lista usa todo el alto y el chat abierto va a pantalla completa; los botones, en una fila que se desliza. */
+  #view-whatsapp #wa-root:not([data-cel="1"]){flex:1 0 320px;height:auto;min-height:0}
+  #view-whatsapp .wa-busca{flex-wrap:wrap}
+  #view-whatsapp .wa-busca input{flex:1 1 100%}
+  #view-whatsapp .wa-busca select{flex:1 1 130px;max-width:none}
+  html.wa-eq-chat :is(.topbar,#kpis,#ib-tabs,.rail){display:none!important}
+  html.wa-eq-chat .main{padding-bottom:0!important}
+  html.wa-eq-chat #view-whatsapp{padding:0!important}
+  html.wa-eq-chat #view-whatsapp #wa-root{flex:none;grid-template-columns:1fr;height:calc(100dvh - var(--guia-h,0px));border:0;border-radius:0;box-shadow:none;margin:0}
+  html.wa-eq-chat #wa-root .ib-head{flex-wrap:wrap;gap:6px 10px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
+  html.wa-eq-chat #wa-root .ib-head-quien{flex:1;min-width:0}
+  html.wa-eq-chat #wa-root .wa-head-acc{flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  html.wa-eq-chat #wa-root .wa-head-acc>*{flex:none;min-height:38px}
+  html.wa-eq-chat #wa-root .ib-volver{font-size:0!important;width:38px;height:40px;padding:0!important;border:0!important;background:none!important;flex:none}
+  html.wa-eq-chat #wa-root .ib-volver::before{content:"‹";font-size:34px;line-height:30px;font-weight:300;color:var(--ink)}
+  html.wa-eq-chat #wa-root #wa-pie{padding-bottom:env(safe-area-inset-bottom)}
 }
 `;
 
@@ -794,6 +810,7 @@ html.wa-cel #ib-tabs{display:none!important}
     const r = document.documentElement;
     r.classList.toggle('wa-cel', visible && cel());
     r.classList.toggle('wa-cel-chat', visible && cel() && !!sel);
+    r.classList.toggle('wa-eq-chat', visible && !cel() && !!sel);   // equipo en el celular: el chat abierto, a pantalla completa
   }
   function pintarCabeza() {
     const h = $('wa-head'); if (!h) return;

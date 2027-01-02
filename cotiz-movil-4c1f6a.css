@@ -45,7 +45,7 @@ dialog.cm-menu button.cm-peligro{color:var(--danger)}
 /* ---------- Hojas desde abajo (celular), sin rebote ---------- */
 .cm-tirador{display:none}
 @media (max-width:760px){
-  #view-cotizaciones dialog.cm-hoja,dialog.cm-hoja{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:100%;max-height:min(92dvh,calc(var(--cm-vv,100dvh) - 12px));
+  #view-cotizaciones dialog.cm-hoja,dialog.cm-hoja{position:fixed;inset:auto 0 var(--cm-teclado,0px) 0;margin:0;width:100%;max-width:100%;max-height:min(92dvh,calc(var(--cm-vv,100dvh) - 12px));
     border:0;border-radius:18px 18px 0 0;padding:0;background:var(--surface);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;
     box-shadow:0 -1px 0 color-mix(in srgb,var(--ink) 8%,transparent),0 -8px 24px rgba(0,0,0,.10),0 -24px 60px rgba(0,0,0,.12);
     animation:cm-hoja-in .26s var(--cm-sale);transition:transform .22s var(--cm-sale)}
@@ -307,3 +307,54 @@ dialog.cm-menu button.cm-peligro{color:var(--danger)}
 /* Tarjeta limpia en la compu (PR 2): las marcas de la línea no se estiran a todo el ancho; el ⋯ del día lista a la izquierda. */
 #view-cotizaciones .pd .it-item.it-limpia .it-que>.chip,#view-cotizaciones .pd .it-item.it-limpia .it-que>.prueba{align-self:flex-start;margin:2px 0}
 #view-cotizaciones #ct-raiz .pd .it-dia-menu button{display:flex;align-items:center;gap:8px;text-align:left;justify-content:flex-start!important}
+
+/* ============================================================
+   Todo el CRM en el celular (02/01/2027)
+   ============================================================ */
+/* Los avisos quedaban detrás del Pre-pedido (en la compu también) y del menú de abajo: no se leía por qué algo no se podía hacer. */
+.toasts,.ct-toast{z-index:1100}
+/* Con el Pre-pedido abierto van arriba: abajo taparían "Crear pedido". */
+body.pp-abierto .toasts{top:calc(76px + env(safe-area-inset-top));bottom:auto}
+@media (max-width:760px){
+  html.modo-app body:not(.pp-abierto) .toasts{bottom:calc(76px + env(safe-area-inset-bottom))}
+  html.modo-app .ct-toast{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .toast-x{min-width:36px;min-height:36px}
+
+  /* Fichas y formularios de lead, venta, pieza e historia: el menú de abajo de la app tapaba Guardar, Crear venta y Cancelar. */
+  html.modo-app .scrim{z-index:1005}
+  html.modo-app .drawer{z-index:1010}
+  .drawer .drawer-foot{padding-bottom:calc(var(--s3,12px) + env(safe-area-inset-bottom))}
+  /* Lo mismo con las pantallas completas, los menús que se abren y la pregunta de confirmar. */
+  html.modo-app :is(.hs-full,.wa-visor,.op-menu){z-index:1020}
+  html.modo-app .mv-dlg-fondo{z-index:1050}
+
+  /* iPhone agranda la página al tocar un campo con letra de menos de 16px y después queda corrida (la app ya lo hacía, Safari no). */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}
+
+  /* Lo último de la lista no queda debajo del botón negro de Nuevo lead / Nueva venta. */
+  #view,#view-agendas,#view-ventas{padding-bottom:88px}
+
+  /* Botones de texto que eran de 20px de alto: con el dedo se tocaba el de al lado. */
+  #view-cotizaciones #ct-raiz button.link{min-height:40px;padding:8px 10px}
+  .pp .pp-link{min-height:36px}
+  #view-conversacion .cv-vswitch button,#view-op summary,.op-dlg summary,#view-objetivos input[type=range]{min-height:40px}
+  #view-op summary,.op-dlg summary{padding-top:10px;padding-bottom:10px}
+
+  #view-propuestas{padding-left:12px;padding-right:12px}
+  #view-propuestas .pp-bar{flex-wrap:wrap}
+
+  /* "+ Tour" y "Paquete desde este día": hoja desde abajo, siempre entera y arriba del teclado. */
+  .pp .pp-pie .pp-estado{overflow-y:auto}
+  .pp-pop-velo{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.42)}
+  .pp .pp-pop.pp-pop-hoja{position:fixed;inset:auto 0 var(--cm-teclado,0px) 0;z-index:31;width:100%;box-sizing:border-box;display:flex;flex-direction:column;
+    height:min(78dvh,calc(var(--cm-vv,100dvh) - 12px));padding:10px 14px calc(8px + env(safe-area-inset-bottom));border:0;border-radius:18px 18px 0 0;animation:cm-hoja-in .26s var(--cm-sale)}
+  .pp-pop-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+  .pp-pop-cab .pp-pop-tit{margin:0;font-size:16px;font-weight:700;color:var(--ink)}
+  .pp .pp-pop-hoja input{flex:none;min-height:46px!important}
+  .pp .pp-pop-hoja .pp-ops{flex:1;min-height:0;max-height:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .pp .pp-pop-hoja .pp-ops li{min-height:52px;justify-content:center;padding:8px 10px;box-sizing:border-box;border-bottom:1px solid var(--line-soft)}
+  .pp-pop-hoja .pp-op-n{font-size:15.5px}
+  .pp-pop-hoja .pp-op-m{font-size:13px}
+}
+@media (max-width:760px) and (prefers-reduced-motion:reduce){.pp .pp-pop.pp-pop-hoja{animation:none}}
+@media (max-width:760px){#view-whatsapp .wa-pend-mas button{min-height:38px}}
